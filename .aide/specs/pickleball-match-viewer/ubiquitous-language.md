@@ -1,0 +1,115 @@
+# ユビキタス言語辞書
+
+## 概要
+本ドキュメントは、ユーザー要件で使用されるビジネス用語と、設計・実装で使用するクラス名・メソッド名の対応を定義する（フェーズ7の初期版）。
+フェーズ8（オブジェクト設計）で、クラス名・メソッド名と突き合わせて詳細化する。名前の表記は本辞書に従う。
+- 同じ概念に複数の呼び方がある場合は、正式名称を1つに決める（例: 「交流戦」と「イベント」→ 正式名称は「イベント」。画面の文言では「交流戦」を併用してよい）。
+- ドメイン層には ~Manager、~Data、~Info、~Helper などの技術的な名前を使わない。
+
+## 用語対応表
+### エンティティ・値オブジェクト（名詞）
+| ビジネス用語（日本語） | 英語名 | 設計上の型名 | 分類 | 備考 |
+|---|---|---|---|---|
+| イベント（交流戦1回分） | Event | Event | Entity（集約ルート） | 試合表・設定・名簿のまとまり。UR-013 |
+| イベント識別子 | Event ID | EventId | VO | |
+| 試合表 | Match Table | MatchTable | Entity（集約ルート） | イベントIDで参照。Matchの集合 |
+| 試合 | Match | Match | Entity（MatchTableの内部） | 1ラウンド・1コートの1試合。1ラウンド=1試合は固定（UR-020）だが、「試合」は1コートの対戦を指す |
+| ラウンド | Round | RoundNumber | VO | 1始まり。ラウンド数は取込行から決まる |
+| 今ここ（現在ラウンド） | Current Round | CurrentRound | VO | 未開始（NotStarted）または1〜Nのラウンド |
+| コート | Court | CourtId | VO | A〜F |
+| ペア | Pair | Pair | VO | 2名の枠を持つ |
+| 枠 | Slot | Slot | VO | 名前あり（Named）またはOPEN。編集の単位（1試合4枠） |
+| OPEN | Open | Slot（Open） | VO | 対戦相手が欠けている状態。休憩者を割り当てられる |
+| 名前（表示名・ニックネーム可） | Player Name | PlayerName | VO | UR-027 |
+| 名簿 | Roster | Roster | VO | チームごとの名前の一覧 |
+| チーム | Team | Roster内のチーム区分 | VO | チーム名は2つ（「チーム名 VS チーム名」） |
+| 開始時刻 | Start Time | EventSettings.startTime（TimeOfDay） | VO | |
+| 1試合の長さ | Match Duration | EventSettings.matchMinutes | VO | 1〜60分 |
+| コート数 | Court Count | EventSettings.courtCount | VO | 1〜6 |
+| 試合設定 | Event Settings | EventSettings | VO | 開始時刻・1試合の長さ・コート数 |
+| 試合時刻 | Scheduled Time | RoundSchedule が返す TimeOfDay | VO | 開始時刻+(n−1)×1試合の長さ |
+| 休憩者 | Rest Player | MatchTable.restPlayersOf の戻り値 | （算出値） | 名簿−そのラウンドの出場者。保存しない |
+| 次の試合・休憩（判定結果） | Next Match Result | NextMatchResult | VO | 今の試合／次の試合／休憩／終了／名前なし |
+| 取込検証結果（エラー・警告） | Import Report | MatchTableImportReport | VO | エラーは取込不可、警告（名簿に無い名前）は継続可 |
+| 最終更新日時 | Updated At | Event.updatedAt | 属性 | 「試合表更新」の時刻（UR-007） |
+| 版数 | Revision | Event.revision | 属性 | 変更検知用（Realtime・ポーリング） |
+### 振る舞い（動詞）
+| ビジネス用語（日本語） | 英語名 | 設計上のメソッド名 | 所属クラス | 備考 |
+|---|---|---|---|---|
+| 試合表を取り込む | import match table | MatchTableImportService.analyze（解析・検証）→ MatchTableImportService.commit（保存） | MatchTableImportService | 解析→検証→保存。上書き時は確認（commitに確認済みフラグが必須）とUndo（UC-014・016）。phase8で2段階に分割 |
+| 取込内容を検証する | validate import | validate | MatchTableImportValidator | 列欠け・コート超過・名簿に無い名前 |
+| 現在ラウンドを切り替える | switch round | Event.switchRound | Event | 範囲検証（未開始〜最終ラウンド） |
+| 名前を消してOPENにする | open slot | MatchTable.openSlot | MatchTable | UC-020 |
+| OPENに休憩者を割り当てる | assign rest player | MatchTable.assignRestPlayer | MatchTable | 割当対象はそのラウンドの休憩者のみ（UC-021） |
+| 名前を変更する | rename slot | MatchTable.renameSlot | MatchTable | UC-022。名簿に無い名前は警告のみ |
+| 休憩者を算出する | derive rest players | MatchTable.restPlayersOf | MatchTable | |
+| 試合時刻を計算する | compute start time | RoundSchedule.startTimeOf | RoundSchedule | |
+| 次の試合を探す | find next match | NextMatchFinder.find | NextMatchFinder | UC-001・004 |
+| 設定を変更する | change settings | Event.changeSettings | Event | 使用中コートより小さいコート数は不可 |
+| 名簿を置き換える | replace roster | Event.replaceRoster | Event | |
+| 現在イベントにする | set current event | EventAdminService.setCurrentEvent | EventAdminService | 参加者に表示するイベントの選択（UC-026） |
+| 名前を選ぶ（参加者） | choose my name | ParticipantNameStore.save | ParticipantNameStore | 端末内のみ保持（UC-001） |
+| ログインする／ログアウトする | log in / log out | AdminSession.login / logout | AdminSession | UC-011・013 |
+| 元に戻す | undo | UndoRegistry.undoLast | UndoRegistry | ラウンド切替・OPEN化・取込上書き（UC-016・019・020） |
+| 同期する（再取得する） | sync | ViewerSyncService.refresh | ViewerSyncService | UC-008 |
+
+### 未対応の用語（要注意）
+| ビジネス用語 | 未対応の理由 |
+|---|---|
+| 参加者／運営 | 利用者の役割であり、ドメインオブジェクトではない。参加者は閲覧のみ、運営は PIN による認可（アプリケーション層の AdminSession とサーバー側RPC）で表現する |
+| PIN（合言葉） | 認可の手段であり、ドメインの概念ではない。アプリケーション層（AdminSession）とSQL側で扱う |
+| QRコード・URL | 共有の手段。プレゼンテーション層（運営画面）の関数で扱い、ドメインには持たない |
+| 前日確認 | 運用手順であり、設計上のクラスには対応しない |
+| 修正履歴 | Won't（UR-032）。Undoは直前の1操作のみクライアントで保持し、履歴として保存しない |
+## phase8での詳細化（フェーズ8で追記。クラス名・メソッド名との突き合わせ結果）
+
+> 上の初期版（フェーズ7）の用語対応表は残し、フェーズ8で変更・追加した点のみを以下に示す。表記の正は本節（変更がある項目）と上の表（変更がない項目）。
+
+### 初期版からの変更点
+
+| 初期版の記載 | 変更後 | 理由 |
+|---|---|---|
+| `MatchTableImportService.importMatchTable`（旧） | `MatchTableImportService.analyze`（解析・検証・プレビュー）と `MatchTableImportService.commit`（保存） | 画面の流れ（ファイル選択→確認→確定）に合わせて2段階に分けたため。確定には上書き確認済みフラグが必須（UR-016） |
+| 休憩者の戻り値 `MatchTable.restPlayersOf`（算出値） | 変更なし（引数に名簿 `Roster` を追加: `restPlayersOf(round, roster)`） | 試合表は名簿を持たず（別の集約）、算出時に名簿を受け取るため |
+| 「現在ラウンドを切り替える」`Event.switchRound` | 変更なし。アプリケーション層の操作名は `RoundSwitchService.next` / `previous` / `jumpTo` | UC-017（±1）とUC-018（直接）の区別 |
+| `ViewerSyncService.refresh` | 変更なし（`retry` を追加: 失敗状態からの「再読み込み」） | UC-009 |
+| 次の試合・休憩（判定結果） `NextMatchResult` | 変更なし。状態の名前は `NotInTable`（試合表に名前なし）・`Waiting`（未開始）・`Playing`（今の試合）・`Resting`（今は休憩）・`Finished`（今日は終了） | gui-design.md 2.2の判定表と1対1 |
+
+### 追加した用語（ドメイン層）
+
+| ビジネス用語（日本語） | 英語名 | 設計上の型名 | 分類 | 備考 |
+|---|---|---|---|---|
+| チーム名（2つの組） | Team Names | TeamNames / TeamName | VO | 「チーム名 VS チーム名」の表示は `TeamNames.label()` |
+| イベント名 | Event Name | EventName | VO | 1〜40文字 |
+| 時刻（時・分） | Time of Day | TimeOfDay | VO | 開始時刻・各ラウンドの試合時刻。HH:MM |
+| 枠の位置（ペア1の1人目〜ペア2の2人目） | Slot Position | SlotPosition | VO | 0〜3 |
+| 枠の特定（ラウンド・コート・位置） | Slot Reference | SlotRef | VO | 編集操作の対象 |
+| 取込ファイルの1行（未検証） | Raw Match Row | RawMatchRow | VO | 検証前の文字列 |
+| 取込の指摘1件 | Import Issue | ImportIssue | VO | エラー（取込不可）と警告（取込可） |
+| 入力の問題点（欄ごと） | Validation Issue | ValidationIssue | VO | 保存前の検証結果。画面が欄の下に表示する |
+| イベント一覧の1行 | Event Summary | EventSummary | VO | A-EVENTS |
+| 同時点のイベントと試合表の組 | Event Snapshot | EventSnapshot | VO | 整合した読み取りの単位。「現在イベント」と「編集対象イベント」のどちらにも使う |
+| 全コート表示用の1ラウンド | Round Overview | RoundOverview / RoundOverviewBuilder | VO / ドメインサービス | V-ALL・過去イベント閲覧・運営の表示で共通 |
+| 参加者の1ラウンド分の予定 | Participant Round | ParticipantRound | VO | 試合または休憩 |
+| 名前の制約（長さ・禁止文字） | Name Rules | PlayerName / TeamName / EventName の検証 | — | 参加者名1〜20、チーム名1〜20、イベント名1〜40。禁止: 制御文字・`<`・`>`。参加者名はさらに区切り文字（`・` `/` `,` `、`）と予約語 `OPEN` を禁止 |
+
+### 追加した用語（アプリケーション層・インフラ層・その他）
+
+| ビジネス用語（日本語） | 英語名 | 設計上の型名 | 層 | 備考 |
+|---|---|---|---|---|
+| 現在イベント（参加者に表示） | Current Event | `EventRepository.loadCurrent` で取得 | ドメイン（ポート） | 運営が `EventAdminService.setCurrentEvent` で選ぶ（UR-014） |
+| 編集対象イベント | Edit Target Event | `AdminWorkspace.targetEventId` | アプリケーション | 運営が今操作しているイベント。既定は現在イベント。「現在イベント」とは別の概念（新規作成直後は異なる） |
+| 同期状態 | Sync Status | `SyncStatus`（Loading/Live/Polling/Stale/Failed） | アプリケーション（viewer） | gui-design.md 3.4 |
+| 取込プレビュー | Import Preview | `ImportPreview` | アプリケーション（admin） | サマリ・エラー・警告・上書き有無 |
+| 取り消し可能な操作 | Undoable Operation | `UndoableOperation`（`RestoreRoundOperation`・`RestoreSlotNameOperation`・`RestoreMatchTableOperation`） | アプリケーション（admin） | 直前の1操作のみ。期限: 切替5秒・OPEN化5秒・取込上書き10秒 |
+| 運営の操作エラー | Admin Operation Error | `AdminOperationError`（kind: PinRejected/Locked/Validation/Conflict/Communication/ServiceUnavailable/Unexpected/NotLoggedIn） | アプリケーション（admin） | 画面は kind から利用者向けの日本語メッセージを決める |
+| 運営の操作窓口（PIN付きの書き込み） | Admin Command Gateway | `AdminCommandGateway` / `SupabaseAdminCommandGateway` | アプリケーション（ポート）/ インフラ | 書き込みは1操作=1RPC |
+| 名前の保持（端末内） | Name Store | `ParticipantNameStore` / `LocalStorageNameStore` | アプリケーション（ポート）/ インフラ（viewer） | 初期版どおり |
+| 選択名（メモリ＋端末内保存） | Participant Selection | `ParticipantSelection` | アプリケーション（viewer） | 保存領域が使えなくてもそのタブ内では選択を保持する |
+| PIN保持（タブ内） | Admin PIN Store | `AdminPinStore` / `SessionStorageAdminPinStore` | アプリケーション（ポート）/ インフラ（admin） | 初期版の「PIN入力・保持」 |
+
+### 用語の整合チェック結果（phase8）
+
+- ドメイン層のクラス名・メソッド名に技術的命名（~Manager・~Data・~Info・~Helper）は無い（内部の非公開ヘルパー関数 `normalizeText` 等は公開APIではなくドメイン用語ではないため対象外）。
+- 同義語の揺れ: 「現在のラウンド」「今ここ」→正式名称は「現在ラウンド」（画面の文言は「今ここ」を併用）。「休憩者」と「休み」→正式名称は「休憩者」。「枠」と「セル」→正式名称は「枠」（取込ファイルのセルは「ペアセル」と呼ぶ）。
+- 日本語の業務用語と英語名の対応は、上の初期版の表と本節の表で全て明記した。

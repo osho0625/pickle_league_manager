@@ -42,7 +42,7 @@
 1. 公式配布元 `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` からtarballを取得する。
 2. `vendor/sheetjs/` ディレクトリに展開し、`xlsx.mini.min.js`（運営ページでのみ動的importする想定、約273KB）をリポジトリに含める。
 3. LICENSEファイル（Apache-2.0）を同梱する（ライセンス条項で必須）。
-4. 運営ページのコードから動的import（`import('../vendor/sheetjs/xlsx.mini.min.js')`）で読み込み、閲覧ページのバンドルサイズに影響させない。
+4. 運営ページのコードから動的import（`import('@vendor/sheetjs/xlsx.mini.min.js')`。`@vendor` は `vendor/` を指す別名。program-structure.md 5章）で読み込み、閲覧ページのバンドルサイズに影響させない。
 5. バージョン更新時は、同じ手順でtarballを取り直し、`vendor/sheetjs/VERSION`等のファイルで現在のバージョンを記録する。
 
 ## 6. 開発ツール
@@ -51,8 +51,11 @@
 |---|---|---|
 | Vite | 開発サーバー・ビルド | 最新安定版 |
 | TypeScript コンパイラ（tsc） | 型チェック | Viteに同梱の設定を使用 |
-| ESLint（推奨。実装WFで導入判断） | 静的解析 | 実装WFで必要性を再確認する（AI判断: 本フェーズでは必須としない。YAGNI） |
-| GitHub Actions | CI/CDビルド・デプロイ | ワークフローYAMLで定義（実装WFで作成） |
+| ESLint（採用確定。設計WFフェーズ10で変更） | 静的解析。層の依存方向（禁止import）の自動検査 | 追加プラグインなしの標準ルール中心（program-structure.md 5.5）。当初は「実装WFで導入判断」としたが、層の依存方向を自動検査する必要があるため採用を確定した（AI判断） |
+| Vitest | テスト実行（単体・実ブラウザ・試験用Supabase） | program-structure.md 6章。実ブラウザ試験の手段は実装WFで確定 |
+| Supabase CLI | マイグレーション適用（手動）・pgTAPテスト（`supabase test db`） | 本番DBへの適用は開発者が手動で実行（CIに資格情報を渡さない） |
+| gitleaks または Trivy（secretスキャナ） | CIでの秘密情報スキャン | infra-interface-design.md 2.7 |
+| GitHub Actions | CI/CDビルド・デプロイ | ワークフローYAMLで定義（`.github/workflows/deploy.yml`。実装WFで作成。program-structure.md 9章） |
 
 ## 7. 環境変数・秘密情報の管理
 
@@ -61,6 +64,7 @@
 | `VITE_SUPABASE_URL` | SupabaseプロジェクトのURL | GitHub ActionsのRepository Secretsに設定し、ビルド時に埋め込む。値自体はブラウザに露出するため機密ではないが、環境ごとの切替のためSecrets管理する |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabaseの公開キー（`sb_publishable_...`） | 同上。ブラウザに露出する前提のキーのため、リポジトリに直接記載しても情報漏えいにはならないが、環境切替の便宜上Secrets管理する |
 | `VITE_LOG_LEVEL` | ログレベル切替 | ローカル開発時は `.env.local`（gitignore対象）に設定。本番ビルドでは既定値`INFO`を使用 |
+| `SUPABASE_TEST_URL`・`SUPABASE_TEST_PUBLISHABLE_KEY`・`SUPABASE_TEST_ADMIN_PIN` | 試験用Supabaseに対する統合試験（`*.integration.test.ts`）の接続情報と試験用PIN | 開発者の手元の `.env.test.local` のみ（gitignore対象）。CI・Actions Secretsには置かない。試験用PINは本番PINと別の値（program-structure.md 7.2） |
 
 **絶対にリポジトリに含めてはならない情報**: Supabaseのsecret key / service_role key、運営PINの平文・ハッシュ値、PIN検証用のSQLスクリプト内のPIN値。これらはSupabaseダッシュボードのSQL Editorで直接操作し、リポジトリ・Actions Secretsのいずれにも保存しない（UR-022）。
 
@@ -84,5 +88,10 @@ dist/
 |---|---|
 | 開発サーバー起動 | `npm run dev` |
 | ビルド | `npm run build` |
-| 型チェック | `npm run build`（Viteのビルド時にtscが型チェックを行う構成を推奨） |
+| 型チェック | `npm run typecheck`（`npm run build` でも `tsc` が実行される） |
+| 静的解析（import依存方向） | `npm run lint` |
+| 単体テスト | `npm test`（実ブラウザ: `npm run test:browser`、試験用Supabase: `npm run test:integration`、DB: `npm run test:db`） |
+| 配信物の検査 | `npm run check:dist`（ビルド後） |
 | プレビュー（ビルド後の確認） | `npm run preview` |
+
+（スクリプト名の定義は program-structure.md 7.1 を正とする）

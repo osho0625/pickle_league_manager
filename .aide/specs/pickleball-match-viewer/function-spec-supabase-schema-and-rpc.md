@@ -1,0 +1,99 @@
+# 関数仕様書: supabase-schema-and-rpc
+
+> 本書は設計WFフェーズ8の関数部分の内側処理（object-designer-prompt.md, mode: phase8_function_spec, 対象成果物: supabase-schema-and-rpc）の手順をオーケストレータが代行して作成した。判断はAIが安全側で行い「AI判断」と明記する。
+> 本成果物はSQL/PL/pgSQLの宣言的定義であり、クラス化部分はない（layered-architecture.md 確定判定: 関数構成）。テーブル・RLS・Realtime・マイグレーション方針の詳細は infra-interface-design.md（phase9）を正とし、本書はPostgreSQL関数（RPC・内部関数）の仕様を定める。両書の契約（引数・戻り値・エラーコード）は同一でなければならない。
+
+## 概要
+
+- 対象プログラム成果物: supabase-schema-and-rpc（program-artifact-list.md #4）
+- 設計モデル: 関数部分（PL/pgSQL関数・SQL定義の集合）
+- 上流成果物（設計入力）: system-architecture.md（Supabaseバックエンド定義）、system-requirements.md 3.2・4章、tech-investigation/admin-pin-protection.md、gui-design.md（申し送り1〜5）、usecases（UC-011・012・014〜026・031〜035・038）
+- 採用プラットフォーム規定構成: Supabase CLI の規約ディレクトリ `supabase/migrations/`・`supabase/config.toml`・`supabase/tests/`（pgTAP）。配置の確定はphase10。
+- 設計時の考慮事項（仕様拡張の可能性）: 拡張はマイグレーションの追加で行う（既存マイグレーションは編集しない）。互換方針（追加は互換、破壊的変更は新名のRPCを並置）は infra-interface-design.md 2.3。
+
+## 共通規約（全RPC）
+
+- 実行主体・権限: すべての運営用RPCは `SECURITY DEFINER`（作成者権限で実行しRLSを迂回して書き込む）、`set search_path = ''`（スキーマ名を明示して関数ハイジャックを防ぐ）。`revoke execute ... from public` のうえ、運営用RPCと読み取りRPC（`get_snapshot`）のみ `anon`・`authenticated` に `grant execute` する。`private` スキーマの関数・テーブルはAPIに公開しない（`private` を公開スキーマ設定に含めない）。
+- 拡張関数の参照: `search_path` を空にするため、pgcrypto の `crypt`・`gen_salt` は `extensions.crypt`・`extensions.gen_salt` とスキーマ名つきで呼ぶ（Supabaseでは拡張を `extensions` スキーマに作成するのが既定。実装WFで実環境の配置を確認し、異なる場合はその名前に合わせる。未確認事項）。
+- 戻り値（エンベロープ）: すべての運営用RPCは `jsonb` を返す。成功は `{"ok": true, ...}`、期待される失敗は `{"ok": false, "code": "...", ...}`。**例外（`raise`）は期待される失敗には使わない。** 理由: PL/pgSQLで例外を送出するとトランザクションがロールバックされ、PIN検証失敗時に記録した「失敗回数」も取り消されてしまい、総当たり対策が無効になるため（AI判断。重要）。想定外の異常のみ例外とする（クライアントは `UNEXPECTED`）。
+- 失敗コード（`code`）: `PIN_INVALID`（`remaining_attempts: int`）、`LOCKED`（`retry_after_seconds: int`）、`PIN_NOT_SET`、`VALIDATION`（`issues: [{field, code, params?}]`。`code` は `REQUIRED`/`TOO_LONG`/`OUT_OF_RANGE`/`INVALID_CHAR`/`RESERVED_WORD`/`DUPLICATE`/`INVALID_FORMAT`。`field` はクライアントの欄名: `eventName`・`team1Name`・`team2Name`・`startTime`・`matchMinutes`・`courtCount`・`roster`・`matches`・`name`・`pin`）、`NOT_FOUND`（イベント・枠が無い）、`SLOT_NOT_OPEN`、`NOT_REST_PLAYER`、`COURT_IN_USE`（`params.highest_used_court`）、`ROUND_OUT_OF_RANGE`（`params.round_count`）。クライアントの `GatewayErrorCode`（object-design-admin-page-application.md）と1対1で対応する。
+- 先頭手順: すべての運営用RPCは、最初に `private.check_pin(p_pin)` を呼び、nullでなければその値をそのまま返す（以降の処理を行わない）。
+- 原子性: 1つのRPC呼び出し＝1トランザクション。途中で失敗すれば何も書き込まない（UC-032・035）。
+- 直列化: `admin_verify_pin` と `admin_create_event` を除く運営RPCは、PIN検証の後に対象イベントの `events` 行を `FOR UPDATE` で取得し、同一イベントへの書き込みを直列化する（常に「PIN行→イベント行」の順でロックを取りデッドロックを避ける。検証の競合を防ぎ、revisionを単調増加にする）。
+- 冪等性: 同じ引数での再送は結果が変わらない（通信断後の再送に備える。UC-032）。
+- 入力検証（二重防御。UC-033）: 名称は object-design-shared-logic-domain.md「共通の制約値」と同じ規則（文字数は `char_length`、禁止文字は制御・書式・行/段落区切りと `<`・`>`、参加者名は区切り文字 `・/,、` と予約語 `OPEN`（`upper(normalize(trim(x), NFKC))` で比較）を禁止）。数値の範囲も同じ。正規化（NFKC・空白畳み込み）はクライアントが行い、サーバーは検証のみ行う。
+
+## 関数一覧
+
+| # | 関数名（スキーマ） | 区分 | 公開 | 役割（1文） |
+|---|---|---|---|---|
+| 1 | `private.check_pin` | 内部 | 非公開 | PINを検証し、失敗回数・ロックを更新する |
+| 2 | `private.set_admin_pin` | 内部（手動実行） | 非公開 | 運営PINのハッシュを設定・変更する（SQL Editorで開発者が実行） |
+| 3 | `private.touch_event` | 内部 | 非公開 | イベントの版数（revision）と更新日時を進める |
+| 4 | `private.name_issue` | 内部 | 非公開 | 名称の検証結果（問題コード）を返す |
+| 5 | `public.get_snapshot` | 読み取りRPC | anon可 | イベント・名簿・試合表を同一時点で整合して返す |
+| 6 | `public.admin_verify_pin` | 運営RPC | anon可 | PINを検証する（ログイン） |
+| 7 | `public.admin_create_event` | 運営RPC | anon可 | イベントを作成する |
+| 8 | `public.admin_set_current_event` | 運営RPC | anon可 | 参加者向けの現在イベントを選択する |
+| 9 | `public.admin_update_event_settings` | 運営RPC | anon可 | イベント名・チーム名・試合設定を保存する |
+| 10 | `public.admin_replace_roster` | 運営RPC | anon可 | 名簿を置き換える |
+| 11 | `public.admin_set_current_round` | 運営RPC | anon可 | 現在ラウンドを設定する |
+| 12 | `public.admin_replace_match_table` | 運営RPC | anon可 | 試合表を置き換える（取込・Undo復元） |
+| 13 | `public.admin_rename_slot` | 運営RPC | anon可 | 枠の名前を変更する |
+| 14 | `public.admin_open_slot` | 運営RPC | anon可 | 枠をOPENにする |
+| 15 | `public.admin_assign_rest_player` | 運営RPC | anon可 | OPEN枠に休憩者を割り当てる |
+
+## 各関数の仕様
+
+### 1. `private.check_pin(p_pin text) returns jsonb`
+- **役割**: PIN検証と総当たり対策（UR-021・UR-023・UC-012・UC-038）。
+- **引数**: `p_pin`（`NULL` や空文字は検証失敗として扱う。`NULL` で結果が `NULL` になる関数の性質を悪用させない）。
+- **戻り値**: 成功なら `NULL`。失敗なら失敗コードのエンベロープ（`LOCKED`・`PIN_INVALID`・`PIN_NOT_SET`）。
+- **処理**: (1)`private.admin_pin` の唯一の行を `FOR UPDATE` で取得（同時実行を直列化し、並列リクエストで失敗回数のカウントを回避されないようにする）。行が無ければ `PIN_NOT_SET`。(2)`locked_until > now()` なら `LOCKED`（`retry_after_seconds` は残り秒の切り上げ。ロック中は正しいPINでも拒否）。(3)`pin_hash = crypt(coalesce(p_pin,''), pin_hash)` なら `failed_count = 0` に更新して `NULL`。(4)不一致なら `failed_count + 1`。5以上になれば `locked_until = now() + interval '60 seconds'`・`failed_count = 0` に更新して `LOCKED`、未満なら `PIN_INVALID`（`remaining_attempts = 5 − failed_count`）。
+- **副作用**: `private.admin_pin` の更新（失敗回数・ロック時刻）。呼び出し元トランザクションがコミットされることで永続化されるため、失敗時も呼び出し元は例外を投げずに戻り値で返す。
+- **例外**: なし（想定外のみ）。
+- **依存**: `pgcrypto`（`crypt`）、`private.admin_pin`。
+- **テスト観点（pgTAP・実DB）**: 正PIN・誤PIN・4回失敗後の正PIN（カウントリセット）・5回失敗でロック・ロック中の正PIN拒否・60秒経過後の復帰・`NULL`・空文字・行なし。**ロック設定値は 5回／60秒（system-requirements.md 4.1）**。
+
+### 2. `private.set_admin_pin(p_pin text) returns void`
+- **役割**: 運営PINの初期設定・変更。**SQL Editorで開発者が手動実行する**（PINもこの関数を呼ぶSQLもリポジトリに入れない。UR-022）。
+- **引数**: `p_pin`（8〜64文字、制御文字なし。違反は `raise exception`＝手動実行のため例外でよい）。
+- **処理**: `pin_hash = crypt(p_pin, gen_salt('bf', 10))`（bcrypt。コスト10は検証1回あたり約0.1秒でブルートフォースを遅くしつつ運営操作の遅延を許容範囲に保つ値。AI判断）で唯一の行を `INSERT ... ON CONFLICT DO UPDATE`。`failed_count = 0`、`locked_until = NULL`。
+- **副作用**: `private.admin_pin` の更新。**例外**: 形式違反。**依存**: `pgcrypto`。
+- **権限**: 実行権限は `postgres` ロールのみ（`anon`・`authenticated` に付与しない）。**テスト観点**: 形式違反の拒否、再設定でロック解除。
+
+### 3. `private.touch_event(p_event_id uuid, p_matches_changed boolean) returns void`
+- **役割**: Realtimeの通知源（revision方式）。`events.revision = revision + 1`、`updated_at = now()`、`p_matches_changed` が真なら `matches_updated_at = now()`。
+- **副作用**: `events` の更新1行（Realtimeに1メッセージ）。**例外**: なし。**テスト観点**: 各運営RPCの成功時に revision が+1されること（失敗時は増えないこと）。
+
+### 4. `private.name_issue(p_text text, p_max int, p_kind text) returns text`
+- **役割**: 名称検証。`p_kind` は `'player'`・`'team'`・`'event'`。**戻り値**: 問題なし→`NULL`、あり→`REQUIRED`（空）/`TOO_LONG`/`INVALID_CHAR`/`RESERVED_WORD`（playerで `OPEN`）。`player` のみ区切り文字（`・`・`/`・`,`・`、`）を `INVALID_CHAR` とする。
+- **処理**: `p_text IS NULL` または前後空白除去後が空なら `REQUIRED`、`char_length(p_text) > p_max` なら `TOO_LONG`、禁止文字（制御文字・書式文字・行/段落区切り・`<`・`>`）を含めば `INVALID_CHAR`。
+- **副作用/例外**: なし（`IMMUTABLE`）。**テスト観点**: 境界（20/21文字）・絵文字（コードポイント数）・`＜`（全角）・`OPEN`の表記揺れ。
+
+### 5. `public.get_snapshot(p_event_id uuid default null) returns jsonb`
+- **役割**: 閲覧・運営の整合した読み取り（`EventRepository.loadCurrent/loadById`・`MatchTableRepository.findByEventId` が使用）。
+- **権限**: `SECURITY INVOKER`（呼び出し元の権限＝公開キーでRLSのSELECTポリシーが適用される。書き込み権限を持たない）、`STABLE`、`set search_path = ''`。
+- **戻り値**: `{ "api_version": 1, "current_event_id": uuid|null, "event": {...}|null, "roster": {"team1": [...], "team2": [...]}, "matches": [...] }`。契約の詳細は infra-interface-design.md 2.5。`p_event_id` がnullなら現在イベント（`app_state.current_event_id`）。該当なしは `event: null`。
+- **処理**: 単一のSQL文（CTE）で `events`・`roster_members`・`matches` を読む（同一スナップショットで整合）。
+- **副作用**: なし。**例外**: なし。**テスト観点**: 現在イベント未選択、試合表なし、名簿なし、整列順（名簿は登録順、試合はラウンド・コート順）、公開キーで呼べること。
+
+### 6〜15. 運営RPC（共通: `SECURITY DEFINER`・先頭で `check_pin`・戻りはエンベロープ）
+
+| RPC | 引数（`p_pin` は先頭） | 検証（失敗は `VALIDATION`/他コード） | 書き込み | 成功時の戻り（`ok:true` に追加） |
+|---|---|---|---|---|
+| `admin_verify_pin` | `p_pin text` | なし（`check_pin` のみ） | なし（失敗回数のみ更新） | なし |
+| `admin_create_event` | `p_event_id uuid`、`p_name text` | イベント名（1〜40）。`p_event_id` が既存なら何もせず成功（冪等） | `events` に1行（名前・既定設定: 19:25・8分・6面・チーム名「チームA」「チームB」・現在ラウンド0・revision=1） | `event_id` |
+| `admin_set_current_event` | `p_event_id uuid` | イベント存在（`NOT_FOUND`） | `app_state.current_event_id`・revision+1・updated_at | なし |
+| `admin_update_event_settings` | `p_event_id uuid`、`p_name text`、`p_team1_name text`、`p_team2_name text`、`p_start_time text`（`HH:MM`）、`p_match_minutes int`、`p_court_count int` | 名前（1〜40）、チーム名（各1〜20）、開始時刻（`^([01][0-9]\|2[0-3]):[0-5][0-9]$`）、試合の長さ（1〜60）、コート数（1〜6）。**全欄の問題を `issues` にまとめて返す**。使用中コートがコート数を超えるなら `COURT_IN_USE` | `events` の該当列。`touch_event(false)` | なし |
+| `admin_replace_roster` | `p_event_id uuid`、`p_team1 text[]`、`p_team2 text[]` | 各チーム50名以内、各名前（1〜20・player規則）、名簿全体で重複なし（`DUPLICATE`）。空配列は許可 | `roster_members` を当該イベント分削除→挿入（順序を保持）。`touch_event(false)` | なし |
+| `admin_set_current_round` | `p_event_id uuid`、`p_round int` | `0 ≤ p_round ≤ events.round_count`（`ROUND_OUT_OF_RANGE`） | `events.current_round`。`touch_event(false)` | なし |
+| `admin_replace_match_table` | `p_event_id uuid`、`p_matches jsonb`（`[{round, court, slots:[s1,s2,s3,s4]}]`、各 `s` は文字列またはnull=OPEN） | 配列は1〜180件（0件は拒否）。`round` は1〜30の整数、`court` は `A`〜`F` かつイベントのコート数以内、同一ラウンドで `court` 重複なし、ラウンドは1から欠番なし、`slots` は長さ4・名前はplayer規則 | `matches` を当該イベント分削除→挿入。`events.round_count` を最大ラウンドに更新。`current_round > round_count` なら `current_round = 0`。`touch_event(true)` | `round_count`、`current_round_reset: boolean` |
+| `admin_rename_slot` | `p_event_id uuid`、`p_round int`、`p_court text`、`p_position int`（0〜3）、`p_name text` | 位置0〜3、名前（player規則）。枠が無ければ `NOT_FOUND` | 該当列（`slot_p1a`/`p1b`/`p2a`/`p2b`）。`touch_event(true)` | なし |
+| `admin_open_slot` | `p_event_id uuid`、`p_round`、`p_court`、`p_position` | 同上（名前なし）。すでにOPENなら成功（冪等） | 該当列をNULLに。`touch_event(true)` | なし |
+| `admin_assign_rest_player` | `p_event_id uuid`、`p_round`、`p_court`、`p_position`、`p_name text` | 枠が無ければ `NOT_FOUND`。**枠が既に `p_name` なら成功（冪等）**。枠がOPENでなければ `SLOT_NOT_OPEN`。`p_name` が名簿に無い、またはそのラウンドの他の枠に既にあれば `NOT_REST_PLAYER` | 該当列に `p_name`。`touch_event(true)` | なし |
+
+- **副作用（共通）**: 上記の書き込み。成功時のみ `events.revision` が進みRealtimeに1メッセージが流れる。失敗時（エンベロープで `ok:false`）は何も書き込まない（`PIN_INVALID`/`LOCKED` の場合は `private.admin_pin` のみ更新）。
+- **例外（共通）**: 想定外の異常（型不一致で引数が受け取れない等。PostgRESTがHTTP 400を返す）のみ。クライアントは `UNEXPECTED` として扱う。
+- **依存**: `private.check_pin`・`private.touch_event`・`private.name_issue`、テーブル（`events`・`roster_members`・`matches`・`app_state`）。
+- **テスト観点（pgTAP・実DB。許可と拒否の両方）**: (a)公開キー相当のロール（`anon`）で全テーブルに INSERT/UPDATE/DELETE が拒否される（UC-038）。(b)PINなし・誤PINで全運営RPCが `PIN_INVALID` を返し何も書き込まない。(c)正PINで各RPCが成功し、revisionが+1される。(d)`admin_replace_match_table` の途中失敗で旧データが残る（原子性）、同じ試合表を2回送って結果が同じ（冪等）。(e)競合: 先に割り当てた枠への割当が `SLOT_NOT_OPEN`。(f)`anon` が `private` スキーマの関数・テーブルに到達できない。

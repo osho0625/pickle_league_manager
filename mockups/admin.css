@@ -1,0 +1,28 @@
+/* 運営ページ用の追加スタイル（モック）。 */
+.ahdr{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--line);padding:10px 16px}
+.ahdr .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ahdr .ev{font-weight:700;font-size:18px;border:2px solid var(--ctl);border-radius:10px;min-height:44px;padding:6px 12px;background:var(--surface);color:var(--text);font-family:inherit}
+.ahdr .st{font-size:14px;color:var(--sub);margin-top:4px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--surface);border-top:2px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabbar a{flex:1;text-align:center;min-height:56px;padding:6px 0;color:var(--text);text-decoration:none;font-size:15px;font-weight:700}
+.tabbar a b{display:block;font-size:20px}
+.tabbar a.on{background:var(--accent);color:var(--bg)}
+.field{margin:12px 0}
+.field label{display:block;font-weight:700;margin-bottom:4px}
+input,textarea,select{width:100%;min-height:48px;background:var(--bg);color:var(--text);border:2px solid var(--ctl);border-radius:10px;padding:8px 12px;font:inherit}
+textarea{min-height:120px}
+.big{text-align:center;font-size:72px;font-weight:800;line-height:1.1;margin:8px 0 0}
+.bigt{text-align:center;font-size:24px;font-weight:700;margin-bottom:12px}
+.two{display:flex;gap:12px}
+.two .btn{min-height:72px;font-size:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-width:48px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--ctl);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-weight:700;padding:0 10px}
+.chip.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.chip.open{color:var(--warn);border-color:var(--warn)}
+.slots{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));background:var(--surface);border:2px solid var(--accent);border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+.dlg{background:var(--surface);border:3px solid var(--line);border-radius:16px;padding:16px;margin:16px 0}
+.sheet-note{font-size:14px;color:var(--sub);margin:4px 0 12px}
+table.pv{border-collapse:collapse;width:100%;font-size:16px}
+table.pv th,table.pv td{border:1px solid var(--line);padding:6px 8px;text-align:left}
+.qr{width:280px;height:280px;margin:12px auto;background:#fff;display:grid;place-items:center;color:#000;font-weight:700;border:12px solid #fff}

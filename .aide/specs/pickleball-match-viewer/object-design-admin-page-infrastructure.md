@@ -1,0 +1,126 @@
+# インフラ層オブジェクト設計（運営固有）: admin-page
+
+> 本書は設計WFフェーズ8の内側処理3（object-designer-prompt.md, mode: phase8_infrastructure, 対象成果物: admin-page）の手順をオーケストレータが代行して作成した。判断はAIが安全側で行い「AI判断」と明記する。
+> 配置先（確定はphase10）: `src/infrastructure/admin/`。依存先: アプリケーション層のポート（object-design-admin-page-application.md）、ドメイン層、共通インフラ層（`SupabaseErrorTranslator`）。
+> 準拠するプラットフォーム規定構成: Vite（TypeScript, vanilla-ts）、`admin/index.html` エントリ。**SheetJS は運営ページでのみ動的 import する**（閲覧ページのバンドルへ混入させない。dev-environment.md 5章: `vendor/sheetjs/xlsx.mini.min.js`）。
+
+## 設計方針
+
+- 責務: PIN付きRPCの呼び出し、sessionStorageでのPIN保持、SheetJSによるCSV/xlsx解析（Shift_JIS再読込を含む）。supabase-js・SheetJS・Web Storageに直接触れるのはこの層だけ。
+- 接続と変換の分離: 接続を伴うクラス（`SupabaseAdminCommandGateway`・`SheetJsMatchTableFileParser` のSheetJS呼び出し部分・`SessionStorageAdminPinStore`）と、純粋な変換・判定のクラス（`AdminRpcPayloadSerializer`・`AdminRpcResultMapper`・`ImportTextDecoder`・`ImportHeaderResolver`）を分ける。変換・判定は外部サービスなしで単体試験できる。
+- エラー: supabase-jsのエラーはユーザー向けの分類（PIN無効・ロック中・通信エラー）に変換してアプリケーション層へ返す（system-requirements.md 6.4）。ゲートウェイは例外を送出せず `GatewayResult` で返す（ポート契約）。
+- PIN: ログ・例外メッセージ・エラーの `cause` に含めない（UR-022）。`redactSecrets` を通したメッセージのみをログに出す。
+- 設計時の考慮事項: (1)仕様拡張: 取込形式の追加は `MatchTableFileParser` の実装追加で対応。操作の追加は RPC＋ゲートウェイメソッドの追加。(2)GoF: ファイル解析は Adapter（SheetJSの出力を共通の行配列へ正規化）／Strategy（差し替え可能なパーサー）。
+
+## クラス一覧
+
+| クラス | 責務（1文） | 実装するポート／種別 | 依存（コンストラクタ引数） |
+|---|---|---|---|
+| `SupabaseAdminCommandGateway` | PIN付きRPCを呼び出し、結果を `GatewayResult` で返す | `AdminCommandGateway` | `client: SupabaseClient`、`serializer`、`resultMapper`、`translator: SupabaseErrorTranslator`、`logger`、`options: {requestTimeoutMs: number}` |
+| `AdminRpcPayloadSerializer` | ドメインオブジェクトをRPC引数のJSONへ変換する（純粋） | 変換 | なし |
+| `AdminRpcResultMapper` | RPCの戻り（jsonb）を `GatewayResult` に変換・検証する（純粋） | 変換 | なし |
+| `SessionStorageAdminPinStore` | PINをタブ内のsessionStorageにのみ保持する | `AdminPinStore` | `storage: Storage \| null`、`logger` |
+| `SheetJsMatchTableFileParser` | CSV/xlsxを共通の行配列へ解析する | `MatchTableFileParser` | `loadSheetJs: () => Promise<SheetJsModule>`（動的import）、`decoder: ImportTextDecoder`、`headerResolver: ImportHeaderResolver`、`options: {maxBytes: number}`、`logger` |
+| `ImportTextDecoder` | CSVのバイト列をUTF-8、だめならShift_JISで文字列化する（純粋） | 変換 | なし（`TextDecoder` は標準API） |
+| `ImportHeaderResolver` | ヘッダー行から必須4列の位置を決める（純粋） | 変換 | なし |
+
+## `SupabaseAdminCommandGateway`
+
+- 役割: `AdminCommandGateway` の具象。各メソッドは `client.rpc('<関数名>', <引数>)` を1回呼ぶ。RPCの引数・戻り値・エラーコードの契約は infra-interface-design.md 1章に定義する。
+- 呼び出し規約: すべてのRPCは先頭引数に `p_pin` を取る。サービス層から渡された `pin` を引数に入れる以外にPINを扱わない。タイムアウトは `AbortSignal.timeout(requestTimeoutMs)`（既定15000ms。bcrypt検証を含むため読み取りより長く設定。AI判断）。
+- メソッドとRPCの対応（全10メソッド。引数・戻りの詳細は infra-interface-design.md 1.2）:
+
+| メソッド | 呼び出すRPC | 渡す引数（ドメイン→JSON） | 結果の変換 |
+|---|---|---|---|
+| `verifyPin(pin)` | `admin_verify_pin` | `p_pin` | `ok` |
+| `createEvent(pin, eventId, name)` | `admin_create_event` | `p_event_id`、`p_name` | `ok` |
+| `setCurrentEvent(pin, eventId)` | `admin_set_current_event` | `p_event_id` | `ok` |
+| `updateEventSettings(pin, event)` | `admin_update_event_settings` | `p_event_id`、`p_name`、`p_team1_name`、`p_team2_name`、`p_start_time`（`HH:MM`）、`p_match_minutes`、`p_court_count` | `ok` |
+| `replaceRoster(pin, eventId, roster)` | `admin_replace_roster` | `p_event_id`、`p_team1`（名前配列）、`p_team2` | `ok` |
+| `setCurrentRound(pin, eventId, round)` | `admin_set_current_round` | `p_event_id`、`p_round`（0=未開始） | `ok` |
+| `replaceMatchTable(pin, eventId, table)` | `admin_replace_match_table` | `p_event_id`、`p_matches`（`serializer.matches(table)`） | `{ roundCount, currentRoundReset }` |
+| `renameSlot(pin, eventId, ref, name)` | `admin_rename_slot` | `p_event_id`、`p_round`、`p_court`、`p_position`、`p_name` | `ok` |
+| `openSlot(pin, eventId, ref)` | `admin_open_slot` | `p_event_id`、`p_round`、`p_court`、`p_position` | `ok` |
+| `assignRestPlayer(pin, eventId, ref, name)` | `admin_assign_rest_player` | 同上＋`p_name` | `ok` |
+
+- 処理の共通手順: (1)引数を `serializer` で変換→(2)`client.rpc(...)` 実行→(3)`error` あり（HTTP/通信）なら `translator.translate` の `DataAccessError.kind` を `COMMUNICATION`（Communication）・`TIMEOUT`（Timeout）・`SERVICE_UNAVAILABLE`（ServiceUnavailable）・`UNEXPECTED`（その他）の `GatewayResult` に変換→(4)`error` なしなら `resultMapper.toResult(data)`。想定外の例外も捕捉して `UNEXPECTED`。
+- 書き込み結果が不明になる場合（タイムアウト・通信断）: 書き込みが実行済みかどうか分からない。呼び出し側（プレゼンテーション層）は、通信系エラーのあと必ず `AdminWorkspace.reload()` で最新を再取得してから再操作させる。各RPCは同じ操作の再送で結果が変わらない（冪等）ように設計する（infra-interface-design.md 1.1）。
+
+## `AdminRpcPayloadSerializer`（純粋）
+
+| メソッド | 引数 | 戻り値 | 処理 |
+|---|---|---|---|
+| `matches` | `(table: MatchTable)` | `{round: number; court: string; slots: (string \| null)[]}[]` | 各 `Match` を `{round: 数値, court: 'A'〜'F', slots: [pair1の2枠, pair2の2枠]}` に変換。OPEN枠は `null`。ラウンド・コート順 |
+| `roster` | `(roster: Roster)` | `{team1: string[]; team2: string[]}` | 名前配列（名簿順） |
+| `event` | `(event: Event)` | 設定保存RPC用のフラットな引数 | `startTime` は `HH:MM` 形式 |
+
+- 逆方向（DB→ドメイン）は共通インフラ層 `SnapshotMapper`。この2つのJSON形式は infra-interface-design.md 2.5・4.2 で同一に定義し、往復で同じ試合表になることを試験する（Undoの復元がここに依存する）。
+
+## `AdminRpcResultMapper`（純粋）
+
+- `toResult<T>(data: unknown, pick: (data) => T): GatewayResult<T>`: RPCの戻りjsonbが `{ok: true, ...}` なら `pick` で値を取り出して `ok:true`。`{ok: false, code, remaining_attempts?, retry_after_seconds?, issues?}` なら `ok:false` に変換（`code` が `GatewayErrorCode` に無ければ `UNEXPECTED`）。`data` の形が想定外なら `UNEXPECTED`。値・例外にPINを含めない。
+
+## `SessionStorageAdminPinStore`
+
+- 役割: PINをタブ内のみ（`sessionStorage`）に保持する。タブを閉じると破棄される。`localStorage` は使わない（端末に残さないため。UR-022・UC-013）。
+- 設定値: キー名 `pickle.admin.pin.v1`。
+- パブリックメソッド:
+
+| メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
+|---|---|---|---|---|---|
+| `load` | `()` | `string \| null` | `storage` がnullまたは未保存ならnull | なし | なし（捕捉してnull。WARNING） |
+| `save` | `(pin: string)` | `boolean` | 保存。成功でtrue、保存領域が使えない場合はfalse（下記注のとおり `AdminSession` はメモリにも保持するため、失敗してもログイン状態は維持される） | sessionStorage書込 | なし |
+| `clear` | `()` | `void` | 削除 | 削除 | なし |
+
+- 注（AI判断・`AdminSession` との整合）: `save` が失敗（プライベートモード等）した場合に備え、`AdminSession` は `LoggedIn` のあいだメモリ上にもPINを保持する設計とする（`requirePin` はメモリ値を返す）。`restore`（再読込）はストアのみが頼りなので、保存失敗時はリロードで再ログインが必要になる。object-design-admin-page-application.md の `AdminSession` はこの前提で実装する。
+- sessionStorageのXSSリスク: 同一オリジンのスクリプトにはPINが読める。本アプリは第三者スクリプトを読み込まず、動的文字列は `textContent` のみで描画する（function-spec-admin-page.md）ことで緩和する。リスクは「PINが盗まれてもRPC側のロックと運営PIN変更（SQL Editor）で回復できる」ことを許容する（企画書R1・R2の受容範囲。AI判断）。
+
+## `SheetJsMatchTableFileParser`
+
+- 役割: CSV・xlsxを、`RawMatchRow[]` へ正規化する。内容の妥当性（ラウンドの値・名前など）は検証しない（ドメインの `MatchTableImportValidator` の責務）。
+- 解析手順（`parse(input)`）:
+  1. サイズ検証: `bytes.byteLength > maxBytes`（既定1,048,576＝1MB。想定ファイルは数KB。AI判断）→ `{ok:false, issues:[FILE_TOO_LARGE]}`。
+  2. 形式判定: 拡張子 `.csv`/`.xlsx`（大文字小文字を区別しない）以外、または `.xlsx` で先頭が `PK\x03\x04`（zip）でない場合は `FILE_UNSUPPORTED`（`.xls` は対象外とする。要件はCSV・xlsx）。
+  3. CSV: `decoder.decode(bytes)`（UTF-8（BOM除去）→不正ならShift_JIS）で文字列化。両方失敗または置換文字（U+FFFD）を含む場合は `ENCODING_SUSPECT`。`XLSX.read(text, {type: 'string'})` で解析。
+  4. xlsx: `XLSX.read(bytes, {type: 'array'})`。先頭シートのみを使う。
+  5. 共通: `XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false, blankrows: false, defval: ''})` で行配列（文字列）に変換。先頭行をヘッダーとして `headerResolver.resolve` で4列の位置を決め、欠落列があれば列ごとに `MISSING_COLUMN`（`column` 付き）を返して終了（回復不能。UC-015 AF-3）。
+  6. 2行目以降を `RawMatchRow{rowNumber: 実際の行番号（ヘッダー=1）, round, court, pair1, pair2}` に変換。全セルが空の行は読み飛ばす。
+  7. 戻り値 `{ok:true, rows, detectedEncoding}`。
+- 例外: 送出しない。SheetJSの読み込み失敗（`loadSheetJs` の拒否）・解析例外は `FILE_UNSUPPORTED`（内容が壊れている）として返し、ERRORログ（ファイル名は出さない）。
+- 動的読み込み: `loadSheetJs` は `main` が `() => import('../../vendor/sheetjs/xlsx.mini.min.js')` を渡す（パスは phase10 で確定）。初回の解析時に初めて読み込む（運営ページの初期表示を軽くする）。`mini` ビルドでCSV・xlsxが読めることは実装WFで確認し、不足なら `full` ビルドに切り替える（tech-investigation/xlsx-import-library.md の推奨に従う。差し替えは `loadSheetJs` のみで済む）。
+
+### `ImportTextDecoder`（純粋）
+- `decode(bytes: ArrayBuffer): { text: string; encoding: 'UTF-8' \| 'Shift_JIS' } \| null`: `new TextDecoder('utf-8', {fatal: true})` で試行。BOM（U+FEFF）は除去。失敗したら `new TextDecoder('shift_jis')`。結果に U+FFFD を含めば null（`ENCODING_SUSPECT`）。例外は捕捉してnull。
+
+### `ImportHeaderResolver`（純粋）
+- `resolve(headerRow: string[]): { ok: true; index: {round: number; court: number; pair1: number; pair2: number} } \| { ok: false; missing: string[] }`: 各セルをNFKC・前後空白除去・空白除去して `ラウンド`・`コート`・`ペア1`・`ペア2`（`ペア１` は NFKC で `ペア1`）と照合。重複列は最初のものを採用。順序は問わない。
+
+## 技術的実装情報
+
+| カテゴリ | 内容 |
+|---|---|
+| 外部ライブラリ使用方法 | SheetJS Community Edition 0.20.3（`vendor/sheetjs/xlsx.mini.min.js` を動的import）。使用API: `read`・`utils.sheet_to_json`。supabase-js v2: `rpc`・`abortSignal`。Web標準: `TextDecoder`・`sessionStorage` |
+| API呼び出し手順 | RPC（`/rest/v1/rpc/<関数名>`、公開キーで実行、先頭引数にPIN）。戻りはjsonb |
+| データ変換ルール | 取込: ファイル→行配列（本層）→`RawMatchRow[]`→検証（ドメイン）。保存: `MatchTable`→`serializer.matches`→RPC |
+| エラーハンドリング方針 | ゲートウェイは例外を出さず `GatewayResult`。通信系は結果不明として再取得を促す。パーサーは `ParseOutcome` の issues で返す |
+| リトライ・タイムアウト | ゲートウェイ内ではリトライしない（書き込みの再送は利用者の再操作＝冪等なRPC）。タイムアウト15秒 |
+| 技術調査結果 | SheetJS: npm版0.18.5は古く既知の問題があるためCDN配布の0.20.3をvendor化、ライセンスApache-2.0（LICENSE同梱）、miniは約273KB、CSV・xlsxを同一ライブラリで読める。Shift_JIS CSVは公式資料で確認できず、`TextDecoder('shift_jis')` による再読込を実装し実ファイルで検証する（実装WF）。PIN保護は pgcrypto の `crypt`・失敗ロックを用いたRPC方式（tech-investigation/admin-pin-protection.md） |
+| 参考ドキュメント（URL） | https://docs.sheetjs.com/docs/getting-started/installation/frameworks 、 https://github.com/SheetJS/sheetjs 、 https://supabase.com/docs/guides/database/functions 、 https://www.postgresql.org/docs/current/pgcrypto.html （企画WF tech-investigation で参照済み） |
+| 未確認事項 | `xlsx.mini.min.js` の `read` がCSV文字列（`type:'string'`）を扱えること、`TextDecoder('shift_jis')` のブラウザ対応（iOS Safari含む）は実装WFで確認する |
+
+## 依存関係とレイヤー規則
+
+- 依存先: アプリケーション層のポート、ドメイン層、共通インフラ層（`SupabaseErrorTranslator`）、共通関数（`Logger`・`redactSecrets`）。依存元: 運営ページの `main` のみ。
+- 禁止: アプリケーション層・プレゼンテーション層の具象への依存、viewer-page 側コードへの依存。QRコード生成（qrcode）はこの層に含めない（UI専用のためプレゼンテーション層の関数。layered-architecture.md）。
+
+## 品質基準チェック
+
+| 基準 | 結果 |
+|---|---|
+| S | 呼び出し（Gateway）／変換（Serializer・ResultMapper）／保持（PinStore）／解析（Parser）／文字コード（Decoder）／ヘッダー（Resolver）に分離 |
+| O | 取込形式・RPCの追加は実装クラス／メソッドの追加で対応 |
+| L | ポート契約（例外を出さず結果で返す）を守る |
+| I | `AdminCommandGateway` は操作単位のメソッド。パーサーは1メソッド |
+| D | 上位はポートに依存、具象は `main` で注入。SheetJSは `loadSheetJs` 経由で注入し、ライブラリの型を外へ出さない |
+| テスタビリティ | 変換・判定は純粋でモック不要。ゲートウェイは試験用Supabaseの実RPC（許可・拒否の両方）、パーサーは実SheetJS・実Excel保存CSV（Shift_JIS）・実xlsxで試験。sessionStorageは実ブラウザ。ダミー不使用 |
+| 外部連携の記載 | 技術調査結果・参考ドキュメントURL（4件）を記載 |

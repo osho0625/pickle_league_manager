@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A-SETTINGS 試合設定（モック）</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="admin.css"></head>
+<body><div class="app">
+<header class="ahdr"><div class="row"><a class="ev" href="admin-events.html">2026秋 交流戦 ▼</a></div><div class="st">今ここ: R3 19:41 ・ 試合表更新 19:12</div></header>
+<main class="main">
+<h1>試合設定</h1>
+<div class="field"><label>イベント名</label><input value="2026秋 交流戦"></div>
+<div class="two"><div class="field" style="flex:1"><label class="t1">チーム名 1</label><input value="BAY"></div><div class="field" style="flex:1"><label class="t2">チーム名 2</label><input value="KPC"></div></div>
+<div class="two"><div class="field" style="flex:1"><label>開始時刻</label><input type="time" value="19:25"></div><div class="field" style="flex:1"><label>1試合の長さ（分）</label><input type="number" value="8"></div></div>
+<div class="field"><label>コート数（1〜6。A〜F）</label><input type="number" value="6"></div>
+<p class="err" role="alert">コート数は、取込済みの試合表で使っているコート数（6）以上にしてください</p>
+<section class="card"><h3>時刻プレビュー</h3><p style="margin:0" class="mono">R1 19:25 / R2 19:33 / R3 19:41 / R4 19:49 …</p></section>
+<div class="field"><label>名簿 BAY（1行1名）</label><textarea>山田 太郎
+田中 花子
+佐藤 一郎</textarea><p class="sheet-note">表示名（ニックネーム可）の使用をおすすめします</p></div>
+<div class="field"><label>名簿 KPC（1行1名）</label><textarea>中村 五郎
+小林 六子</textarea></div>
+<p class="warn">試合表に登場する名前が名簿にありません（保存はできます）</p>
+<button class="btn">保存</button>
+<div class="dlg" role="dialog"><b>DLG-8 未保存変更確認（表示例）</b><p>保存していない変更があります。</p><div class="two"><button class="btn sec" style="min-height:56px;font-size:18px;border-color:var(--accent)">とどまる</button><button class="btn danger" style="min-height:56px;font-size:18px">破棄して移動</button></div></div>
+</main>
+<nav class="tabbar"><a href="admin-progress.html"><b>▶</b>進行</a><a href="admin-edit.html"><b>✎</b>編集</a><a href="admin-import.html"><b>⇪</b>取込</a><a class="on" href="admin-settings.html"><b>⚙</b>設定</a><a href="admin-share.html"><b>▣</b>共有</a></nav>
+</div></body></html>

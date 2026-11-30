@@ -1,0 +1,610 @@
+# プログラム構成: pickleball-match-viewer
+
+> 本書は設計WFフェーズ10（fs-design-phase10-program）で、program-structure-design (aide-powers skill) の create モードと program-structure-designer-prompt.md（mode: phase10）の手順に従い作成した。サブエージェントを起動できない実行環境のため、オーケストレータが手順を代行した。ユーザーの事前承認指示「確認は不要。最後まで回し切ること」に基づき、判断はAIが安全側（堅実・ルール準拠・YAGNI）で行い、「AI判断」として理由を明記する。
+> プロジェクトルート: `pickle_league_manager/`（リポジトリのルート）。以下のパスはすべてこのルートからの相対パス。
+> 用語の補足（ユーザーのプログラミング軸が3のため）: **Vitest**＝テストを実行するツール。**ESLint**＝コードの書き方・import先の違反を自動で検出するツール。**CI**＝GitHub上でビルド・検査・公開を自動実行する仕組み。**コンポジションルート**＝部品（クラス）を組み立てる唯一の場所（各ページの `main.ts`）。
+
+## 0. 設計方針とAI判断の一覧
+
+| # | 判断 | 理由 |
+|---|---|---|
+| 1 | 構成は layered-architecture.md の4層（presentation／application／domain／infrastructure）を `src/` 直下のトップレベルフォルダにそのまま反映し、共通の純粋関数を `src/shared/` に置く | 確定判定表の「配置先（候補）」（`src/domain/`・`src/infrastructure/`・`src/shared/`・`src/{層}/viewer`・`src/{層}/admin`）を踏襲する。Viteは `src/` 内のフォルダ構成に制約を課さない（tech-references/vite-multi-page-structure.md） |
+| 2 | Viteのマルチページ構成に従い、ルートの `index.html`（閲覧ページ）と `admin/index.html`（運営ページ）を2つのエントリにする。`admin/` にはHTMLのみを置き、コードは `src/presentation/admin/` に置く | Vite公式のマルチページ構成。`base=/pickle_league_manager/`（GitHub Pages）。閲覧ページのバンドルに運営用ライブラリを含めない（system-architecture.md 設計判断） |
+| 3 | ファイル名は小文字のケバブケース（例: `next-match-finder.ts`）、クラス・型はパスカルケース、関数・変数はキャメルケース | TypeScript/JavaScript の標準的な命名（program-structure-design スキルの「キャメルケース or ケバブケース」）。OSの大文字小文字の違い（Windows開発・Linux CI）による不具合を避ける |
+| 4 | 1ファイル1クラスを基本とする。小さな型・例外・値の入れ物（`SyncModel`、`DomainError` 群 等）は、所有する主クラスまたは主題が同じファイルにまとめる | スキルの「小さなヘルパークラスは例外」「1ファイル200行以下」に従う |
+| 5 | 層をまたぐimportはパス別名 `@/`（= `src/`）で書く。同じフォルダ内は `./`。`../` は禁止 | 禁止importをESLintで機械的に検出するため（相対パスの `../` だと層の判定が難しい）。別名は `tsconfig.json`・`vite.config.ts`・`vitest.config.ts` に同じ設定を入れる |
+| 6 | importの依存方向は ESLint の `no-restricted-imports` 等で静的に検査する（phase7申し送り5の決定）。ESLintは本設計で採用を確定する（dev-environment.md 6章の「実装WFで導入判断」は、ゲート4の整合確認で本決定に合わせて更新済み） | 層の依存方向を設計書だけでなく自動検査で守る必要がある。追加プラグインを使わず標準ルールのみで足りる（YAGNI） |
+| 7 | テストは Vitest。`tests/` を `src/` と同じ構造にし、種類を拡張子で分ける（`*.test.ts`＝単体、`*.integration.test.ts`＝試験用Supabaseの実サービス、`*.browser.test.ts`＝実ブラウザ） | 外部連携はダミー禁止・実サービス試験が第一（layered-architecture.md 外部連携の試験方針）。localStorage・sessionStorage・visibilitychange・DOM・TextDecoder・SheetJSは実ブラウザで試験する |
+| 8 | 試験用Supabaseの接続情報・試験用PINは、開発者のローカルの `.env.test.local` のみに置く。CI（GitHub Actions）には渡さず、`*.integration.test.ts` はCIで実行しない | UR-022（PINをリポジトリ・Actions Secretsに置かない）と整合。CIは単体テスト・型検査・ESLint・ビルド・秘密情報検査を実行する |
+| 9 | DBマイグレーションはCIで自動適用しない（開発者が手動で `supabase db push`）。`supabase/` はViteのビルド対象外 | infra-interface-design.md 2.3の決定（DB先→フロントの順序、本番DBの資格情報をCIに渡さない） |
+| 10 | SheetJSは `vendor/sheetjs/` にvendoring（npmから入れない）し、`@vendor/` 別名で運営ページの `main.ts` からのみ動的importする | dev-environment.md 5章。閲覧ページのバンドルに混入させない |
+
+## 1. フォルダ構成ツリー（全ファイル）
+
+実装コード・テスト・設定を含む。`.aide/`（設計書）、`.git/`、`node_modules/`、`dist/` は除く。ファイル名の末尾コメントは、対応する設計書の記号（`class`＝クラス、`fn`＝関数、`type`＝型）。
+
+```
+pickle_league_manager/
+├── index.html                         閲覧ページのエントリ（main.ts を読み込む）
+├── admin/
+│   └── index.html                     運営ページのエントリ（HTMLのみ。コードは置かない）
+├── src/
+│   ├── vite-env.d.ts                  Viteの型・環境変数 VITE_* の型宣言
+│   ├── types/
+│   │   └── vendor-sheetjs.d.ts        @vendor/sheetjs/xlsx.mini.min.js の型宣言
+│   ├── shared/                        共通の純粋関数（どの層からも利用可。domain は利用しない）
+│   │   ├── connection-config.ts       readConnectionConfig / ConfigurationError / SupabaseConnectionConfig
+│   │   ├── format-clock.ts            formatClock
+│   │   ├── log-format.ts              formatLogLine / redactSecrets
+│   │   ├── log-level.ts               resolveLogLevel / LogLevel
+│   │   └── logger.ts                  createLogger / Logger / LogSink
+│   ├── domain/                        ドメイン層（他の層・DOM・ライブラリに依存しない）
+│   │   ├── errors/
+│   │   │   ├── domain-errors.ts       DomainError / DomainValidationError / SlotNotFoundError / SlotNotOpenError / NotRestPlayerError / CourtInUseError / RoundOutOfRangeError
+│   │   │   └── data-access-error.ts   DataAccessError
+│   │   ├── common/
+│   │   │   ├── result.ts              Result<T,E>
+│   │   │   ├── validation-issue.ts    ValidationIssue
+│   │   │   └── text-rules.ts          normalizeText / countCodePoints / hasForbiddenChar（ドメイン内部用）
+│   │   ├── names/
+│   │   │   ├── event-id.ts            EventId
+│   │   │   ├── player-name.ts         PlayerName
+│   │   │   ├── team-name.ts           TeamName
+│   │   │   ├── team-names.ts          TeamNames
+│   │   │   └── event-name.ts          EventName
+│   │   ├── schedule/
+│   │   │   ├── time-of-day.ts         TimeOfDay
+│   │   │   ├── event-settings.ts      EventSettings
+│   │   │   ├── round-number.ts        RoundNumber
+│   │   │   ├── current-round.ts       CurrentRound
+│   │   │   ├── court-id.ts            CourtId
+│   │   │   └── round-schedule.ts      RoundSchedule
+│   │   ├── match-table/
+│   │   │   ├── slot.ts                Slot
+│   │   │   ├── slot-position.ts       SlotPosition
+│   │   │   ├── slot-ref.ts            SlotRef
+│   │   │   ├── pair.ts                Pair
+│   │   │   ├── match.ts               Match
+│   │   │   └── match-table.ts         MatchTable（集約ルート）
+│   │   ├── event/
+│   │   │   ├── roster.ts              Roster
+│   │   │   ├── event.ts               Event（集約ルート）
+│   │   │   ├── event-snapshot.ts      EventSnapshot
+│   │   │   └── event-summary.ts       EventSummary
+│   │   ├── query/
+│   │   │   ├── participant-round.ts   ParticipantRound
+│   │   │   ├── next-match-result.ts   NextMatchResult
+│   │   │   ├── round-overview.ts      RoundOverview / MatchOverview
+│   │   │   ├── next-match-finder.ts   NextMatchFinder
+│   │   │   └── round-overview-builder.ts  RoundOverviewBuilder
+│   │   ├── match-table-import/
+│   │   │   ├── raw-match-row.ts       RawMatchRow
+│   │   │   ├── import-issue.ts        ImportIssue / ImportIssueCode
+│   │   │   ├── match-table-import-report.ts  MatchTableImportReport
+│   │   │   └── match-table-import-validator.ts  MatchTableImportValidator
+│   │   └── ports/
+│   │       ├── event-repository.ts            EventRepository
+│   │       ├── match-table-repository.ts      MatchTableRepository
+│   │       └── event-change-notifier.ts       EventChangeNotifier / EventChangeListener / ChangeSignal / ConnectionState / Unsubscribe
+│   ├── infrastructure/
+│   │   ├── supabase/                  共通インフラ（両ページから main 経由で利用。公開キーでの読み取り・購読）
+│   │   │   ├── supabase-client-factory.ts       SupabaseClientFactory
+│   │   │   ├── supabase-event-repository.ts     SupabaseEventRepository
+│   │   │   ├── supabase-match-table-repository.ts  SupabaseMatchTableRepository
+│   │   │   ├── supabase-event-change-notifier.ts   SupabaseEventChangeNotifier
+│   │   │   ├── snapshot-mapper.ts               SnapshotMapper
+│   │   │   └── supabase-error-translator.ts     SupabaseErrorTranslator
+│   │   ├── viewer/                    閲覧ページ固有のインフラ
+│   │   │   ├── local-storage-name-store.ts      LocalStorageNameStore
+│   │   │   └── browser-visibility-notifier.ts   BrowserVisibilityNotifier
+│   │   └── admin/                     運営ページ固有のインフラ（SheetJSに触れるのはここだけ）
+│   │       ├── supabase-admin-command-gateway.ts  SupabaseAdminCommandGateway
+│   │       ├── admin-rpc-payload-serializer.ts    AdminRpcPayloadSerializer
+│   │       ├── admin-rpc-result-mapper.ts         AdminRpcResultMapper
+│   │       ├── session-storage-admin-pin-store.ts SessionStorageAdminPinStore
+│   │       ├── sheetjs-match-table-file-parser.ts SheetJsMatchTableFileParser / SheetJsModule（最小の型）
+│   │       ├── import-text-decoder.ts             ImportTextDecoder
+│   │       └── import-header-resolver.ts          ImportHeaderResolver
+│   ├── application/
+│   │   ├── viewer/
+│   │   │   ├── viewer-sync-service.ts           ViewerSyncService / SyncStatus / SyncModel / SyncConfig / FailureReason
+│   │   │   ├── viewer-home-query.ts             ViewerHomeQuery / HomeView / AllView / PickerView
+│   │   │   ├── participant-selection.ts         ParticipantSelection
+│   │   │   └── ports/
+│   │   │       ├── visibility-notifier.ts       VisibilityNotifier
+│   │   │       └── participant-name-store.ts    ParticipantNameStore
+│   │   └── admin/
+│   │       ├── admin-session.ts                 AdminSession / AuthState / AdminSessionModel / LoginOutcome
+│   │       ├── admin-operation-error.ts         AdminOperationError
+│   │       ├── authorized-command-executor.ts   AuthorizedCommandExecutor
+│   │       ├── admin-workspace.ts               AdminWorkspace / WorkspaceModel
+│   │       ├── match-table-import-service.ts    MatchTableImportService / ImportPreview / ImportCommitResult
+│   │       ├── match-table-edit-service.ts      MatchTableEditService / EditOutcome
+│   │       ├── round-switch-service.ts          RoundSwitchService / SwitchOutcome
+│   │       ├── event-admin-service.ts           EventAdminService / SettingsDraft
+│   │       ├── undo/
+│   │       │   ├── undoable-operation.ts        UndoableOperation
+│   │       │   ├── undo-registry.ts             UndoRegistry
+│   │       │   ├── restore-round-operation.ts   RestoreRoundOperation
+│   │       │   ├── restore-slot-name-operation.ts  RestoreSlotNameOperation
+│   │       │   └── restore-match-table-operation.ts RestoreMatchTableOperation
+│   │       └── ports/
+│   │           ├── admin-command-gateway.ts     AdminCommandGateway / GatewayResult / GatewayErrorCode
+│   │           ├── admin-pin-store.ts           AdminPinStore
+│   │           └── match-table-file-parser.ts   MatchTableFileParser / ImportFileInput / ParseOutcome
+│   └── presentation/
+│       ├── styles/
+│       │   ├── base.css                         両ページ共通の配色・文字・部品（gui-design.md 共通UIルール）
+│       │   ├── viewer.css                       閲覧ページ固有
+│       │   └── admin.css                        運営ページ固有
+│       ├── viewer/
+│       │   ├── main.ts                          fn main（コンポジションルート）
+│       │   ├── routing.ts                       fn parseHash
+│       │   ├── view-text.ts                     fn describeFailure / footerTexts / slotText / describeNextMatch / decideAutoScroll
+│       │   ├── dom.ts                           fn h
+│       │   ├── render-app.ts                    fn renderApp / renderStaleBanner / renderConfigError
+│       │   ├── render-home.ts                   fn renderHome（V-HOME）
+│       │   ├── render-all.ts                    fn renderAll（V-ALL）
+│       │   ├── render-picker.ts                 fn renderPickerSheet（V-PICK）
+│       │   ├── render-state.ts                  fn renderStateScreen（V-STATE）
+│       │   └── handlers.ts                      fn bindHandlers / scrollToCurrentRound
+│       └── admin/
+│           ├── main.ts                          fn main（コンポジションルート）
+│           ├── routing.ts                       fn parseAdminHash
+│           ├── messages.ts                      fn messageOfOperationError / messageOfIssue / messageOfImportIssue
+│           ├── login-state.ts                   fn describeLogin
+│           ├── settings-form.ts                 fn isSettingsDirty / splitRosterText
+│           ├── template-csv.ts                  fn buildTemplateCsv
+│           ├── share-url.ts                     fn buildPublicViewerUrl
+│           ├── dom.ts                           fn h
+│           ├── render-admin-app.ts              fn renderAdminApp / renderUndoToast
+│           ├── render-login.ts                  fn renderLogin（A-LOGIN）
+│           ├── render-progress.ts               fn renderProgress（A-PROGRESS）
+│           ├── render-edit.ts                   fn renderEdit（A-EDIT）
+│           ├── render-import.ts                 fn renderImport（A-IMPORT）
+│           ├── render-settings.ts               fn renderSettings（A-SETTINGS）
+│           ├── render-share.ts                  fn renderShare（A-SHARE）
+│           ├── render-qr-code.ts                fn renderQrCode（qrcode を動的import。この1ファイルのみ）
+│           ├── render-events.ts                 fn renderEvents（A-EVENTS）
+│           ├── render-dialog.ts                 fn renderDialog（DLG-1〜DLG-8）
+│           └── handlers.ts                      fn bindAdminHandlers
+├── vendor/
+│   └── sheetjs/                       SheetJS CE 0.20.3（CDN配布物をvendoring。運営ページのみ動的import）
+│       ├── xlsx.mini.min.js
+│       ├── LICENSE                    Apache-2.0（同梱必須）
+│       └── VERSION                    取得元URLとバージョンの記録
+├── supabase/                          Supabase CLI規約の構成（Viteのビルド対象外）
+│   ├── config.toml                    公開スキーマは public のみ
+│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記6つを順に作成
+│   │   ├── <timestamp>_create_tables.sql
+│   │   ├── <timestamp>_rls_and_grants.sql
+│   │   ├── <timestamp>_private_pin_functions.sql
+│   │   ├── <timestamp>_rpc_read.sql
+│   │   ├── <timestamp>_rpc_admin.sql
+│   │   └── <timestamp>_realtime_publication.sql
+│   └── tests/
+│       └── database/                  pgTAP（`supabase test db`）。許可と拒否の両方を検証
+│           ├── 01_rls_and_grants.test.sql
+│           ├── 02_pin_and_lock.test.sql
+│           ├── 03_rpc_read.test.sql
+│           ├── 04_rpc_admin_event_and_settings.test.sql
+│           ├── 05_rpc_admin_match_table.test.sql
+│           └── 06_atomicity_and_idempotency.test.sql
+├── tests/                             Vitest（構成は src/ と同じ。第6章）
+├── scripts/
+│   └── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離）
+├── mockups/                           設計確認用モック（使い捨て。第8章）
+├── .github/
+│   └── workflows/
+│       └── deploy.yml                 検査→ビルド→GitHub Pages公開
+├── package.json / package-lock.json
+├── tsconfig.json
+├── vite.config.ts
+├── vitest.config.ts
+├── eslint.config.js
+├── .env.example                       値を含まない環境変数テンプレート
+├── .gitignore
+└── README.md
+```
+
+## 2. 各フォルダの役割
+
+| フォルダ | 役割 | 対応する設計書 |
+|---|---|---|
+| `index.html`・`admin/index.html` | Viteのマルチページ構成の2エントリ。それぞれ `src/presentation/{viewer,admin}/main.ts` を `<script type="module">` で読み込む。`base=/pickle_league_manager/` | tech-references/vite-multi-page-structure.md |
+| `src/shared/` | 状態を持たない共通の純粋関数（時刻書式化・ログ・接続設定）。ドメイン層は利用しない | function-spec-shared-logic.md |
+| `src/domain/` | ドメイン層（shared-logic）。集約 `Event`・`MatchTable`、値オブジェクト、ドメインサービス、リポジトリ等のポート | object-design-shared-logic-domain.md |
+| `src/domain/errors/`・`common/` | ドメイン例外・`Result`・`ValidationIssue`・名称共通の文字ルール | 同上 |
+| `src/domain/names/`・`schedule/` | 名称系・時刻/ラウンド/コート系の値オブジェクト | 同上 |
+| `src/domain/match-table/`・`event/` | 試合表集約（`Match`・`Pair`・`Slot` 等）とイベント集約（`Event`・`Roster` 等）、読み取り単位 `EventSnapshot` | 同上 |
+| `src/domain/query/`・`match-table-import/` | 問い合わせの戻り値と判定サービス／取込検証（`RawMatchRow`・`ImportIssue`・検証サービス） | 同上 |
+| `src/domain/ports/` | ドメインが定義するポート（`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`） | 同上 |
+| `src/infrastructure/supabase/` | 共通インフラ。公開キーでの読み取り・Realtime購読・DB行→ドメイン変換・エラー分類 | object-design-shared-logic-infrastructure.md |
+| `src/infrastructure/viewer/` | 閲覧ページ固有のインフラ（localStorage・画面復帰通知） | object-design-viewer-page-infrastructure.md |
+| `src/infrastructure/admin/` | 運営ページ固有のインフラ（PIN付きRPC・sessionStorage・SheetJSによる解析）。SheetJSの型に触れるのはここだけ | object-design-admin-page-infrastructure.md |
+| `src/application/viewer/` | 閲覧ページのアプリケーション層（同期状態機械・表示データの組み立て・選択名の保持）とポート | object-design-viewer-page-application.md |
+| `src/application/admin/` | 運営ページのアプリケーション層（認証・PIN付き実行・編集対象の同期・取込・編集・切替・イベント管理・Undo）とポート | object-design-admin-page-application.md |
+| `src/application/*/ports/` | その層が定義するポート（インフラ層が実装する） | 同上 |
+| `src/application/admin/undo/` | `UndoableOperation` とその3実装・`UndoRegistry`（Commandパターン） | 同上 |
+| `src/presentation/viewer/` | 閲覧ページのプレゼンテーション層（関数群）。画面の描画・ハッシュルーティング・イベント処理・`main` | function-spec-viewer-page.md |
+| `src/presentation/admin/` | 運営ページのプレゼンテーション層（関数群） | function-spec-admin-page.md |
+| `src/presentation/styles/` | 両ページのCSS（共通の `base.css` と固有CSS） | gui-design.md 共通UIルール |
+| `src/types/`・`src/vite-env.d.ts` | 型宣言のみ（実行コードなし） | — |
+| `vendor/sheetjs/` | vendoring したSheetJS（運営ページのみ動的import）。リポジトリに含める | dev-environment.md 5章 |
+| `supabase/` | DBの定義（マイグレーションSQL）とpgTAPテスト。Viteのビルド対象外 | infra-interface-design.md 2.3・function-spec-supabase-schema-and-rpc.md |
+| `tests/` | Vitestのテスト（`src/` と同じ構造）、実データの試験用ファイル | 第6章 |
+| `scripts/` | CIから呼ぶ検査スクリプト | infra-interface-design.md 2.7 |
+| `mockups/` | 設計確認用の静的HTMLモック（本番コードと分離） | 第8章 |
+| `.github/workflows/` | CI/CD（GitHub Actions） | 第9章 |
+
+## 3. 各ファイルの役割
+
+型（`type`・`interface`）だけのファイルは実行コードを持たない。クラス名は各 object-design-*.md の定義と一致する。
+
+### 3.1 shared（function-spec-shared-logic.md）
+
+| ファイル | 内容 | 役割 |
+|---|---|---|
+| `connection-config.ts` | `readConnectionConfig`・`ConfigurationError`・`SupabaseConnectionConfig` | 環境変数からSupabase接続設定を読む。不備は値を含めず変数名のみで通知 |
+| `format-clock.ts` | `formatClock` | `Date` を `HH:MM`／`HH:MM:SS` に整形 |
+| `log-format.ts` | `formatLogLine`・`redactSecrets` | ログ1行の整形と秘密情報の伏字化 |
+| `log-level.ts` | `resolveLogLevel`・`LogLevel` | 環境変数文字列からログレベルを決定 |
+| `logger.ts` | `createLogger`・`Logger`・`LogSink` | モジュール名付きロガーの生成 |
+
+### 3.2 domain（object-design-shared-logic-domain.md）
+
+| ファイル | クラス／型 | 役割 |
+|---|---|---|
+| `errors/domain-errors.ts` | `DomainError`・`DomainValidationError`・`SlotNotFoundError`・`SlotNotOpenError`・`NotRestPlayerError`・`CourtInUseError`・`RoundOutOfRangeError` | ドメイン固有の例外（小さな例外クラスを1ファイルにまとめる） |
+| `errors/data-access-error.ts` | `DataAccessError` | リポジトリ・通知ポートの失敗の共通型（種別のみ） |
+| `common/result.ts` | `Result<T,E>` | 成功/失敗の戻り値型 |
+| `common/validation-issue.ts` | `ValidationIssue` | 検証指摘（欄・コード・パラメータ） |
+| `common/text-rules.ts` | `normalizeText`・`countCodePoints`・`hasForbiddenChar` | 名称系の値オブジェクトが共有する文字ルール（ドメイン内部用） |
+| `names/event-id.ts` | `EventId` | イベント識別子（UUID文字列） |
+| `names/player-name.ts` | `PlayerName` | 参加者名（1〜20文字・禁止文字・予約語） |
+| `names/team-name.ts` | `TeamName` | チーム名（1〜20文字） |
+| `names/team-names.ts` | `TeamNames` | 2チームの名前と `チーム名 VS チーム名` ラベル |
+| `names/event-name.ts` | `EventName` | イベント名（1〜40文字） |
+| `schedule/time-of-day.ts` | `TimeOfDay` | 分単位の時刻（24時間折り返し） |
+| `schedule/event-settings.ts` | `EventSettings` | 開始時刻・試合の長さ・コート数 |
+| `schedule/round-number.ts` | `RoundNumber` | ラウンド番号（1〜30） |
+| `schedule/current-round.ts` | `CurrentRound` | 現在ラウンド（0=未開始〜最終） |
+| `schedule/court-id.ts` | `CourtId` | コートA〜F |
+| `schedule/round-schedule.ts` | `RoundSchedule` | ラウンド開始時刻の算出 |
+| `match-table/slot.ts` | `Slot` | 試合の1枠（名前あり/OPEN） |
+| `match-table/slot-position.ts` | `SlotPosition` | 1試合内の枠の位置（0〜3） |
+| `match-table/slot-ref.ts` | `SlotRef` | 枠の特定（ラウンド・コート・位置） |
+| `match-table/pair.ts` | `Pair` | 2枠からなるペア |
+| `match-table/match.ts` | `Match` | 1ラウンド・1コートの試合（エンティティ） |
+| `match-table/match-table.ts` | `MatchTable` | 試合表集約（枠編集・休憩者算出） |
+| `event/roster.ts` | `Roster` | 名簿（2チーム分） |
+| `event/event.ts` | `Event` | イベント集約（設定・名簿・現在ラウンド） |
+| `event/event-snapshot.ts` | `EventSnapshot` | 同一時点で整合して読み取った イベント＋試合表 |
+| `event/event-summary.ts` | `EventSummary` | イベント一覧の1行 |
+| `query/participant-round.ts` | `ParticipantRound` | 1人の1ラウンド分の予定 |
+| `query/next-match-result.ts` | `NextMatchResult` | 次の試合・休憩の判定結果 |
+| `query/round-overview.ts` | `RoundOverview`・`MatchOverview` | 1ラウンド分の全コート表示用データ |
+| `query/next-match-finder.ts` | `NextMatchFinder` | 次の試合・休憩・終了・未登録の判定サービス |
+| `query/round-overview-builder.ts` | `RoundOverviewBuilder` | 全ラウンド・全コートの表示用データの組み立て |
+| `match-table-import/raw-match-row.ts` | `RawMatchRow` | 取込ファイル1行の未検証データ |
+| `match-table-import/import-issue.ts` | `ImportIssue`・`ImportIssueCode` | 取込検証の指摘1件 |
+| `match-table-import/match-table-import-report.ts` | `MatchTableImportReport` | 取込検証結果（エラー・警告・サマリ・試合表） |
+| `match-table-import/match-table-import-validator.ts` | `MatchTableImportValidator` | 取込行の検証と `MatchTable` 生成 |
+| `ports/event-repository.ts` | `EventRepository` | イベントの整合した読み取りの契約 |
+| `ports/match-table-repository.ts` | `MatchTableRepository` | 試合表のみの読み取りの契約 |
+| `ports/event-change-notifier.ts` | `EventChangeNotifier`・`EventChangeListener`・`ChangeSignal`・`ConnectionState`・`Unsubscribe` | 変更通知・接続状態の契約 |
+
+### 3.3 infrastructure（object-design-*-infrastructure.md）
+
+| ファイル | クラス | 役割 |
+|---|---|---|
+| `supabase/supabase-client-factory.ts` | `SupabaseClientFactory` | 公開URL・公開キーのみでクライアントを生成し、秘密キーを拒否する |
+| `supabase/supabase-event-repository.ts` | `SupabaseEventRepository` | `get_snapshot` RPCによる整合した読み取りと一覧取得 |
+| `supabase/supabase-match-table-repository.ts` | `SupabaseMatchTableRepository` | 試合表のみの読み取り |
+| `supabase/supabase-event-change-notifier.ts` | `SupabaseEventChangeNotifier` | Realtime購読→ChangeSignal・接続状態 |
+| `supabase/snapshot-mapper.ts` | `SnapshotMapper` | `get_snapshot` JSON→ドメイン変換・検証（純粋） |
+| `supabase/supabase-error-translator.ts` | `SupabaseErrorTranslator` | 通信・タイムアウト等を `DataAccessError` に分類（純粋） |
+| `viewer/local-storage-name-store.ts` | `LocalStorageNameStore` | 選択名を端末内に保持。使えないときは未選択 |
+| `viewer/browser-visibility-notifier.ts` | `BrowserVisibilityNotifier` | 画面復帰（visibilitychange）の通知 |
+| `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | PIN付きRPC10種の呼び出しと結果変換 |
+| `admin/admin-rpc-payload-serializer.ts` | `AdminRpcPayloadSerializer` | ドメイン→RPC引数JSON（純粋） |
+| `admin/admin-rpc-result-mapper.ts` | `AdminRpcResultMapper` | RPC戻り→`GatewayResult`（純粋） |
+| `admin/session-storage-admin-pin-store.ts` | `SessionStorageAdminPinStore` | PINをタブ内のみに保持 |
+| `admin/sheetjs-match-table-file-parser.ts` | `SheetJsMatchTableFileParser`・`SheetJsModule`（最小の型） | CSV/xlsx→行配列。SheetJSは `loadSheetJs` で注入される |
+| `admin/import-text-decoder.ts` | `ImportTextDecoder` | UTF-8→Shift_JISの順で文字列化（純粋） |
+| `admin/import-header-resolver.ts` | `ImportHeaderResolver` | ヘッダー行から必須４列の位置を決定（純粋） |
+
+### 3.4 application（object-design-*-application.md）
+
+| ファイル | クラス／型 | 役割 |
+|---|---|---|
+| `viewer/viewer-sync-service.ts` | `ViewerSyncService`・`SyncStatus`・`SyncModel`・`SyncConfig`・`FailureReason` | 取得・購読・同期状態の状態機械（Loading/Live/Polling/Stale/Failed）。小さな型は同ファイル |
+| `viewer/viewer-home-query.ts` | `ViewerHomeQuery`・`HomeView`・`AllView`・`PickerView` | スナップショットと選択名から表示用データを組み立てる（純粋。取得は行わない） |
+| `viewer/participant-selection.ts` | `ParticipantSelection` | 選択名の保持（メモリ＋端末内） |
+| `viewer/ports/visibility-notifier.ts` | `VisibilityNotifier` | 画面復帰通知の契約 |
+| `viewer/ports/participant-name-store.ts` | `ParticipantNameStore` | 選択名の端末内保持の契約 |
+| `admin/admin-session.ts` | `AdminSession`・`AuthState`・`AdminSessionModel`・`LoginOutcome` | 認証状態とPINの保持・破棄 |
+| `admin/admin-operation-error.ts` | `AdminOperationError` | 層内共通の例外（kindで分類） |
+| `admin/authorized-command-executor.ts` | `AuthorizedCommandExecutor` | PIN付与・エラー分類・セッションへの反映 |
+| `admin/admin-workspace.ts` | `AdminWorkspace`・`WorkspaceModel` | 編集対象イベントの保持と他端末変更の反映 |
+| `admin/match-table-import-service.ts` | `MatchTableImportService`・`ImportPreview`・`ImportCommitResult` | 解析→検証→保存と上書き前試合表の保持 |
+| `admin/match-table-edit-service.ts` | `MatchTableEditService`・`EditOutcome` | 枠の名前変更・OPEN化・休憩者割当 |
+| `admin/round-switch-service.ts` | `RoundSwitchService`・`SwitchOutcome` | 現在ラウンドの切替 |
+| `admin/event-admin-service.ts` | `EventAdminService`・`SettingsDraft` | イベント作成・現在イベント選択・設定/名簿保存・一覧・過去イベント表示 |
+| `admin/undo/undoable-operation.ts` | `UndoableOperation` | 取り消し可能な操作の契約（Command） |
+| `admin/undo/undo-registry.ts` | `UndoRegistry` | 直前1操作の保持と実行 |
+| `admin/undo/restore-round-operation.ts` | `RestoreRoundOperation` | 切替前ラウンドへ戻す |
+| `admin/undo/restore-slot-name-operation.ts` | `RestoreSlotNameOperation` | OPEN化前の名前へ戻す |
+| `admin/undo/restore-match-table-operation.ts` | `RestoreMatchTableOperation` | 上書き前の試合表へ戻す |
+| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayErrorCode` | PIN付き書き込み10操作の契約 |
+| `admin/ports/admin-pin-store.ts` | `AdminPinStore` | PINのタブ内保持の契約 |
+| `admin/ports/match-table-file-parser.ts` | `MatchTableFileParser`・`ImportFileInput`・`ParseOutcome` | ファイル解析の契約 |
+
+### 3.5 presentation（function-spec-viewer-page.md／function-spec-admin-page.md）
+
+関数名・数は関数件一覧（viewer 17件・admin 23件）と一致する。
+
+| ファイル | 関数 | 役割 |
+|---|---|---|
+| `viewer/main.ts` | `main` | 具象クラスの組み立て（コンポジションルート）・同期開始・初回描画。設定不備は `renderConfigError` |
+| `viewer/routing.ts` | `parseHash` | ハッシュから画面IDを決める |
+| `viewer/view-text.ts` | `describeFailure`・`footerTexts`・`slotText`・`describeNextMatch`・`decideAutoScroll` | 表示文字列・表示判断の純粋関数 |
+| `viewer/dom.ts` | `h` | `textContent` で安全に要素を作る（`innerHTML` 禁止） |
+| `viewer/render-app.ts` | `renderApp`・`renderStaleBanner`・`renderConfigError` | 画面全体・警告バナー・設定エラーの描画 |
+| `viewer/render-home.ts` | `renderHome` | V-HOME |
+| `viewer/render-all.ts` | `renderAll` | V-ALL |
+| `viewer/render-picker.ts` | `renderPickerSheet` | V-PICK |
+| `viewer/render-state.ts` | `renderStateScreen` | V-STATE |
+| `viewer/handlers.ts` | `bindHandlers`・`scrollToCurrentRound` | 操作ハンドラ登録と自動スクロール |
+| `admin/main.ts` | `main` | 具象クラスの組み立て・セッション復元・初回描画。SheetJSの動的import関数をパーサーに注入する（下記第5章） |
+| `admin/routing.ts` | `parseAdminHash` | ハッシュと認証状態から画面を決める |
+| `admin/messages.ts` | `messageOfOperationError`・`messageOfIssue`・`messageOfImportIssue` | 利用者向けの日本語メッセージへの変換 |
+| `admin/login-state.ts` | `describeLogin` | A-LOGINの表示状態の決定 |
+| `admin/settings-form.ts` | `isSettingsDirty`・`splitRosterText` | A-SETTINGSの入力判定・名簿の行分割 |
+| `admin/template-csv.ts` | `buildTemplateCsv` | 取込雛形CSVの生成 |
+| `admin/share-url.ts` | `buildPublicViewerUrl` | 閲覧ページの固定URL組み立て |
+| `admin/dom.ts` | `h` | `viewer/dom.ts` と同じ役割の小関数。ページ間のimport禁止のため意図的に重複して置く（AI判断。function-specが両方に `h` を定義している） |
+| `admin/render-admin-app.ts` | `renderAdminApp`・`renderUndoToast` | ヘッダー・タブ・本文・トースト |
+| `admin/render-login.ts`・`render-progress.ts`・`render-edit.ts`・`render-import.ts`・`render-settings.ts`・`render-share.ts`・`render-events.ts` | `renderLogin`・`renderProgress`・`renderEdit`・`renderImport`・`renderSettings`・`renderShare`・`renderEvents` | A-LOGIN、A-PROGRESS、A-EDIT、A-IMPORT、A-SETTINGS、A-SHARE、A-EVENTS（ファイル名と関数は1対1） |
+| `admin/render-qr-code.ts` | `renderQrCode` | QRをcanvasに描く（qrcodeを動的import） |
+| `admin/render-dialog.ts` | `renderDialog` | DLG-1〜DLG-8 |
+| `admin/handlers.ts` | `bindAdminHandlers` | 操作ハンドラ登録とサービス呼び出し |
+
+## 4. ファイル命名規則
+
+| 対象 | 規則 | 例 |
+|---|---|---|
+| ソースファイル・フォルダ | 小文字のケバブケース（英数字と `-`）。クラスを1つだけ持つファイルはクラス名をケバブケースにした名前 | `NextMatchFinder` → `next-match-finder.ts` |
+| クラス・型・インターフェース・例外 | パスカルケース。インターフェースに `I` 接頭辞は付けない（ポート名＝役割名） | `EventRepository`・`SyncModel`・`SlotNotFoundError` |
+| 関数・変数・メソッド | キャメルケース | `formatClock`・`parseHash` |
+| 定数 | クラスの静的定数は `UPPER_SNAKE_CASE`、それ以外の設定値はキャメルケースを属性名にする | `EventSettings.DEFAULT`・`pollIntervalMs` |
+| ディレクトリ名 | 小文字のケバブケース。層フォルダは `domain`・`application`・`infrastructure`・`presentation`、ページ別フォルダは `viewer`・`admin` | `src/application/admin/` |
+| 型のみファイル | 拡張子 `.ts`。型宣言専用（実行コードなし）は `.d.ts` | `vendor-sheetjs.d.ts` |
+| ポート（インターフェース） | `ports/` フォルダにポートを1ファイル1ポートで置く。実装クラスはインフラ層で「技術名＋役割名」 | `ports/admin-pin-store.ts` → `session-storage-admin-pin-store.ts` |
+| テストファイル | 対象ファイル名＋種別の拡張子（第6章） | `next-match-finder.test.ts` |
+| SQLマイグレーション | `<UTCの14桁タイムスタンプ>_<スネークケースの目的>.sql`。`supabase migration new <目的>` で生成し、第1・第2…の順に作る（タイムスタンプが昇順で適用順を決める） | `20261201090000_create_tables.sql` |
+| pgTAPテスト | `NN_<スネークケース>.test.sql`（NNは実行順の2桁） | `02_pin_and_lock.test.sql` |
+| モック | `mockups/` 直下、画面を表す小文字ケバブケース（`viewer-`／`admin-` 始まり） | `viewer-home.html`・`admin-edit.html` |
+| GitHub Actions | ケバブケースの `.yml` | `deploy.yml` |
+
+## 5. importルール
+
+### 5.1 基本原則
+
+- importは `@/`（= `src/`）か `./` で書く。`../` は使わない。SheetJSは `@vendor/`（= `vendor/`）。
+- 依存の向きは layered-architecture.md の依存ルールどおり。下表の「許可」以外はすべて禁止。「暗黙の理解」に頼らず、禁止パスを 5.3 に列挙する。
+- 具象クラスの組み立て（`new`）は各ページの `main.ts` だけ。それ以外のファイルはポート型として受け取る。
+
+### 5.2 許可されるimport
+
+「依存元」のファイルが「依存先」をimportしてよい。同じフォルダ群内の import は常に許可。
+
+| 依存元（from） | 依存先（import） | 理由 |
+|---|---|---|
+| `src/domain/**` | `src/domain/**` のみ（標準のTypeScript/JavaScriptを除く外部パッケージは不可） | ドメイン層は他に依存しない（layered-architecture.md） |
+| `src/shared/**` | `src/shared/**` のみ | 循環を防ぐ。ログをドメインに持ち込まない |
+| `src/infrastructure/supabase/**` | `src/domain/**`、`src/shared/**`、`@supabase/supabase-js` | ポートの実装、DB→ドメイン変換、ログ・接続設定 |
+| `src/infrastructure/viewer/**` | `src/domain/**`、`src/shared/**`、`src/application/viewer/ports/**` | 閲覧ページのポートを実装する（依存性逆転） |
+| `src/infrastructure/admin/**` | `src/domain/**`、`src/shared/**`、`src/application/admin/ports/**`、`src/infrastructure/supabase/supabase-error-translator.ts`、`@supabase/supabase-js` | 運営ページのポートを実装。エラー分類は共通インフラを再利用（object-design-admin-page-infrastructure.md）。SheetJSの型は本層内の最小型で扱い、実体は `loadSheetJs` で注入される |
+| `src/application/viewer/**` | `src/domain/**`、`src/shared/**`、`src/application/viewer/**` | アプリケーション層はドメインと共通関数に依存。インフラはポート経由 |
+| `src/application/admin/**` | `src/domain/**`、`src/shared/**`、`src/application/admin/**` | 同上 |
+| `src/presentation/viewer/**`（`main.ts` 以外） | `src/application/viewer/**`、`src/domain/**`（値オブジェクトの参照のみ）、`src/shared/**`、`src/presentation/viewer/**`、`src/presentation/styles/**` | 結果を表示する。状態変更やインフラ直接呼び出しはしない |
+| `src/presentation/viewer/main.ts` | 上記に加えて `src/infrastructure/supabase/**`、`src/infrastructure/viewer/**` | コンポジションルート。具象クラスを組み立てる唯一の場所 |
+| `src/presentation/admin/**`（`main.ts`・`render-qr-code.ts` 以外） | `src/application/admin/**`、`src/domain/**`（値オブジェクトの参照のみ）、`src/shared/**`、`src/presentation/admin/**`、`src/presentation/styles/**` | 同上 |
+| `src/presentation/admin/render-qr-code.ts` | 上記に加えて `qrcode`（動的importのみ） | QR描画はUI専用でポートを設けない（layered-architecture.md） |
+| `src/presentation/admin/main.ts` | 上記（main.ts以外の規則）に加えて `src/infrastructure/supabase/**`、`src/infrastructure/admin/**`、`@vendor/sheetjs/xlsx.mini.min.js`（動的importのみ） | コンポジションルート。SheetJSをパーサーに注入する関数を作る |
+| `index.html` | `src/presentation/viewer/main.ts`（scriptタグ） | エントリ |
+| `admin/index.html` | `src/presentation/admin/main.ts`（scriptタグ） | エントリ |
+| `tests/**` | テスト対象の層と、そのテストに必要な `tests/support/**`・`tests/fixtures/**`。`*.integration.test.ts` と `*.browser.test.ts` はインフラ層・プレゼンテーション層を直接 import してよい | 実サービス・実ブラウザ試験 |
+
+### 5.3 禁止されるimport
+
+| 依存元（from） | 依存先（import） | 理由 |
+|---|---|---|
+| `src/domain/**` | `src/application/**`、`src/infrastructure/**`、`src/presentation/**`、`src/shared/**`、`@supabase/*`、`qrcode`、`@vendor/*`、すべての外部パッケージ | ドメイン層は他の層・ライブラリに依存しない。`src/shared/**` も禁止（ログをドメインに持ち込まない） |
+| `src/shared/**` | `src/domain/**`、`src/application/**`、`src/infrastructure/**`、`src/presentation/**` | 依存の循環を防ぐ |
+| `src/application/**` | `src/infrastructure/**`、`src/presentation/**`、`@supabase/*`、`qrcode`、`@vendor/*` | アプリケーション層はポート経由でインフラを使う |
+| `src/application/viewer/**` | `src/application/admin/**` | viewerとadminは相互に独立 |
+| `src/application/admin/**` | `src/application/viewer/**` | 同上 |
+| `src/infrastructure/**` | `src/presentation/**`、アプリケーション層のポート以外（`src/application/*/ports/**` 以外は不可。サービス・Undo・`AdminOperationError` 等の具象は不可） | インフラはポートを実装する側であり、サービスの具象を知らない |
+| `src/infrastructure/supabase/**` | `src/infrastructure/viewer/**`、`src/infrastructure/admin/**`、`src/application/**` | 共通インフラはページ固有コードを知らない（ポートはドメイン層のもののみ実装） |
+| `src/infrastructure/viewer/**` | `src/infrastructure/admin/**`、`@supabase/*`、`qrcode`、`@vendor/*` | 閲覧ページに運営用ライブラリを混入させない |
+| `src/infrastructure/admin/**` | `src/infrastructure/viewer/**`、`qrcode`、`@vendor/*`（パーサーは注入で受け取るため直接importしない） | ページ間独立、SheetJSの読込は `main` のみ |
+| `src/presentation/viewer/**`（`main.ts` 以外） | `src/infrastructure/**`、`src/presentation/admin/**`、`src/application/admin/**`、`@supabase/*`、`qrcode`、`@vendor/*` | 表示層からのインフラ直接呼び出し禁止、ページ間独立、バンドル分離 |
+| `src/presentation/viewer/main.ts` | `src/infrastructure/admin/**`、`src/application/admin/**`、`src/presentation/admin/**`、`qrcode`、`@vendor/*` | 閲覧ページのバンドルに運営用コードを含めない |
+| `src/presentation/admin/**`（`main.ts` 以外） | `src/infrastructure/**`、`src/presentation/viewer/**`、`src/application/viewer/**`、`@supabase/*`、`@vendor/*`、`qrcode`（`render-qr-code.ts` を除く） | 同上 |
+| `src/presentation/admin/main.ts` | `src/infrastructure/viewer/**`、`src/application/viewer/**`、`src/presentation/viewer/**`、`qrcode`、`@vendor/*` の静的import | ページ間独立。SheetJSは動的importだけ許可 |
+| すべての `src/**` | `mockups/**`、`tests/**`、`supabase/**`、`scripts/**` | 本番コードはモック・テスト・スクリプトを知らない |
+| すべての `src/**` | `../` を含む相対パス | 層判定を機械的にするため（基本原則） |
+
+### 5.4 依存方向図
+
+矢印は「import する」向き。インフラ層はポート（上位の層が定義した型）を import して実装する（依存性逆転）。
+
+```
+ index.html ───────▶ presentation/viewer/main.ts        admin/index.html ───────▶ presentation/admin/main.ts
+                        │ (組み立て: 具象を new)                                     │ (組み立て: 具象を new / SheetJS は動的 import)
+        ┌───────────────┼───────────────────┐                      ┌───────────────┼───────────────────┐
+        ▼               ▼                   ▼                      ▼               ▼                   ▼
+ infrastructure/   infrastructure/   presentation/viewer    infrastructure/   infrastructure/   presentation/admin
+   viewer/           supabase/        （関数群）               admin/            supabase/        （関数群）
+        │               │                   │                      │               │                   │
+        │ ポートを実装   │ ポートを実装        ▼                      │ ポートを実装   │ ポートを実装        ▼
+        ▼               ▼             application/viewer           ▼               ▼             application/admin
+ application/viewer/  domain/ports/         │               application/admin/  domain/ports/         │
+        ports/                              ▼                      ports/                              ▼
+                                         domain/                                                    domain/
+
+ domain/ は何も import しない。shared/ は domain/ 以外のどの層からも import できる。
+ viewer 系と admin 系は互いに import しない（共有するのは domain / shared / infrastructure/supabase / presentation/styles だけ）。
+```
+### 5.5 静的検査の手段（phase7申し送り5・infra-interface-design.md 5.4 #3 の決定）
+
+| 項目 | 決定 |
+|---|---|
+| ツール | ESLint（flat config：`eslint.config.js`）。標準ルール `no-restricted-imports`（`patterns` の `group`・`regex`）をフォルダごとの `files` ブロックで設定する。追加プラグインは導入しない（YAGNI） |
+| ドメイン層の追加規則 | `no-restricted-globals`（`window`・`document`・`localStorage`・`sessionStorage`・`fetch`）、`no-restricted-properties`（`Date.now`・`Math.random`）、`no-restricted-syntax`（引数なしの `new Date()`）。「現在時刻・乱数を読まない」（object-design-shared-logic-domain.md）を守る |
+| 実行箇所 | `npm run lint`。CI（deploy.yml）で必ず実行し、失敗したら公開しない |
+| 対象外 | `mockups/`、`vendor/`、`dist/`、`node_modules/`（ESLintの `ignores`） |
+| バンドル分離の検査 | `scripts/check-dist.mjs` がビルド結果のマニフェスト（`build.manifest: true`）を読み、閲覧ページ（`index.html`）から静的にたどれるチャンクに SheetJS・qrcode が含まれないことを確認する。ESLintの規則をすり抜けた混入を最終的に止める二重防御 |
+| 既知の限界 | `no-restricted-imports` は import 文字列を見るため、別名を使わない `../` を禁止している。型のみのimport（`import type`）も同じ規則で検査する |
+
+## 6. テストコードのディレクトリ構成
+
+```
+tests/
+├── shared/                    src/shared/ と同じ構造（*.test.ts）
+├── domain/                    src/domain/ と同じ構造（*.test.ts：モック不要。実データで検証）
+├── application/
+│   ├── viewer/                *.test.ts（判断・状態遷移・組み立て）
+│   └── admin/                 *.test.ts（分類・状態遷移・Undo。時刻は引数で渡す）
+├── infrastructure/
+│   ├── supabase/              純粋クラスは *.test.ts、接続クラスは *.integration.test.ts
+│   ├── viewer/                *.browser.test.ts（localStorage・visibilitychange を実ブラウザで）
+│   └── admin/                 純粋クラスは *.test.ts、ゲートウェイは *.integration.test.ts、
+│                              パーサー・sessionStorage は *.browser.test.ts
+├── presentation/
+│   ├── viewer/                純粋関数は *.test.ts、描画・ハンドラは *.browser.test.ts
+│   └── admin/                 同上
+├── support/                   テスト用のビルダー（実クラスで試合表・イベントを組み立てる）。モック・ダミー実装は置かない
+└── fixtures/                  実データ（Excel保存のCSV：UTF-8・Shift_JIS、xlsx、get_snapshot の実JSON）
+```
+
+| ルール | 内容 |
+|---|---|
+| 対応 | `tests/<パス>/<対象ファイル名>.<種別>.ts` は `src/<パス>/<対象ファイル名>.ts` と **1対1**。複数クラスをまとめたファイルはテストを1ファイルにまとめる |
+| テストを置かないファイル | 型・ポートだけのファイル（`ports/*.ts`、`result.ts`、`validation-issue.ts`、`participant-round.ts` 等）、`*.d.ts`、`main.ts`（組み立てのみ。ビルドと実機確認で検証） |
+| 種別 | `*.test.ts`：Nodeで実行する単体テスト。`*.integration.test.ts`：試験用Supabaseを呼ぶ（開発者の手元のみ。CIでは実行しない）。`*.browser.test.ts`：実ブラウザ（ヘッドレス）で実行する |
+| ダミー禁止 | スタブ・モック・ダミー実装を `src/`・`tests/` を問わず置かない（layered-architecture.md 外部連携の試験方針）。実サービス試験が不可能な場合の例外はユーザー承認と記録が前提（現時点で承認はない） |
+| テストの実行 | `npm test`（`*.test.ts` のみ）、`npm run test:browser`、`npm run test:integration`、`npm run test:db`（`supabase test db`）。プロジェクト分けは `vitest.config.ts` で行う |
+| DBテスト | `supabase/tests/database/*.test.sql`（pgTAP）。テストデータはテスト内で作り、終了時にロールバックする。`seed.sql` は作らない（infra-interface-design.md 2.3） |
+
+## 7. 設定ファイル・環境変数の管理方針
+
+### 7.1 設定ファイル
+
+| ファイル | 用途 | 配置場所 |
+|---|---|---|
+| `package.json`・`package-lock.json` | 依存パッケージとスクリプト（`dev`・`build`＝`tsc && vite build`・`preview`・`typecheck`・`lint`・`test`・`test:browser`・`test:integration`・`test:db`・`check:dist`）。両方をコミット。実行時依存は `@supabase/supabase-js`・`qrcode`、開発時依存は Vite・TypeScript・Vitest・ESLint 等。SheetJSはnpmから入れない（dev-environment.md 4・5章） | ルート |
+| `tsconfig.json` | `strict: true`、`paths` に `@/*`→`src/*`・`@vendor/*`→`vendor/*`、`include` は `src`・`tests`（`mockups`・`vendor` は含めない） | ルート |
+| `vite.config.ts` | `base: '/pickle_league_manager/'`、複数エントリ（`main`＝`index.html`・`admin`＝`admin/index.html`）、別名 `@`・`@vendor`、`build.manifest: true`。エントリ指定のオプション名は導入するViteの版に合わせる（`build.rollupOptions.input` または `build.rolldownOptions.input`。tech-references/vite-multi-page-structure.md） | ルート |
+| `vitest.config.ts` | テストのプロジェクト分け（`unit`＝`**/*.test.ts` から integration/browser を除いたもの、`integration`、`browser`）と別名の共有 | ルート |
+| `eslint.config.js` | フォルダごとのimport禁止（5章）、ドメイン層の禁止グローバル | ルート |
+| `.env.example` | 変数名の一覧（値は空）。コミットする | ルート |
+| `.gitignore` | `node_modules/`・`dist/`・`.env`・`.env.*`（`!.env.example` は除外）。`vendor/sheetjs/` は**除外しない**（コミットする）。現在の `.gitignore`（Python用エントリを含む）の整理は実装WFで行う | ルート |
+| `supabase/config.toml` | Supabase CLIの設定。APIで公開するスキーマを `public` のみにする（`private` をAPIに出さない。infra-interface-design.md 5.4 #1） | `supabase/` |
+| `.github/workflows/deploy.yml` | CI/CD（9章） | `.github/workflows/` |
+
+### 7.2 環境変数
+
+| 変数名 | 用途 | 管理場所 | デフォルト値 |
+|---|---|---|---|
+| `VITE_SUPABASE_URL` | SupabaseのURL（ビルド時に埋め込み。公開される前提） | ローカル: `.env.local`。CI: Repository Secrets（環境切替のため） | なし（未設定は `ConfigurationError`） |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | 公開キー（`sb_publishable_...`） | 同上 | なし（同上） |
+| `VITE_LOG_LEVEL` | ログレベル（`DEBUG`/`INFO`/`WARNING`/`ERROR`） | `.env.local`（開発時） | `INFO`（本番） |
+| `SUPABASE_TEST_URL` | 試験用SupabaseプロジェクトのURL（`*.integration.test.ts` 用） | **開発者の手元の `.env.test.local` のみ**。CI・リポジトリに置かない | なし |
+| `SUPABASE_TEST_PUBLISHABLE_KEY` | 試験用プロジェクトの公開キー | 同上 | なし |
+| `SUPABASE_TEST_ADMIN_PIN` | 試験用プロジェクトだけに設定した試験用PIN（本番PINとは別の値） | 同上 | なし |
+
+- **絶対にリポジトリ・Actions Secretsに置かないもの**: secretキー（`sb_secret_...`）、`service_role` キー、DB接続文字列、運営PIN（本番・試験用ともに平文・ハッシュ）、PIN設定SQL（UR-022、infra-interface-design.md 2.7）。
+- `VITE_` で始まる変数はビルド成果物に埋め込まれる（公開される）。秘密を `VITE_` 変数に入れてはならない。
+- `src/` では `import.meta.env` を直接読むのは `src/shared/`（`logger.ts`・`connection-config.ts`）と各 `main.ts` のみ。その他は引数で受け取る。
+
+## 8. モック専用フォルダ配置規約（GUIありプロジェクト）
+
+| 項目 | 規約 |
+|---|---|
+| 場所 | リポジトリルートの `mockups/`（既存の14ファイル：画面ごとのHTML 11枚（閲覧4・運営7）＋`index.html`（モック一覧）＋`style.css`・`admin.css`。この規約にすでに合っている） |
+| 命名 | 画面を表す小文字ケバブケース（閲覧は `viewer-` 、運営は `admin-` で始める）の HTML（`viewer-home.html`・`admin-edit.html`）。共通CSSは `mockups/` 直下の `style.css`（閲覧・共通）と `admin.css`（運営）。サブフォルダは作らない |
+| 実コードとの分離 | (1) `src/` から `mockups/` をimport・参照しない。(2) `mockups/` は Viteのエントリ（`build.input`）に含めない。Viteはエントリからたどれるファイルと `public/` しか `dist/` に出さないため、`mockups/` は公開（GitHub Pages）に含まれない。(3) TypeScript・ESLint・Vitestの対象外。(4) モックのスタイルを実装に流用する場合は `src/presentation/styles/` へ**コピー**する（参照・リンクしない） |
+| ライフサイクル | gui-design.md で「使い捨て」と定義された設計確認用モック。実装WFのモック確認（fs-impl-phase3-gui-mockup）で実機確認に使い、実装完了後の残し方（削除または保存）は実装WFで判断する |
+| 新規モック | 同じ `mockups/` に同じ命名規則で追加する。テスト用データを埋め込まない（実名・実キー禁止） |
+
+## 9. ビルド・公開（GitHub Actions）
+
+| 項目 | 内容 |
+|---|---|
+| ファイル | `.github/workflows/deploy.yml`（1ファイル） |
+| トリガー | `pull_request`（検査とビルドのみ）、`push` で `main`（検査→ビルド→公開）。`main` への `--no-ff` マージを契機に自動デプロイ（system-requirements.md・development-plan.md） |
+| ジョブ `verify` | (1) 秘密情報スキャン（gitleaks または Trivy の secret スキャナー）→ (2) `npm ci` → (3) `npm run lint` → (4) `npm run typecheck` → (5) `npm test`（単体テスト）→ (6) `npm run build`（`VITE_*` は Secretsから）→ (7) `npm run check:dist`（`dist/` の禁止パターン検索とバンドル分離）→ (8) `dist/` を Pages 用成果物としてアップロード。どれかが失敗したら以降を実行しない |
+| ジョブ `deploy` | `verify` 成功後、`push` で `main` のときだけ `actions/deploy-pages` で公開。`permissions: pages: write, id-token: write` をこのジョブだけに付与（最小権限） |
+| 公開URL | `https://<owner>.github.io/pickle_league_manager/`（閲覧）、`.../pickle_league_manager/admin/`（運営）。`base` を `/pickle_league_manager/` にする（tech-investigation/github-pages-hosting.md） |
+| 含めないもの | DBマイグレーションの適用（開発者が手動で `supabase db push`。本番DBの資格情報をCIに渡さない）、`*.integration.test.ts`、`supabase test db`（ローカルで実行）、`*.browser.test.ts`（ブラウザツールの導入を実装WFで確認してからCIに追加するか判断） |
+| `scripts/check-dist.mjs` | (1) `dist/` に禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・`eyJ` で始まるJWT形式）があれば失敗。(2) `build.manifest` を読み、`index.html` からの静的importの閉包に SheetJS・qrcode のチャンクがあれば失敗。禁止パターンは infra-interface-design.md 2.7 と一致させる |
+
+## 10. supabase/ の構成とSQL関数の配置
+
+関数名は function-spec-supabase-schema-and-rpc.md の「関数一覧」の番号に対応する。
+
+| 順 | マイグレーション（名前部分） | 内容（infra-interface-design.md 2.3） | 含むSQL関数 |
+|---|---|---|---|
+| 1 | `create_tables` | `pgcrypto` 拡張・`private` スキーマ・5テーブル・制約・`app_state` の初期1行 | — |
+| 2 | `rls_and_grants` | RLS有効化・SELECTポリシー・権限の付与と剥奪 | — |
+| 3 | `private_pin_functions` | `private.admin_pin` とヘルパー関数 | `private.check_pin`（1）・`private.set_admin_pin`（2）・`private.touch_event`（3）・`private.name_issue`（4） |
+| 4 | `rpc_read` | 読み取りRPCと実行権限 | `public.get_snapshot`（5） |
+| 5 | `rpc_admin` | 運営RPC10種と実行権限 | `admin_verify_pin`・`admin_create_event`・`admin_set_current_event`・`admin_update_event_settings`・`admin_replace_roster`・`admin_set_current_round`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`・`admin_assign_rest_player`（6〜15） |
+| 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加 | — |
+
+- PINを設定するSQL（`select private.set_admin_pin('...')`）はマイグレーション・テスト・スクリプトを問わずリポジトリに含めない（UC-039）。pgTAPテストの試験用PINはテスト内で作り、ロールバックする。
+- 適用順序は「DB（試験環境→本番）を先に適用し、その後にフロントを `main` へマージ」（infra-interface-design.md 2.3）。
+
+## 11. 網羅確認（プログラム成果物・クラス・関数の配置）
+
+### 11.1 プログラム成果物と確定判定の1対1照合
+
+| # | プログラム成果物 | 確定構成（layered-architecture.md） | クラス化部分の配置 | 関数部分の配置 |
+|---|---|---|---|---|
+| 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（17関数・9ファイル）、`index.html` |
+| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型とUndo）、`src/infrastructure/admin/`（7クラス） | `src/presentation/admin/`（23関数・18ファイル）、`admin/index.html` |
+| 3 | shared-logic | 混合 | `src/domain/`（ドメイン層全体、ポート3種を含む）、`src/infrastructure/supabase/`（6クラス） | `src/shared/`（6関数・5ファイル） |
+| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（6ファイル）、`supabase/tests/database/`（6ファイル）、`supabase/config.toml` |
+
+この表の「クラス化部分」「関数部分」は、program-design-index.md の「関連設計書」表と一致する。
+
+### 11.2 クラス・関数の配置漏れチェック
+
+- 各 object-design-*.md の「クラス一覧」・定義済みクラス・ポートを、1つずつ第3章のファイル表と照合した（照合の結果、配置漏れは検出されなかった。ゲート4でも再照合する）。関数は function-spec-shared-logic.md（6件）・function-spec-viewer-page.md（17件）・function-spec-admin-page.md（23件）の関数一覧をすべて第3章に割り当てた。
+- 1ファイル複数クラスとした例外（小さなヘルパー・型として、いずれも1ファイル200行以下を目安）: `domain-errors.ts`（7例外）、`ports/event-change-notifier.ts`（ポート＋リスナー・通知型）、`viewer-sync-service.ts` 等の各 `*Service` ファイル（クラス＋そのモデル型）。クラス本体が200行を超えそうな場合は実装時に型を別ファイル（`*-model.ts`）へ分けてよい（同じフォルダ内でのファイル分割は依存ルールに影響しない）。
+
+### 11.3 phase8 で「確定判定と差分を持つ」設計の配置（申し送りへの対応）
+
+| 差分 | 内容 | 配置 | 確定判定との整合 |
+|---|---|---|---|
+| `AdminWorkspace` 追加 | 編集対象イベントの保持と他端末変更の反映（UC-034） | `src/application/admin/admin-workspace.ts` | admin-page のアプリケーション層内の詳細化。依存先は確定済みのドメインポート（`EventRepository`・`EventChangeNotifier`）のみで、依存方向は不変 |
+| `AuthorizedCommandExecutor` 追加 | PIN付与とエラー分類の集約 | `src/application/admin/authorized-command-executor.ts` | 同上。ポートは `AdminCommandGateway`（確定済み）を使う |
+| `AdminOperationError` 追加 | 層内共通の例外 | `src/application/admin/admin-operation-error.ts` | 同上 |
+| `EventSnapshot` 追加 | `EventRepository` の戻り値（値オブジェクト） | `src/domain/event/event-snapshot.ts` | shared-logic のドメイン層。ポート3種は不変 |
+| 取得責務の移動 | `ViewerHomeQuery`（layered-architecture.md では「現在イベントの取得と組み立て」）→ 取得は `ViewerSyncService` へ、`ViewerHomeQuery` は組み立てのみ（純粋） | `viewer/viewer-sync-service.ts`（取得・購読）、`viewer/viewer-home-query.ts`（組み立て） | 確定判定の「クラス化部分」の内訳文言と差がある（構成＝混合・ポート・依存方向は不変）。ゲート4の第1回QAで差異として検出し、記録文言の訂正を phase7 の fix（layered-architecture.md の確定判定表・viewer-page/admin-page の配置コンポーネント・末尾「層内の詳細化の記録」節）として実施済み。再QAで解消を確認した |
+| 出所表記 | これらの追加は object-design-*.md と program-design-index.md に理由つきで記載済み | — | — |
+
+## 12. 実装WFへの申し送り・未確認事項
+
+| # | 事項 | 送り先 |
+|---|---|---|
+| 1 | 依存パッケージの具体的なバージョン（Vite・Vitest・ESLint・typescript-eslint・`@supabase/supabase-js` 等）を実際に導入し、この構成でビルド・詳細設定（`no-restricted-imports` の `group`・`regex`）が動くことを確認する。この環境ではパッケージを導入していないため未検証 | 実装WFフェーズ2・4 |
+| 2 | `*.browser.test.ts` を実ブラウザ（ヘッドレス）で動かす手段（Vitest のブラウザモードとプロバイダー）を確定する。確認できない場合は、実ブラウザ試験の代替手段と理由をユーザーに説明し承認を得る（ダミー禁止方針） | 実装WF |
+| 3 | `@vendor/sheetjs/xlsx.mini.min.js` の動的importが Viteビルドでの読込・型宣言（`src/types/vendor-sheetjs.d.ts`）で通ること・mini ビルドでCSV/xlsxが読めること（object-design-admin-page-infrastructure.md 未確認事項と同じ） | 実装WF |
+| 4 | `src/presentation/viewer/dom.ts` と `src/presentation/admin/dom.ts` の `h` は重複。設計上、両function-specが個別定義しページ間importを禁じているため意図的。実装時に混乱があれば `src/shared/` へ共通化する変更（function-spec-shared-logic.md への追記）を設計同期（design-sync）で行う | 実装WF |
+| 5 | pgTAP テストの配置 `supabase/tests/database/` は、Supabase公式のテスト概要ページ（https://supabase.com/docs/guides/local-development/testing/overview）が参照する実例リポジトリ（basejump）のパスに基づく。公式ページ本文でディレクトリ名は直接確認できなかったため、実際に `supabase test db` で認識されることを実装WFで確認する | 実装WF |
+| 6 | `.gitignore` に Python用エントリが残っている。dev-environment.md 8章の方針（`.env.*`・`!.env.example`）を反映して整理する | 実装WFフェーズ2 |
+| 7 | `mockups/` の最終扱い（削除／保存）を実装WFで判断する | 実装WFフェーズ3 |

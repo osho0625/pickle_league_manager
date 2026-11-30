@@ -1,0 +1,507 @@
+# インフラ/インターフェース設計: pickleball-match-viewer
+
+> 本書は設計WFフェーズ9（fs-design-phase9-infra）で、infra-interface-design (aide-powers skill) の create モードと infra-interface-designer-prompt.md（mode: phase9）の手順をオーケストレータが代行して作成した（サブエージェント起動不可の実行環境のため）。ユーザーの事前承認指示「確認は不要。最後まで回し切ること」に基づき、判断はAIが安全側（堅実・ルール準拠・YAGNI）で行い、「AI判断」として理由を明記する。
+> 前提: DDD採用（layered-architecture.md）。本プロジェクトのオブジェクト設計書は成果物・層ごとに分かれているため、テンプレートが指す `object-design-domain.md`・`object-design-infrastructure.md` は、`object-design-shared-logic-domain.md`・`object-design-shared-logic-infrastructure.md`・`object-design-viewer-page-*.md`・`object-design-admin-page-*.md` と読み替えて整合を取った。
+> 用語の補足（運営の権限設計の説明を平易にするため）: **RLS**（Row Level Security）= テーブルの行ごとに「誰が読める・書ける」をDB側で決める仕組み。**RPC** = ブラウザからDBの関数を直接呼ぶ仕組み（本件では書き込みはすべてこの関数経由）。**SECURITY DEFINER** = 関数を「呼んだ人」ではなく「関数を作った人」の権限で実行する指定（RLSを迂回して書き込めるため、関数の中でPINを必ず検証する）。**公開キー（`sb_publishable_...`）** = ブラウザに置くことが前提の接続用キー。誰でも取得できるため、RLSが許す範囲にしか届かない。
+
+## 0. 設計対象の一覧
+
+| # | 種別 | 対象 | 該当 | 設計箇所 |
+|---|---|---|---|---|
+| 1 | API（RPC） | Supabase の運営用RPC 10種（`admin_*`）と読み取りRPC `get_snapshot` | 該当 | 1章 |
+| 2 | API（テーブル直接読み取り） | `events`・`app_state` のSELECT（一覧用）、公開キーはSELECTのみ | 該当 | 1.1・2.4 |
+| 3 | データストア（RDB） | Supabase PostgreSQL（`events`・`roster_members`・`matches`・`app_state`・`private.admin_pin`） | 該当 | 2章 |
+| 4 | データストア（ブラウザ） | localStorage（参加者の選択名）、sessionStorage（運営PIN）。サーバーに送らない端末内のみ | 該当（小） | 2.8 |
+| 5 | 外部サービス | Supabase（DB・RPC・Realtime）。GitHub Pages・GitHub Actions は配信・ビルドのみでインターフェース設計の対象外（開発計画・system-architecture.md 参照） | 該当 | 3章 |
+| 6 | 外部ライブラリ | supabase-js・SheetJS・qrcode（ラッパーIF=ポートは object-design-*-infrastructure.md） | 該当 | 3.2 |
+| 7 | GUI（イベントインターフェース） | UIイベントとアプリケーション層の呼び出し対応 | 該当 | 1.1（UIイベント対応表） |
+| 8 | CLI | なし | 非該当 | — |
+| 9 | 独自REST API | なし（BaaSのため独自サーバーを持たない） | 非該当 | — |
+| 10 | リポジトリ具象実装 | `SupabaseEventRepository`・`SupabaseMatchTableRepository`・`SupabaseEventChangeNotifier`・`SupabaseAdminCommandGateway` | 該当 | 4章 |
+
+確認事項（ユーザー合意として扱った判断）: 外部サービス連携は Supabase のみ／データストアはSupabase PostgreSQL＋ブラウザ保存領域／インターフェースはRPC（独自サーバーなし）＋GUI。system-requirements.md で決定済みの範囲から新しいデータストア・外部サービスは追加していない。
+
+## 1. API定義（RPC）
+
+### 1.1 エンドポイント一覧・共通規約・UIイベント対応表
+
+#### エンドポイント一覧
+呼び出し形式: `POST {SUPABASE_URL}/rest/v1/rpc/{関数名}`（JSON）を supabase-js の `client.rpc()` 経由で行う。ヘッダー `apikey` に公開キーを付与（supabase-js が付与）。テーブルの読み取りは `GET /rest/v1/{テーブル}`（`client.from().select()`）。
+
+| # | 名称 | 種別 | 認可 | 概要 | 呼び出す側 |
+|---|---|---|---|---|---|
+| R1 | `get_snapshot(p_event_id uuid default null)` | RPC（読み取り・SECURITY INVOKER） | 公開キー（RLSのSELECT） | イベント・名簿・試合表を同一時点で整合して取得 | `SupabaseEventRepository`・`SupabaseMatchTableRepository` |
+| R2 | `events` のSELECT（列限定） | テーブル読み取り | 公開キー（RLSのSELECT） | イベント一覧（A-EVENTS） | `SupabaseEventRepository.listSummaries` |
+| R3 | `app_state` のSELECT | テーブル読み取り | 同上 | 現在イベントID | 同上 |
+| W1 | `admin_verify_pin(p_pin)` | RPC（SECURITY DEFINER） | PIN | ログイン | `SupabaseAdminCommandGateway.verifyPin` |
+| W2 | `admin_create_event(p_pin, p_event_id, p_name)` | 同上 | PIN | イベント作成 | `createEvent` |
+| W3 | `admin_set_current_event(p_pin, p_event_id)` | 同上 | PIN | 現在イベント選択 | `setCurrentEvent` |
+| W4 | `admin_update_event_settings(p_pin, p_event_id, p_name, p_team1_name, p_team2_name, p_start_time, p_match_minutes, p_court_count)` | 同上 | PIN | 設定保存 | `updateEventSettings` |
+| W5 | `admin_replace_roster(p_pin, p_event_id, p_team1, p_team2)` | 同上 | PIN | 名簿置換 | `replaceRoster` |
+| W6 | `admin_set_current_round(p_pin, p_event_id, p_round)` | 同上 | PIN | 現在ラウンド設定 | `setCurrentRound` |
+| W7 | `admin_replace_match_table(p_pin, p_event_id, p_matches)` | 同上 | PIN | 試合表置換（取込・Undo復元） | `replaceMatchTable` |
+| W8 | `admin_rename_slot(p_pin, p_event_id, p_round, p_court, p_position, p_name)` | 同上 | PIN | 枠の名前変更 | `renameSlot` |
+| W9 | `admin_open_slot(p_pin, p_event_id, p_round, p_court, p_position)` | 同上 | PIN | 枠をOPENに | `openSlot` |
+| W10 | `admin_assign_rest_player(p_pin, p_event_id, p_round, p_court, p_position, p_name)` | 同上 | PIN | OPEN枠へ休憩者割当 | `assignRestPlayer` |
+
+- 書き込みは W1〜W10 のみ。公開キーでのテーブルへの INSERT/UPDATE/DELETE は拒否される（2.4）。仕様の詳細（検証・戻り）は function-spec-supabase-schema-and-rpc.md と本章1.2で同一に定義している。
+- バージョニング方針（AI判断）: URLにバージョンを持たない（独自APIではなくRPC関数名）。互換は 2.3 の方針（追加は互換、破壊的変更は新名のRPCを並置）で保つ。`get_snapshot` の戻りには `api_version`（整数、現在1）を含める。
+
+#### 共通規約（全W系RPC）
+| 規約 | 内容 |
+|---|---|
+| エンベロープ | 戻りは常に `jsonb`。成功 `{"ok": true, ...}`、期待される失敗 `{"ok": false, "code": "...", ...}`。期待される失敗に例外を使わない（失敗回数のロールバック防止。function-spec 共通規約） |
+| 先頭手順 | 第1引数 `p_pin` を最初に検証。失敗なら以降を実行しない |
+| 原子性 | 1RPC=1トランザクション。失敗時は何も書き込まない（PIN失敗の記録を除く） |
+| 冪等性（通信断後の再送に備える。UC-032） | W2: 同じ `p_event_id` は作成済みとして成功。W3・W6: 設定値の指定（同じ値の再送は同じ結果）。W4・W5・W7: 置換（同じ内容の再送は同じ結果）。W8・W9: 状態の指定。W10: 枠が既に同じ名前なら成功。いずれも再送で二重の効果を生まない |
+| 直列化（排他制御） | W2を除くW系RPCは、対象イベントの `events` 行を `FOR UPDATE` で取得して同一イベントへの書き込みを直列化する（コート数検証と試合表置換の競合などを防ぐ。revisionが単調増加になる）。W1はPIN行のロックのみ |
+| revision | 成功したW2（作成直後は初期値1）・W4〜W10 で `events.revision` を+1し `updated_at` を更新（Realtimeの通知源）。W3 は `app_state.revision` を+1。試合表を変えるW7〜W10 は `matches_updated_at` も更新 |
+| 同時編集 | 後勝ち（確定事項）。W10 だけは先に埋められた枠への割当を `SLOT_NOT_OPEN` で拒否する（二重割当の防止） |
+| PINの扱い | `p_pin` は通信上は平文（HTTPS）。サーバーはログ・戻り値・エラーメッセージに含めない。ブラウザ側も `redactSecrets` を通す |
+
+#### UIイベント対応表（GUI。gui-design.md 3.3 イベント制御表との対応）
+| 画面・UIイベント | アプリケーション層の呼び出し | RPC/読み取り |
+|---|---|---|
+| V-HOME/V-ALL 表示・Realtime通知・30秒・画面復帰 | `ViewerSyncService`（`refresh`/`retry`）→ `EventRepository.loadCurrent` | R1（`p_event_id=null`） |
+| V-PICK 名前タップ | `ParticipantSelection.select` | なし（localStorageのみ） |
+| A-LOGIN ログイン | `AdminSession.login` | W1 |
+| A-PROGRESS 次へ/前へ/ラウンドチップ/元に戻す | `RoundSwitchService.next/previous/jumpTo`、`UndoRegistry.undoLast` | W6 |
+| A-EDIT 名前変更/OPEN化/休憩者割当/Undo | `MatchTableEditService.renameSlot/openSlot/assignRestPlayer` | W8/W9/W10 |
+| A-IMPORT ファイル選択 | `MatchTableImportService.analyze` | なし（ブラウザ内解析）。上書き判定用に既存を R1 で取得済み |
+| A-IMPORT 取込確定/取込Undo | `MatchTableImportService.commit`、`RestoreMatchTableOperation` | R1（上書き前の取得）→ W7 |
+| A-SETTINGS 保存（設定/名簿） | `EventAdminService.saveSettings/saveRoster` | W4 / W5 |
+| A-EVENTS 一覧/新規作成/現在イベント/閲覧 | `listEvents`/`createEvent`/`setCurrentEvent`/`loadForReview` | R2＋R3 / W2 / W3 / R1（`p_event_id`指定） |
+| A-SHARE QR | `renderQrCode`（ブラウザ内） | なし |
+| 運営の他端末変更の反映 | `AdminWorkspace`（`EventChangeNotifier`＋再取得） | Realtime＋R1 |
+
+### 1.2 リクエスト/レスポンス定義
+
+JSON Schema形式（要点）。`uuid` は小文字ハイフン付き36文字。`name` 系は正規化済み（NFKC・空白畳み込み。クライアント責務）の文字列で、制約は object-design-shared-logic-domain.md「共通の制約値」と同一。
+
+#### R1 `get_snapshot`
+- リクエスト: `{ "p_event_id": uuid | null }`（nullは現在イベント）
+- レスポンス: 2.5 の「get_snapshot JSON契約」参照。
+
+#### W1 `admin_verify_pin`
+- リクエスト: `{ "p_pin": string }`（8〜64文字）
+- レスポンス: 成功 `{"ok": true}`。失敗 `{"ok": false, "code": "PIN_INVALID", "remaining_attempts": 0〜4}` / `{"ok": false, "code": "LOCKED", "retry_after_seconds": 1〜60}` / `{"ok": false, "code": "PIN_NOT_SET"}`
+
+#### W2 `admin_create_event`
+- リクエスト: `{ "p_pin", "p_event_id": uuid, "p_name": string(1〜40) }`
+- レスポンス: `{"ok": true, "event_id": uuid}`。失敗: `VALIDATION`（`issues: [{field: "eventName", code: ...}]`）
+- 作成されるイベントの初期値: チーム名「チームA」「チームB」、開始時刻19:25、1試合8分、コート数6、現在ラウンド0（未開始）、`round_count`=0、`revision`=1。現在イベントは変更しない（UC-025）。
+
+#### W3 `admin_set_current_event`
+- リクエスト: `{ "p_pin", "p_event_id": uuid }`／レスポンス: `{"ok": true}`。失敗: `NOT_FOUND`
+
+#### W4 `admin_update_event_settings`
+- リクエスト: `{ "p_pin", "p_event_id", "p_name": string(1〜40), "p_team1_name": string(1〜20), "p_team2_name": string(1〜20), "p_start_time": "HH:MM", "p_match_minutes": int(1〜60), "p_court_count": int(1〜6) }`
+- レスポンス: `{"ok": true}`。失敗: `VALIDATION`（全欄の問題を `issues` に列挙。`field` は `eventName`/`team1Name`/`team2Name`/`startTime`/`matchMinutes`/`courtCount`）、`COURT_IN_USE`（`highest_used_court: "A"〜"F"`）、`NOT_FOUND`
+
+#### W5 `admin_replace_roster`
+- リクエスト: `{ "p_pin", "p_event_id", "p_team1": string[](0〜50), "p_team2": string[](0〜50) }`
+- レスポンス: `{"ok": true}`。失敗: `VALIDATION`（`field: "roster"`、`DUPLICATE`・`TOO_LONG` 等）、`NOT_FOUND`
+
+#### W6 `admin_set_current_round`
+- リクエスト: `{ "p_pin", "p_event_id", "p_round": int(0〜round_count。0=未開始) }`／レスポンス: `{"ok": true}`。失敗: `ROUND_OUT_OF_RANGE`（`round_count`）、`NOT_FOUND`
+
+#### W7 `admin_replace_match_table`
+- リクエスト: `{ "p_pin", "p_event_id", "p_matches": [ { "round": int(1〜30), "court": "A"〜"F", "slots": [string|null, string|null, string|null, string|null] } ] }`（`slots` は [ペア1の1人目, ペア1の2人目, ペア2の1人目, ペア2の2人目]。`null`=OPEN。1〜180件）
+- レスポンス: `{"ok": true, "round_count": int, "current_round_reset": boolean}`。失敗: `VALIDATION`（`field: "matches"`。コート数超過・ラウンド欠番・同一ラウンドのコート重複・名前不正・0件）、`NOT_FOUND`
+- 補足: 置換は旧データの削除と新データの挿入を1トランザクションで行う（取込確定の途中で切断されても「完了」か「未実行」のどちらか。UC-035）。`current_round` が新しい `round_count` を超える場合は0（未開始）に戻し `current_round_reset=true`。
+
+#### W8 / W9 / W10（枠の操作）
+- リクエスト共通: `{ "p_pin", "p_event_id", "p_round": int, "p_court": "A"〜"F", "p_position": 0〜3 }`。W8・W10 は加えて `"p_name": string`。
+- レスポンス: `{"ok": true}`。失敗: `NOT_FOUND`（枠なし）、`VALIDATION`（名前不正。`field: "name"`）。W10 のみ `SLOT_NOT_OPEN`（枠がOPENでない）、`NOT_REST_PLAYER`（名簿に無い、または同ラウンドの別の枠に既に居る）。
+- 位置 `p_position`: 0=ペア1の1人目、1=ペア1の2人目、2=ペア2の1人目、3=ペア2の2人目（ドメインの `SlotPosition`）。
+
+### 1.3 エラーハンドリング
+
+#### RPCの失敗コードとクライアントの扱い
+| サーバーの `code` | クライアントの `GatewayErrorCode` → `AdminOperationError.kind` | 画面での扱い（function-spec-admin-page.md `messageOfOperationError`） |
+|---|---|---|
+| `PIN_INVALID` | `PIN_INVALID` → `PinRejected` | 保持PINを破棄しA-LOGINへ（ログイン時は残り回数を表示） |
+| `LOCKED` | `LOCKED` → `Locked` | 「PINの入力に複数回失敗したため、N秒後に再試行してください」。A-LOGINのカウントダウン |
+| `PIN_NOT_SET` | `PIN_NOT_SET` → `ServiceUnavailable` | 「運営PINが設定されていません」（開発者の初期設定漏れ） |
+| `VALIDATION` | `VALIDATION` → `Validation` | `issues` を欄の直下へ表示（クライアント検証をすり抜けた場合の二重防御） |
+| `NOT_FOUND` | `NOT_FOUND` → `Conflict` | 「最新の内容を表示しています」（他端末の変更・イベント切替の可能性） |
+| `SLOT_NOT_OPEN`・`NOT_REST_PLAYER` | 同名 → `Conflict` | 「他の運営者の変更により操作できませんでした。最新の内容を表示しています」。ダイアログを閉じて再取得 |
+| `COURT_IN_USE` | `COURT_IN_USE` → `Conflict` → 設定画面の `courtCount` 欄のエラーへ変換 | 「試合表で使用中のコートがあるため、N面未満にはできません」 |
+| `ROUND_OUT_OF_RANGE` | 同名 → `Conflict` | 最新を表示（他端末が試合表を差し替えた可能性） |
+
+#### HTTP・通信レベルの失敗（`SupabaseErrorTranslator`・ゲートウェイが分類）
+| 事象 | `GatewayErrorCode` | 備考 |
+|---|---|---|
+| ネットワーク失敗（`Failed to fetch`・ステータス0）、プロジェクト停止中の接続失敗 | `COMMUNICATION` | 結果不明。再取得してから再操作させる |
+| タイムアウト（読み取り10秒・書き込み15秒） | `TIMEOUT` | 同上。書き込みが実行済みの可能性があるため冪等な再送が前提 |
+| HTTP 502・503・504、スキーマキャッシュ未準備 | `SERVICE_UNAVAILABLE` | 連続すると「サービスが一時停止している可能性」を併記（3回以上） |
+| HTTP 400（型変換エラー等）、404の `PGRST202`（関数が見つからない＝DB側のマイグレーション未適用の疑い）、401/403（キー不正） | `UNEXPECTED` | ERRORログ（コードのみ）。`PGRST202` はログに「RPC未適用の可能性」と記録 |
+- 内部コード・スタックトレース・SQLエラー文はユーザーに見せない（system-requirements.md 6.4）。サーバーも失敗エンベロープにSQLエラー文を含めない。
+
+### 1.4 認証・認可
+
+| 項目 | 内容 |
+|---|---|
+| 参加者 | 認証なし。公開キー（`anon` ロール）でSELECTのみ（確定事項。UR-004） |
+| 運営 | PIN（合言葉）をRPCの第1引数で検証する（Supabase Authは採用しない。system-requirements.md 4.1） |
+| PINの形式 | 8〜64文字（制御文字なし）。推奨は英数字8文字以上（system-requirements.md 4.1）。設定は開発者がSQL Editorで `private.set_admin_pin('…')` を実行（PIN自体・実行SQLをリポジトリに入れない） |
+| ハッシュ | pgcryptoのbcrypt（`crypt(pin, gen_salt('bf', 10))`）。`private.admin_pin` にのみ保存し、APIに公開しない |
+| 失敗ロック | 連続5回失敗で60秒ロック（全体共通。匿名のため個人を識別できない）。ロック中は正しいPINでも拒否。成功で失敗回数をリセット。ロック解除は時間経過のみ。攻撃者による運営のロックアウト（最大60秒の待ち）は許容する（tech-investigation/admin-pin-protection.md の採用判断を踏襲） |
+| 並列総当たり対策 | PIN行を `FOR UPDATE` で直列化して失敗回数を正しく数える。1回の検証にbcrypt（約0.1秒）がかかるため、1秒あたりの試行数も制限される |
+| 通信路 | HTTPS（Supabaseは常にHTTPS）。PINは通信上は平文のためHTTPS前提 |
+| PINの変更・失効 | 開発者が `private.set_admin_pin` を再実行（失敗回数・ロックもリセット）。変更後の旧PINは次のRPCで `PIN_INVALID`→各運営端末がA-LOGINへ（UC-031） |
+| 運営の複数人共有 | 1つのPINを運営者全員で共有する（確定事項）。個人の識別・操作ログは持たない（UR-032） |
+
+## 2. データストアスキーマ定義
+
+### 2.1 テーブル定義（Supabase PostgreSQL）
+
+スキーマ `public`（API公開）と `private`（API非公開）。全テーブルでRLSを有効化する（2.4）。
+
+#### `public.events`（イベント）
+| カラム | 型 | NULL | 既定値 | 制約・備考 |
+|---|---|---|---|---|
+| `id` | uuid | NOT NULL | `gen_random_uuid()` | 主キー。W2ではクライアント採番値を使う |
+| `name` | text | NOT NULL | — | CHECK: 前後空白除去後 1〜40文字 |
+| `team1_name` | text | NOT NULL | `'チームA'` | CHECK: 1〜20文字 |
+| `team2_name` | text | NOT NULL | `'チームB'` | CHECK: 1〜20文字 |
+| `start_time` | time(0) | NOT NULL | `'19:25'` | 開始時刻（日付・タイムゾーンなしの時刻） |
+| `match_minutes` | smallint | NOT NULL | `8` | CHECK: 1〜60 |
+| `court_count` | smallint | NOT NULL | `6` | CHECK: 1〜6 |
+| `current_round` | smallint | NOT NULL | `0` | 0=未開始。CHECK: 0以上 |
+| `round_count` | smallint | NOT NULL | `0` | 試合表の最大ラウンド（W7が更新する非正規化列）。CHECK: 0〜30 |
+| `revision` | bigint | NOT NULL | `1` | 変更検知用の版数（Realtimeの通知源）。RPCのみが増やす |
+| `created_at` | timestamptz | NOT NULL | `now()` | 一覧の並び順 |
+| `updated_at` | timestamptz | NOT NULL | `now()` | イベントの最終更新 |
+| `matches_updated_at` | timestamptz | NULL | NULL | 試合表の最終更新（UR-007「試合表更新」） |
+- テーブルCHECK: `current_round <= round_count`。インデックス: 主キーのみ（イベントは年に数件のため追加しない。YAGNI）。
+
+#### `public.roster_members`（名簿）
+| カラム | 型 | NULL | 制約・備考 |
+|---|---|---|---|
+| `event_id` | uuid | NOT NULL | 外部キー `events(id)` ON DELETE CASCADE |
+| `team` | smallint | NOT NULL | CHECK: 1 または 2 |
+| `position` | smallint | NOT NULL | チーム内の登録順（0始まり。CHECK: 0〜49） |
+| `name` | text | NOT NULL | CHECK: 1〜20文字 |
+- 主キー `(event_id, team, position)`、一意制約 `(event_id, name)`（名簿全体で名前は一意）。
+
+#### `public.matches`（試合）
+| カラム | 型 | NULL | 制約・備考 |
+|---|---|---|---|
+| `event_id` | uuid | NOT NULL | 外部キー `events(id)` ON DELETE CASCADE |
+| `round` | smallint | NOT NULL | CHECK: 1〜30 |
+| `court` | char(1) | NOT NULL | CHECK: `A`〜`F` |
+| `slot_p1a`・`slot_p1b` | text | NULL | ペア1の1人目・2人目。NULL=OPEN。CHECK: NULLでなければ1〜20文字 |
+| `slot_p2a`・`slot_p2b` | text | NULL | ペア2の1人目・2人目。同上 |
+- 主キー `(event_id, round, court)`（1イベントの1ラウンド・1コートに1試合）。1行=ドメインの `Match`。
+
+#### `public.app_state`（アプリ全体の状態。1行のみ）
+| カラム | 型 | NULL | 既定値 | 制約・備考 |
+|---|---|---|---|---|
+| `id` | boolean | NOT NULL | `true` | 主キー。CHECK: `id`（常にtrue＝1行しか持てない） |
+| `current_event_id` | uuid | NULL | NULL | 参加者に表示する現在イベント。外部キー `events(id)` ON DELETE SET NULL |
+| `revision` | bigint | NOT NULL | `1` | 現在イベント変更の通知源 |
+| `updated_at` | timestamptz | NOT NULL | `now()` | |
+- マイグレーションで1行を挿入する（`insert ... values (true)`）。
+
+#### `private.admin_pin`（運営PIN。API非公開）
+| カラム | 型 | NULL | 既定値 | 制約・備考 |
+|---|---|---|---|---|
+| `id` | boolean | NOT NULL | `true` | 主キー。CHECK: `id`（1行のみ） |
+| `pin_hash` | text | NOT NULL | — | bcryptハッシュ |
+| `failed_count` | smallint | NOT NULL | `0` | 連続失敗回数（ロック時・成功時に0へ） |
+| `locked_until` | timestamptz | NULL | NULL | ロック解除時刻 |
+| `updated_at` | timestamptz | NOT NULL | `now()` | |
+- 行は `private.set_admin_pin` が作成する（マイグレーションでは作らない＝PINハッシュをリポジトリに含めない）。
+
+### 2.2 ER図
+
+```mermaid
+erDiagram
+    events ||--o{ roster_members : "名簿 (CASCADE)"
+    events ||--o{ matches : "試合 (CASCADE)"
+    events ||--o| app_state : "現在イベント (SET NULL)"
+    events {
+        uuid id PK
+        text name
+        text team1_name
+        text team2_name
+        time start_time
+        smallint match_minutes
+        smallint court_count
+        smallint current_round
+        smallint round_count
+        bigint revision
+        timestamptz updated_at
+        timestamptz matches_updated_at
+    }
+    roster_members {
+        uuid event_id PK
+        smallint team PK
+        smallint position PK
+        text name
+    }
+    matches {
+        uuid event_id PK
+        smallint round PK
+        char court PK
+        text slot_p1a
+        text slot_p1b
+        text slot_p2a
+        text slot_p2b
+    }
+    app_state {
+        boolean id PK
+        uuid current_event_id FK
+        bigint revision
+    }
+```
+`private.admin_pin`（単独1行）は他のテーブルと関連しないため図から省く。
+
+### 2.3 マイグレーション方針・排他制御
+
+#### SQLの構成（Supabase CLI。配置の確定はphase10）
+`supabase/migrations/` に、タイムスタンプ付きのファイルを次の順で作成する。1ファイル=1つの目的。既存ファイルは編集せず、変更は新しいファイルの追加で行う。
+
+| 順 | ファイル（名前部分） | 内容 |
+|---|---|---|
+| 1 | `create_tables` | `pgcrypto` 拡張、`private` スキーマ、テーブル（2.1）、制約、`app_state` の初期1行 |
+| 2 | `rls_and_grants` | RLS有効化、SELECTポリシー、権限の付与・剥奪（2.4） |
+| 3 | `private_pin_functions` | `private.admin_pin`、`private.check_pin`・`set_admin_pin`・`touch_event`・`name_issue`（function-spec-supabase-schema-and-rpc.md 1〜4） |
+| 4 | `rpc_read` | `get_snapshot`（同 5）と実行権限 |
+| 5 | `rpc_admin` | `admin_*` の10関数（同 6〜15）と実行権限 |
+| 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加（2.6） |
+
+- テスト: `supabase/tests/` にpgTAPのテストを置く（`supabase test db`）。許可と拒否の両方を検証する（RLS・RPC・PINロック・原子性・冪等性。function-spec-supabase-schema-and-rpc.md の各テスト観点）。テストデータはテスト内のトランザクションで作成し終了時にロールバックする。**`seed.sql` は作らない**（PIN・実データをリポジトリに含めないため。UC-039）。
+- 試験環境: 本番とは別のSupabaseプロジェクト（無料枠のもう1つ）またはSupabase CLIのローカル環境に同じマイグレーションを適用して試験する（layered-architecture.md 試験方針）。
+
+#### 適用手順と、フロントエンド・DBマイグレーションの適用順序（phase7申し送り・UC-037の決定。AI判断）
+| 項目 | 方針 |
+|---|---|
+| 適用の実行者 | 開発者が手動で `supabase db push` を実行する。CI（GitHub Actions）には本番DBの資格情報を渡さない（秘密情報をリポジトリ・Actionsに置かない方針。UR-022） |
+| 適用順序（追加のみの変更） | **DB（試験環境→本番）を先に適用し、その後にフロントエンドを `main` へマージして配信する**。新しいフロントが呼ぶ新RPC・新列が先に存在する状態にするため |
+| 互換のルール | 変更は原則「追加のみ」: 新しい列はNULL可または既定値付き、新しい引数は既定値付き、新しい戻りフィールドの追加。旧フロントは追加を無視して動き続ける。`get_snapshot` の戻りフィールドの追加は `api_version` を上げない |
+| 破壊的変更（引数の変更・削除・意味の変更・列削除） | 2段階で行う。(1)新名のRPC（例: `admin_set_current_round_v2`）または新列を追加し、旧のものを残す→DB適用→新フロントを配信。(2)次のリリースで旧RPC・旧列を削除。1段階の「同時に破壊」は行わない。`get_snapshot` の構造変更が必要なときは `api_version` を上げ、新旧を並置する |
+| 旧フロントの残存 | 参加者のタブは開いたままの場合がある。再読込まで旧版が動くため、追加のみの互換が前提。クライアントは `api_version` が自分の想定と異なるとき（未知のメジャー版）は「ページを再読み込みしてください」を表示し、取得失敗として扱う（`SnapshotMapper`） |
+| 開催直前の凍結 | 交流戦の前日（前日確認 UC-029 の実施後）から当日終了まで、本番DB・フロントの変更を行わない（運用ルール。運用手順書は実装WFで作成） |
+| ロールバック | ダウンマイグレーションは作らない。問題があれば前進する修正マイグレーションを追加する。Supabase Free は自動バックアップが無い（tech-investigation/supabase-free-tier-and-realtime.md）ため、破壊的変更の前に開発者が `supabase db dump --data-only` でデータをローカルに保存する（保存先は非公開の場所。リポジトリに入れない） |
+| PINの初期設定・変更 | マイグレーションに含めない。開発者がSQL Editorで `select private.set_admin_pin('…');` を実行する。PINを含むSQLは保存・共有せず、実行後にエディタの履歴から削除する（履歴の保存仕様はこの環境で未確認。実装WFで確認） |
+
+#### 排他制御
+- PIN検証: PIN行の `FOR UPDATE`（並列総当たり対策）。
+- イベント書き込み: 1.1の「直列化」（`events` 行の `FOR UPDATE`）。ロックは各RPC内の短い間のみ保持し、デッドロックを避けるため常に「PIN行→イベント行」の順で取得する。
+- 試合表置換: 削除と挿入を同一トランザクションで行い、途中の状態を他のトランザクションに見せない。読み取り（`get_snapshot`）は単一文でスナップショット整合。
+
+### 2.4 RLS・権限定義（R1対策。最重要）
+
+| 対象 | 設定 |
+|---|---|
+| RLS有効化 | `events`・`roster_members`・`matches`・`app_state` の全テーブルで有効（ポリシーのないテーブルは全拒否） |
+| SELECTポリシー | 4テーブルとも `for select to anon, authenticated using (true)`（閲覧は認証で絞らない確定事項） |
+| INSERT/UPDATE/DELETEポリシー | **作らない**（公開キーからの書き込みは全て拒否） |
+| テーブルの権限（GRANT） | `anon`・`authenticated` から全権限を剥奪（`revoke all`）したうえで、4テーブルに `grant select` のみ付与。RLSに加えて権限の面でも書き込みを塞ぐ（二重防御。「ポリシーを足しても権限は消えない」というSupabase公式の注意に従う） |
+| 既定権限 | `public` スキーマの今後作られるテーブルが自動で公開されないよう、`alter default privileges in schema public revoke all on tables from anon, authenticated` を設定（新規テーブルの権限付与忘れによる公開を防ぐ） |
+| 関数の実行権限 | 全関数で `revoke execute from public` のうえ、`get_snapshot` と `admin_*` の11関数のみ `anon`・`authenticated` に `grant execute`。`private` の関数は付与しない |
+| `private` スキーマ | API公開しない（Supabaseの公開スキーマ設定 `api.schemas` は `public` のみ。`config.toml` で明示）。`anon`・`authenticated` から `usage` と全権限を剥奪 |
+| `get_snapshot` | `SECURITY INVOKER`（公開キーの権限＝RLSのSELECTで動作）。`SECURITY DEFINER` にしない（読み取り用に権限を広げない） |
+| `admin_*` | `SECURITY DEFINER`＋`set search_path = ''`（関数内の参照は `public.`・`private.`・`extensions.` を明示） |
+| 検証 | pgTAPで、`anon` による4テーブルへのINSERT/UPDATE/DELETEが全て拒否されること、`private` のテーブル・関数に到達できないこと、PINなし・誤PINのRPCが書き込まないことを検証する（実装WFの必須項目。UC-038） |
+
+### 2.5 `get_snapshot` JSON契約
+
+`SnapshotMapper`（読み取り側）と `AdminRpcPayloadSerializer`（書き込み側の `matches`）が前提とする形式。両者を往復試験する。
+
+```json
+{
+  "api_version": 1,
+  "current_event_id": "3f2b6f2e-0000-4000-8000-000000000001",
+  "event": {
+    "id": "3f2b6f2e-0000-4000-8000-000000000001",
+    "name": "2026秋 交流戦",
+    "team1_name": "BAY",
+    "team2_name": "KPC",
+    "start_time": "19:25:00",
+    "match_minutes": 8,
+    "court_count": 6,
+    "current_round": 3,
+    "round_count": 14,
+    "revision": 27,
+    "updated_at": "2026-11-30T10:41:08.123456+00:00",
+    "matches_updated_at": "2026-11-30T10:12:00+00:00"
+  },
+  "roster": { "team1": ["山田","田中"], "team2": ["佐藤","鈴木"] },
+  "matches": [
+    { "round": 1, "court": "A", "slots": ["山田","田中","佐藤",null] }
+  ]
+}
+```
+- `event` が null のとき（現在イベント未選択、または `p_event_id` が存在しない）: `roster` は `{"team1":[],"team2":[]}`、`matches` は `[]`。
+- 並び順: `roster` は登録順（`position` 昇順）、`matches` は `round` 昇順→`court` 昇順。
+- `matches_updated_at` は試合表が未取込ならnull。`slots` の要素がnullならOPEN。`start_time` は `HH:MM:SS`。時刻は ISO 8601（タイムゾーン付き）。
+- 互換: フィールドの追加は `api_version` を上げない（旧クライアントは未知フィールドを無視）。`api_version` が想定（1）と異なる場合、クライアントは取得失敗として扱う。
+- 容量の目安: 最大180試合×約60バイト＋名簿100名で約15KB以内。取得頻度は参加者約40名×30秒に1回＋通知時で、Free枠（Egress 5GB/月）に十分収まる（試算）。
+
+### 2.6 Realtimeとポーリング
+
+| 項目 | 設計 |
+|---|---|
+| 購読対象 | Postgres Changes: `events`（INSERT・UPDATE）、`app_state`（UPDATE）。DELETEは購読しない（RLSが適用されないため。公式の注意）。`matches`・`roster_members` は購読しない（試合表の一括置換で数百件の通知になるのを避ける。revision方式） |
+| publication | `alter publication supabase_realtime add table public.events, public.app_state`。両テーブルにSELECTポリシーがあるため公開キーで受信できる |
+| 通知源 | 運営RPCが `events.revision` を+1（`touch_event`）する更新1回＝通知1件。現在イベント変更は `app_state` の更新1件 |
+| 通知の使い方 | 通知の内容は表示に使わず、「再取得の契機」としてのみ使う（`id`・`revision`・`current_event_id` だけを読む） |
+| 閲覧側のフィルタ | `ViewerSyncService` は、`EventUpdated` の `eventId` が表示中のイベントと異なる場合（運営が次のイベントを準備中の更新）は再取得を省く。ただし表示中のイベントが未選択（null）のときは全ての通知で再取得する。`CurrentEventChanged` は常に再取得 |
+| 併用する保険 | 30秒ポーリング（接続中も実施）＋画面復帰時の即時再取得＋失敗時の間隔延長（30→60→120秒）。反映遅延は最大30秒（成功基準S3） |
+| 規模の試算 | 1回の操作で約50接続へ配信＝約50メッセージ。1イベントで300操作として約15,000メッセージ。Freeの200万/月の1%未満。同時接続は約50で上限200に対し余裕 |
+| 未確認 | iOS Safari・Android Chromeのバックグラウンド復帰時の自動再接続は公式ページで確認できていない（ポーリング併用で緩和）。実装WFで実機確認する |
+
+### 2.7 公開キー（`sb_publishable_...`）の扱い・秘密情報の混入防止
+
+| 項目 | 方針 |
+|---|---|
+| ブラウザに置いてよい情報 | SupabaseのURLと公開キー（`sb_publishable_...`）のみ。`VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` としてビルド時に埋め込む（dev-environment.md 7章）。値は配信物に含まれる前提（機密ではない） |
+| 置いてはいけない情報 | secretキー（`sb_secret_...`）、`service_role` キー、データベース接続文字列、運営PINの平文・ハッシュ、PIN設定SQL。リポジトリ・Actions Secrets・配信物のいずれにも置かない（UR-022） |
+| 旧形式キーの扱い | 旧 `anon` キー（JWT）は使わず、新方式の `sb_publishable_` を最初から使う（R8対策。2027年初頭の旧キー非推奨化に備える）。`SupabaseClientFactory` が起動時に形式を検証し、秘密キー形式（`sb_secret_`・`service_role` のJWT）を拒否する（深層防御） |
+| `.env` | `.env.local` 等は `.gitignore`。リポジトリには値を含まない `.env.example` のみ |
+| 混入の自動検査（UC-039の決定。実施はphase10の構成設計・実装WF） | (1) CIで、リポジトリに対し秘密情報スキャン（gitleaks または Trivy の secret スキャナ）を実行。(2) ビルド後の `dist/` に対し、禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・JWT形式 `eyJ...`）を検索して見つかればCI失敗とする。(3) 検査が通らない限りGitHub Pagesへ配信しない |
+| 漏えい時の対応 | secretキーが混入したら直ちにダッシュボードで再発行し、履歴の除去を行う（UC-039 AF-1）。公開キーの再発行時は再ビルド・再配信 |
+| 参考 | https://supabase.com/docs/guides/api/api-keys （公開キーとsecretキーの扱い。企画WFで参照済み。この環境での再確認は実施していない） |
+
+### 2.8 ブラウザ保存領域（サーバーへ送らないデータ）
+
+| 保存領域 | キー | 値 | 寿命 | 設計 |
+|---|---|---|---|---|
+| localStorage | `pickle.viewer.selectedName.v1` | 参加者が選んだ名前（文字列） | 端末に残る（利用者が消すまで） | `LocalStorageNameStore`（UR-004。サーバーへ書かない） |
+| sessionStorage | `pickle.admin.pin.v1` | 運営PIN（平文） | タブを閉じるまで | `SessionStorageAdminPinStore`（UC-011・013） |
+- 版数（`v1`）付きのキー名で、形式変更時に旧値を無視できる。排他制御は不要（1タブ内の単純な読み書き）。
+## 3. 外部サービス連携定義
+
+### 3.1 外部API仕様（Supabase）
+
+| 項目 | 内容 |
+|---|---|
+| サービス | Supabase（Freeプラン）。システム要件で決定済みの唯一の外部サービス |
+| エンドポイント | `{VITE_SUPABASE_URL}/rest/v1/rpc/{関数}`（RPC）、`/rest/v1/{テーブル}`（読み取り）、Realtime（WebSocket）。supabase-js が組み立てる |
+| 認証方式 | 公開キー（`sb_publishable_...`）。`anon` ロールとして扱われ、権限はRLS・GRANTで決まる。運営の認可はPIN（1.4）。Supabase Authは使わない（`persistSession`・`autoRefreshToken`・`detectSessionInUrl` をfalse） |
+| レート制限・無料枠 | API: 無制限（Free）。DB 500MB、Egress 5GB/月、Realtime同時接続200・メッセージ200万/月・100メッセージ/秒・ペイロード256KB。1週間低活動でプロジェクト停止（前日確認の運用で対応。UR-028）。自動バックアップなし（tech-investigation/supabase-free-tier-and-realtime.md） |
+| 新方式キーとsupabase-js | `sb_publishable_` を受け付ける supabase-js のバージョンを `package.json` で固定する（必要な最小バージョンはこの環境で未確認。実装WFで公式の対応表を確認し、Realtime・RPCが新方式キーで動作することを試験環境で確認する） |
+| 参考ドキュメント | https://supabase.com/docs/guides/api/api-keys 、 https://supabase.com/docs/guides/realtime/postgres-changes 、 https://supabase.com/docs/guides/realtime/limits 、 https://supabase.com/docs/guides/database/postgres/row-level-security 、 https://supabase.com/docs/guides/database/functions 、 https://www.postgresql.org/docs/current/pgcrypto.html 、 https://supabase.com/pricing |
+
+### 3.2 ラッパーインターフェース（ライブラリの型をドメイン層へ漏らさない）
+
+| 外部 | ラッパー（ポート）| 実装（インフラ層） | 漏洩させない型 |
+|---|---|---|---|
+| supabase-js（読み取り） | `EventRepository`・`MatchTableRepository`（ドメイン） | `SupabaseEventRepository`・`SupabaseMatchTableRepository` | `PostgrestError`・`SupabaseClient`・JSON行 |
+| supabase-js（Realtime） | `EventChangeNotifier`（ドメイン） | `SupabaseEventChangeNotifier` | `RealtimeChannel`・ペイロード |
+| supabase-js（書き込みRPC） | `AdminCommandGateway`（アプリ） | `SupabaseAdminCommandGateway` | 同上 |
+| SheetJS | `MatchTableFileParser`（アプリ） | `SheetJsMatchTableFileParser` | ワークブック・シート型 |
+| ブラウザ保存領域 | `ParticipantNameStore`・`AdminPinStore`（アプリ） | `LocalStorageNameStore`・`SessionStorageAdminPinStore` | `Storage` |
+| qrcode | （ポートなし。UI専用のためプレゼンテーション層の関数 `renderQrCode`。YAGNI） | — | — |
+
+### 3.3 リトライ・タイムアウト・サーキットブレーカー方針
+
+| 項目 | 方針 |
+|---|---|
+| 読み取りのタイムアウト | 10秒（`requestTimeoutMs`）。タイムアウトは `DataAccessError(Timeout)` |
+| 書き込み（RPC）のタイムアウト | 15秒（bcrypt検証を含むため読み取りより長い） |
+| 読み取りのリトライ | インフラ層ではしない。閲覧側は `ViewerSyncService` が30秒ごとのポーリングと失敗時の間隔延長（30→60→120秒）で再試行する。運営側は `AdminWorkspace` がRealtime切断中30秒ごとにポーリングする |
+| 書き込みのリトライ | 自動リトライは**しない**（二重実行の懸念を避ける。利用者の再操作＋冪等なRPC）。通信系エラーのあとは必ず最新を再取得してから再操作させる |
+| リトライ対象のエラー種別 | 通信失敗・タイムアウト・502/503/504（読み取り）。PIN関連・検証エラー・競合はリトライ対象外 |
+| サーキットブレーカー | 導入しない（YAGNI。連続失敗時は画面が「サービスが一時停止している可能性」を案内し、ポーリング間隔が120秒まで延びる） |
+| Realtime | supabase-js の自動再接続に委ねる。切断中は閲覧側がポーリングへ切り替わる（`Polling`状態） |
+
+## 4. リポジトリ具象実装方針
+
+### 4.1 各リポジトリの実装方針（ドメインのポートの全メソッド）
+
+| ポート・メソッド | 実装クラス | 実装方針 |
+|---|---|---|
+| `EventRepository.loadCurrent` | `SupabaseEventRepository` | R1（`p_event_id=null`）を1回呼び、`SnapshotMapper.toSnapshot`。現在イベント未選択はnull |
+| `EventRepository.loadById` | 同上 | R1（`p_event_id=id`）。該当なしはnull |
+| `EventRepository.listSummaries` | 同上 | R2（`events` から `id,name,updated_at,matches_updated_at,round_count` を `created_at` 降順、上限100件）とR3（`app_state.current_event_id`）を並行取得し `toSummaries` で結合 |
+| `MatchTableRepository.findByEventId` | `SupabaseMatchTableRepository` | R1（`p_event_id=id`）の `matches` から `MatchTable` を生成（空ならnull） |
+| `EventChangeNotifier.start / connectionState` | `SupabaseEventChangeNotifier` | 2.6の購読。`events` 変更→`EventUpdated`、`app_state` 変更→`CurrentEventChanged`。状態は `SUBSCRIBED`→`Connected` ほか |
+| `AdminCommandGateway`（全10メソッド） | `SupabaseAdminCommandGateway` | 1.1のW1〜W10を1対1で呼ぶ。引数はドメインオブジェクトから `AdminRpcPayloadSerializer` で変換。戻りは `AdminRpcResultMapper` で `GatewayResult` に変換 |
+
+- AI判断: 試合表のみの読み取り（`findByEventId`）も専用RPCを作らず `get_snapshot` を共用する。理由: 取込上書き直前の1回限りの用途で、RPCを増やすと権限・RLS確認の対象が増える（YAGNI・安全側）。
+- object-design-*.md との整合: object-design-shared-logic-domain.md のポート3種の全メソッド（`loadCurrent`・`loadById`・`listSummaries`・`findByEventId`・`start`・`connectionState`）と、object-design-admin-page-application.md の `AdminCommandGateway` 全メソッド（10）に対する実装方針を上表で定義した（漏れなし）。
+
+### 4.2 データマッピングルール（ドメインオブジェクト ↔ 永続化形式）
+
+DDD採用のため、ドメインオブジェクトと永続化スキーマ（DB行・JSON）は分離し、変換は `SnapshotMapper`（DB→ドメイン）と `AdminRpcPayloadSerializer`（ドメイン→RPC引数）が担う。
+
+#### Event ↔ `events`・`roster_members`
+| ドメイン | DB（列・JSONキー） | 型変換ルール |
+|---|---|---|
+| `Event.id: EventId` | `events.id` / `event.id` | uuid文字列 ↔ `EventId.of` |
+| `Event.name: EventName` | `events.name` | 文字列 ↔ `EventName.of`（不正値は `DataAccessError(Unexpected)`） |
+| `Event.teamNames: TeamNames` | `team1_name`・`team2_name` | 2列 ↔ `TeamNames.of(TeamName, TeamName)` |
+| `Event.settings.startTime: TimeOfDay` | `start_time`（time） | `"HH:MM:SS"` → `TimeOfDay.parse`。書き込みは `format()` の `"HH:MM"` |
+| `Event.settings.matchMinutes` | `match_minutes` | smallint ↔ number |
+| `Event.settings.courtCount` | `court_count` | smallint ↔ number |
+| `Event.currentRound: CurrentRound` | `current_round`（0=未開始） | 0 ↔ `NOT_STARTED`、n ↔ `CurrentRound.of(n, round_count)` |
+| `Event.roster: Roster` | `roster_members`（`team`・`position`・`name`） | `team=1`→`team1`、`team=2`→`team2`。`position` 昇順で配列化。書き込みは配列順に `position=0..` を採番（RPC内） |
+| `Event.revision` | `events.revision` | bigint ↔ number（2^53以内。本件の更新回数では到達しない） |
+| `Event.updatedAt` / `matchTableUpdatedAt` | `updated_at` / `matches_updated_at` | ISO 8601 ↔ `Date`。nullは `null` |
+| `round_count`（DB列） | `events.round_count` | ドメインでは持たず、`MatchTable.roundCount()` と整合する非正規化列（W7が更新）。`EventSummary.roundCount` に使用 |
+
+#### MatchTable ↔ `matches`
+| ドメイン | DB | 型変換ルール |
+|---|---|---|
+| `MatchTable.eventId` | `matches.event_id` | uuid ↔ `EventId` |
+| `Match.round: RoundNumber` | `matches.round` | smallint ↔ `RoundNumber.of` |
+| `Match.court: CourtId` | `matches.court`（`char(1)`） | `'A'`〜`'F'` ↔ `CourtId`（`char(1)` の末尾空白は発生しない1文字） |
+| `Match.pair1`（`Slot`×2） | `slot_p1a`・`slot_p1b` | 位置0・1 |
+| `Match.pair2`（`Slot`×2） | `slot_p2a`・`slot_p2b` | 位置2・3 |
+| `Slot.named(name)` / `Slot.open()` | 列の値 / NULL | 文字列 ↔ `Slot.named(PlayerName.of)`、NULL ↔ `Slot.open()` |
+| RPC引数 `slots`（W7） | 配列長4 `[p1a,p1b,p2a,p2b]` | `AdminRpcPayloadSerializer.matches` が生成。DB→ドメイン（`get_snapshot` の `matches[].slots`）と同じ並び |
+| `SlotPosition` | `p_position`（W8〜W10） | 0→`slot_p1a`、1→`slot_p1b`、2→`slot_p2a`、3→`slot_p2b` |
+- ネスト構造のフラット化: 1つの `Match`（2ペア×2枠）を1行4列にフラット化する（別テーブル・JSON列にしない。理由: 枠単位の更新（W8〜W10）を1行・1列の更新で行え、RLS・制約・pgTAP検証が単純になる。AI判断）。
+
+#### EventSummary ↔ `events`＋`app_state`
+`id`・`name`・`updated_at`・`matches_updated_at`・`round_count` と、`app_state.current_event_id` との一致で `isCurrent` を導出。
+
+### 4.3 クエリ/フィルタリング方針
+- 検索条件: なし（現在イベント／ID指定のみ）。一覧は `created_at` 降順・上限100件、ページネーションなし（イベント数は年に数件のため。YAGNI）。
+- ソート: `roster_members` は `(team, position)`、`matches` は `(round, court)`（`get_snapshot` 内で整列）。
+- 取得は常に「イベント単位の全件」（最大180試合・名簿100名）。差分取得・条件絞り込みは行わない（データが小さく、整合性を優先）。
+
+## 5. 整合性確認・申し送り
+
+### 5.1 整合性確認の結果
+| 確認項目 | 結果 |
+|---|---|
+| object-design-*.md の全ポートに具象実装方針があるか | あり（4.1。ポート8種のうちインフラ実装はSupabase系4クラス＋ブラウザ保存領域2クラス＋パーサー。後者は各 object-design-*-infrastructure.md に記載） |
+| object-design-admin-page-application.md の `AdminCommandGateway` 10メソッドとRPC引数の一致 | 一致（1.1の対応表と1.2。`createEvent` の `p_event_id`、`updateEventSettings` の7引数、`replaceMatchTable` の戻り `round_count`・`current_round_reset` を確認） |
+| `GatewayErrorCode` とRPCの失敗コードの対応 | 一致（1.3） |
+| `get_snapshot` のJSONと `SnapshotMapper` の入力、`AdminRpcPayloadSerializer.matches` の出力の形式 | 一致（2.5・4.2。`slots` の並びと null=OPEN が両方向で同じ） |
+| 名称の制約値（20/20/40・50名・30ラウンド・コート1〜6・分1〜60）がドメインとSQLのCHECK・RPC検証で同一か | 同一（共通の制約値表と2.1のCHECK、function-spec共通規約） |
+| system-requirements.md との整合 | データ管理（Supabase PostgreSQL・RLS・SECURITY DEFINER RPC・revision方式・bcrypt・5回/60秒ロック・公開キー）に一致。新たなデータストア・外部サービスの追加なし |
+| テスト用ダミー実装の禁止 | 設計に含めていない。RLS・RPC・Realtimeは試験用Supabase環境の実サービス（pgTAP・実RPC）で試験する |
+| gui-design.md の申し送り1〜5 | 1: 未開始=`current_round=0`（2.1）。2: 枠単位・ペアOPENは2枠NULL（4.2）。3: 取込は両ペアOPEN許容（W7は枠単位でNULL可）。4: 後勝ち（1.1）。5: PINはsessionStorage（2.8） |
+
+### 5.2 phase7・phase8からの申し送りの対応
+| 事項 | 対応 |
+|---|---|
+| 取込上書きのUndo（置換RPCは冪等） | W7は置換で冪等（1.1）。上書き前の試合表を同じW7で復元 |
+| RPCは1操作ごとに原子的 | 1.1の共通規約 |
+| PIN検証・ロック・RLSはSQL側 | 1.4・2.4 |
+| フロントとDBマイグレーションの適用順序と互換 | 2.3（DB先→フロント、追加のみ互換、破壊的変更は2段階） |
+| 公開物への秘密情報混入検査 | 2.7（CIの秘密情報スキャン＋`dist/` の禁止パターン検索） |
+| 名前の最大文字数・許可文字 | 共通の制約値表（ドメイン設計書）と2.1・RPC検証で同一 |
+
+### 5.3 実装WFで検証する事項（未確認事項）
+1. RLS・GRANT・RPCの許可/拒否のpgTAPテスト（`anon` の書き込み拒否、PINなし/誤PIN、ロック、原子性、冪等性）。handover-notes.md D・A-1 R1/R2。
+2. `pgcrypto` の関数が `extensions` スキーマにあること、`gen_salt('bf', 10)` の検証時間、`normalize(..., NFKC)` の利用可否（PostgreSQLのバージョン）。
+3. 新方式の公開キー（`sb_publishable_`）で supabase-js の RPC・Realtime が動作する最小バージョン。
+4. iOS Safari・Android ChromeでのRealtimeの再接続挙動（バックグラウンド復帰）。
+5. SheetJS `xlsx.mini.min.js` でCSV・xlsxが読めること、`TextDecoder('shift_jis')` のブラウザ対応、実Excel保存CSV（Shift_JIS）での文字コード判定。
+6. supabase-js の `abortSignal` によるタイムアウト指定方法。
+7. SQL Editorの実行履歴にPINが残る場合の削除手順。
+8. `get_snapshot` の応答時間・サイズ（最大規模のデータで）。
+
+### 5.4 phase10（プログラム構成）への申し送り
+| # | 事項 |
+|---|---|
+| 1 | `supabase/migrations/`・`supabase/tests/`・`supabase/config.toml` の配置（2.3の6ファイルの命名）。`config.toml` で公開スキーマを `public` のみにする |
+| 2 | 秘密情報スキャン・`dist/` 禁止パターン検索のCI構成（2.7）。DBマイグレーションはCIで自動適用しない（手動。2.3） |
+| 3 | 層の依存方向を守る静的検査（import制限のlint等。layered-architecture.md 申し送り5） |
