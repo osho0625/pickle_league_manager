@@ -18,7 +18,72 @@
 | [system-requirements.md](./system-requirements.md) | システム要件定義書（技術スタック・データ管理・セキュリティ・非機能要件・エラーハンドリング・ログ出力方針・制限事項・外部依存） | 設計フェーズ2 | ✅ 完了 |
 | [dev-environment.md](./dev-environment.md) | 開発実行環境定義書（Node.js/npm環境、SheetJSのvendoring手順、環境変数・秘密情報管理、.gitignore方針） | 設計フェーズ2 | ✅ 完了 |
 | [development-plan.md](./development-plan.md) | 開発計画書（要件整合性検証済み。プロジェクト概要・開発プロセス・最終成果物・技術スタックまとめ・リスクと対策・マイルストーン） | 設計フェーズ3 | ✅ 完了 |
+| [system-architecture.md](./system-architecture.md) | システム構成設計書（アーキテクチャ図・アクティビティ図3点・ブロック図・設計判断記録・技術参考資料一覧） | 設計フェーズ4 | ✅ 完了 |
+| [program-artifact-list.md](./program-artifact-list.md) | プログラム成果物リスト（viewer-page / admin-page / shared-logic / supabase-schema-and-rpc の4件。設計モデル方針は暫定、phase7で確定。後続フェーズの設計対象母集合） | 設計フェーズ4 | ✅ 完了 |
+| [tech-references/vite-multi-page-structure.md](./tech-references/vite-multi-page-structure.md) | Viteマルチページ構成・プラットフォーム規定構成（ディレクトリ構成・base設定） | 設計フェーズ4 | ✅ 完了 |
+| [tech-references/match-time-calculation.md](./tech-references/match-time-calculation.md) | 試合時刻・休憩者の計算ロジック（パラメータ・計算式） | 設計フェーズ4 | ✅ 完了 |
+| [tech-references/csv-column-format.md](./tech-references/csv-column-format.md) | 取込専用CSVの列構成・区切り文字・OPEN表記 | 設計フェーズ4 | ✅ 完了 |
+| [gui-design.md](./gui-design.md) | GUI設計書（画面一覧12件・画面構成・遷移図・遷移フロー・イベント制御表・状態遷移図・共通UIルール・Must要件対応表。スマホ最優先の高コントラスト設計。設計フェーズ6のUC分析で A-IMPORT・DLG-1 に上書き事前注意・Undoを追加反映） | 設計フェーズ5 | ✅ 完了 |
 
+| [usecases/usecase-list.md](./usecases/usecase-list.md) | ユースケース一覧（利用者3種・UC39件・網羅性チェック。簡易モード） | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-001.md](./usecases/usecase-UC-001.md) | UC-001 実現プロセス＋ユーザビリティ評価: 自分の名前を選んで、次の試合（時刻・コート・パートナー・相手）と休憩を確認したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-002.md](./usecases/usecase-UC-002.md) | UC-002 実現プロセス＋ユーザビリティ評価: 前回選んだ名前のまま開いて、操作なしで次の試合を確認したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-003.md](./usecases/usecase-UC-003.md) | UC-003 実現プロセス＋ユーザビリティ評価: 選んだ名前をやめて、別の名前に選び直したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-004.md](./usecases/usecase-UC-004.md) | UC-004 実現プロセス＋ユーザビリティ評価: 自分の名前が試合表に無いとき、欠席または未登録だと分かりたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-005.md](./usecases/usecase-UC-005.md) | UC-005 実現プロセス＋ユーザビリティ評価: 全ラウンド・全コートの組み合わせと試合時刻を一覧で確認したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-006.md](./usecases/usecase-UC-006.md) | UC-006 実現プロセス＋ユーザビリティ評価: 現在進行中のラウンド（今ここ）を把握したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-007.md](./usecases/usecase-UC-007.md) | UC-007 実現プロセス＋ユーザビリティ評価: 表示している試合表の新しさ（最終更新時刻）を確認したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-008.md](./usecases/usecase-UC-008.md) | UC-008 実現プロセス＋ユーザビリティ評価: 通信が不安定でも、最新の状態に自動で追いつきたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-009.md](./usecases/usecase-UC-009.md) | UC-009 実現プロセス＋ユーザビリティ評価: 表示できないとき、原因と次にすることを知りたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-010.md](./usecases/usecase-UC-010.md) | UC-010 実現プロセス＋ユーザビリティ評価: QRコードを読み取って閲覧ページを開きたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-011.md](./usecases/usecase-UC-011.md) | UC-011 実現プロセス＋ユーザビリティ評価: 運営PINでログインして、運営操作を有効にしたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-012.md](./usecases/usecase-UC-012.md) | UC-012 実現プロセス＋ユーザビリティ評価: PINを間違えたとき、残り回数とロック状況を知って再試行したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-013.md](./usecases/usecase-UC-013.md) | UC-013 実現プロセス＋ユーザビリティ評価: 運営ログアウトして、操作権限を手放したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-014.md](./usecases/usecase-UC-014.md) | UC-014 実現プロセス＋ユーザビリティ評価: 試合表（CSVまたはxlsx）を取り込んで、全員に表示したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-015.md](./usecases/usecase-UC-015.md) | UC-015 実現プロセス＋ユーザビリティ評価: 取込前に、試合表の問題（列欠け・コート超過・名簿に無い名前・文字化け）を知りたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-016.md](./usecases/usecase-UC-016.md) | UC-016 実現プロセス＋ユーザビリティ評価: 同じイベントへ試合表を再アップロードし、画面上の修正を破棄して上書きしたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-017.md](./usecases/usecase-UC-017.md) | UC-017 実現プロセス＋ユーザビリティ評価: 現在ラウンドを前後に1つずつ切り替えて、全員の画面に反映したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-018.md](./usecases/usecase-UC-018.md) | UC-018 実現プロセス＋ユーザビリティ評価: 現在ラウンドを任意のラウンド（未開始を含む）へ直接切り替えたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-019.md](./usecases/usecase-UC-019.md) | UC-019 実現プロセス＋ユーザビリティ評価: 誤って切り替えた現在ラウンドを、すぐ元に戻したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-020.md](./usecases/usecase-UC-020.md) | UC-020 実現プロセス＋ユーザビリティ評価: 欠席者の名前を消して、その枠をOPENにしたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-021.md](./usecases/usecase-UC-021.md) | UC-021 実現プロセス＋ユーザビリティ評価: OPENの枠に、休憩者の中から1名を割り当てたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-022.md](./usecases/usecase-UC-022.md) | UC-022 実現プロセス＋ユーザビリティ評価: 試合表の名前を別の名前に変更したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-023.md](./usecases/usecase-UC-023.md) | UC-023 実現プロセス＋ユーザビリティ評価: 試合の長さ・コート数・開始時刻・チーム名を変更したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-024.md](./usecases/usecase-UC-024.md) | UC-024 実現プロセス＋ユーザビリティ評価: チームの名簿を登録・変更したい（表示名の使用を促されたい） | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-025.md](./usecases/usecase-UC-025.md) | UC-025 実現プロセス＋ユーザビリティ評価: 新しい交流戦（イベント）を作成したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-026.md](./usecases/usecase-UC-026.md) | UC-026 実現プロセス＋ユーザビリティ評価: 参加者に表示する現在のイベントを選びたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-027.md](./usecases/usecase-UC-027.md) | UC-027 実現プロセス＋ユーザビリティ評価: 過去のイベントの試合表を見返したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-028.md](./usecases/usecase-UC-028.md) | UC-028 実現プロセス＋ユーザビリティ評価: 参加者に閲覧ページのQRコードとURLを提示したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-029.md](./usecases/usecase-UC-029.md) | UC-029 実現プロセス＋ユーザビリティ評価: 交流戦の前日に、公開ページが動くことを確認したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-030.md](./usecases/usecase-UC-030.md) | UC-030 実現プロセス＋ユーザビリティ評価: 確定前の取込・設定変更・イベント切替を、保存せずに中止したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-031.md](./usecases/usecase-UC-031.md) | UC-031 実現プロセス＋ユーザビリティ評価: PINが無効と判定されたとき、再ログインして作業を続けたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-032.md](./usecases/usecase-UC-032.md) | UC-032 実現プロセス＋ユーザビリティ評価: 保存に失敗したとき、原因を知って再試行したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-033.md](./usecases/usecase-UC-033.md) | UC-033 実現プロセス＋ユーザビリティ評価: 不正な入力（空・範囲外・形式違い）を、保存前に拒否されたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-034.md](./usecases/usecase-UC-034.md) | UC-034 実現プロセス＋ユーザビリティ評価: 他の運営者が行った変更を、自分の画面でも確認したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-035.md](./usecases/usecase-UC-035.md) | UC-035 実現プロセス＋ユーザビリティ評価: 作業中にブラウザを閉じたりリロードしても、保存済みの内容が失われないようにしたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-036.md](./usecases/usecase-UC-036.md) | UC-036 実現プロセス＋ユーザビリティ評価: 不具合が起きたとき、ログから状況を把握し、利用者から状況を聞き取りたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-037.md](./usecases/usecase-UC-037.md) | UC-037 実現プロセス＋ユーザビリティ評価: 修正版を、参加者・運営者へ容易に届けたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-038.md](./usecases/usecase-UC-038.md) | UC-038 実現プロセス＋ユーザビリティ評価: 運営以外の人に、試合表・設定を書き換えられない状態を保ちたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-039.md](./usecases/usecase-UC-039.md) | UC-039 実現プロセス＋ユーザビリティ評価: 公開リポジトリ・公開ページに秘密情報が含まれていないことを確認したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-analysis.md](./usecases/usecase-analysis.md) | ユースケース分析レポート（評価サマリー・改善提案・再評価・次フェーズへの申し送り） | 設計フェーズ6 | ✅ 完了 |
+
+| [layered-architecture.md](./layered-architecture.md) | レイヤードアーキテクチャ設計書（設計モデル確定判定表・DDD採用判断・4層構成・成果物別セクション・依存ルール・依存性逆転・試験方針・申し送り） | 設計フェーズ7 | ✅ 完了 |
+| [ubiquitous-language.md](./ubiquitous-language.md) | ユビキタス言語辞書（初期版＋phase8で詳細化: クラス名・メソッド名との突き合わせ、追加用語、変更点） | 設計フェーズ7・8 | ✅ 完了 |
+| [object-design-shared-logic-domain.md](./object-design-shared-logic-domain.md) | ドメイン層オブジェクト設計（shared-logic）: 共通の制約値（名前の長さ・禁止文字）、例外、値オブジェクト、Event・MatchTable集約、ドメインサービス3種、ポート3種 | 設計フェーズ8 | ✅ 完了 |
+| [object-design-shared-logic-infrastructure.md](./object-design-shared-logic-infrastructure.md) | インフラ層（共通）オブジェクト設計: Supabase実装のリポジトリ・Realtime通知・クライアント生成（秘密キー拒否）・変換・エラー分類 | 設計フェーズ8 | ✅ 完了 |
+| [object-design-viewer-page-application.md](./object-design-viewer-page-application.md) | 閲覧ページ アプリケーション層設計: ViewerSyncService（同期状態遷移表）・ViewerHomeQuery・ParticipantSelection・ポート | 設計フェーズ8 | ✅ 完了 |
+| [object-design-viewer-page-infrastructure.md](./object-design-viewer-page-infrastructure.md) | 閲覧ページ インフラ層設計: LocalStorageNameStore・BrowserVisibilityNotifier | 設計フェーズ8 | ✅ 完了 |
+| [object-design-admin-page-application.md](./object-design-admin-page-application.md) | 運営ページ アプリケーション層設計: AdminSession・実行器・AdminWorkspace・取込/編集/切替/イベント管理サービス・UndoRegistry・ポート | 設計フェーズ8 | ✅ 完了 |
+| [object-design-admin-page-infrastructure.md](./object-design-admin-page-infrastructure.md) | 運営ページ インフラ層設計: PIN付きRPCゲートウェイ・PIN保持・SheetJS解析・文字コード判定 | 設計フェーズ8 | ✅ 完了 |
+| [function-spec-shared-logic.md](./function-spec-shared-logic.md) | 関数仕様書（shared-logic）: 時刻書式化・ログ・接続設定 | 設計フェーズ8 | ✅ 完了 |
+| [function-spec-viewer-page.md](./function-spec-viewer-page.md) | 関数仕様書（閲覧ページ プレゼンテーション層）: 画面描画・ルーティング・ハンドラ・main | 設計フェーズ8 | ✅ 完了 |
+| [function-spec-admin-page.md](./function-spec-admin-page.md) | 関数仕様書（運営ページ プレゼンテーション層）: 画面描画・メッセージ変換・QR描画・ハンドラ・main | 設計フェーズ8 | ✅ 完了 |
+| [function-spec-supabase-schema-and-rpc.md](./function-spec-supabase-schema-and-rpc.md) | 関数仕様書（Supabase SQL関数）: PIN検証・失敗ロック・整合読み取り・運営RPC10種・共通規約 | 設計フェーズ8 | ✅ 完了 |
+| [program-design-index.md](./program-design-index.md) | プログラム設計書一覧（設計方針サマリ・クラス一覧・レイヤー間関連図・関連設計書リンク） | 設計フェーズ8 | ✅ 完了 |
+
+| [infra-interface-design.md](./infra-interface-design.md) | インフラ/インターフェース設計書（RPC契約・テーブル・RLS・Realtime・マイグレーション方針・公開キーの扱い・リポジトリ具象実装方針・データマッピング） | 設計フェーズ9 | ✅ 完了 |
+
+| [program-structure.md](./program-structure.md) | プログラム構成書（フォルダ構成ツリー・各ファイルの役割・命名規則・importルール〔許可/禁止〕・テスト配置・設定/環境変数・モック配置規約・GitHub Actions・supabase/構成・全クラス/関数の配置照合・実装WFへの申し送り） | 設計フェーズ10 | ✅ 完了 |
 ## ドキュメント参照ガイド
 
 - ヒアリングで確定した内容・未決事項を確認する → session-notes.md
@@ -31,3 +96,16 @@
 - 技術スタック・セキュリティ・非機能要件・ログ出力方針を確認する → system-requirements.md
 - 開発環境の構築手順・SheetJSのvendoring手順・環境変数管理を確認する → dev-environment.md
 - 開発計画・実装優先順位・リスク対策・マイルストーンを確認する → development-plan.md
+- システム構成・ブロック図・設計判断を確認する → system-architecture.md
+- 設計対象のプログラム成果物（母集合）と設計モデル方針・プラットフォーム規定構成を確認する → program-artifact-list.md
+- Viteの構成・時刻計算ロジック・CSV列構成を確認する → tech-references/ 配下の各ファイル
+- 画面構成・画面遷移・共通UIルール（配色・フォント・タップ領域）を確認する → gui-design.md
+- 設計確認用GUIモック（使い捨て静的HTML）は mockups/index.html（doc-index対象外。実装WFのモック確認で再作成する）
+- ユースケース一覧・各UCの実現プロセスとユーザビリティ評価・分析レポート・後続フェーズへの申し送りを確認する → usecases/ 配下（usecase-list.md → usecase-UC-xxx.md → usecase-analysis.md）
+- （UC網羅性レビューの中間リスト usecases/review/ は作業中ドキュメントのため doc-index 対象外）
+- レイヤー構成・DDD採用判断・設計モデル確定判定（クラス化／関数の別）・依存ルールを確認する → layered-architecture.md
+- ビジネス用語と設計上の型名・メソッド名の対応を確認する → ubiquitous-language.md
+- クラス設計（層ごと）・関数仕様・プログラム設計書の一覧と関連図を確認する → program-design-index.md（各 object-design-*.md／function-spec-*.md へのリンクあり）
+- 名前の最大文字数・許可文字、他端末変更の扱いなど phase8 で決定した事項を確認する → object-design-shared-logic-domain.md（共通の制約値）／object-design-admin-page-application.md（AdminWorkspace）
+- DBのテーブル・RLS・RPCの引数/戻り値・PINロック・Realtime・マイグレーション適用順序・公開キーの扱いを確認する → infra-interface-design.md
+- フォルダ構成・ファイル配置（クラス/関数ごと）・命名規則・importの許可/禁止・テスト配置・CI（GitHub Actions）・supabase/ の構成・モック配置規約を確認する → program-structure.md
