@@ -25,3 +25,9 @@ Thumbs.db
 .aide/violation-history.md
 .aide/violation-clear-counter.txt
 brainstorm-selection*.json
+
+# Session handover files (aide-powers: local working files, not for repository)
+**/session-handover*.md
+
+# aide-powers phase reports / step history (local working files)
+.aide/tmp/
