@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# AI agent / tool settings
+.kiro/
+.claude/
+.copilot/
+.gemini/
+.codex/
+.aide/references/
+.aide/violation-history.md
+.aide/violation-clear-counter.txt
+brainstorm-selection*.json
