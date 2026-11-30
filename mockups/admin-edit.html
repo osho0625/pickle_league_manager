@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A-EDIT 試合表の編集（モック）</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="admin.css"></head>
+<body><div class="app">
+<header class="ahdr"><div class="row"><a class="ev" href="admin-events.html">2026秋 交流戦 ▼</a><span class="ok" role="status" style="font-size:14px">保存しました 19:45</span></div>
+<div class="st">今ここ: R3 19:41 ・ 試合表更新 19:45</div></header>
+<main class="main">
+<div class="chips" style="margin-bottom:12px"><button class="chip">R1</button><button class="chip">R2</button><button class="chip on">R3●</button><button class="chip">R4</button><button class="chip">R5</button><button class="chip">R6</button></div>
+<h2>R3　19:41</h2>
+<section class="card"><h3>コート A</h3>
+<div class="slots"><button class="chip">山田 太郎</button><button class="chip">田中 花子</button></div><p class="vs" style="margin:2px 0">VS</p>
+<div class="slots"><button class="chip">佐藤 一郎</button><button class="chip">鈴木 次郎</button></div></section>
+<section class="card"><h3>コート B</h3>
+<div class="slots"><button class="chip open">OPEN ＋割当</button><button class="chip">田中 花子</button></div><p class="vs" style="margin:2px 0">VS</p>
+<div class="slots"><button class="chip">高橋 三郎</button><button class="chip">伊藤 四郎</button></div></section>
+<p class="rest-line"><span class="badge rest">休憩</span> 中村 五郎、小林 六子</p>
+<div class="dlg" role="dialog"><b>DLG-4 名前操作メニュー（表示例）</b>
+<button class="btn sec">名前を変更</button><button class="btn sec" style="border-color:var(--warn);color:var(--warn)">消してOPENにする</button><button class="btn sec">閉じる</button></div>
+<div class="dlg" role="dialog"><b>DLG-5 名前変更入力（表示例）</b><div class="field"><input value="田中 花子"></div>
+<p class="sheet-note">名簿候補:</p><div class="slots"><button class="chip">山田 太郎</button><button class="chip">田中 花子</button><button class="chip">小林 六子</button></div>
+<p class="warn" role="status">名簿にない名前です（保存はできます）</p><div class="two"><button class="btn sec" style="min-height:56px;font-size:18px">キャンセル</button><button class="btn" style="min-height:56px;font-size:18px">保存</button></div></div>
+<div class="dlg" role="dialog"><b>DLG-6 休憩者割当（表示例）: コートB の OPEN に入れる人</b>
+<div class="slots"><button class="chip on">✓ 中村 五郎</button><button class="chip">小林 六子</button></div>
+<div class="two"><button class="btn sec" style="min-height:56px;font-size:18px">キャンセル</button><button class="btn" style="min-height:56px;font-size:18px">割り当てる</button></div></div>
+</main>
+<nav class="tabbar"><a href="admin-progress.html"><b>▶</b>進行</a><a class="on" href="admin-edit.html"><b>✎</b>編集</a><a href="admin-import.html"><b>⇪</b>取込</a><a href="admin-settings.html"><b>⚙</b>設定</a><a href="admin-share.html"><b>▣</b>共有</a></nav>
+</div></body></html>

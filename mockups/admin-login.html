@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A-LOGIN PIN入力（モック）</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="admin.css"></head>
+<body><div class="app"><main class="main">
+<h1>運営ログイン</h1>
+<div class="field"><label for="pin">運営PIN（8文字以上の英数字）</label>
+<div class="two" style="gap:8px"><input id="pin" type="password" value="••••••••" autocomplete="off"><button class="btn sec" style="width:96px;margin:0">表示</button></div></div>
+<button class="btn">ログイン</button>
+<p class="err" role="alert">PINが正しくありません（あと3回で60秒間ロックされます）</p>
+<hr style="border-color:#3A4552">
+<p class="sub">▼ ロック中の表示例</p>
+<p class="err" role="alert">PINの入力に複数回失敗したため、60秒後に再試行してください（残り 42 秒）</p>
+<button class="btn" disabled>ログイン</button>
+<p class="sub">▼ 通信エラーの表示例</p>
+<p class="err" role="alert">接続できませんでした。通信を確認して再試行してください</p>
+<p><a href="viewer-home.html">閲覧ページへ戻る</a></p>
+</main></div></body></html>

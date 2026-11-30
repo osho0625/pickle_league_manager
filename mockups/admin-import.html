@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A-IMPORT 試合表の取込（モック）</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="admin.css"></head>
+<body><div class="app">
+<header class="ahdr"><div class="row"><a class="ev" href="admin-events.html">2026秋 交流戦 ▼</a></div><div class="st">今ここ: R3 19:41 ・ 試合表更新 19:12</div></header>
+<main class="main">
+<h1>試合表の取込</h1>
+<p>取込先: <b>2026秋 交流戦</b></p>
+<button class="btn">ファイルを選ぶ（CSV / xlsx）</button>
+<p><a href="#">雛形CSVをダウンロード</a></p>
+<section class="card"><h3>解析結果（match.csv）</h3><dl style="margin:0"><dt class="sub">行数</dt><dd style="margin:0 0 4px 0"><b>84</b></dd><dt class="sub">ラウンド数</dt><dd style="margin:0 0 4px 0"><b>14</b></dd><dt class="sub">使用コート</dt><dd style="margin:0"><b>A〜F（6面）</b></dd></dl></section>
+<section class="card"><h3 class="err">エラー（2件）取込できません</h3><ul class="err" role="alert" style="margin:0;padding-left:20px"><li>3行目: コート番号が不正です</li><li>列「ペア2」が見つかりません</li></ul></section>
+<section class="card"><h3 class="warn">警告（1件）取込は可能です</h3><ul class="warn" style="margin:0;padding-left:20px"><li>12行目: 「山田太朗」は名簿にありません</li></ul></section>
+<div style="overflow-x:auto"><table class="pv"><tr><th>ラウンド</th><th>コート</th><th>ペア1</th><th>ペア2</th></tr>
+<tr><td>1</td><td>A</td><td>山田・田中</td><td>佐藤/鈴木</td></tr><tr><td>1</td><td>B</td><td>高橋、伊藤</td><td>OPEN</td></tr></table></div>
+<button class="btn" disabled>取込を確定</button><p class="sub">エラーがあるため確定できません。ファイルを修正して選び直してください。</p>
+<p class="ok">▼ 完了表示の例: 取り込みました（14ラウンド）。<a href="admin-progress.html">進行へ</a></p>
+<p class="sub">▼ 名簿未登録: 名簿が未登録のため、名前の照合は行いません。設定タブで名簿を登録できます。</p>
+<div class="dlg" role="dialog"><b>DLG-1 取込上書き確認（表示例）</b><p>画面上の修正（名前変更・OPEN・休憩者割当）は破棄されて上書きされます。</p>
+<div class="two"><button class="btn sec" style="min-height:56px;font-size:18px;border-color:var(--accent)">キャンセル</button><button class="btn danger" style="min-height:56px;font-size:18px">上書きする</button></div></div>
+</main>
+<nav class="tabbar"><a href="admin-progress.html"><b>▶</b>進行</a><a href="admin-edit.html"><b>✎</b>編集</a><a class="on" href="admin-import.html"><b>⇪</b>取込</a><a href="admin-settings.html"><b>⚙</b>設定</a><a href="admin-share.html"><b>▣</b>共有</a></nav>
+</div></body></html>
