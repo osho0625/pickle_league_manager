@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { AdminSession } from '@/application/admin/admin-session';
+import { createAdminStack } from '../../support/admin-integration';
+import { createIntegrationContext } from '../../support/integration-fixture';
+import { sleep } from '../../support/wait-until';
+
+/**
+ * 認証状態の遷移を、試験用 Supabase の実RPC（正しいPIN・誤PIN・失敗ロック・ロック解除）で確かめる
+ * （`npm run test:integration` でのみ実行）。時刻は引数で渡すため遷移の判定は時計に依存しないが、
+ * サーバー側のロック解除（60秒）は実時間で待つ。
+ * 事前条件: 試験用DBにマイグレーション6本が適用済みで、試験用PINが登録済み（testing/test-db-pin-registration.md）。
+ * 注意: 5回連続の誤PINで試験用DBが60秒ロックされる。他の統合試験と並行して実行しない（`--no-file-parallelism`）。
+ */
+const context = createIntegrationContext();
+const PIN = context.environment.adminPin;
+const WRONG_PIN = 'wrong-pin-for-integration-test';
+const LOCK_SECONDS = 60;
+const LOCK_WAIT_MARGIN_MS = 3_000;
+
+function newSession(): AdminSession {
+  return createAdminStack(context).session;
+}
+
+describe('AdminSession.login（試験用Supabase）', () => {
+  it('login_withCorrectPin_succeedsAndBecomesLoggedInWithPinAvailable', async () => {
+    const session = newSession();
+    const states: string[] = [];
+    session.subscribe((model) => states.push(model.state));
+    expect(await session.login(PIN, new Date())).toEqual({ kind: 'Success' });
+    expect(session.model()).toEqual({ state: 'LoggedIn', lockedUntil: null, remainingAttempts: null, notice: null });
+    expect(session.requirePin()).toBe(PIN);
+    expect(states).toEqual(['LoggedOut', 'Verifying', 'LoggedIn']);
+  });
+
+  it('login_withWrongPin_isRejectedWithRemainingAttemptsAndStaysLoggedOut', async () => {
+    const session = newSession();
+    const outcome = await session.login(WRONG_PIN, new Date());
+    expect(outcome.kind).toBe('Rejected');
+    if (outcome.kind !== 'Rejected') {
+      throw new Error('Rejected を期待しました');
+    }
+    expect(outcome.remainingAttempts).toBe(4);
+    expect(session.model()).toMatchObject({ state: 'LoggedOut', remainingAttempts: 4, notice: null });
+    expect(() => session.requirePin()).toThrow();
+    expect((await session.login(PIN, new Date())).kind).toBe('Success');
+  });
+
+  it('login_successAfterRejection_clearsRemainingAttempts', async () => {
+    const session = newSession();
+    await session.login(WRONG_PIN, new Date());
+    await session.login(PIN, new Date());
+    expect(session.model().remainingAttempts).toBeNull();
+  });
+
+  it('login_afterLogout_canLogInAgain', async () => {
+    const session = newSession();
+    await session.login(PIN, new Date());
+    session.logout();
+    expect(session.model().state).toBe('LoggedOut');
+    expect((await session.login(PIN, new Date())).kind).toBe('Success');
+  });
+
+  it(
+    'login_fiveConsecutiveWrongPins_locksEvenCorrectPinThenRecoversAfterSixtySeconds',
+    async () => {
+      const session = newSession();
+      const outcomes: string[] = [];
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        outcomes.push((await session.login(WRONG_PIN, new Date())).kind);
+      }
+      expect(outcomes.slice(0, 4)).toEqual(['Rejected', 'Rejected', 'Rejected', 'Rejected']);
+      expect(outcomes[4]).toBe('Locked');
+      expect(session.model().state).toBe('Locked');
+
+      const lockedUntil = session.model().lockedUntil;
+      expect(lockedUntil).not.toBeNull();
+      const now = new Date();
+      expect(session.remainingLockSeconds(now)).toBeGreaterThan(0);
+      expect(session.remainingLockSeconds(now)).toBeLessThanOrEqual(LOCK_SECONDS);
+
+      // クライアント側でもロック中はRPCを出さずに拒否する。サーバー側のロックは、新しいセッション（誤PIN・正PIN）で確かめる。
+      expect((await session.login(PIN, now)).kind).toBe('Locked');
+      const other = newSession();
+      expect((await other.login(PIN, new Date())).kind).toBe('Locked');
+
+      session.tick(new Date(lockedUntil!.getTime()));
+      expect(session.model().state).toBe('LoggedOut');
+
+      await sleep(LOCK_SECONDS * 1000 + LOCK_WAIT_MARGIN_MS);
+      expect((await other.login(PIN, new Date())).kind).toBe('Success');
+    },
+    (LOCK_SECONDS + 30) * 1000,
+  );
+});
+
+describe('AdminSession（ログ）', () => {
+  it('login_neverLogsThePins', async () => {
+    const stack = createAdminStack(context);
+    await stack.session.login(PIN, new Date());
+    stack.session.logout();
+    await stack.session.login(WRONG_PIN, new Date());
+    await stack.session.login(PIN, new Date());
+    const logs = stack.sink.lines.join('\n');
+    expect(logs).not.toContain(PIN);
+    expect(logs).not.toContain(WRONG_PIN);
+  });
+});
