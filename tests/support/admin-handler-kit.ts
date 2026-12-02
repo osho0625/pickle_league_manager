@@ -1,0 +1,84 @@
+import { AdminWorkspace } from '@/application/admin/admin-workspace';
+import { EventAdminService } from '@/application/admin/event-admin-service';
+import { MatchTableEditService } from '@/application/admin/match-table-edit-service';
+import { MatchTableImportService } from '@/application/admin/match-table-import-service';
+import { RoundSwitchService } from '@/application/admin/round-switch-service';
+import type { EventSnapshot } from '@/domain/event/event-snapshot';
+import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
+import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
+import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
+import { DEFAULT_MAX_IMPORT_BYTES, loadSheetJsModule, SheetJsMatchTableFileParser } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
+import type { ActionContext, AdminServices } from '@/presentation/admin/handler-support';
+import { createAdminUiState, type AdminNotice, type AdminUiState } from '@/presentation/admin/ui-state';
+import { createServiceKit, type ServiceKit } from './admin-service-kit';
+
+/** 操作ハンドラの試験で使う、実のサービス一式（接続できないホストを向く。Supabase には接続しない）。 */
+export interface HandlerKit {
+  readonly kit: ServiceKit;
+  readonly services: AdminServices;
+  readonly ui: AdminUiState;
+  readonly ctx: ActionContext;
+  /** `notify` に渡された通知の記録。 */
+  readonly notices: (AdminNotice | null)[];
+  /** `rerender` が呼ばれた回数と、そのときの `ui.busy` の記録。 */
+  readonly renders: { count: number; busyAtRender: boolean[] };
+  /** `navigate` に渡されたハッシュの記録。 */
+  readonly hashes: string[];
+}
+
+/**
+ * 操作（アクション）の試験用に、実サービスと記録付きの描画・通知・遷移を持つ部品を作る。
+ * @param moduleName ロガーのモジュール名
+ * @param options `snapshot`: 編集対象のスナップショット。`now`: 現在時刻。`loggedIn`: PINを保持したログイン状態にするか
+ */
+export function createHandlerKit(
+  moduleName: string,
+  options: { snapshot?: EventSnapshot | null; now?: () => Date; loggedIn?: boolean } = {},
+): HandlerKit {
+  const now = options.now ?? ((): Date => new Date(2026, 11, 5, 19, 30, 0));
+  const kit = createServiceKit(moduleName, options.loggedIn ?? true, now);
+  const parser = new SheetJsMatchTableFileParser(
+    () => loadSheetJsModule(() => import('@vendor/sheetjs/xlsx.mini.min.js')),
+    new ImportTextDecoder(),
+    new ImportHeaderResolver(),
+    { maxBytes: DEFAULT_MAX_IMPORT_BYTES },
+    kit.logger,
+  );
+  const services: AdminServices = {
+    session: kit.session,
+    workspace: new AdminWorkspace(kit.repository, kit.notifier, kit.logger, {}, now),
+    undo: kit.undo,
+    importService: new MatchTableImportService(parser, new MatchTableImportValidator(), kit.matchTableRepository, kit.gateway, kit.executor, kit.undo, kit.logger, now),
+    editService: new MatchTableEditService(kit.gateway, kit.executor, kit.undo, kit.logger, now),
+    roundSwitch: new RoundSwitchService(kit.gateway, kit.executor, kit.undo, kit.logger, now),
+    eventAdmin: new EventAdminService(kit.repository, kit.gateway, kit.executor, kit.logger),
+  };
+  const ui = createAdminUiState();
+  const notices: (AdminNotice | null)[] = [];
+  const renders = { count: 0, busyAtRender: [] as boolean[] };
+  const hashes: string[] = [];
+  const snapshot = options.snapshot ?? null;
+  let eventSeed = 0;
+  const ctx: ActionContext = {
+    services,
+    ui,
+    now,
+    snapshot: () => snapshot,
+    rerender: () => {
+      renders.count += 1;
+      renders.busyAtRender.push(ui.busy);
+    },
+    navigate: (hash) => {
+      hashes.push(hash);
+    },
+    newEventId: () => {
+      eventSeed += 1;
+      return `00000000-0000-4000-8000-${String(eventSeed).padStart(12, '0')}`;
+    },
+    notify: (notice) => {
+      notices.push(notice);
+      ui.notice = notice;
+    },
+  };
+  return { kit, services, ui, ctx, notices, renders, hashes };
+}
