@@ -9,6 +9,14 @@ const alias = {
 };
 
 /**
+ * 実ブラウザ試験の Chrome 設定。
+ * 時刻表示の期待値は日本時間で書いているため、実行環境（GitHub Actions は UTC）に依らず
+ * ブラウザのタイムゾーンを Asia/Tokyo に固定する。
+ */
+const chromeProvider = () =>
+  playwright({ launchOptions: { channel: 'chrome' }, contextOptions: { timezoneId: 'Asia/Tokyo' } });
+
+/**
  * Vitest の設定。種類ごとに4つのプロジェクトに分ける。
  * unit: Node で実行する単体テスト。integration: 試験用 Supabase を呼ぶ（手元のみ）。
  * browser: ローカルの Google Chrome を使った実ブラウザ試験。
@@ -47,7 +55,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ launchOptions: { channel: 'chrome' } }),
+            provider: chromeProvider(),
             instances: [{ browser: 'chromium' }],
           },
         },
@@ -65,7 +73,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ launchOptions: { channel: 'chrome' } }),
+            provider: chromeProvider(),
             instances: [{ browser: 'chromium' }],
           },
         },

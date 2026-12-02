@@ -93,3 +93,19 @@
   - 設計同期: program-structure.md 9章・scripts 構成、infra-interface-design.md 2.7（禁止パターンを値の形で検出、実ブラウザ試験ジョブ追加）、doc-index.md に運用手順書を登録。すべて軽微。ユーザー事前承認指示によりAIが安全側で判断。
   - ユーザー作業: GitHub Secrets・Pages Source・本番Supabase・PIN登録・マイグレーション適用（docs/operations-checklist.md 1章・8章）。Actions の実行確認はユーザーの push 後。
   - git操作は未実施（指示により）。後処理（phase-report-check write・git-commit-workflow）は未実施。
+
+
+## フェーズ4 完了判定（後処理時）
+
+- 判定日: 2026-12-02
+- 判定: **✅ 完了にしない（状態は 🔧 作業中のまま）**。ステータステーブルは変更していない。
+- 根拠（fs-impl-phase4-execution SKILL.md の完了条件）: Step1 の完了条件は「impl-process-checklist.md の全工程行が ✅ done（または ➖ skip）」。現在は run_test 行が `⏸ 保留` の工程が残っている（SKILL.md 凡例: ⏸ 保留は完了扱いにしない）。Step2（動作確認Step）は未実施。
+- 完了条件の残り:
+  1. DB・統合試験の run_test（pending-issues.md PENDING-001）を、社内プロキシを通らない環境で実行して全PASSにする。対象: pgTAP（supabase/tests/database/01〜06）、verify-db-concurrency、統合試験（フェーズ3の28件、フェーズ4の16件、フェーズ5の64件、フェーズ6の48件、フェーズ7の16件）。工程行 54・55.1〜55.4・56.1・57.1〜57.10・60.1・63.1〜63.3・64.1・65.1・65.2・68.1・84.1・93〜96・99〜101・109〜112・131 の run_test を ✅ done にする。
+  2. Step2 工程①: リグレッションテスト実行（regression-test-prompt.md 使用）で全パス確認。
+  3. Step2 工程②③: 動作確認試験書の作成と manual-test-review-agent による APPROVED。
+  4. Step2 工程④: 試験実行（実機確認 MT-005〜MT-019 を含む。AIは未実施でユーザー確認待ち）。
+  5. Step2: ユーザー承認（エビデンス付き報告に対する「承認」）。testing/test-{機能名}-test-plan.md の存在確認。
+  6. 上記後の後処理: phase-report-check(write)（progress-updater サブエージェントに委譲）→ user-profile-management(update) → git-commit-workflow。
+- 経緯: タスクリスト全136件の実装は完了（コミット 33e8edb、main へ a41ff3a でマージ・push 済み）。ただしこれは実装コードの保全であり、本フェーズの完了条件の充足を意味しない。
+- 本判定時に phase-report-check(write) の進捗表更新（progress-updater への委譲）は実施していない（完了条件未達のため）。違反の自己申告のみ実施（.aide/violation-history.md #1〜#5）。
