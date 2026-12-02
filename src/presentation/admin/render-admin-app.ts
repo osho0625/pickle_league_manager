@@ -1,0 +1,252 @@
+import type { AdminSessionModel } from '@/application/admin/admin-session-model';
+import type { WorkspaceModel } from '@/application/admin/admin-workspace-model';
+import type { SchedulePreview } from '@/application/admin/event-admin-service';
+import type { PendingUndo } from '@/application/admin/undo/undo-registry';
+import type { EventSnapshot } from '@/domain/event/event-snapshot';
+import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
+import { RoundNumber } from '@/domain/schedule/round-number';
+import { formatClock } from '@/shared/format-clock';
+import { createLogger } from '@/shared/logger';
+import { h } from '@/presentation/admin/dom';
+import { describeLogin } from '@/presentation/admin/login-state';
+import { captureFocus, restoreFocus } from '@/presentation/admin/focus-memory';
+import { renderDialog } from '@/presentation/admin/render-dialog';
+import { renderEdit } from '@/presentation/admin/render-edit';
+import { renderEvents } from '@/presentation/admin/render-events';
+import { renderImport } from '@/presentation/admin/render-import';
+import { renderLogin } from '@/presentation/admin/render-login';
+import { renderProgress } from '@/presentation/admin/render-progress';
+import { renderSettings } from '@/presentation/admin/render-settings';
+import { QR_CANVAS_ID, QR_ERROR_SELECTOR, renderShare } from '@/presentation/admin/render-share';
+import { ADMIN_TAB_ROUTES, type AdminRoute } from '@/presentation/admin/routing';
+import type { AdminNotice, AdminUiState } from '@/presentation/admin/ui-state';
+
+/** `renderAdminApp` に渡す、描画に必要な部品と画面の状態。 */
+export interface AdminRenderContext {
+  readonly session: AdminSessionModel;
+  readonly workspace: WorkspaceModel;
+  readonly route: AdminRoute;
+  readonly now: Date;
+  readonly pending: PendingUndo | null;
+  readonly ui: AdminUiState;
+  /** 閲覧ページの固定URL（A-SHARE）。 */
+  readonly publicUrl: string;
+  /** 時刻プレビューの計算（`EventAdminService.previewSchedule`）。 */
+  readonly previewSchedule: (draft: { startTime: string; matchMinutes: string }, roundCount: number) => SchedulePreview;
+  /** QRコードを描く（`renderQrCode`。コンポジションルートから注入する）。 */
+  readonly drawQr: (canvas: HTMLCanvasElement, url: string) => Promise<void>;
+}
+
+const logger = createLogger('presentation/admin-render-app');
+const overviewBuilder = new RoundOverviewBuilder();
+const TAB_LABELS: Readonly<Record<(typeof ADMIN_TAB_ROUTES)[number], { icon: string; text: string }>> = {
+  progress: { icon: '▶', text: '進行' },
+  edit: { icon: '✎', text: '編集' },
+  import: { icon: '⇪', text: '取込' },
+  settings: { icon: '⚙', text: '設定' },
+  share: { icon: '▣', text: '共有' },
+};
+const MILLISECONDS_PER_SECOND = 1000;
+
+function headerStatusText(snapshot: EventSnapshot | null): string {
+  if (snapshot === null) {
+    return '今ここ: --';
+  }
+  const round = snapshot.event.currentRound;
+  const roundText = round.isNotStarted() ? '未開始' : `R${round.toInt()} ${snapshot.schedule().startTimeOf(RoundNumber.of(round.toInt())).format()}`;
+  const updated = snapshot.event.matchTableUpdatedAt === null ? '試合表なし' : `試合表更新 ${formatClock(snapshot.event.matchTableUpdatedAt)}`;
+  return `今ここ: ${roundText} ・ ${updated}`;
+}
+
+function header(ctx: AdminRenderContext): HTMLElement {
+  const snapshot = ctx.workspace.snapshot;
+  const eventName = snapshot === null ? 'イベント未選択' : snapshot.event.name.value;
+  return h('header', { class: 'admin-header' }, [
+    h('div', { class: 'row' }, [
+      h('a', { class: 'event-button', text: `${eventName} ▼`, attrs: { href: '#/events', 'aria-label': `イベント管理（現在: ${eventName}）` } }),
+      h('button', { class: 'btn secondary header-button', text: 'ログアウト', attrs: { type: 'button', 'data-action': 'logout' } }),
+    ]),
+    h('div', { class: 'status-row', text: headerStatusText(snapshot), attrs: { role: 'status' } }),
+  ]);
+}
+
+function tabBar(route: AdminRoute): HTMLElement {
+  const tabs = ADMIN_TAB_ROUTES.map((target) =>
+    h('a', { class: target === route ? 'on' : '', attrs: { role: 'tab', href: `#/${target}`, 'aria-selected': String(target === route) } }, [
+      h('b', { text: TAB_LABELS[target].icon, attrs: { 'aria-hidden': 'true' } }),
+      document.createTextNode(TAB_LABELS[target].text),
+    ]),
+  );
+  return h('nav', { class: 'tabbar', attrs: { role: 'tablist', 'aria-label': '運営メニュー' } }, tabs);
+}
+
+/**
+ * 「元に戻す」トーストを描く（gui-design.md 2.8・2.10）。取り消せる操作がなければ null。
+ * @param pending 取り消せる直前の操作と残り時間
+ * @returns トースト要素。取り消しは `data-action="undo"` で受ける
+ */
+export function renderUndoToast(pending: PendingUndo | null): HTMLElement | null {
+  if (pending === null) {
+    return null;
+  }
+  const seconds = Math.ceil(pending.remainingMs / MILLISECONDS_PER_SECOND);
+  return h('div', { class: 'toast', attrs: { role: 'status' } }, [
+    h('span', { text: `「${pending.label}」を取り消せます（あと${seconds}秒）` }),
+    h('button', { class: 'btn secondary toast-button', text: '元に戻す', attrs: { type: 'button', 'data-action': 'undo' } }),
+  ]);
+}
+
+function noticeElement(notice: AdminNotice | null): HTMLElement {
+  const element = h('p', {
+    class: notice === null ? 'notice' : `notice ${notice.kind}`,
+    text: notice?.text ?? '',
+    attrs: { role: notice?.kind === 'error' ? 'alert' : 'status' },
+  });
+  element.hidden = notice === null;
+  return element;
+}
+
+function messageScreen(text: string, withEventsLink: boolean): HTMLElement {
+  return h('main', { class: 'admin-main' }, [
+    h('section', { class: 'card' }, [
+      h('p', { class: 'warn', text, attrs: { role: 'status' } }),
+      withEventsLink
+        ? h('a', { class: 'btn secondary link-button', text: 'イベント管理へ', attrs: { href: '#/events' } })
+        : h('button', { class: 'btn secondary', text: '再読み込み', attrs: { type: 'button', 'data-action': 'reload' } }),
+    ]),
+  ]);
+}
+
+function loadingScreen(): HTMLElement {
+  return h('main', { class: 'admin-main' }, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton', attrs: { style: 'width:70%' } }), h('p', { class: 'sub small', text: '読み込み中…', attrs: { role: 'status' } })]);
+}
+
+function clampRound(ctx: AdminRenderContext, snapshot: EventSnapshot): number {
+  const roundCount = snapshot.roundCount();
+  const wanted = ctx.ui.editRound ?? Math.max(1, snapshot.event.currentRound.toInt());
+  return Math.min(Math.max(1, wanted), Math.max(1, roundCount));
+}
+
+function snapshotBody(ctx: AdminRenderContext, snapshot: EventSnapshot): HTMLElement {
+  const { ui } = ctx;
+  switch (ctx.route) {
+    case 'edit': {
+      const selected = clampRound(ctx, snapshot);
+      const overview = snapshot.matchTable === null ? null : overviewBuilder.buildRound(snapshot, RoundNumber.of(selected));
+      return renderEdit({ snapshot, selectedRound: selected, overview, busyRef: ui.busyRef, statusText: ui.editStatusText });
+    }
+    case 'import':
+      return renderImport({ preview: ui.importPreview, state: ui.importState, snapshot, resultRoundCount: ui.importResultRounds });
+    case 'settings': {
+      if (ui.settings === null) {
+        return loadingScreen();
+      }
+      const remoteChanged = snapshot.event.revision !== ui.settings.baseRevision;
+      const preview = ctx.previewSchedule(ui.settings.values, snapshot.roundCount());
+      return renderSettings({
+        draft: ui.settings.values,
+        issues: ui.settings.issues,
+        preview,
+        remoteChanged,
+        rosterWarning: ui.settings.rosterWarning,
+        busy: ui.busy,
+        statusText: ui.settings.statusText,
+      });
+    }
+    case 'share':
+      return renderShare({ publicUrl: ctx.publicUrl });
+    default: {
+      const current = snapshot.event.currentRound.roundNumber();
+      const overview = current === null || snapshot.matchTable === null ? null : overviewBuilder.buildRound(snapshot, current);
+      return renderProgress({ snapshot, overview, busy: ui.busy });
+    }
+  }
+}
+
+function body(ctx: AdminRenderContext): HTMLElement {
+  if (ctx.route === 'events') {
+    return renderEvents({ summaries: ctx.workspace.summaries, reviewing: ctx.ui.reviewing, targetEventId: ctx.workspace.targetEventId, busy: ctx.ui.busy });
+  }
+  const { snapshot, status, error } = ctx.workspace;
+  if (snapshot !== null) {
+    const main = snapshotBody(ctx, snapshot);
+    if (error === 'Communication') {
+      main.prepend(h('p', { class: 'banner', text: '最新の情報を取得できていません。自動で再試行しています', attrs: { role: 'status' } }));
+    }
+    return main;
+  }
+  if (status === 'Error' && error === 'NoEvent') {
+    return messageScreen('現在のイベントがありません。イベント管理から新規作成してください', true);
+  }
+  if (status === 'Error') {
+    return messageScreen('試合表を取得できませんでした。通信を確認して再読み込みしてください', false);
+  }
+  return loadingScreen();
+}
+
+function loginScreen(ctx: AdminRenderContext): HTMLElement[] {
+  const description = describeLogin(ctx.session, ctx.now, ctx.ui.pinInput, ctx.ui.loginCommunicationError);
+  return [renderLogin({ description, pinInput: ctx.ui.pinInput, showPin: ctx.ui.showPin, verifying: ctx.session.state === 'Verifying' })];
+}
+
+function appScreen(ctx: AdminRenderContext): HTMLElement[] {
+  const toast = renderUndoToast(ctx.pending);
+  return [header(ctx), noticeElement(ctx.ui.notice), body(ctx), ...(toast === null ? [] : [toast]), tabBar(ctx.route)];
+}
+
+function drawQrIfShown(root: HTMLElement, ctx: AdminRenderContext): void {
+  const canvas = root.querySelector<HTMLCanvasElement>(`#${QR_CANVAS_ID}`);
+  if (canvas === null) {
+    return;
+  }
+  ctx.drawQr(canvas, ctx.publicUrl).catch((cause: unknown) => {
+    logger.error('QRコードを作成できませんでした', cause);
+    canvas.hidden = true;
+    const message = root.querySelector<HTMLElement>(QR_ERROR_SELECTOR);
+    if (message !== null) {
+      message.hidden = false;
+    }
+  });
+}
+
+/**
+ * ヘッダー・ステータス行・タブバー・本文・トースト・ダイアログを描き直す（function-spec-admin-page.md 12）。
+ * 未認証はA-LOGINだけを描く。フォーカス（入力欄の選択範囲を含む）とスクロール位置は維持する。
+ * 描画中の例外はログに残し、全画面のエラー表示で代替する（画面を真っ白にしない）。
+ * @param root 描画先（`#app`）
+ * @param ctx 認証状態・ワークスペース・画面の状態・描画に必要な関数
+ */
+export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void {
+  const previous = captureFocus(root);
+  const scrollY = window.scrollY;
+  try {
+    const loggedIn = ctx.session.state === 'LoggedIn' && ctx.route !== 'login';
+    root.replaceChildren(...(loggedIn ? appScreen(ctx) : loginScreen(ctx)));
+    if (loggedIn && ctx.ui.dialog !== null) {
+      const dialog = renderDialog(ctx.ui.dialog);
+      root.append(dialog);
+      dialog.showModal();
+    }
+    if (loggedIn) {
+      drawQrIfShown(root, ctx);
+    }
+  } catch (cause) {
+    logger.error('画面の描画に失敗しました', cause);
+    root.replaceChildren(
+      h('main', { class: 'admin-main' }, [h('section', { class: 'card', attrs: { role: 'alert' } }, [h('h2', { text: '画面を表示できませんでした。ページを再読み込みしてください' })])]),
+    );
+    return;
+  }
+  restoreFocus(root, previous, ctx.ui.returnFocusKey, ctx.ui.dialog !== null);
+  window.scrollTo(0, scrollY);
+}
+
+/**
+ * 設定不備などで起動できないときの、全画面メッセージを描く。接続情報（キー・URL）の値は表示しない。
+ * @param root 描画先（`#app`）
+ * @param kind `config`＝接続設定の不備、`unexpected`＝想定外のエラー
+ */
+export function renderAdminConfigError(root: HTMLElement, kind: 'config' | 'unexpected'): void {
+  const message = kind === 'config' ? '接続設定が不足しているため、運営ページを開始できません。運営の管理者に連絡してください' : '運営ページを開始できませんでした。ページを再読み込みしてください';
+  root.replaceChildren(h('main', { class: 'admin-main' }, [h('section', { class: 'card', attrs: { role: 'alert' } }, [h('h2', { text: message })])]));
+}

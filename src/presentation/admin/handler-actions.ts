@@ -1,0 +1,357 @@
+import { fromDomainError } from '@/application/admin/admin-operation-error';
+import { EventId } from '@/domain/names/event-id';
+import { PlayerName } from '@/domain/names/player-name';
+import { RoundNumber } from '@/domain/schedule/round-number';
+import { createLogger } from '@/shared/logger';
+import {
+  attempt,
+  closeDialog,
+  downloadBlob,
+  openDialog,
+  requireSnapshot,
+  settleInputDialog,
+  slotLabelOf,
+  slotRefOf,
+  wholeNumberOf,
+  withBusy,
+  type ActionContext,
+} from '@/presentation/admin/handler-support';
+import { focusKeyOf } from '@/presentation/admin/focus-memory';
+import { messageOfIssue, messageOfOperationError } from '@/presentation/admin/messages';
+import { DIALOG_ERROR_ID, DIALOG_INPUT_ID, DIALOG_WARNING_ID } from '@/presentation/admin/render-dialog';
+
+const logger = createLogger('presentation/admin-actions');
+const NOT_IN_ROSTER_TEXT = '名簿にない名前です';
+const DUPLICATE_TEXT = '同じラウンドに同じ名前があります';
+const UNDO_LABEL_IMPORT = '試合表の取込';
+
+/** ログイン操作（Enter または「ログイン」）。結果は認証状態の変化で画面に反映される。 */
+export async function login(ctx: ActionContext): Promise<void> {
+  const { ui, services } = ctx;
+  ui.loginCommunicationError = false;
+  const outcome = await services.session.login(ui.pinInput, ctx.now());
+  if (outcome.kind === 'Success') {
+    ui.pinInput = '';
+    ui.showPin = false;
+    ctx.navigate('#/progress');
+  }
+  if (outcome.kind === 'CommunicationError') {
+    ui.loginCommunicationError = true;
+  }
+  ctx.rerender();
+}
+
+/** ログアウト。PIN・取り消し・入力中の内容をすべて破棄する。 */
+export function logout(ctx: ActionContext): void {
+  const { ui, services } = ctx;
+  services.session.logout();
+  services.undo.clear();
+  ui.pinInput = '';
+  ui.showPin = false;
+  ui.importPreview = null;
+  ui.importState = 'idle';
+  ui.settings = null;
+  ui.reviewing = null;
+  ui.dialog = null;
+  ui.dialogContext = null;
+  ui.notice = null;
+  ctx.navigate('#/progress');
+  ctx.rerender();
+}
+
+/** 「次へ」「前へ」。確認なしで即時に保存し、取り消しトーストを出す。 */
+export async function stepRound(ctx: ActionContext, direction: 'next' | 'previous'): Promise<void> {
+  const snapshot = requireSnapshot(ctx);
+  if (snapshot === null) {
+    return;
+  }
+  const { roundSwitch } = ctx.services;
+  await withBusy(ctx, null, () => (direction === 'next' ? roundSwitch.next(snapshot) : roundSwitch.previous(snapshot)));
+}
+
+/** ラウンドチップ。現在と同じなら何もせず、違えば確認ダイアログ（DLG-2）を開く。 */
+export function askJumpRound(ctx: ActionContext, element: HTMLElement): void {
+  const snapshot = requireSnapshot(ctx);
+  const target = wholeNumberOf(element.dataset['round']);
+  if (snapshot === null || !Number.isInteger(target) || target === snapshot.event.currentRound.toInt()) {
+    return;
+  }
+  openDialog(ctx, { kind: 'DLG-2', target, busy: false }, { kind: 'jump', target }, focusKeyOf(element));
+}
+
+/** 名前枠・OPEN枠をタップしたときのダイアログ（DLG-4 または DLG-6）を開く。 */
+export function openSlotDialog(ctx: ActionContext, element: HTMLElement): void {
+  const snapshot = requireSnapshot(ctx);
+  const ref = slotRefOf(element);
+  if (snapshot === null || ref === null || snapshot.matchTable === null) {
+    return;
+  }
+  const key = focusKeyOf(element);
+  const slotLabel = slotLabelOf(ref);
+  let name: PlayerName | null;
+  try {
+    name = snapshot.matchTable.slotAt(ref).name();
+  } catch (cause) {
+    ctx.notify({ text: messageOfOperationError(fromDomainError(cause)).message, kind: 'error' });
+    return;
+  }
+  if (name === null) {
+    const candidates = ctx.services.editService.restPlayersOf(snapshot, ref.round).map((player) => player.value);
+    openDialog(ctx, { kind: 'DLG-6', slotLabel, candidates, selected: null, busy: false }, { kind: 'slot', ref }, key);
+    return;
+  }
+  openDialog(ctx, { kind: 'DLG-4', slotLabel, currentName: name.value, busy: false }, { kind: 'slot', ref }, key);
+}
+
+/** 名前の入力から、名簿にない名前かを調べて警告文を返す（名簿が空なら照合しない）。 */
+export function rosterWarningOf(ctx: ActionContext, draft: string): string {
+  const snapshot = ctx.snapshot();
+  const parsed = PlayerName.parse(draft);
+  if (snapshot === null || !parsed.ok || snapshot.event.roster.isEmpty()) {
+    return '';
+  }
+  return snapshot.event.roster.contains(parsed.value) ? '' : NOT_IN_ROSTER_TEXT;
+}
+
+/** DLG-4 の「名前を変更」。DLG-5（名前変更入力）へ進む。 */
+export function openRenameDialog(ctx: ActionContext): void {
+  const { dialog, dialogContext } = ctx.ui;
+  const snapshot = requireSnapshot(ctx);
+  if (dialog?.kind !== 'DLG-4' || dialogContext?.kind !== 'slot' || snapshot === null) {
+    return;
+  }
+  ctx.ui.dialog = {
+    kind: 'DLG-5',
+    currentName: dialog.currentName,
+    draft: dialog.currentName,
+    rosterNames: snapshot.event.roster.allNames().map((name) => name.value),
+    warning: null,
+    error: null,
+    busy: false,
+  };
+  ctx.rerender();
+}
+
+/** DLG-4 の「消してOPENにする」。確認なしで保存し、取り消しトーストを出す。 */
+export async function openSlot(ctx: ActionContext): Promise<void> {
+  const { dialogContext } = ctx.ui;
+  const snapshot = requireSnapshot(ctx);
+  if (dialogContext?.kind !== 'slot' || snapshot === null) {
+    return;
+  }
+  const { ref } = dialogContext;
+  closeDialog(ctx);
+  await withBusy(ctx, ref, () => ctx.services.editService.openSlot(snapshot, ref));
+}
+
+/** DLG-5（名前変更）の保存。 */
+export async function renameSlot(ctx: ActionContext): Promise<void> {
+  const { dialog, dialogContext } = ctx.ui;
+  const snapshot = requireSnapshot(ctx);
+  if (dialog?.kind !== 'DLG-5' || dialogContext?.kind !== 'slot' || snapshot === null) {
+    return;
+  }
+  const { ref } = dialogContext;
+  const result = await withBusy(ctx, ref, () => ctx.services.editService.renameSlot(snapshot, ref, dialog.draft));
+  if (!result.ok) {
+    settleInputDialog(ctx, result.error, '名前');
+    return;
+  }
+  closeDialog(ctx);
+  const [warning] = result.value.warnings;
+  if (warning !== undefined) {
+    ctx.notify({ text: warning === 'NOT_IN_ROSTER' ? NOT_IN_ROSTER_TEXT : DUPLICATE_TEXT, kind: 'info' });
+  }
+}
+
+/** DLG-6（休憩者の割当）の確定。 */
+export async function assignRestPlayer(ctx: ActionContext): Promise<void> {
+  const { dialog, dialogContext } = ctx.ui;
+  const snapshot = requireSnapshot(ctx);
+  if (dialog?.kind !== 'DLG-6' || dialog.selected === null || dialogContext?.kind !== 'slot' || snapshot === null) {
+    return;
+  }
+  const { ref } = dialogContext;
+  const name = PlayerName.parse(dialog.selected);
+  closeDialog(ctx);
+  if (!name.ok) {
+    ctx.notify({ text: messageOfIssue(name.error, '名前'), kind: 'error' });
+    return;
+  }
+  await withBusy(ctx, ref, () => ctx.services.editService.assignRestPlayer(snapshot, ref, name.value));
+}
+
+/** DLG-2（ラウンド直接切替）の確定。 */
+export async function jumpRound(ctx: ActionContext): Promise<void> {
+  const { dialogContext } = ctx.ui;
+  const snapshot = requireSnapshot(ctx);
+  if (dialogContext?.kind !== 'jump' || snapshot === null) {
+    return;
+  }
+  const { target } = dialogContext;
+  closeDialog(ctx);
+  await withBusy(ctx, null, () => ctx.services.roundSwitch.jumpTo(snapshot, target));
+}
+
+/** DLG-5・DLG-7 の入力欄の変更。再描画せず、保持している入力と警告の文言だけ更新する。 */
+export function changeDialogText(ctx: ActionContext, value: string): void {
+  const { dialog } = ctx.ui;
+  if (dialog?.kind !== 'DLG-5' && dialog?.kind !== 'DLG-7') {
+    return;
+  }
+  const warning = dialog.kind === 'DLG-5' ? rosterWarningOf(ctx, value) : '';
+  ctx.ui.dialog = dialog.kind === 'DLG-5' ? { ...dialog, draft: value, error: null, warning: warning === '' ? null : warning } : { ...dialog, draft: value, error: null };
+  document.getElementById(DIALOG_ERROR_ID)?.replaceChildren();
+  const warningElement = document.getElementById(DIALOG_WARNING_ID);
+  if (warningElement !== null) {
+    warningElement.textContent = warning;
+  }
+}
+
+/** DLG-5 の名簿候補ボタン。入力欄へ名前を入れる。 */
+export function pickCandidate(ctx: ActionContext, name: string): void {
+  const input = document.getElementById(DIALOG_INPUT_ID);
+  if (input instanceof HTMLInputElement) {
+    input.value = name;
+  }
+  changeDialogText(ctx, name);
+}
+
+/** DLG-6 の候補の選択。 */
+export function selectRestPlayer(ctx: ActionContext, name: string): void {
+  const { dialog } = ctx.ui;
+  if (dialog?.kind === 'DLG-6' && dialog.candidates.includes(name)) {
+    ctx.ui.dialog = { ...dialog, selected: name };
+    ctx.rerender();
+  }
+}
+
+/** 新規イベント名ダイアログ（DLG-7）を開く。IDはこのとき1回だけ採番し、再試行でも同じ値を使う。 */
+export function openCreateEventDialog(ctx: ActionContext, element: HTMLElement): void {
+  const eventId = ctx.newEventId();
+  openDialog(ctx, { kind: 'DLG-7', draft: '', error: null, busy: false }, { kind: 'create-event', eventId }, focusKeyOf(element));
+}
+
+/** DLG-7 の確定。作成したイベントを編集対象にして設定タブへ進む。 */
+export async function createEvent(ctx: ActionContext): Promise<void> {
+  const { dialog, dialogContext } = ctx.ui;
+  if (dialog?.kind !== 'DLG-7' || dialogContext?.kind !== 'create-event') {
+    return;
+  }
+  const { eventId } = dialogContext;
+  const result = await withBusy(ctx, null, () => ctx.services.eventAdmin.createEvent(EventId.of(eventId), dialog.draft));
+  if (!result.ok) {
+    settleInputDialog(ctx, result.error, 'イベント名');
+    return;
+  }
+  closeDialog(ctx);
+  ctx.ui.settings = null;
+  await ctx.services.workspace.openEvent(result.value);
+  ctx.navigate('#/settings');
+}
+
+/** 「現在イベントにする」。確認ダイアログ（DLG-3）を開く。 */
+export function askMakeCurrent(ctx: ActionContext, element: HTMLElement): void {
+  const eventId = element.dataset['eventId'] ?? '';
+  const eventName = element.dataset['eventName'] ?? '';
+  if (eventId === '' || eventName === '') {
+    return;
+  }
+  openDialog(ctx, { kind: 'DLG-3', eventName, busy: false }, { kind: 'make-current', eventId, eventName }, focusKeyOf(element));
+}
+
+/** DLG-3 の確定。参加者の表示イベントを切り替え、編集対象もそのイベントにする。 */
+export async function makeCurrent(ctx: ActionContext): Promise<void> {
+  const { dialogContext } = ctx.ui;
+  if (dialogContext?.kind !== 'make-current') {
+    return;
+  }
+  const { eventId, eventName } = dialogContext;
+  closeDialog(ctx);
+  const id = EventId.of(eventId);
+  const result = await withBusy(ctx, null, () => ctx.services.eventAdmin.setCurrentEvent(id));
+  if (result.ok) {
+    ctx.ui.settings = null;
+    await ctx.services.workspace.openEvent(id);
+    ctx.notify({ text: `参加者の画面を『${eventName}』に切り替えました`, kind: 'ok' });
+  }
+}
+
+/** 過去イベントの閲覧（読み取り専用）。 */
+export async function reviewEvent(ctx: ActionContext, element: HTMLElement): Promise<void> {
+  const raw = element.dataset['eventId'] ?? '';
+  const result = await attempt(ctx, () => ctx.services.eventAdmin.loadForReview(EventId.of(raw)));
+  if (!result.ok) {
+    return;
+  }
+  if (result.value === null) {
+    ctx.notify({ text: 'イベントを取得できませんでした。一覧を再読み込みしてください', kind: 'error' });
+  }
+  ctx.ui.reviewing = result.value;
+  ctx.rerender();
+}
+
+/** 直前の取り消し可能な操作を元に戻す（ラウンド切替・OPEN化・取込）。 */
+export async function undoLast(ctx: ActionContext): Promise<void> {
+  const { undo } = ctx.services;
+  const label = undo.pending(ctx.now())?.label ?? null;
+  const result = await attempt(ctx, () => undo.undoLast(ctx.now()));
+  if (!result.ok) {
+    ctx.rerender();
+    return;
+  }
+  if (result.value === 'Undone') {
+    await ctx.services.workspace.reload();
+    if (label === UNDO_LABEL_IMPORT) {
+      ctx.ui.importState = 'undone';
+      ctx.ui.importPreview = null;
+    }
+    ctx.notify({ text: label === UNDO_LABEL_IMPORT ? '元の試合表に戻しました' : '元に戻しました', kind: 'ok' });
+  } else if (result.value === 'Expired') {
+    ctx.notify({ text: '元に戻せる時間が過ぎました', kind: 'info' });
+  }
+  ctx.rerender();
+}
+
+/** URLのコピー。自動でコピーできない環境では、URLを選択状態にして手動コピーを促す。 */
+export async function copyUrl(): Promise<void> {
+  const input = document.getElementById('public-url');
+  const status = document.getElementById('copy-status');
+  if (!(input instanceof HTMLInputElement) || status === null) {
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(input.value);
+    status.textContent = 'URLをコピーしました';
+  } catch {
+    logger.warning('クリップボードへ書き込めませんでした');
+    input.focus();
+    input.select();
+    status.textContent = '自動でコピーできませんでした。選択されたURLを長押し（または Ctrl+C）でコピーしてください';
+  }
+}
+
+/** QR画像（PNG）の保存。 */
+export function saveQrImage(ctx: ActionContext): void {
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas.qr-canvas');
+  if (canvas === null || canvas.hidden) {
+    ctx.notify({ text: 'QRコードがないため保存できません。URLをコピーして共有してください', kind: 'error' });
+    return;
+  }
+  canvas.toBlob((blob) => {
+    if (blob === null) {
+      ctx.notify({ text: 'QR画像を作成できませんでした', kind: 'error' });
+      return;
+    }
+    downloadBlob(blob, 'pickle-league-viewer-qr.png');
+  }, 'image/png');
+}
+
+/** ラウンド番号の範囲を確かめる（画面の属性から来た値のため）。 */
+export function selectEditRound(ctx: ActionContext, element: HTMLElement): void {
+  const parsed = RoundNumber.parse(wholeNumberOf(element.dataset['round']));
+  if (parsed.ok) {
+    ctx.ui.editRound = parsed.value.value;
+    ctx.rerender();
+  }
+}
