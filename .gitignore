@@ -1,20 +1,18 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-
 # Node
 node_modules/
 dist/
-
+# 環境変数（秘密情報・接続情報。値を含まない .env.example のみコミットする）
+.env
+.env.*
+!.env.example
+# Vitest / ツール出力
+coverage/
+*.log
 # IDE / OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-
 # AI agent / tool settings
 .kiro/
 .claude/
@@ -25,9 +23,10 @@ Thumbs.db
 .aide/violation-history.md
 .aide/violation-clear-counter.txt
 brainstorm-selection*.json
-
 # Session handover files (aide-powers: local working files, not for repository)
 **/session-handover*.md
-
 # aide-powers phase reports / step history (local working files)
 .aide/tmp/
+
+# Vitest browser-mode failure screenshots / attachments
+.vitest/

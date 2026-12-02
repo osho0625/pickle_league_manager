@@ -1,0 +1,7 @@
+SheetJS Community Edition 0.20.3
+source: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+tarball sha256: 8dc73fc3b00203e72d176e85b50938627c7b086e607c682e8d3c22c02bb99fe8
+file: dist/xlsx.mini.min.js
+file sha256: 0cb353f830d7288385492c83d277b058ddeac664ca51cf1393aa1fd3e2b70939
+license: Apache-2.0 (see LICENSE)
+fetched: 2026-11-30
