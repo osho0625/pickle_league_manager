@@ -93,6 +93,8 @@ pickle_league_manager/
 │   │   │   ├── supabase-match-table-repository.ts  SupabaseMatchTableRepository
 │   │   │   ├── supabase-event-change-notifier.ts   SupabaseEventChangeNotifier
 │   │   │   ├── snapshot-mapper.ts               SnapshotMapper
+│   │   │   ├── json-reader.ts                   応答JSONの型検証関数群・FormatError（SnapshotMapperの補助。実装WFで追加）
+│   │   │   ├── read-query.ts                    executeReadQuery（タイムアウト付き1回実行と失敗の変換。読み取り2クラスの共通処理。実装WFで追加）
 │   │   │   └── supabase-error-translator.ts     SupabaseErrorTranslator
 │   │   ├── viewer/                    閲覧ページ固有のインフラ
 │   │   │   ├── local-storage-name-store.ts      LocalStorageNameStore
@@ -114,10 +116,14 @@ pickle_league_manager/
 │   │   │       ├── visibility-notifier.ts       VisibilityNotifier
 │   │   │       └── participant-name-store.ts    ParticipantNameStore
 │   │   └── admin/
-│   │       ├── admin-session.ts                 AdminSession / AuthState / AdminSessionModel / LoginOutcome
+│   │       ├── admin-session.ts                 AdminSession
+│   │       ├── admin-session-model.ts           AuthState / AdminSessionModel / LoginOutcome / AdminSessionListener（型と定数）
+│   │       ├── pin-format.ts                    isValidPinFormat / PIN_MIN_LENGTH / PIN_MAX_LENGTH
 │   │       ├── admin-operation-error.ts         AdminOperationError
 │   │       ├── authorized-command-executor.ts   AuthorizedCommandExecutor
-│   │       ├── admin-workspace.ts               AdminWorkspace / WorkspaceModel
+│   │       ├── admin-workspace.ts               AdminWorkspace
+│   │       ├── admin-workspace-model.ts         WorkspaceModel / WorkspaceConfig / idleWorkspaceModel（型と初期値）
+│   │       ├── admin-workspace-fetch.ts         fetchWorkspaceData / modelChangeOf（取得と状態変更への変換）
 │   │       ├── match-table-import-service.ts    MatchTableImportService / ImportPreview / ImportCommitResult
 │   │       ├── match-table-edit-service.ts      MatchTableEditService / EditOutcome
 │   │       ├── round-switch-service.ts          RoundSwitchService / SwitchOutcome
@@ -129,9 +135,9 @@ pickle_league_manager/
 │   │       │   ├── restore-slot-name-operation.ts  RestoreSlotNameOperation
 │   │       │   └── restore-match-table-operation.ts RestoreMatchTableOperation
 │   │       └── ports/
-│   │           ├── admin-command-gateway.ts     AdminCommandGateway / GatewayResult / GatewayErrorCode
+│   │           ├── admin-command-gateway.ts     AdminCommandGateway / GatewayResult / GatewayFailure / GatewayErrorCode / ReplaceMatchTableOutcome
 │   │           ├── admin-pin-store.ts           AdminPinStore
-│   │           └── match-table-file-parser.ts   MatchTableFileParser / ImportFileInput / ParseOutcome
+│   │           └── match-table-file-parser.ts   MatchTableFileParser / ImportFileInput / ParseOutcome / DetectedEncoding
 │   └── presentation/
 │       ├── styles/
 │       │   ├── base.css                         両ページ共通の配色・文字・部品（gui-design.md 共通UIルール）
@@ -183,7 +189,7 @@ pickle_league_manager/
 │   │   ├── <timestamp>_rpc_admin.sql
 │   │   └── <timestamp>_realtime_publication.sql
 │   └── tests/
-│       └── database/                  pgTAP（`supabase test db`）。許可と拒否の両方を検証
+│       └── database/                  pgTAP（`npm run test:db`。Docker が使えない環境では試験用DBへ直接接続して実行）。許可と拒否の両方を検証
 │           ├── 01_rls_and_grants.test.sql
 │           ├── 02_pin_and_lock.test.sql
 │           ├── 03_rpc_read.test.sql
@@ -192,7 +198,10 @@ pickle_league_manager/
 │           └── 06_atomicity_and_idempotency.test.sql
 ├── tests/                             Vitest（構成は src/ と同じ。第6章）
 ├── scripts/
-│   └── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離）
+│   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離）
+│   ├── run-db-tests.mjs               pgTAP を試験用DBで実行して TAP を判定（`npm run test:db`。Docker 不要）
+│   ├── verify-db-concurrency.mjs      2接続による PIN 検証・枠割当の同時実行確認（`npm run verify:db-concurrency`）
+│   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option。単体試験は `tests/scripts/`）
 ├── mockups/                           設計確認用モック（使い捨て。第8章）
 ├── .github/
 │   └── workflows/
@@ -233,7 +242,7 @@ pickle_league_manager/
 | `vendor/sheetjs/` | vendoring したSheetJS（運営ページのみ動的import）。リポジトリに含める | dev-environment.md 5章 |
 | `supabase/` | DBの定義（マイグレーションSQL）とpgTAPテスト。Viteのビルド対象外 | infra-interface-design.md 2.3・function-spec-supabase-schema-and-rpc.md |
 | `tests/` | Vitestのテスト（`src/` と同じ構造）、実データの試験用ファイル | 第6章 |
-| `scripts/` | CIから呼ぶ検査スクリプト | infra-interface-design.md 2.7 |
+| `scripts/` | CIから呼ぶ検査スクリプトと、試験用DBの試験・確認スクリプト | infra-interface-design.md 2.7 |
 | `mockups/` | 設計確認用の静的HTMLモック（本番コードと分離） | 第8章 |
 | `.github/workflows/` | CI/CD（GitHub Actions） | 第9章 |
 
@@ -304,6 +313,8 @@ pickle_league_manager/
 | `supabase/supabase-event-change-notifier.ts` | `SupabaseEventChangeNotifier` | Realtime購読→ChangeSignal・接続状態 |
 | `supabase/snapshot-mapper.ts` | `SnapshotMapper` | `get_snapshot` JSON→ドメイン変換・検証（純粋） |
 | `supabase/supabase-error-translator.ts` | `SupabaseErrorTranslator` | 通信・タイムアウト等を `DataAccessError` に分類（純粋） |
+| `supabase/json-reader.ts` | （関数群）`asRecord`・`asArray`・`asString`・`asNullableString`・`asInteger`・`asDate`・`asNullableDate`、`FormatError` | 応答JSONの型検証。`SnapshotMapper` が使う。メッセージに項目の位置だけを含め、値は含めない（実装WFで追加。`snapshot-mapper.ts` を200行以内に保つため） |
+| `supabase/read-query.ts` | （関数）`executeReadQuery`、型 `QueryResponse` | 読み取りを `AbortSignal.timeout` 付きで1回だけ実行し、失敗を `SupabaseErrorTranslator` で `DataAccessError` にそろえる。`SupabaseEventRepository`・`SupabaseMatchTableRepository` が共用（実装WFで追加。重複排除） |
 | `viewer/local-storage-name-store.ts` | `LocalStorageNameStore` | 選択名を端末内に保持。使えないときは未選択 |
 | `viewer/browser-visibility-notifier.ts` | `BrowserVisibilityNotifier` | 画面復帰（visibilitychange）の通知 |
 | `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | PIN付きRPC10種の呼び出しと結果変換 |
@@ -323,10 +334,14 @@ pickle_league_manager/
 | `viewer/participant-selection.ts` | `ParticipantSelection` | 選択名の保持（メモリ＋端末内） |
 | `viewer/ports/visibility-notifier.ts` | `VisibilityNotifier` | 画面復帰通知の契約 |
 | `viewer/ports/participant-name-store.ts` | `ParticipantNameStore` | 選択名の端末内保持の契約 |
-| `admin/admin-session.ts` | `AdminSession`・`AuthState`・`AdminSessionModel`・`LoginOutcome` | 認証状態とPINの保持・破棄 |
+| `admin/admin-session.ts` | `AdminSession` | 認証状態とPINの保持・破棄 |
+| `admin/admin-session-model.ts` | `AuthState`・`AdminSessionModel`・`LoginOutcome`・`AdminSessionListener`・`DEFAULT_LOCK_SECONDS`・`MILLISECONDS_PER_SECOND` | 認証状態の型と定数（`admin-session.ts` を200行以内に保つため分離。実装WFで追加。`AuthorizedCommandExecutor` も定数を共有する） |
+| `admin/pin-format.ts` | （関数）`isValidPinFormat`・`PIN_MIN_LENGTH`・`PIN_MAX_LENGTH` | PINの形式（8〜64文字・制御文字なし）の判定。`AdminSession.login` とログイン画面の入力検査（`describeLogin`）が同じ判定を使う（実装WFで追加。function-spec-admin-page.md 3「AdminSessionと同じ形式」の実体） |
 | `admin/admin-operation-error.ts` | `AdminOperationError` | 層内共通の例外（kindで分類） |
 | `admin/authorized-command-executor.ts` | `AuthorizedCommandExecutor` | PIN付与・エラー分類・セッションへの反映 |
-| `admin/admin-workspace.ts` | `AdminWorkspace`・`WorkspaceModel` | 編集対象イベントの保持と他端末変更の反映 |
+| `admin/admin-workspace.ts` | `AdminWorkspace` | 編集対象イベントの保持と他端末変更の反映 |
+| `admin/admin-workspace-model.ts` | `WorkspaceModel`・`WorkspaceStatus`・`WorkspaceError`・`WorkspaceConfig`・`DEFAULT_WORKSPACE_CONFIG`・`WorkspaceListener`・`idleWorkspaceModel` | 編集対象の状態の型と初期値（実装WFで追加。`*-model.ts` への分離は本書第3章の方針どおり） |
+| `admin/admin-workspace-fetch.ts` | （関数）`fetchWorkspaceData`・`modelChangeOf`・`FetchOutcome` | 編集対象とイベント一覧の取得、取得結果から状態変更への変換（純粋）。直列化・購読は `AdminWorkspace` が持つ（実装WFで追加） |
 | `admin/match-table-import-service.ts` | `MatchTableImportService`・`ImportPreview`・`ImportCommitResult` | 解析→検証→保存と上書き前試合表の保持 |
 | `admin/match-table-edit-service.ts` | `MatchTableEditService`・`EditOutcome` | 枠の名前変更・OPEN化・休憩者割当 |
 | `admin/round-switch-service.ts` | `RoundSwitchService`・`SwitchOutcome` | 現在ラウンドの切替 |
@@ -336,9 +351,9 @@ pickle_league_manager/
 | `admin/undo/restore-round-operation.ts` | `RestoreRoundOperation` | 切替前ラウンドへ戻す |
 | `admin/undo/restore-slot-name-operation.ts` | `RestoreSlotNameOperation` | OPEN化前の名前へ戻す |
 | `admin/undo/restore-match-table-operation.ts` | `RestoreMatchTableOperation` | 上書き前の試合表へ戻す |
-| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayErrorCode` | PIN付き書き込み10操作の契約 |
+| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayFailure`・`GatewayErrorCode`・`ReplaceMatchTableOutcome` | PIN付き書き込み10操作の契約（`GatewayFailure`＝失敗側の型、`ReplaceMatchTableOutcome`＝試合表置換の成功値。実装WFで追加） |
 | `admin/ports/admin-pin-store.ts` | `AdminPinStore` | PINのタブ内保持の契約 |
-| `admin/ports/match-table-file-parser.ts` | `MatchTableFileParser`・`ImportFileInput`・`ParseOutcome` | ファイル解析の契約 |
+| `admin/ports/match-table-file-parser.ts` | `MatchTableFileParser`・`ImportFileInput`・`ParseOutcome`・`DetectedEncoding` | ファイル解析の契約（`DetectedEncoding`＝検出した形式・文字コード。実装WFで追加） |
 
 ### 3.5 presentation（function-spec-viewer-page.md／function-spec-admin-page.md）
 
@@ -477,7 +492,9 @@ tests/
 ├── domain/                    src/domain/ と同じ構造（*.test.ts：モック不要。実データで検証）
 ├── application/
 │   ├── viewer/                *.test.ts（判断・状態遷移・組み立て）
-│   └── admin/                 *.test.ts（分類・状態遷移・Undo。時刻は引数で渡す）
+│   └── admin/                 *.test.ts（分類・状態遷移・Undo。時刻は引数で渡す）。実ブラウザの sessionStorage・実の通信失敗を使う
+│                              失敗系は *.browser.test.ts、実RPCを使う成功系・ロックは *.integration.test.ts
+│                              （実ブラウザが要るもの＝`*.integration.browser.test.ts`。実装WFフェーズ5で追加）
 ├── infrastructure/
 │   ├── supabase/              純粋クラスは *.test.ts、接続クラスは *.integration.test.ts
 │   ├── viewer/                *.browser.test.ts（localStorage・visibilitychange を実ブラウザで）
@@ -494,9 +511,9 @@ tests/
 |---|---|
 | 対応 | `tests/<パス>/<対象ファイル名>.<種別>.ts` は `src/<パス>/<対象ファイル名>.ts` と **1対1**。複数クラスをまとめたファイルはテストを1ファイルにまとめる |
 | テストを置かないファイル | 型・ポートだけのファイル（`ports/*.ts`、`result.ts`、`validation-issue.ts`、`participant-round.ts` 等）、`*.d.ts`、`main.ts`（組み立てのみ。ビルドと実機確認で検証） |
-| 種別 | `*.test.ts`：Nodeで実行する単体テスト。`*.integration.test.ts`：試験用Supabaseを呼ぶ（開発者の手元のみ。CIでは実行しない）。`*.browser.test.ts`：実ブラウザ（ヘッドレス）で実行する |
+| 種別 | `*.test.ts`：Nodeで実行する単体テスト。`*.integration.test.ts`：試験用Supabaseを呼ぶ（開発者の手元のみ。CIでは実行しない）。`*.browser.test.ts`：実ブラウザ（ヘッドレス）で実行する。`*.integration.browser.test.ts`：実ブラウザで試験用Supabaseを呼ぶ統合試験（ブラウザ専用の実装を使うクラス用。開発者の手元のみ。`npm run test:integration` に含め、`npm run test:browser` には含めない。設計同期: 実装WFフェーズ4） |
 | ダミー禁止 | スタブ・モック・ダミー実装を `src/`・`tests/` を問わず置かない（layered-architecture.md 外部連携の試験方針）。実サービス試験が不可能な場合の例外はユーザー承認と記録が前提（現時点で承認はない） |
-| テストの実行 | `npm test`（`*.test.ts` のみ）、`npm run test:browser`、`npm run test:integration`、`npm run test:db`（`supabase test db`）。プロジェクト分けは `vitest.config.ts` で行う |
+| テストの実行 | `npm test`（`*.test.ts` のみ）、`npm run test:browser`、`npm run test:integration`、`npm run test:db`（pgTAP。`supabase test db` は Docker 必須のため、試験用DBへ直接接続する `scripts/run-db-tests.mjs` で実行）、`npm run verify:db-concurrency`（2接続の同時実行確認）。スクリプトの単体試験は `tests/scripts/*.test.ts`（unit）。プロジェクト分けは `vitest.config.ts` で行う |
 | DBテスト | `supabase/tests/database/*.test.sql`（pgTAP）。テストデータはテスト内で作り、終了時にロールバックする。`seed.sql` は作らない（infra-interface-design.md 2.3） |
 
 ## 7. 設定ファイル・環境変数の管理方針
@@ -558,9 +575,9 @@ tests/
 
 | 順 | マイグレーション（名前部分） | 内容（infra-interface-design.md 2.3） | 含むSQL関数 |
 |---|---|---|---|
-| 1 | `create_tables` | `pgcrypto` 拡張・`private` スキーマ・5テーブル・制約・`app_state` の初期1行 | — |
+| 1 | `create_tables` | `pgcrypto` 拡張・`private` スキーマ・5テーブル（`private.admin_pin` を含む）・制約・`app_state` の初期1行 | — |
 | 2 | `rls_and_grants` | RLS有効化・SELECTポリシー・権限の付与と剥奪 | — |
-| 3 | `private_pin_functions` | `private.admin_pin` とヘルパー関数 | `private.check_pin`（1）・`private.set_admin_pin`（2）・`private.touch_event`（3）・`private.name_issue`（4） |
+| 3 | `private_pin_functions` | PIN・名称検証のヘルパー関数（`private.admin_pin` はマイグレーション1） | `private.check_pin`（1）・`private.set_admin_pin`（2）・`private.touch_event`（3）・`private.name_issue`（4） |
 | 4 | `rpc_read` | 読み取りRPCと実行権限 | `public.get_snapshot`（5） |
 | 5 | `rpc_admin` | 運営RPC10種と実行権限 | `admin_verify_pin`・`admin_create_event`・`admin_set_current_event`・`admin_update_event_settings`・`admin_replace_roster`・`admin_set_current_round`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`・`admin_assign_rest_player`（6〜15） |
 | 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加 | — |

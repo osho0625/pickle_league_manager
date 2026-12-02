@@ -48,9 +48,9 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 | `DomainValidationError` | `DomainError` | 値オブジェクト・ドメイン操作の入力が制約を満たさない（`of` 系・更新操作） | `issues: ValidationIssue[]` |
 | `SlotNotFoundError` | `DomainError` | 存在しないラウンド・コートの枠を指定した | `ref: SlotRef` |
 | `SlotNotOpenError` | `DomainError` | OPENでない枠への休憩者割当 | `ref: SlotRef` |
-| `NotRestPlayerError` | `DomainError` | 休憩者でない名前をOPENへ割当 | `ref`, `name` |
+| `NotRestPlayerError` | `DomainError` | 休憩者でない名前をOPENへ割当 | `ref`, `playerName`（`Error.name` と衝突するため `name` から変更。実装WFの設計同期） |
 | `CourtInUseError` | `DomainError` | 使用中のコートより小さいコート数へ変更 | `highestUsedCourt: CourtId` |
-| `RoundOutOfRangeError` | `DomainError` | 現在ラウンドを範囲外（未開始〜最終ラウンド以外）へ切替 | `target`, `roundCount` |
+| `RoundOutOfRangeError` | `DomainError` | 現在ラウンドを範囲外（未開始〜最終ラウンド以外）へ切替 | `target: number`, `roundCount: number \| null`（`previous` が未開始より前へ戻る場合は上限が無関係のため null。実装WFの設計同期） |
 | `DataAccessError` | `DomainError` | リポジトリ・通知ポートの失敗をアプリケーション層へ伝える共通型。インフラ固有の型（PostgrestError等）をドメインへ持ち込まないため、ここに種別だけを定義する | `kind: 'Communication' \| 'Timeout' \| 'ServiceUnavailable' \| 'Unexpected'`, `cause?: unknown` |
 
 `ValidationIssue`（値オブジェクト）: `field: string`、`code: 'REQUIRED' \| 'TOO_LONG' \| 'OUT_OF_RANGE' \| 'INVALID_CHAR' \| 'RESERVED_WORD' \| 'DUPLICATE' \| 'INVALID_FORMAT'`、`params?: Record<string, string \| number>`。ユーザー向け日本語メッセージへの変換はプレゼンテーション層の関数（function-spec-admin-page.md の `messageOfIssue`）が行う（ドメインに表示文言を持たせない）。
@@ -305,3 +305,25 @@ ubiquitous-language.md の用語・型名を本書のクラス名・メソッド
 | 集約の境界 | 上記「集約の境界」。集約間はID参照 |
 | 例外 | ドメイン固有の例外クラスを定義済み。値の不備は `Result` または `DomainValidationError` |
 | ユビキタス言語 | ubiquitous-language.md と一致 |
+
+## 実装WFでの設計同期（フェーズ1・タスク13〜51。design-sync Phase 4 の記録）
+
+> ユーザーの事前承認指示「確認は不要。最後まで回し切ること」に基づき、AIが安全側で判断し、設計の確定事項（クラス構成・ルール・制約値）は変更せず、実装上必要になった詳細（型・補助型・生成口・命名の衝突回避）だけを追記した。分類はすべて「軽微（1クラス以内）」。
+
+| # | 対象 | 同期内容 | 理由 |
+|---|---|---|---|
+| 1 | `NotRestPlayerError` | 保持情報の `name` を `playerName` に変更（上の例外表にも反映済み） | `Error.name`（文字列）と型が衝突するため |
+| 2 | `RoundOutOfRangeError` | `roundCount: number \| null`（上の例外表にも反映済み） | `CurrentRound.previous()` は上限を持たず、未開始より前へ戻る場合は上限が無関係なため |
+| 3 | `DomainError` | コンストラクタ `(code, message, options?)`。`name` はクラス名を設定する。`DataAccessError` は `(kind, message, cause?)` で `cause` を標準の `Error.cause` に保持する | 設計は保持情報のみを定めていたため。実装の詳細を確定 |
+| 4 | `RoundNumber` | 静的定数 `MAX = 30` を追加 | 「共通の制約値」の最大30ラウンドを取込検証・表示で共有するため |
+| 5 | `SlotPosition` | プロパティ `index: 0\|1\|2\|3` と型 `SlotIndex` を追加 | `of(n)` の対となる読み取り口が設計に無かったため |
+| 6 | `CurrentRound.of(n, roundCount)` | 整数でない・負は `DomainValidationError`、`roundCount` 超過は `RoundOutOfRangeError` | 設計は「0〜roundCount の整数のみ許可」までで例外の種別が未記載だったため |
+| 7 | `TimeOfDay.parse` | 戻り値を `Result<TimeOfDay, ValidationIssue>`（欄名は `time`）とする。秒は検証のみで保持しない。NFKC・空白除去を行う | 設計は引数のみ記載。`EventSettings.parse` が欄名 `startTime` に付け替えて集約する |
+| 8 | `EventSettings.of` | `(startTime: TimeOfDay, matchMinutes: number, courtCount: number)`。違反は `DomainValidationError`。`parse` の入力型を `RawEventSettings` として公開 | 設計は `of` の引数が未記載だったため |
+| 9 | `EventSnapshot` / `MatchTableImportReport` | 生成口を静的 `of(...)`（`MatchTableImportReport.of` は、エラーがあるのに `matchTable` がある場合 `DomainValidationError`）とする | 他の値オブジェクトの生成方式（`of`）と揃え、報告書の不変条件（エラー0件のときのみ試験表あり）を守るため |
+| 10 | `Event` | `restore(props: EventProps)`。各値はプロパティ（getter）で読み取る。`restore` は版数（0以上の整数）と日時（有効な日時）を検証する | 設計は「不整合データ」の具体が未記載だったため |
+| 11 | `MatchTable.create` の検査 | ラウンド欠番は `OUT_OF_RANGE`（`params.missingRound`）、コート重複は `DUPLICATE`（`params.round`・`court`）、0件は `REQUIRED` で報告する。ラウンド31以上の `Match` は `RoundNumber` の時点で作れない | 指摘コードの割当てを確定 |
+| 12 | 結果の補助型 | `ValidationIssueCode`・`ValidationIssueParams`・`DataAccessErrorKind`・`NextMatchStatus`・`ImportColumn`・`ImportSummary`・`EventProps` を型名として公開 | 設計の表記（共用体）に名前を付けただけ |
+| 13 | `PlayerName` の名前の正規化 | タブ・改行は空白として扱われ、連続空白と一緒に半角空白1つに畳まれる（禁止文字として拒否しない）。それ以外の制御文字・書式文字は拒否 | 「NFKC→前後空白除去→連続空白を畳む」を先に行う設計の帰結。名前の実害がないため許容 |
+| 14 | `MatchTableImportValidator` の集計 | `summary.usedCourtCount` は使われているコートの種類数。ラウンド・コートが不正な行は `roundCount` に含めない | `usedCourtCount` の定義が設計に無かったため |
+| 15 | `match-table-import-validator.ts` の長さ | 約250行（目安200行超）。列ごとの検証が同一パターンで並ぶためファイルは分割せず、program-structure.md のファイル構成を維持する | 分割はファイル構成の変更を伴うため |

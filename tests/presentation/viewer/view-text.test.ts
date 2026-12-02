@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import type { SyncModel, SyncStatus } from '@/application/viewer/viewer-sync-service';
+import { Slot } from '@/domain/match-table/slot';
+import type { EventSnapshot } from '@/domain/event/event-snapshot';
+import { NextMatchFinder } from '@/domain/query/next-match-finder';
+import { RoundNumber } from '@/domain/schedule/round-number';
+import { decideAutoScroll, describeFailure, describeNextMatch, footerTexts, slotText, VIEWER_MESSAGES } from '@/presentation/viewer/view-text';
+import { buildSnapshot, name, type MatchSpec } from '../../support/domain-builders';
+
+const finder = new NextMatchFinder();
+
+/** 試合表の開始時刻（HH:MM）。期待値を計算で求める。 */
+function timeOf(snapshot: EventSnapshot, round: number): string {
+  return snapshot.schedule().startTimeOf(RoundNumber.of(round)).format();
+}
+
+function modelOf(status: SyncStatus, lastFetchedAt: Date | null): SyncModel {
+  return { status, snapshot: null, lastFetchedAt, failure: null, consecutiveFailures: 0, connection: 'Connected' };
+}
+
+describe('describeFailure', () => {
+  it.each([
+    ['NoCurrentEvent', '現在表示できる交流戦がありません', '運営が交流戦を選択すると表示されます'],
+    ['FetchFailed', '試合表を取得できませんでした', '電波の良い場所で再読み込みしてください'],
+    ['ServiceSuspected', 'サービスが一時停止している可能性があります。', '運営にお知らせください'],
+  ] as const)('describeFailure_with%s_returnsExactMessageAndReloadButton', (reason, title, detail) => {
+    expect(describeFailure(reason)).toEqual({ title, detail, showReload: true });
+  });
+});
+
+describe('footerTexts', () => {
+  const updatedAt = new Date(2026, 10, 30, 19, 12, 59);
+  const fetchedAt = new Date(2026, 10, 30, 19, 41, 8);
+
+  it('footerTexts_withBothTimes_formatsUpdatedWithMinutesAndCheckedWithSeconds', () => {
+    expect(footerTexts(modelOf('Live', fetchedAt), updatedAt)).toEqual({ updated: '試合表更新 19:12', checked: '確認 19:41:08', mode: null });
+  });
+
+  it('footerTexts_withoutTimes_showsPlaceholders', () => {
+    expect(footerTexts(modelOf('Loading', null), null)).toEqual({ updated: '試合表更新 --:--', checked: '確認 --:--:--', mode: null });
+  });
+
+  it('footerTexts_whenPolling_addsAutoUpdateMode', () => {
+    expect(footerTexts(modelOf('Polling', fetchedAt), updatedAt).mode).toBe('自動更新(30秒)');
+  });
+
+  it.each(['Loading', 'Live', 'Stale', 'Failed'] as const)('footerTexts_when%s_hasNoAutoUpdateMode', (status) => {
+    expect(footerTexts(modelOf(status, fetchedAt), updatedAt).mode).toBeNull();
+  });
+
+  it('footerTexts_atMidnightBoundary_padsWithZeros', () => {
+    const midnight = new Date(2026, 10, 30, 0, 5, 3);
+    expect(footerTexts(modelOf('Live', midnight), midnight)).toMatchObject({ updated: '試合表更新 00:05', checked: '確認 00:05:03' });
+  });
+});
+
+describe('slotText', () => {
+  it('slotText_withNamedSlot_returnsName', () => {
+    expect(slotText(Slot.named(name('山田')))).toBe('山田');
+  });
+
+  it('slotText_withOpenSlot_returnsOPEN', () => {
+    expect(slotText(Slot.open())).toBe('OPEN');
+  });
+});
+
+describe('describeNextMatch', () => {
+  it('describeNextMatch_whenWaiting_returnsNextCardWithFirstMatch', () => {
+    const snapshot = buildSnapshot({ currentRound: 0 });
+    const description = describeNextMatch(finder.find(snapshot, name('山田')));
+    expect(description.card).toBe('next');
+    expect(description.lines).toEqual({ round: 'R1', time: timeOf(snapshot, 1), court: 'A', partner: '佐藤', opponents: '鈴木・高橋' });
+    expect(description.next).toBeNull();
+    expect(description.upcoming.map((line) => line.label)).toEqual([
+      `R1 ${timeOf(snapshot, 1)} コートA`,
+      `R2 ${timeOf(snapshot, 2)} コートA`,
+      `R3 ${timeOf(snapshot, 3)} コートA`,
+    ]);
+  });
+
+  it('describeNextMatch_whenPlaying_returnsNowCardAndNextMatch', () => {
+    const snapshot = buildSnapshot({ currentRound: 1 });
+    const description = describeNextMatch(finder.find(snapshot, name('山田')));
+    expect(description.card).toBe('now');
+    expect(description.lines).toEqual({ round: 'R1', time: timeOf(snapshot, 1), court: 'A', partner: '佐藤', opponents: '鈴木・高橋' });
+    expect(description.next).toEqual({ round: 'R2', time: timeOf(snapshot, 2), court: 'A', partner: '鈴木', opponents: '田中・渡辺' });
+  });
+
+  it('describeNextMatch_whenResting_returnsRestCardWithoutCourtAndNextMatch', () => {
+    const snapshot = buildSnapshot({ currentRound: 2 });
+    const description = describeNextMatch(finder.find(snapshot, name('中村')));
+    expect(description.card).toBe('rest');
+    expect(description.lines).toEqual({ round: 'R2', time: timeOf(snapshot, 2), court: null, partner: null, opponents: null });
+    expect(description.next).toEqual({ round: 'R3', time: timeOf(snapshot, 3), court: 'A', partner: '佐藤', opponents: '山田・伊藤' });
+    expect(description.upcoming).toEqual([
+      { label: `R2 ${timeOf(snapshot, 2)}`, kind: 'Rest' },
+      { label: `R3 ${timeOf(snapshot, 3)} コートA`, kind: 'Match' },
+    ]);
+  });
+
+  it('describeNextMatch_whenNoMoreMatches_returnsFinishedCard', () => {
+    const specs: readonly MatchSpec[] = [
+      [1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']],
+      [2, 'A', ['山田', '鈴木'], ['田中', '渡辺']],
+    ];
+    const description = describeNextMatch(finder.find(buildSnapshot({ currentRound: 2, specs }), name('佐藤')));
+    expect(description).toMatchObject({ card: 'finished', lines: null, next: null });
+  });
+
+  it('describeNextMatch_whenNameNotInTable_returnsNotInTableCardWithoutUpcoming', () => {
+    const description = describeNextMatch(finder.find(buildSnapshot({ currentRound: 1 }), name('小林')));
+    expect(description).toEqual({ card: 'notInTable', lines: null, next: null, upcoming: [] });
+  });
+
+  it('describeNextMatch_withOpenPartner_showsOPENAsPartner', () => {
+    const snapshot = buildSnapshot({ currentRound: 2 });
+    const description = describeNextMatch(finder.find(snapshot, name('伊藤')));
+    expect(description.card).toBe('now');
+    expect(description.lines?.partner).toBe('OPEN');
+    expect(description.lines?.court).toBe('B');
+  });
+
+  it('describeNextMatch_withOpenOpponent_showsOPENAmongOpponents', () => {
+    const description = describeNextMatch(finder.find(buildSnapshot({ currentRound: 2 }), name('佐藤')));
+    expect(description.lines?.opponents).toBe('伊藤・OPEN');
+  });
+
+  it('describeNextMatch_withCustomMessages_usesCourtWordFromMessages', () => {
+    const messages = { ...VIEWER_MESSAGES, court: 'Court ' };
+    const description = describeNextMatch(finder.find(buildSnapshot({ currentRound: 0 }), name('山田')), messages);
+    expect(description.upcoming[0]?.label).toMatch(/Court A$/);
+  });
+});
+
+describe('decideAutoScroll', () => {
+  it.each([
+    [true, true, true, true],
+    [true, true, false, true],
+    [false, true, true, true],
+    [false, true, false, true],
+    [false, false, true, true],
+    [false, false, false, false],
+    [true, false, true, false],
+    [true, false, false, false],
+  ] as const)('decideAutoScroll_userScrolled%s_firstRender%s_roundChanged%s_returns%s', (userScrolled, firstRender, currentRoundChanged, expected) => {
+    expect(decideAutoScroll({ userScrolled, firstRender, currentRoundChanged })).toBe(expected);
+  });
+});

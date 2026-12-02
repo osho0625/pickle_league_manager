@@ -80,7 +80,7 @@
   3. 保存時にサーバー側の条件を満たさなければ競合として拒否される（OPENでない枠への割当＝`SLOT_NOT_OPEN`、休憩者でない名前の割当＝`NOT_REST_PLAYER`）。画面は「他の運営者の変更により操作できませんでした。最新の内容を表示しています」と表示してダイアログを閉じる。名前変更・OPEN化は枠が存在する限り常に成功する（後勝ち）。
   4. 自分の操作の直後は通知を待たず即時に再取得する（`reload`）。自分の操作の通知による重複再取得は、取得中なら完了後に1回に畳む。
 - 編集対象イベント: 初期値は現在イベント。`openEvent(id)` で任意のイベントへ切替（UC-025作成後・A-EVENTSからの選択・UC-027閲覧）。ページの再読込後は現在イベントに戻る（AI判断。編集対象の永続化はYAGNI）。
-- 再取得の契機: ChangeSignal（対象イベントまたは `CurrentEventChanged`）、`notifier` が `Disconnected` の間は `pollIntervalMs`（既定30000ms）ごとのポーリング、自分の操作の完了後、`reload` 呼び出し。取得は直列（`ViewerSyncService` と同じ方式）。
+- 再取得の契機: ChangeSignal（対象イベントまたは `CurrentEventChanged`）、`notifier` が `Connected` でない間（接続前・切断。実装WFで「接続前」を含めた。設計同期の節参照）は `pollIntervalMs`（既定30000ms）ごとのポーリング、自分の操作の完了後、`reload` 呼び出し。取得は直列（`ViewerSyncService` と同じ方式）。
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
@@ -186,3 +186,17 @@
 | D | すべてコンストラクタ注入。上位はポートに依存 |
 | テスタビリティ | 判断・検証・分類（`AuthorizedCommandExecutor` の分類・`UndoRegistry`・`AdminSession` の遷移）は外部アクセスから分離。外部アクセスを伴う部分は試験用Supabaseの実RPCで試験（ダミー不使用） |
 | ユビキタス言語 | ubiquitous-language.md の `MatchTableImportService.importMatchTable`→本書では `analyze`/`commit` に分割（辞書を更新）。その他のメソッド名（`login`・`logout`・`undoLast`・`setCurrentEvent`）は一致 |
+
+## 実装WFでの設計同期（フェーズ5: 運営基盤。2026-12-02）
+
+実装・レビューで判明した、設計との差分を実装側に合わせて追記した（すべて軽微・1クラス以内。ユーザー事前承認指示「確認は不要。最後まで回し切ること」に基づきAIが安全側で判断）。
+
+| # | 対象 | 設計への追記内容 | 理由 |
+|---|---|---|---|
+| 1 | `AdminSession.login` | ロック中（`Locked` かつ `now < lockedUntil`）は新しいRPCを出さず `{kind:'Locked', until}` を返す。確認中（`Verifying`）の二重 `login` は新しいRPCを出さず、確認中の結果を共有して返す。ゲートウェイが例外を送出しても `Verifying` のまま固まらず `LoggedOut`＋`CommunicationError` にする | A-LOGINは入力を無効化済みで最終防御はサーバー側のロック。無駄なbcrypt検証を避ける。ポート契約違反への耐性 |
+| 2 | `AdminSession.login` の失敗分類 | `PIN_INVALID`→`Rejected`、`LOCKED`→`Locked`、それ以外（`PIN_NOT_SET` を含む）→`LoggedOut`＋`CommunicationError`。`PIN_NOT_SET` はERRORログ（コードのみ）で区別する。画面の「運営PINが設定されていません」表示（`messageOfOperationError` の `ServiceUnavailable`）は、`login` 以外の操作でPIN未設定が返ったときの文言であり、`login` の `LoginOutcome` には専用の種別を設けない（種別追加はフェーズ7の画面実装で必要になれば設計同期で行う） | `LoginOutcome` は5種別で確定済み。YAGNI |
+| 3 | `AdminSession` の分割 | 型・定数を `admin-session-model.ts`、PIN形式判定を `pin-format.ts` に分離（`isValidPinFormat`・`PIN_MIN_LENGTH`・`PIN_MAX_LENGTH`）。`describeLogin`（function-spec-admin-page.md 3）の「AdminSession と同じ形式」は `isValidPinFormat` を呼ぶ | 1ファイル200行以下（program-structure.md 第3章の方針）。画面とセッションで同じ判定を共有 |
+| 4 | `AuthorizedCommandExecutor` | コンストラクタの第3引数に時計 `now: () => Date`（既定 `() => new Date()`）を追加。`Locked` の解除時刻 `now + retryAfterSeconds` の算出に使う。ロック秒数が無い場合は60秒。通信系（`COMMUNICATION`・`TIMEOUT`・`SERVICE_UNAVAILABLE`）の連続失敗を数え、サーバーの応答（成功・業務失敗）で0に戻す | `AdminSession` と同じく時刻を注入できるようにし、試験を時計に依存させない |
+| 5 | `AdminWorkspace` | 再取得のポーリングは「`Connected` でない間（接続前 `Connecting`・切断 `Disconnected`）」に行う（設計は `Disconnected` のみ）。時計 `now` を第5引数に追加。型・初期値を `admin-workspace-model.ts`、取得と状態変更への変換（純粋）を `admin-workspace-fetch.ts` に分離 | 接続が確立する前に失敗した場合も取得が止まらないようにする。1ファイル200行以下 |
+| 6 | ポート | `GatewayFailure`（失敗側の型）・`ReplaceMatchTableOutcome`（試合表置換の成功値）・`DetectedEncoding` を型として公開 | 型の名前付け。`GatewayResult<T>` の定義は不変 |
+| 7 | Undo操作のラベル・期限 | `RestoreRoundOperation`＝「ラウンド切替」5000ms、`RestoreSlotNameOperation`＝「枠のOPEN化」5000ms、`RestoreMatchTableOperation`＝「試合表の取込」10000ms。`UndoRegistry.undoLast` は取り消し中の二重呼び出しを `Nothing` で無視し、取り消し中に新しい操作が登録されたら新しい操作を保持する | トースト表示用の名称の確定。連打でRPCが二重に出ないようにする |

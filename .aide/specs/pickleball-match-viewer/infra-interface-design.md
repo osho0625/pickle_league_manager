@@ -108,7 +108,7 @@ JSON Schema形式（要点）。`uuid` は小文字ハイフン付き36文字。
 #### W7 `admin_replace_match_table`
 - リクエスト: `{ "p_pin", "p_event_id", "p_matches": [ { "round": int(1〜30), "court": "A"〜"F", "slots": [string|null, string|null, string|null, string|null] } ] }`（`slots` は [ペア1の1人目, ペア1の2人目, ペア2の1人目, ペア2の2人目]。`null`=OPEN。1〜180件）
 - レスポンス: `{"ok": true, "round_count": int, "current_round_reset": boolean}`。失敗: `VALIDATION`（`field: "matches"`。コート数超過・ラウンド欠番・同一ラウンドのコート重複・名前不正・0件）、`NOT_FOUND`
-- 補足: 置換は旧データの削除と新データの挿入を1トランザクションで行う（取込確定の途中で切断されても「完了」か「未実行」のどちらか。UC-035）。`current_round` が新しい `round_count` を超える場合は0（未開始）に戻し `current_round_reset=true`。
+- 補足: 置換は旧データの削除と新データの挿入を1トランザクションで行う（取込確定の途中で切断されても「完了」か「未実行」のどちらか。UC-035）。`current_round` が新しい `round_count` を超える場合は0（未開始）に戻し `current_round_reset=true`。検証失敗の `issues` は最大50件で打ち切り、各要素に `params`（`index`・`column`・`position`・`missingRound`・`courtCount` 等）を付ける。位置（`p_position`）が0〜3の範囲外のときは W8〜W10 とも `VALIDATION`（`field: "position"`、`code: OUT_OF_RANGE`）を返す（実装WFで確定）。
 
 #### W8 / W9 / W10（枠の操作）
 - リクエスト共通: `{ "p_pin", "p_event_id", "p_round": int, "p_court": "A"〜"F", "p_position": 0〜3 }`。W8・W10 は加えて `"p_name": string`。
@@ -265,14 +265,14 @@ erDiagram
 
 | 順 | ファイル（名前部分） | 内容 |
 |---|---|---|
-| 1 | `create_tables` | `pgcrypto` 拡張、`private` スキーマ、テーブル（2.1）、制約、`app_state` の初期1行 |
+| 1 | `create_tables` | `pgcrypto` 拡張、`private` スキーマ、テーブル（2.1。`private.admin_pin` を含む5つ。RLS・権限剥奪（マイグレーション2）の検証対象にするため、ここで作る）、制約、`app_state` の初期1行 |
 | 2 | `rls_and_grants` | RLS有効化、SELECTポリシー、権限の付与・剥奪（2.4） |
-| 3 | `private_pin_functions` | `private.admin_pin`、`private.check_pin`・`set_admin_pin`・`touch_event`・`name_issue`（function-spec-supabase-schema-and-rpc.md 1〜4） |
+| 3 | `private_pin_functions` | `private.check_pin`・`set_admin_pin`・`touch_event`・`name_issue`（`private.admin_pin` はマイグレーション1）（function-spec-supabase-schema-and-rpc.md 1〜4） |
 | 4 | `rpc_read` | `get_snapshot`（同 5）と実行権限 |
 | 5 | `rpc_admin` | `admin_*` の10関数（同 6〜15）と実行権限 |
 | 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加（2.6） |
 
-- テスト: `supabase/tests/` にpgTAPのテストを置く（`supabase test db`）。許可と拒否の両方を検証する（RLS・RPC・PINロック・原子性・冪等性。function-spec-supabase-schema-and-rpc.md の各テスト観点）。テストデータはテスト内のトランザクションで作成し終了時にロールバックする。**`seed.sql` は作らない**（PIN・実データをリポジトリに含めないため。UC-039）。
+- テスト: `supabase/tests/` にpgTAPのテストを置く（実行は `supabase test db`。Docker が使えない環境では、試験用DBに直接接続して1ファイルずつ `begin … rollback` で実行する `npm run test:db`（`scripts/run-db-tests.mjs`）を使う。試験用DBには pgTAP 拡張を一度だけ有効化する（本番には入れない。マイグレーションに含めない）。実装WFで確定。dev-environment.md 10章）。許可と拒否の両方を検証する（RLS・RPC・PINロック・原子性・冪等性。function-spec-supabase-schema-and-rpc.md の各テスト観点）。テストデータはテスト内のトランザクションで作成し終了時にロールバックする。**`seed.sql` は作らない**（PIN・実データをリポジトリに含めないため。UC-039）。
 - 試験環境: 本番とは別のSupabaseプロジェクト（無料枠のもう1つ）またはSupabase CLIのローカル環境に同じマイグレーションを適用して試験する（layered-architecture.md 試験方針）。
 
 #### 適用手順と、フロントエンド・DBマイグレーションの適用順序（phase7申し送り・UC-037の決定。AI判断）
@@ -300,9 +300,9 @@ erDiagram
 | SELECTポリシー | 4テーブルとも `for select to anon, authenticated using (true)`（閲覧は認証で絞らない確定事項） |
 | INSERT/UPDATE/DELETEポリシー | **作らない**（公開キーからの書き込みは全て拒否） |
 | テーブルの権限（GRANT） | `anon`・`authenticated` から全権限を剥奪（`revoke all`）したうえで、4テーブルに `grant select` のみ付与。RLSに加えて権限の面でも書き込みを塞ぐ（二重防御。「ポリシーを足しても権限は消えない」というSupabase公式の注意に従う） |
-| 既定権限 | `public` スキーマの今後作られるテーブルが自動で公開されないよう、`alter default privileges in schema public revoke all on tables from anon, authenticated` を設定（新規テーブルの権限付与忘れによる公開を防ぐ） |
+| 既定権限 | `public` スキーマの今後作られるテーブルが自動で公開されないよう、`alter default privileges in schema public revoke all on tables from anon, authenticated` を設定（新規テーブルの権限付与忘れによる公開を防ぐ）。シーケンス・関数にも同じ設定を行い、`private` スキーマにも適用する（実装WFで確定。pgTAP が新規オブジェクトで実証） |
 | 関数の実行権限 | 全関数で `revoke execute from public` のうえ、`get_snapshot` と `admin_*` の11関数のみ `anon`・`authenticated` に `grant execute`。`private` の関数は付与しない |
-| `private` スキーマ | API公開しない（Supabaseの公開スキーマ設定 `api.schemas` は `public` のみ。`config.toml` で明示）。`anon`・`authenticated` から `usage` と全権限を剥奪 |
+| `private` スキーマ | API公開しない（Supabaseの公開スキーマ設定 `api.schemas` は `public` のみ。`config.toml` で明示）。`anon`・`authenticated` から `usage` と全権限を剥奪。試験用プロジェクトで、公開キーのHTTPで `Accept-Profile: private` が PGRST106（公開スキーマは `public`・`graphql_public`）になり到達不能であることを確認済み（`graphql_public` は Supabase の既定。`pg_graphql` 拡張は未導入のため実害なし。本番プロジェクト作成時もダッシュボードの Data API 設定で確認する） |
 | `get_snapshot` | `SECURITY INVOKER`（公開キーの権限＝RLSのSELECTで動作）。`SECURITY DEFINER` にしない（読み取り用に権限を広げない） |
 | `admin_*` | `SECURITY DEFINER`＋`set search_path = ''`（関数内の参照は `public.`・`private.`・`extensions.` を明示） |
 | 検証 | pgTAPで、`anon` による4テーブルへのINSERT/UPDATE/DELETEが全て拒否されること、`private` のテーブル・関数に到達できないこと、PINなし・誤PINのRPCが書き込まないことを検証する（実装WFの必須項目。UC-038） |
@@ -495,7 +495,7 @@ DDD採用のため、ドメインオブジェクトと永続化スキーマ（DB
 3. 新方式の公開キー（`sb_publishable_`）で supabase-js の RPC・Realtime が動作する最小バージョン。
 4. iOS Safari・Android ChromeでのRealtimeの再接続挙動（バックグラウンド復帰）。
 5. SheetJS `xlsx.mini.min.js` でCSV・xlsxが読めること、`TextDecoder('shift_jis')` のブラウザ対応、実Excel保存CSV（Shift_JIS）での文字コード判定。
-6. supabase-js の `abortSignal` によるタイムアウト指定方法。
+6. supabase-js の `abortSignal` によるタイムアウト指定方法。**（確認済み・実装WF）** クエリビルダーの `.abortSignal(AbortSignal.timeout(ms))` で指定でき、中断はエラー値（`message: "AbortError: ..."`・status 0）で返る（型定義と postgrest-js 2.119.2 のソースで確認。実サービスでの動作確認は統合試験で行う）。
 7. SQL Editorの実行履歴にPINが残る場合の削除手順。
 8. `get_snapshot` の応答時間・サイズ（最大規模のデータで）。
 

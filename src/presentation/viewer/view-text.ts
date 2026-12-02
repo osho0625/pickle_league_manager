@@ -1,0 +1,195 @@
+import type { FailureReason, SyncModel } from '@/application/viewer/viewer-sync-service';
+import type { Slot } from '@/domain/match-table/slot';
+import type { NextMatchResult } from '@/domain/query/next-match-result';
+import type { ParticipantRound } from '@/domain/query/participant-round';
+import { formatClock } from '@/shared/format-clock';
+
+/**
+ * 閲覧ページの表示文言（日本語・です/ます調）。文言の変更が描画関数に波及しないよう、ここに集約する。
+ * UR-003・UC-009 の文言は変更しない。
+ */
+export const VIEWER_MESSAGES = {
+  loading: '読み込み中…',
+  loadingSlow: '通信状況を確認しています',
+  tabHome: '自分の試合',
+  tabAll: '全コート',
+  nowLabel: '今ここ',
+  notStarted: '未開始',
+  selectPrompt: '自分の名前を選んでください',
+  selectButton: '名前を選ぶ',
+  changeName: '名前を変更',
+  nameSuffix: 'さん',
+  viewAll: '全コートを見る →',
+  nextMatch: '次の試合',
+  nowMatch: '今の試合',
+  restNow: '今は休憩',
+  restBadge: '休憩',
+  upcoming: 'この後の予定',
+  finished: '今日の試合は終了しました',
+  notInTable: 'このイベントの試合表に名前がありません（欠席または未登録）',
+  noMatchTable: '試合表はまだ登録されていません',
+  rosterEmpty: '名簿が登録されていません。運営にお問い合わせください',
+  closeSheet: '閉じる',
+  reload: '再読み込み',
+  moveToCurrent: '今ここへ移動 ↑',
+  partner: 'パートナー',
+  opponents: '相手',
+  court: 'コート',
+  open: 'OPEN',
+  saveFailed: 'この端末では選択を保存できません',
+  configError: '設定が不足しています。運営にお知らせください',
+  unexpectedError: '予期しないエラーが発生しました。運営にお知らせください',
+  failure: {
+    NoCurrentEvent: { title: '現在表示できる交流戦がありません', detail: '運営が交流戦を選択すると表示されます' },
+    FetchFailed: { title: '試合表を取得できませんでした', detail: '電波の良い場所で再読み込みしてください' },
+    ServiceSuspected: { title: 'サービスが一時停止している可能性があります。', detail: '運営にお知らせください' },
+  },
+};
+
+/** 表示文言の型（文言を差し替えた試験ができるよう、値は string 型）。 */
+export type ViewerMessages = typeof VIEWER_MESSAGES;
+
+/** V-STATE の見出し・説明・再読み込みボタンの要否。 */
+export interface FailureDescription {
+  readonly title: string;
+  readonly detail: string;
+  readonly showReload: boolean;
+}
+
+/** フッターの文字列。 */
+export interface FooterTexts {
+  /** 「試合表更新 HH:MM」。 */
+  readonly updated: string;
+  /** 「確認 HH:MM:SS」。 */
+  readonly checked: string;
+  /** ポーリング中だけ「自動更新(30秒)」。それ以外は null。 */
+  readonly mode: string | null;
+}
+
+/** 1ラウンド分の表示文字列。休憩ではコート・パートナー・相手が null。 */
+export interface MatchLines {
+  readonly round: string;
+  readonly time: string;
+  readonly court: string | null;
+  readonly partner: string | null;
+  readonly opponents: string | null;
+}
+
+/** 次の試合・休憩の表示の種別。 */
+export type NextMatchCardKind = 'next' | 'now' | 'rest' | 'finished' | 'notInTable' | 'none';
+
+/** 「この後の予定」の1行。休憩の行は `label` に時刻までを入れ、「休憩」バッジは描画側が付ける。 */
+export interface UpcomingLine {
+  readonly label: string;
+  readonly kind: 'Match' | 'Rest';
+}
+
+/** 画面に出すカードの種別と文字列群。 */
+export interface NextMatchDescription {
+  readonly card: NextMatchCardKind;
+  /** カードの本体（次の試合・今の試合・休憩中のラウンド）。 */
+  readonly lines: MatchLines | null;
+  /** `now`・`rest` のとき、続けて表示する次の試合。 */
+  readonly next: MatchLines | null;
+  readonly upcoming: readonly UpcomingLine[];
+}
+
+/** 自動スクロールの判断材料。 */
+export interface AutoScrollState {
+  readonly userScrolled: boolean;
+  readonly firstRender: boolean;
+  readonly currentRoundChanged: boolean;
+}
+
+/**
+ * V-STATE の失敗原因から見出し・説明・再読み込みボタンの要否を決める。
+ * @param reason 失敗原因
+ * @returns 3種とも再読み込みボタンを出す
+ */
+export function describeFailure(reason: FailureReason): FailureDescription {
+  const { title, detail } = VIEWER_MESSAGES.failure[reason];
+  return { title, detail, showReload: true };
+}
+
+/**
+ * フッターの文字列を作る（UR-007: 試合表の更新時刻と、この端末が最後に取得できた時刻）。
+ * @param model 同期状態
+ * @param matchTableUpdatedAt 試合表の最終更新時刻。未登録なら null
+ * @returns 「試合表更新 HH:MM」「確認 HH:MM:SS」と、ポーリング中の「自動更新(30秒)」
+ */
+export function footerTexts(model: SyncModel, matchTableUpdatedAt: Date | null): FooterTexts {
+  return {
+    updated: `試合表更新 ${matchTableUpdatedAt === null ? '--:--' : formatClock(matchTableUpdatedAt)}`,
+    checked: `確認 ${model.lastFetchedAt === null ? '--:--:--' : formatClock(model.lastFetchedAt, true)}`,
+    mode: model.status === 'Polling' ? '自動更新(30秒)' : null,
+  };
+}
+
+/**
+ * 枠の表示名を返す。
+ * @param slot 試合の1枠
+ * @returns 名前。OPEN枠なら `OPEN`
+ */
+export function slotText(slot: Slot): string {
+  return slot.name()?.value ?? VIEWER_MESSAGES.open;
+}
+
+/** 1ラウンド分の予定を表示文字列にする。 */
+function toLines(entry: ParticipantRound): MatchLines {
+  const base = { round: `R${entry.round.value}`, time: entry.startTime.format() };
+  if (entry.kind === 'Rest') {
+    return { ...base, court: null, partner: null, opponents: null };
+  }
+  return {
+    ...base,
+    court: entry.court.letter,
+    partner: slotText(entry.partner),
+    opponents: entry.opponents.map(slotText).join('・'),
+  };
+}
+
+/** 「この後の予定」の1行にする。 */
+function toUpcoming(entry: ParticipantRound, messages: ViewerMessages): UpcomingLine {
+  const head = `R${entry.round.value} ${entry.startTime.format()}`;
+  return entry.kind === 'Rest'
+    ? { label: head, kind: 'Rest' }
+    : { label: `${head} ${messages.court}${entry.court.letter}`, kind: 'Match' };
+}
+
+/**
+ * 次の試合・休憩の判定結果を、画面に出すカード種別と文字列にする（gui-design.md 2.2 の判定表）。
+ * @param result 判定結果
+ * @param messages 表示文言（既定は `VIEWER_MESSAGES`）
+ * @returns カード種別・本体・次の試合・この後の予定
+ */
+export function describeNextMatch(result: NextMatchResult, messages: ViewerMessages = VIEWER_MESSAGES): NextMatchDescription {
+  const describe = (entry: ParticipantRound | null): MatchLines | null => (entry === null ? null : toLines(entry));
+  const upcoming = result.upcoming.map((entry) => toUpcoming(entry, messages));
+  switch (result.status) {
+    case 'Waiting': {
+      const lines = describe(result.next);
+      return { card: lines === null ? 'none' : 'next', lines, next: null, upcoming };
+    }
+    case 'Playing':
+      return { card: 'now', lines: describe(result.current), next: describe(result.next), upcoming };
+    case 'Resting':
+      return { card: 'rest', lines: describe(result.current), next: describe(result.next), upcoming };
+    case 'Finished':
+      return { card: 'finished', lines: null, next: null, upcoming };
+    case 'NotInTable':
+      return { card: 'notInTable', lines: null, next: null, upcoming: [] };
+  }
+}
+
+/**
+ * V-ALL の自動スクロールの要否を決める。初回描画は必ずスクロールし、
+ * 手動でスクロールした後は、読んでいる最中に画面を動かさないため、現在ラウンドが変わってもスクロールしない。
+ * @param state 初回か・手動スクロール済みか・現在ラウンドが変わったか
+ * @returns 現在ラウンドへ自動スクロールするなら true
+ */
+export function decideAutoScroll(state: AutoScrollState): boolean {
+  if (state.firstRender) {
+    return true;
+  }
+  return !state.userScrolled && state.currentRoundChanged;
+}

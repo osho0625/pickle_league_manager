@@ -1,0 +1,212 @@
+import { AdminOperationError } from '@/application/admin/admin-operation-error';
+import { isValidPinFormat } from '@/application/admin/pin-format';
+import type { AdminCommandGateway, GatewayFailure, GatewayResult } from '@/application/admin/ports/admin-command-gateway';
+import type { AdminPinStore } from '@/application/admin/ports/admin-pin-store';
+import type { Unsubscribe } from '@/domain/ports/event-change-notifier';
+import type { Logger } from '@/shared/logger';
+import {
+  DEFAULT_LOCK_SECONDS,
+  MILLISECONDS_PER_SECOND,
+  type AdminSessionListener,
+  type AdminSessionModel,
+  type LoginOutcome,
+} from '@/application/admin/admin-session-model';
+
+/**
+ * 認証状態（LoggedOut/Verifying/LoggedIn/Locked）と運営PINの保持・破棄を管理する。
+ * PINは `AdminSession`・`AdminPinStore`・ゲートウェイ引数にのみ現れ、ログ・例外に含めない（UR-022）。
+ * 時刻は引数で受け取るため、状態遷移の判定は時計に依存しない。
+ */
+export class AdminSession {
+  private current: AdminSessionModel = { state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null };
+  private readonly listeners = new Set<AdminSessionListener>();
+  /** `LoggedIn` のあいだメモリ上にも保持するPIN。保存領域が使えなくても、そのタブ内では操作を続けられる。 */
+  private pin: string | null = null;
+  private loginInFlight: Promise<LoginOutcome> | null = null;
+
+  constructor(
+    private readonly gateway: AdminCommandGateway,
+    private readonly pinStore: AdminPinStore,
+    private readonly logger: Logger,
+  ) {}
+
+  /** ページ起動時に呼ぶ。保存済みのPINがあれば `LoggedIn`（仮。次のRPCで検証される）、なければ `LoggedOut` にする。 */
+  restore(): void {
+    const stored = this.pinStore.load();
+    if (stored === null) {
+      this.pin = null;
+      this.update({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null });
+      return;
+    }
+    this.pin = stored;
+    this.update({ state: 'LoggedIn', lockedUntil: null, remainingAttempts: null, notice: null });
+    this.logger.info('保存済みのPINでログイン状態を復元しました');
+  }
+
+  /**
+   * PINを検証してログインする。確認中（`Verifying`）の二重呼び出しは新しいRPCを出さず、確認中の結果を共有する。
+   * ロック中（`lockedUntil` 前）はRPCを出さず `Locked` を返す（A-LOGINは入力を無効化済みで、最終防御はサーバー側のロック）。
+   * @param pin 入力されたPIN
+   * @param now 現在時刻（ロック解除時刻の算出に使う）
+   */
+  login(pin: string, now: Date): Promise<LoginOutcome> {
+    if (this.loginInFlight !== null) {
+      return this.loginInFlight;
+    }
+    const { lockedUntil } = this.current;
+    if (this.current.state === 'Locked' && lockedUntil !== null && now.getTime() < lockedUntil.getTime()) {
+      return Promise.resolve({ kind: 'Locked', until: lockedUntil });
+    }
+    if (!isValidPinFormat(pin)) {
+      return Promise.resolve({ kind: 'InvalidFormat' });
+    }
+    this.update({ state: 'Verifying' });
+    this.loginInFlight = this.verify(pin, now).finally(() => {
+      this.loginInFlight = null;
+    });
+    return this.loginInFlight;
+  }
+
+  /** ログアウトする。端末内のPINを破棄する（サーバーにセッションは無い。UC-013）。 */
+  logout(): void {
+    this.discardPin();
+    this.update({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null });
+    this.logger.info('ログアウトしました');
+  }
+
+  /**
+   * ログイン中のPINを返す（`AuthorizedCommandExecutor` 専用）。
+   * @throws {AdminOperationError} `LoggedIn` でないとき（`NotLoggedIn`）
+   */
+  requirePin(): string {
+    if (this.current.state !== 'LoggedIn' || this.pin === null) {
+      throw new AdminOperationError('NotLoggedIn');
+    }
+    return this.pin;
+  }
+
+  /** RPCがPIN無効を返したとき。PINを破棄して `LoggedOut` にし、メッセージ用の `notice` を立てる（UC-031）。 */
+  onPinRejected(): void {
+    this.discardPin();
+    this.update({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: 'PinRejected' });
+    this.logger.warning('保存済みのPINが拒否されたためログアウトしました');
+  }
+
+  /**
+   * RPCがロックを返したとき。PINを破棄して `Locked` にする。
+   * @param until ロック解除時刻
+   */
+  onLocked(until: Date): void {
+    this.discardPin();
+    this.update({ state: 'Locked', lockedUntil: until, remainingAttempts: null, notice: null });
+    this.logger.warning('PINの失敗ロックを検知しました');
+  }
+
+  /**
+   * `Locked` で解除時刻を過ぎていれば `LoggedOut` に戻す（A-LOGINのカウントダウンが1秒ごとに呼ぶ。UC-012 AF-2）。
+   * @param now 現在時刻
+   */
+  tick(now: Date): void {
+    const { state, lockedUntil } = this.current;
+    if (state === 'Locked' && (lockedUntil === null || now.getTime() >= lockedUntil.getTime())) {
+      this.update({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null });
+    }
+  }
+
+  /**
+   * ロックの残り秒数（切り上げ）。ロック中でなければ 0。
+   * @param now 現在時刻
+   */
+  remainingLockSeconds(now: Date): number {
+    const { state, lockedUntil } = this.current;
+    if (state !== 'Locked' || lockedUntil === null) {
+      return 0;
+    }
+    return Math.max(0, Math.ceil((lockedUntil.getTime() - now.getTime()) / MILLISECONDS_PER_SECOND));
+  }
+
+  /**
+   * 購読者を登録し、登録時に現在の状態を1回通知する。
+   * @returns 購読を解除する関数
+   */
+  subscribe(listener: AdminSessionListener): Unsubscribe {
+    this.listeners.add(listener);
+    this.callListener(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** 現在の認証状態を返す。 */
+  model(): AdminSessionModel {
+    return this.current;
+  }
+
+  /** PINを検証し、結果で状態を遷移させる。 */
+  private async verify(pin: string, now: Date): Promise<LoginOutcome> {
+    let result: GatewayResult<void>;
+    try {
+      result = await this.gateway.verifyPin(pin);
+    } catch (cause) {
+      // ポート契約では例外を送出しないが、破られても Verifying のまま固まらないようにする。
+      this.update({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null });
+      this.logger.error('ログインの確認中に想定外の例外が発生しました', cause);
+      return { kind: 'CommunicationError' };
+    }
+    if (result.ok) {
+      return this.acceptPin(pin);
+    }
+    return this.applyFailure(result, now);
+  }
+
+  private acceptPin(pin: string): LoginOutcome {
+    this.pin = pin;
+    if (!this.pinStore.save(pin)) {
+      this.logger.warning('PINを端末に保存できませんでした（このタブ内のみログイン状態を保持します）');
+    }
+    this.update({ state: 'LoggedIn', lockedUntil: null, remainingAttempts: null, notice: null });
+    this.logger.info('ログインしました');
+    return { kind: 'Success' };
+  }
+
+  private applyFailure(failure: GatewayFailure, now: Date): LoginOutcome {
+    if (failure.code === 'PIN_INVALID') {
+      const remainingAttempts = failure.remainingAttempts ?? null;
+      this.update({ state: 'LoggedOut', lockedUntil: null, remainingAttempts, notice: null });
+      this.logger.warning('PINが正しくありません');
+      return { kind: 'Rejected', remainingAttempts };
+    }
+    if (failure.code === 'LOCKED') {
+      const seconds = failure.retryAfterSeconds ?? DEFAULT_LOCK_SECONDS;
+      const until = new Date(now.getTime() + seconds * MILLISECONDS_PER_SECOND);
+      this.update({ state: 'Locked', lockedUntil: until, remainingAttempts: null, notice: null });
+      this.logger.warning('PINの失敗ロック中です');
+      return { kind: 'Locked', until };
+    }
+    this.update({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null });
+    if (failure.code === 'PIN_NOT_SET') {
+      this.logger.error('運営PINがサーバーに設定されていません');
+    } else {
+      this.logger.error(`ログインの確認に失敗しました（${failure.code}）`);
+    }
+    return { kind: 'CommunicationError' };
+  }
+
+  private discardPin(): void {
+    this.pin = null;
+    this.pinStore.clear();
+  }
+
+  private update(change: Partial<AdminSessionModel>): void {
+    this.current = { ...this.current, ...change };
+    [...this.listeners].forEach((listener) => this.callListener(listener));
+  }
+
+  private callListener(listener: AdminSessionListener): void {
+    try {
+      listener(this.current);
+    } catch (cause) {
+      this.logger.error('認証状態の購読者の処理で例外が発生しました', cause);
+    }
+  }
+}

@@ -109,3 +109,18 @@
 |---|---|
 | 外部連携 | なし（Supabase連携はインフラ層・アプリケーション層。本層はDOM・標準ブラウザAPIのみ） |
 | 参考 | Vite マルチページ構成: https://vite.dev/guide/build.html （tech-references/vite-multi-page-structure.md） |
+
+## 実装WFでの設計同期（フェーズ4。すべて軽微・追記のみ。設計の確定事項は変更していない）
+
+> 実装時に判明した差分を、ユーザー事前承認指示（確認は不要）に基づきAIが安全側で追記した。
+
+| # | 対象 | 追記内容 | 理由 |
+|---|---|---|---|
+| 1 | `renderApp` の `deps` | `saveFailed: boolean`（保存失敗の表示）と `loadingSlow: boolean`（2秒以上の読み込み表示）を追加。ほかに `route` は型 `ViewerRoute`（`routing.ts`） | 画面の状態を `main`・`bindHandlers` が持ち、描画は入力だけで決める（純粋さ維持） |
+| 2 | `renderHome` の引数 | `(view, options: { saveFailed })` とし、`handlers` 引数は持たない。操作は要素の `data-action` 属性だけを付け、処理は `bindHandlers` のクリック委譲が行う | 描画関数から操作処理を分離（`renderAll`・`renderPickerSheet`・`renderStateScreen` も同様。`onPick`・`onClose`・`onReload` 引数は持たない） |
+| 3 | `bindHandlers` の `ctx` | `ui: ViewerUiState`（`pickerOpen`・`saveFailed`・`loadingSlow`・`userScrolled`・`firstRender`・`lastCurrentRound`）を追加。型は `handlers.ts` が公開し、`main` が生成して `renderApp` にも渡す | 画面状態の置き場を1か所にするため |
+| 4 | `bindHandlers` の名前選択 | 押された名前が名簿にあるか確認し、無ければ無視する | 画面の属性が書き換えられても名簿外の名前を保存しない（UR-004の安全側） |
+| 5 | `describeFailure` | `ServiceSuspected` は見出し「サービスが一時停止している可能性があります。」＋説明「運営にお知らせください」とし、連結すると gui-design.md 2.5 の文言と完全一致する | UR-003の文言を変えない |
+| 6 | `h` | `javascript:` の判定で、先頭の空白・制御文字と途中のタブ・改行を除いてから判定する | 迂回の防止 |
+| 7 | 試験方針 | 名称型（`PlayerName` 等）は `<` `>` を禁止するため、描画のXSS試験はHTMLエンティティ文字列（`&lt;svg ...&gt;`）が文字として表示されることで確認する | 型の制約により `<` を含む名前は作れない（多重防御） |
+| 8 | テストファイル | 取得済みデータが必要な操作の試験は `*.integration.browser.test.ts`（実ブラウザ＋試験用Supabase）に分け、接続不要の試験は `*.browser.test.ts` に置く（例: `viewer-sync-service`・`handlers`・`participant-selection`）。`render-app`・`handlers` の試験を追加 | program-structure.md 第6章と整合 |
