@@ -189,7 +189,7 @@ pickle_league_manager/
 │   │   ├── <timestamp>_rpc_admin.sql
 │   │   └── <timestamp>_realtime_publication.sql
 │   └── tests/
-│       └── database/                  pgTAP（`npm run test:db`。Docker が使えない環境では試験用DBへ直接接続して実行）。許可と拒否の両方を検証
+│       └── database/                  pgTAP（`npm run test:db`、またはローカル Supabase 上の `supabase test db`）。許可と拒否の両方を検証
 │           ├── 01_rls_and_grants.test.sql
 │           ├── 02_pin_and_lock.test.sql
 │           ├── 03_rpc_read.test.sql
@@ -199,7 +199,7 @@ pickle_league_manager/
 ├── tests/                             Vitest（構成は src/ と同じ。第6章）
 ├── scripts/
 │   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離）
-│   ├── run-db-tests.mjs               pgTAP を試験用DBで実行して TAP を判定（`npm run test:db`。Docker 不要）
+│   ├── run-db-tests.mjs               pgTAP をローカルDB（`supabase start`）で実行して TAP を判定（`npm run test:db`。接続先は `SUPABASE_TEST_DB_URL`）
 │   ├── verify-db-concurrency.mjs      2接続による PIN 検証・枠割当の同時実行確認（`npm run verify:db-concurrency`）
 │   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option・dist-check〔+ `.d.mts` 型宣言〕。単体試験は `tests/scripts/`。`dist-check.test.ts`＝検出関数、`check-dist.test.ts`＝一時フォルダの疑似 dist に対する実行〔設計同期: 実装WFフェーズ8〕）
 ├── mockups/                           設計確認用モック（使い捨て。第8章）
@@ -513,7 +513,7 @@ tests/
 | テストを置かないファイル | 型・ポートだけのファイル（`ports/*.ts`、`result.ts`、`validation-issue.ts`、`participant-round.ts` 等）、`*.d.ts`、`main.ts`（組み立てのみ。ビルドと実機確認で検証） |
 | 種別 | `*.test.ts`：Nodeで実行する単体テスト。`*.integration.test.ts`：試験用Supabaseを呼ぶ（開発者の手元のみ。CIでは実行しない）。`*.browser.test.ts`：実ブラウザ（ヘッドレス）で実行する。`*.integration.browser.test.ts`：実ブラウザで試験用Supabaseを呼ぶ統合試験（ブラウザ専用の実装を使うクラス用。開発者の手元のみ。`npm run test:integration` に含め、`npm run test:browser` には含めない。設計同期: 実装WFフェーズ4） |
 | ダミー禁止 | スタブ・モック・ダミー実装を `src/`・`tests/` を問わず置かない（layered-architecture.md 外部連携の試験方針）。実サービス試験が不可能な場合の例外はユーザー承認と記録が前提（現時点で承認はない） |
-| テストの実行 | `npm test`（`*.test.ts` のみ）、`npm run test:browser`、`npm run test:integration`、`npm run test:db`（pgTAP。`supabase test db` は Docker 必須のため、試験用DBへ直接接続する `scripts/run-db-tests.mjs` で実行）、`npm run verify:db-concurrency`（2接続の同時実行確認）。スクリプトの単体試験は `tests/scripts/*.test.ts`（unit）。プロジェクト分けは `vitest.config.ts` で行う |
+| テストの実行 | `npm test`（`*.test.ts` のみ）、`npm run test:browser`、`npm run test:integration`、`npm run test:db`（pgTAP。ローカル Supabase のDBへ `scripts/run-db-tests.mjs` で接続して実行。ローカルでは `supabase test db` も使える。dev-environment.md 10章）、`npm run verify:db-concurrency`（2接続の同時実行確認）。スクリプトの単体試験は `tests/scripts/*.test.ts`（unit）。プロジェクト分けは `vitest.config.ts` で行う |
 | DBテスト | `supabase/tests/database/*.test.sql`（pgTAP）。テストデータはテスト内で作り、終了時にロールバックする。`seed.sql` は作らない（infra-interface-design.md 2.3） |
 
 ## 7. 設定ファイル・環境変数の管理方針
@@ -539,9 +539,9 @@ tests/
 | `VITE_SUPABASE_URL` | SupabaseのURL（ビルド時に埋め込み。公開される前提） | ローカル: `.env.local`。CI: Repository Secrets（環境切替のため） | なし（未設定は `ConfigurationError`） |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | 公開キー（`sb_publishable_...`） | 同上 | なし（同上） |
 | `VITE_LOG_LEVEL` | ログレベル（`DEBUG`/`INFO`/`WARNING`/`ERROR`） | `.env.local`（開発時） | `INFO`（本番） |
-| `SUPABASE_TEST_URL` | 試験用SupabaseプロジェクトのURL（`*.integration.test.ts` 用） | **開発者の手元の `.env.test.local` のみ**。CI・リポジトリに置かない | なし |
-| `SUPABASE_TEST_PUBLISHABLE_KEY` | 試験用プロジェクトの公開キー | 同上 | なし |
-| `SUPABASE_TEST_ADMIN_PIN` | 試験用プロジェクトだけに設定した試験用PIN（本番PINとは別の値） | 同上 | なし |
+| `SUPABASE_TEST_URL` | ローカルSupabaseのAPI URL（`supabase status`。`*.integration.test.ts` 用。本番・停止中の試験用クラウドプロジェクトは指定しない） | **開発者の手元の `.env.test.local` のみ**。CI・リポジトリに置かない | なし |
+| `SUPABASE_TEST_PUBLISHABLE_KEY` | ローカルSupabaseの公開キー（`supabase status`） | 同上 | なし |
+| `SUPABASE_TEST_ADMIN_PIN` | ローカルDBだけに設定した試験用PIN（本番PINとは別の値） | 同上 | なし |
 
 - **絶対にリポジトリ・Actions Secretsに置かないもの**: secretキー（`sb_secret_...`）、`service_role` キー、DB接続文字列、運営PIN（本番・試験用ともに平文・ハッシュ）、PIN設定SQL（UR-022、infra-interface-design.md 2.7）。
 - `VITE_` で始まる変数はビルド成果物に埋め込まれる（公開される）。秘密を `VITE_` 変数に入れてはならない。

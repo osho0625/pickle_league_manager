@@ -16,7 +16,7 @@
 | [user-requirements.md](./user-requirements.md) | ユーザー要件定義書（MoSCoW分類・EARS構文。目的と手段の分離の判定根拠を含む） | 設計フェーズ1 | ✅ 完了 |
 | [tech-references/user-hints.md](./tech-references/user-hints.md) | ユーザーヒント（一例として分離した技術候補: SheetJS・qrcode・Vite/GitHub Actions・bcrypt・Realtime+ポーリング・新方式公開キー） | 設計フェーズ1 | ✅ 完了 |
 | [system-requirements.md](./system-requirements.md) | システム要件定義書（技術スタック・データ管理・セキュリティ・非機能要件・エラーハンドリング・ログ出力方針・制限事項・外部依存） | 設計フェーズ2 | ✅ 完了 |
-| [dev-environment.md](./dev-environment.md) | 開発実行環境定義書（Node.js/npm環境、SheetJSのvendoring手順、環境変数・秘密情報管理、.gitignore方針） | 設計フェーズ2 | ✅ 完了 |
+| [dev-environment.md](./dev-environment.md) | 開発実行環境定義書（Node.js/npm環境、SheetJSのvendoring手順、環境変数・秘密情報管理、.gitignore方針、10章: ローカル Supabase〔Docker・`supabase start`〕によるDB試験・統合試験の手順） | 設計フェーズ2 | ✅ 完了 |
 | [development-plan.md](./development-plan.md) | 開発計画書（要件整合性検証済み。プロジェクト概要・開発プロセス・最終成果物・技術スタックまとめ・リスクと対策・マイルストーン） | 設計フェーズ3 | ✅ 完了 |
 | [system-architecture.md](./system-architecture.md) | システム構成設計書（アーキテクチャ図・アクティビティ図3点・ブロック図・設計判断記録・技術参考資料一覧） | 設計フェーズ4 | ✅ 完了 |
 | [program-artifact-list.md](./program-artifact-list.md) | プログラム成果物リスト（viewer-page / admin-page / shared-logic / supabase-schema-and-rpc の4件。設計モデル方針は暫定、phase7で確定。後続フェーズの設計対象母集合） | 設計フェーズ4 | ✅ 完了 |
@@ -87,7 +87,7 @@
 
 | [impl-task-list.md](./impl-task-list.md) | 実装タスクリスト（依存グラフ・実行リンク・並列実行予測・タスク詳細・網羅性チェック結果。9フェーズ・親タスク136件・実装単位244件。ユーザー試験マイルストーン付き） | 実装フェーズ2 | ✅ 完了 |
 | [impl-process-checklist.md](./impl-process-checklist.md) | 工程チェック表（1工程=1行。実装・テスト実装・テスト実行・設計準拠レビュー・コード品質レビューの状態管理） | 実装フェーズ2 | ✅ 完了 |
-| [testing/manual-test-plan.md](./testing/manual-test-plan.md) | 動作確認試験書（GUIモック確認 MT-001〜003 を記載済み。以降は実装中にマイクロ実装エージェントが試験項目を逐次追記する） | 実装フェーズ2・3 | ✅ 完了 |
+| [testing/manual-test-plan.md](./testing/manual-test-plan.md) | 動作確認試験書（MT-001〜019。本番環境での実機確認 MT-005〜012・014・015・017・019 は合格〔ユーザー確認 2026-12-02〕。統合試験の実行 MT-004・013・016・018 は PENDING-001 でローカル Supabase 待ち。以降は実装中にマイクロ実装エージェントが試験項目を逐次追記する）。試験用PINの登録手順は testing/test-db-pin-registration.md（ローカル Supabase 向け） | 実装フェーズ2・3 | ✅ 完了 |
 
 ## ドキュメント参照ガイド
 
@@ -117,4 +117,4 @@
 - 実装の順序・タスクの依存関係・並列実行の可否・ユーザー試験マイルストーンを確認する → impl-task-list.md
 - 各タスクの工程（実装・テスト・レビュー）の進捗状態を確認する → impl-process-checklist.md
 - 動作確認の試験項目と結果を確認する → testing/manual-test-plan.md
-- 初回セットアップ・開催前日の確認・当日運用・マイグレーション適用順序・トラブル対応・使用後のトークン削除の運用手順を確認する → ../../../docs/operations-checklist.md（リポジトリ直下の docs/。運用手順書）
+- 初回セットアップ（本番は実施済み。Ref・プーラーのホストを記載）・開催前日の確認・当日運用・マイグレーション適用順序・トラブル対応・使用後のトークン削除の運用手順を確認する → ../../../docs/operations-checklist.md（リポジトリ直下の docs/。運用手順書）

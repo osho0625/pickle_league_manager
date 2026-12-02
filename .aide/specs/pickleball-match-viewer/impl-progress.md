@@ -109,3 +109,14 @@
   6. 上記後の後処理: phase-report-check(write)（progress-updater サブエージェントに委譲）→ user-profile-management(update) → git-commit-workflow。
 - 経緯: タスクリスト全136件の実装は完了（コミット 33e8edb、main へ a41ff3a でマージ・push 済み）。ただしこれは実装コードの保全であり、本フェーズの完了条件の充足を意味しない。
 - 本判定時に phase-report-check(write) の進捗表更新（progress-updater への委譲）は実施していない（完了条件未達のため）。違反の自己申告のみ実施（.aide/violation-history.md #1〜#5）。
+
+## フェーズ4 停止記録（2026-12-02 ユーザー決定の反映）
+
+- **本番公開済み・実機確認合格。フェーズ4は PENDING-001（ローカル Supabase での DB/統合試験）待ちで停止。再開時は試験実行 → Step2 → 後処理 → fs-impl-phase5。**
+- 本番: Ref `veidurlusytdgczwrlyr`（東京）。マイグレーション6本適用済み、本番PIN登録済み、GitHub Pages に公開済み（Actions 3ジョブ成功、run 46812308877）。docs/operations-checklist.md に反映済み。
+- 実機確認: ユーザーが本番環境で testing/manual-test-plan.md の MT-005〜019 を実施し、「問題なく動いた」と回答。manual-test-plan.md には MT-005〜012・014・015・017・019 を「合格（ユーザー確認 2026-12-02、本番環境）」と記録した。MT-004・013・016・018 は統合試験の実行そのもので、本番での実機確認の対象外のため保留のまま（PASS 12／未実施 7）。
+- 試験の実行方針: DBテスト（`npm run test:db`）と統合試験（`npm run test:integration`）は、後日、Docker が使える PC でローカルの Supabase（`supabase start`）を立ち上げて実行する（dev-environment.md 10章）。試験用クラウドプロジェクト（Ref `omotrddiogwgnsbqgfxq`）は一時停止中（Free 枠2つを本番と別組織のプロジェクトが使用）で、使わない。
+- 設計同期（design-sync。分類: 軽微。ユーザー決定による試験環境の変更）: dev-environment.md（6・7・9・10章をローカル Supabase 前提に更新。Docker Desktop の有料ライセンス注記を追加）、program-structure.md（scripts・試験の実行・環境変数）、infra-interface-design.md（pgTAP の実行方法）、function-spec-supabase-schema-and-rpc.md（試験の実行方法）、testing/test-db-pin-registration.md（全面改訂）、testing/procedures/MT-005・MT-017・MT-018。コードの変更は無い（scripts/lib/tls-option.mjs はローカルホストなら TLS を使わない実装済み）。
+- 未更新で残る記述: impl-process-checklist.md の `⏸ 保留` 行の出力欄（「社内SSLプロキシのため保留」「社内プロキシを通らない環境で再開」）は当時の記録のため変更していない。再開条件は PENDING-001（ローカル Supabase）を正とする。layered-architecture.md・object-design-*.md・function-spec-*.md の「試験用Supabase（環境）」は、ローカル Supabase を含む意味で読む（layered-architecture.md 129行に「Supabase CLI のローカル環境」を含む旨の記載あり）。
+- 完了条件の残り: (1) PENDING-001 の試験実行と全PASS、(2) Step2 工程①〜④とユーザー承認（実機確認 MT-005〜019 のうち本番確認済みの分は、Step2 の証跡に使えるかを再開時に確認）、(3) 後処理（phase-report-check(write)・user-profile-management(update)・git-commit-workflow）。
+- git操作は未実施（指示により）。

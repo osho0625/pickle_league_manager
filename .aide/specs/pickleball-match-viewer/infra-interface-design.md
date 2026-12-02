@@ -272,7 +272,7 @@ erDiagram
 | 5 | `rpc_admin` | `admin_*` の10関数（同 6〜15）と実行権限 |
 | 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加（2.6） |
 
-- テスト: `supabase/tests/` にpgTAPのテストを置く（実行は `supabase test db`。Docker が使えない環境では、試験用DBに直接接続して1ファイルずつ `begin … rollback` で実行する `npm run test:db`（`scripts/run-db-tests.mjs`）を使う。試験用DBには pgTAP 拡張を一度だけ有効化する（本番には入れない。マイグレーションに含めない）。実装WFで確定。dev-environment.md 10章）。許可と拒否の両方を検証する（RLS・RPC・PINロック・原子性・冪等性。function-spec-supabase-schema-and-rpc.md の各テスト観点）。テストデータはテスト内のトランザクションで作成し終了時にロールバックする。**`seed.sql` は作らない**（PIN・実データをリポジトリに含めないため。UC-039）。
+- テスト: `supabase/tests/` にpgTAPのテストを置く（実行はローカル Supabase（`supabase start`）に対して、`supabase test db` または、1ファイルずつ `begin … rollback` で実行する `npm run test:db`（`scripts/run-db-tests.mjs`）。pgTAP 拡張はローカルDBにだけ有効化する（本番には入れない。マイグレーションに含めない）。dev-environment.md 10章）。許可と拒否の両方を検証する（RLS・RPC・PINロック・原子性・冪等性。function-spec-supabase-schema-and-rpc.md の各テスト観点）。テストデータはテスト内のトランザクションで作成し終了時にロールバックする。**`seed.sql` は作らない**（PIN・実データをリポジトリに含めないため。UC-039）。
 - 試験環境: 本番とは別のSupabaseプロジェクト（無料枠のもう1つ）またはSupabase CLIのローカル環境に同じマイグレーションを適用して試験する（layered-architecture.md 試験方針）。
 
 #### 適用手順と、フロントエンド・DBマイグレーションの適用順序（phase7申し送り・UC-037の決定。AI判断）
