@@ -53,7 +53,8 @@
 | TypeScript コンパイラ（tsc） | 型チェック | Viteに同梱の設定を使用 |
 | ESLint（採用確定。設計WFフェーズ10で変更） | 静的解析。層の依存方向（禁止import）の自動検査 | 追加プラグインなしの標準ルール中心（program-structure.md 5.5）。当初は「実装WFで導入判断」としたが、層の依存方向を自動検査する必要があるため採用を確定した（AI判断） |
 | Vitest | テスト実行（単体・実ブラウザ・試験用Supabase） | program-structure.md 6章。実ブラウザ試験の手段は実装WFで確定 |
-| Supabase CLI | マイグレーション適用（手動。`supabase db push --db-url`）。pgTAP は `supabase test db`（Docker 必須）の代わりに `npm run test:db`（10章） | 本番DBへの適用は開発者が手動で実行（CIに資格情報を渡さない） |
+| Supabase CLI | 本番DBへのマイグレーション適用（手動。`supabase db push --db-url`）。試験用のローカルSupabaseの起動・初期化（`supabase start`・`supabase db reset`）。pgTAP は `supabase test db` または `npm run test:db`（10章） | 本番DBへの適用は開発者が手動で実行（CIに資格情報を渡さない） |
+| Docker Desktop（または互換ランタイム） | ローカル Supabase（`supabase start`）の実行に必要。試験を実行する PC にのみ入れる | **Docker Desktop は従業員250人以上の企業の業務利用で有料ライセンスが必要。** 利用前に社内のライセンス状況を確認する（互換ランタイムを使う場合はその条件も確認する） |
 | gitleaks または Trivy（secretスキャナ） | CIでの秘密情報スキャン | infra-interface-design.md 2.7 |
 | GitHub Actions | CI/CDビルド・デプロイ | ワークフローYAMLで定義（`.github/workflows/deploy.yml`。実装WFで作成。program-structure.md 9章） |
 
@@ -64,8 +65,8 @@
 | `VITE_SUPABASE_URL` | SupabaseプロジェクトのURL | GitHub ActionsのRepository Secretsに設定し、ビルド時に埋め込む。値自体はブラウザに露出するため機密ではないが、環境ごとの切替のためSecrets管理する |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabaseの公開キー（`sb_publishable_...`） | 同上。ブラウザに露出する前提のキーのため、リポジトリに直接記載しても情報漏えいにはならないが、環境切替の便宜上Secrets管理する |
 | `VITE_LOG_LEVEL` | ログレベル切替 | ローカル開発時は `.env.local`（gitignore対象）に設定。本番ビルドでは既定値`INFO`を使用 |
-| `SUPABASE_TEST_DB_URL`・`SUPABASE_TEST_DB_TLS_NO_VERIFY` | 試験用DBの接続文字列（セッションプーラー。パスワードを含む）と、社内プロキシ環境で証明書検証を外す指定（`1`） | 開発者の環境変数のみ（ファイル・リポジトリ・ログに保存しない）。`npm run test:db`・`npm run verify:db-concurrency` が読む。試験用DBに対してのみ使う（10章） |
-| `SUPABASE_TEST_URL`・`SUPABASE_TEST_PUBLISHABLE_KEY`・`SUPABASE_TEST_ADMIN_PIN` | 試験用Supabaseに対する統合試験（`*.integration.test.ts`）の接続情報と試験用PIN | 開発者の手元の `.env.test.local` のみ（gitignore対象）。CI・Actions Secretsには置かない。試験用PINは本番PINと別の値（program-structure.md 7.2） |
+| `SUPABASE_TEST_DB_URL` | ローカルSupabaseのDB接続文字列（`supabase status` の DB URL。TLS不要） | 開発者の環境変数のみ。`npm run test:db`・`npm run verify:db-concurrency` が読む。**ローカルDBに対してのみ使う**（10章）。`SUPABASE_TEST_DB_TLS_NO_VERIFY` はローカル構成では使わない（TLS不要のため） |
+| `SUPABASE_TEST_URL`・`SUPABASE_TEST_PUBLISHABLE_KEY`・`SUPABASE_TEST_ADMIN_PIN` | ローカルSupabaseに対する統合試験（`*.integration.test.ts`）の接続情報と試験用PIN。URL は `supabase status` の API URL、キーは同じく公開キー | 開発者の手元の `.env.test.local` のみ（gitignore対象）。CI・Actions Secretsには置かない。試験用PINは本番PINと別の値（program-structure.md 7.2）。**本番プロジェクトに向けて統合試験を実行しない** |
 
 **絶対にリポジトリに含めてはならない情報**: Supabaseのsecret key / service_role key、運営PINの平文・ハッシュ値、PIN検証用のSQLスクリプト内のPIN値。これらはSupabaseダッシュボードのSQL Editorで直接操作し、リポジトリ・Actions Secretsのいずれにも保存しない（UR-022）。
 
@@ -91,27 +92,57 @@ dist/
 | ビルド | `npm run build` |
 | 型チェック | `npm run typecheck`（`npm run build` でも `tsc` が実行される） |
 | 静的解析（import依存方向） | `npm run lint` |
-| 単体テスト | `npm test`（実ブラウザ: `npm run test:browser`、試験用Supabase: `npm run test:integration`、DB: `npm run test:db`） |
+| 単体テスト | `npm test`（実ブラウザ: `npm run test:browser`、ローカルSupabase: `npm run test:integration`、DB: `npm run test:db`） |
 | 配信物の検査 | `npm run check:dist`（ビルド後） |
-| DBの同時実行確認 | `npm run verify:db-concurrency`（試験用DBのみ。10章） |
-| マイグレーションの適用（試験用DB） | `supabase db push --db-url <接続文字列>`（10章。管理APIを使わない） |
+| DBの同時実行確認 | `npm run verify:db-concurrency`（ローカルDBのみ。10章） |
+| マイグレーションの適用（ローカルDB） | `supabase db reset`（`supabase/migrations/` を全件適用してDBを作り直す。10章） |
 | プレビュー（ビルド後の確認） | `npm run preview` |
 
 （スクリプト名の定義は program-structure.md 7.1 を正とする）
 
-## 10. 試験用 Supabase への接続と DB 試験（Docker を使わない構成。実装WFで確定）
+## 10. ローカル Supabase による DB 試験・統合試験（2026-12 に方針変更。実行は PENDING-001）
 
-社内PCは Docker が使えず、Supabase CLI の管理API（`api.supabase.com`）呼び出しは社内ネットワークの証明書失効確認で失敗する。そのため次の構成とする。
+DB試験（`npm run test:db`）と統合試験（`npm run test:integration`）は、**Docker が使える PC** で、ローカルの Supabase（`supabase start`）に対して実行する。以前の「試験用 Supabase プロジェクト（クラウド）に社内PCから接続する構成」は廃止した。
+
+### 10.1 方針変更の背景
+- 試験用プロジェクト（Ref `omotrddiogwgnsbqgfxq`）は **一時停止中・使用しない**。Free プランの2枠を、本番（Ref `veidurlusytdgczwrlyr`）と別組織のプロジェクトが使っており、復旧できない。
+- 社内PCは社内SSLプロキシの証明書問題でクラウドの Supabase へ TLS 接続できない。ローカルDBなら TLS が不要で、この問題を避けられる。
+- 本番は上記の `veidurlusytdgczwrlyr`（東京）。**本番プロジェクトでは統合試験・DB試験を実行しない**（試験データの追加・PINの変更が起きるため）。
+
+### 10.2 前提
 
 | 項目 | 内容 |
 |---|---|
-| 試験用プロジェクト | 本番とは別の Supabase プロジェクト（東京リージョン・PostgreSQL 17）。`supabase init` 済み（`supabase/config.toml` の `major_version = 17`）。**他のプロジェクトには接続しない** |
-| 接続 | セッションプーラー（`postgresql://postgres.<Ref>:<URLエンコードしたパスワード>@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres`）。パスワードはユーザー環境変数 `SUPABASE_DB_PASSWORD` に保管し、接続文字列は実行時に組み立てて環境変数 `SUPABASE_TEST_DB_URL` に渡す（ファイル・リポジトリ・ログに保存しない。出力は伏字にする） |
-| マイグレーション適用 | `supabase db push --db-url <接続文字列> --yes`、適用状況は `supabase migration list --db-url <接続文字列>`。`--db-url` を指定するコマンドだけを使う（管理APIを使わない） |
-| 管理APIが必要なとき | `curl.exe --ssl-no-revoke`（失効確認を省く）。トークンは環境変数 `SUPABASE_ACCESS_TOKEN` から読み、表示しない |
-| pgTAP | 試験用DBで拡張 `pgtap` を有効化済み（`create extension if not exists pgtap with schema extensions;`。**本番には入れない**。マイグレーションにも含めない） |
-| DB試験の実行 | `npm run test:db`（`scripts/run-db-tests.mjs`）。`supabase/tests/database/*.test.sql` を1ファイルずつ実行し、TAP を判定する（計画数との一致・連番・SKIP/TODO の禁止。各ファイルは `begin … rollback`。途中で失敗しても `rollback` を必ず発行する）。`npm run test:db -- 03` でファイル名に `03` を含むものだけ実行 |
-| 同時実行の確認 | `npm run verify:db-concurrency`（2接続。PIN が未登録なら乱数の仮PINと試験用イベントを作り、終了時に削除する。登録済みなら登録済みの行を変更しない） |
-| 証明書 | 社内プロキシで TLS 証明書の検証に失敗する場合のみ `SUPABASE_TEST_DB_TLS_NO_VERIFY=1`（試験用DBに対してのみ）。本番DBへの接続には使わない |
+| 実行環境 | Docker Desktop または互換ランタイムが動く PC。**Docker Desktop は従業員250人以上の企業の業務利用で有料ライセンスが必要**（利用前にライセンス状況を確認する） |
+| Supabase CLI | `npx supabase`（`package.json` の devDependencies には入っていない。`npx` が取得する。または別途インストールした `supabase`）。`supabase/config.toml` は `major_version = 17` |
+| 他のプロジェクト | 本番・停止中の試験用プロジェクトを含め、クラウドの Supabase には接続しない |
+
+### 10.3 手順（試験を実行する PC で）
+
+1. `npx supabase start` でローカルの Supabase を起動する（初回はイメージの取得に時間がかかる）。
+2. `npx supabase db reset` で `supabase/migrations/` の6本を適用してDBを作り直す。試験の前に毎回実行してよい（PIN も消える）。
+3. `npx supabase status` を実行し、次を控える（ファイルやチャットに貼らない）。
+   - DB URL（`postgresql://postgres:postgres@127.0.0.1:54322/postgres` の形。TLS 不要）
+   - API URL（`http://127.0.0.1:54321` の形）と公開キー（`sb_publishable_...`。表示名は Publishable key）
+4. 試験用PINをローカルDBに登録する（PIN の値は記録に残さない。手順の詳細は `testing/test-db-pin-registration.md`）。
+   ```sql
+   select private.set_admin_pin('<試験用PIN>');
+   ```
+   実行は Studio（`supabase status` の Studio URL）の SQL Editor、または `psql` で行う。
+5. `.env.test.local`（gitignore対象）の `SUPABASE_TEST_URL` と `SUPABASE_TEST_PUBLISHABLE_KEY` を、手順3のローカルの値に差し替える。`SUPABASE_TEST_ADMIN_PIN` に手順4の PIN を記入する。
+6. 環境変数 `SUPABASE_TEST_DB_URL` に手順3の DB URL を設定する（現在のシェルのみ）。
+7. 試験を実行する。
+   - `npm run test:db`（pgTAP。`scripts/run-db-tests.mjs`）。`npm run test:db -- 03` でファイル名に `03` を含むものだけ実行。
+   - `npm run verify:db-concurrency`（2接続の同時実行の確認）。
+   - `npm run test:integration`（統合試験。`--no-file-parallelism` で直列実行。誤PINのロック試験は60秒かかる）。
+8. 終了したら `npx supabase stop`。環境変数 `SUPABASE_TEST_DB_URL` を消す。
+
+### 10.4 補足
+
+| 項目 | 内容 |
+|---|---|
+| pgTAP | ローカルでは `npx supabase test db` も使える（`supabase/tests/database/*.test.sql` を実行）。`scripts/run-db-tests.mjs` も引き続き使え、計画数との一致・連番・SKIP/TODO の禁止を検査し、各ファイルを `begin … rollback` で実行する。pgTAP 拡張は、`supabase test db` ではCLIが有効化する。`npm run test:db` を使う場合に拡張が無ければ、ローカルDBで `create extension if not exists pgtap with schema extensions;` を実行する。**本番には入れない。マイグレーションにも含めない** |
+| 接続の安全 | `scripts/run-db-tests.mjs` の接続先は `SUPABASE_TEST_DB_URL` のみ。ホストが `127.0.0.1` / `localhost` のときは TLS を使わない（`scripts/lib/tls-option.mjs`）。`SUPABASE_TEST_DB_URL` を本番に向けない（運用ルール。接続先が本番かどうかをスクリプトで拒否する仕組みは無い） |
+| 試験データ | 統合試験はローカルDBにイベントを追加する。`supabase db reset` で消える |
 | 依存 | `pg`（devDependencies）。バージョンはピン留め（`package.json`）。`npm audit` の結果は impl-progress.md に記録 |
-| 試験用PIN | 利用者が SQL Editor で登録する（手順: `testing/test-db-pin-registration.md`）。pgTAP は試験内で仮のPINを設定し、`rollback` で元に戻す |
+| 本番への適用 | 従来どおり手動（`supabase db push --db-url`。`docs/operations-checklist.md`）。本番のプーラーのホストは `aws-1-ap-northeast-1.pooler.supabase.com` |

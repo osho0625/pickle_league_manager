@@ -9,8 +9,11 @@
 
 ## 1. 初回セットアップ（開発者・一度だけ）
 
+> **現在の状態（2026-12-02 時点）**: 初回セットアップは完了している。本番プロジェクトの Ref は `veidurlusytdgczwrlyr`（東京）、マイグレーション6本は適用済み、本番PINは登録済み、GitHub Pages に公開済み（Actions の3ジョブが成功。run 46812308877）。本番のセッションプーラーのホストは `aws-1-ap-northeast-1.pooler.supabase.com`（`aws-0-` ではない）。ユーザーが本番で実機確認を行い、問題なく動いた。以降の節は、再セットアップ・別環境の構築・更新時の手順として残している。
+> 試験用のクラウドプロジェクト（Ref `omotrddiogwgnsbqgfxq`）は一時停止中で、使用しない。DB試験・統合試験は、Docker が使える PC のローカル Supabase で行う（4-2 と開発環境定義書 dev-environment.md 10章）。**本番プロジェクトでは統合試験を実行しない。**
+
 ### 1-1. 本番の Supabase プロジェクトを作る
-1. Supabase のダッシュボードで新規プロジェクトを作る（Free プラン。リージョンは東京、PostgreSQL 17）。試験用プロジェクトとは別にする。
+1. Supabase のダッシュボードで新規プロジェクトを作る（Free プラン。リージョンは東京、PostgreSQL 17）。Free プランはプロジェクト2つまでの制限が組織をまたいで効くことがあるため、枠が空いているか先に確認する。
 2. DBのパスワードを決め、パスワード管理ツールに保管する（このファイルやリポジトリには書かない）。
 3. 「Project Settings → Data API」で、公開するスキーマが `public` だけになっていることを確認する（`private` が入っていないこと。入っていたら外す）。
 4. 「Project Settings → API Keys」で次の2つを控える（コピーだけ。ファイルに貼らない）。
@@ -20,7 +23,7 @@
 ### 1-2. マイグレーション（DB定義）を適用する
 `supabase/migrations/` の6ファイルを、ファイル名の昇順（タイムスタンプ順）に適用します。GitHub Actions では適用しません（本番DBの資格情報を渡さないため）。手元のPCから手動で実行します。
 
-1. 接続文字列を、**その場の環境変数にだけ**組み立てる（ファイル・履歴に残さない）。形式は Supabase の「Connect → Session pooler」で確認する。
+1. 接続文字列を、**その場の環境変数にだけ**組み立てる（ファイル・履歴に残さない）。形式は Supabase の「Connect → Session pooler」で確認する（本番のホストは `aws-1-ap-northeast-1.pooler.supabase.com`。プロジェクトごとにホスト名の `aws-N` が異なるため、必ず画面の値を使う）。
    ```powershell
    $env:PROD_DB_URL = "postgresql://postgres.<ref>:<URLエンコードしたパスワード>@<pooler-host>:5432/postgres"
    ```
@@ -28,7 +31,7 @@
 3. 適用する: `npx supabase db push --db-url $env:PROD_DB_URL`。`--db-url` を使うと管理 API（`api.supabase.com`）を呼ばないため、社内プロキシの証明書問題を避けられます。
 4. 適用後に再度 `migration list` を実行し、6件すべてが適用済みであることを確認する。
 5. 後片付け: `Remove-Item Env:PROD_DB_URL`（セッションを閉じるだけでも消える）。
-6. pgTAP 拡張は本番に入れません（試験用DBだけ）。`seed.sql` はありません。
+6. pgTAP 拡張は本番に入れません（ローカルの試験用DBだけ）。`seed.sql` はありません。
 
 ### 1-3. 本番の運営PINを登録する
 PINは Supabase ダッシュボードの **SQL Editor に直接入力**して登録します。PINもこの SQL もリポジトリ・Secrets・チャットに残しません。
@@ -91,7 +94,7 @@ Supabase の Free プランは、**約1週間アクセスが無いとプロジ�
    ```powershell
    npx supabase db dump --data-only --db-url $env:PROD_DB_URL -f <非公開フォルダ>\backup.sql
    ```
-3. 試験用DBに同じマイグレーションを適用し、`npm run test:db`・`npm run test:integration` で確認してから、本番へ 1-2 の手順で `db push` する。
+3. ローカルの Supabase（`npx supabase start`・`npx supabase db reset`）で、`npm run test:db`・`npm run test:integration` を実行して確認してから（dev-environment.md 10章。Docker が使える PC。Docker Desktop は従業員250人以上の企業の業務利用で有料ライセンスが必要）、本番へ 1-2 の手順で `db push` する。本番では統合試験を実行しない。
 4. 本番DBへの適用が済んだ後に、フロントを 4-1 の手順で公開する。
 5. 問題があれば、前進する修正マイグレーションを追加する（元に戻すマイグレーションは作らない）。
 6. DB変更とフロント変更は、**前日確認から当日終了まで行わない**（2章の変更凍結）。
@@ -134,12 +137,12 @@ Supabase の Free プランは、**約1週間アクセスが無いとプロジ�
 
 ## 8. 設定一覧（開発者が行う作業のチェック表）
 
-- [ ] 本番 Supabase プロジェクトを作成し、Data API の公開スキーマを `public` だけにした（1-1）
-- [ ] マイグレーション6件を `db push` で適用し、`migration list` で確認した（1-2）
-- [ ] 本番PINを SQL Editor で登録した（1-3）
-- [ ] GitHub の Repository secrets に `VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` を登録した（1-4）
-- [ ] GitHub Pages の Source を「GitHub Actions」にした（1-4）
-- [ ] `main` へ `--no-ff` でマージし、Actions の全ジョブが成功して公開された（1-4）
-- [ ] 公開URLの閲覧ページ・運営ページ（本番PINでログイン）を確認した（1-4）
+- [x] 本番 Supabase プロジェクトを作成し、Data API の公開スキーマを `public` だけにした（1-1。Ref `veidurlusytdgczwrlyr`。公開スキーマの確認は本書の記録では未確認のため、次回の作業時に再確認する）
+- [x] マイグレーション6件を `db push` で適用し、`migration list` で確認した（1-2。適用済み）
+- [x] 本番PINを SQL Editor で登録した（1-3。登録済み）
+- [x] GitHub の Repository secrets に `VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` を登録した（1-4）
+- [x] GitHub Pages の Source を「GitHub Actions」にした（1-4）
+- [x] `main` へ `--no-ff` でマージし、Actions の全ジョブが成功して公開された（1-4。run 46812308877、3ジョブ成功）
+- [x] 公開URLの閲覧ページ・運営ページ（本番PINでログイン）を確認した（1-4。ユーザーが実機で確認、2026-12-02）
 - [ ] 開催前日に閲覧ページを開き、試合表の表示とQRの読み取りを確認した（2章）
 - [ ] 使用後のトークン・環境変数を削除した（7章）
