@@ -124,3 +124,15 @@
 | D | 上位はポートに依存、具象は `main` で注入。SheetJSは `loadSheetJs` 経由で注入し、ライブラリの型を外へ出さない |
 | テスタビリティ | 変換・判定は純粋でモック不要。ゲートウェイは試験用Supabaseの実RPC（許可・拒否の両方）、パーサーは実SheetJS・実Excel保存CSV（Shift_JIS）・実xlsxで試験。sessionStorageは実ブラウザ。ダミー不使用 |
 | 外部連携の記載 | 技術調査結果・参考ドキュメントURL（4件）を記載 |
+
+## 実装WFでの設計同期（フェーズ5: 運営基盤。2026-12-02）
+
+実装・レビューで判明した、設計との差分を実装側に合わせて追記した（すべて軽微・1クラス以内。ユーザー事前承認指示に基づきAIが安全側で判断）。
+
+| # | 対象 | 設計への追記内容 | 理由 |
+|---|---|---|---|
+| 1 | `SupabaseAdminCommandGateway` のログ | 通信・HTTPレベルの失敗は `SupabaseErrorTranslator`（共通インフラ）がERRORログに残す。ゲートウェイ自身はDEBUGログ（RPC名と失敗種別のみ）を残し、WARNING以上では重ねて出さない | 同じ失敗のログの二重計上を避ける（error-handling-review 5.1） |
+| 2 | `SupabaseAdminCommandGateway.call` の `try` の範囲 | `client.rpc(...)` の実行だけを `try` で囲む（結果の変換は囲まない） | `try` の範囲を最小にし、変換処理の想定外の例外を握りつぶさない |
+| 3 | `AdminRpcResultMapper.toResult` | `pick` に渡す引数の型を公開（`RpcEnvelope`）。`pick` が例外を投げたときは `UNEXPECTED`（設計どおり。原因は結果のコードとして呼び出し側がログに残す）。`issues` は形の正しい要素だけを残し、`params` は文字列・数値のみ残す。`remaining_attempts`・`retry_after_seconds` は整数のみ採用 | 想定外の形の防御（設計「想定外は UNEXPECTED」の具体化） |
+| 4 | `SessionStorageAdminPinStore.load` | 空文字の保存値は未保存（null）として扱う | 空のPINでログイン状態が復元されないようにする |
+| 5 | 試験 | sessionStorage は実ブラウザ（`*.browser.test.ts`）、ゲートウェイの通信失敗は接続を受け付けないホスト（実の通信失敗）、RPCの成功・拒否・ロックは試験用Supabase（`*.integration.test.ts`。実行はPENDING-001で保留） | モック禁止（layered-architecture.md）に従った実環境での試験 |

@@ -16,7 +16,7 @@
 - 実行主体・権限: すべての運営用RPCは `SECURITY DEFINER`（作成者権限で実行しRLSを迂回して書き込む）、`set search_path = ''`（スキーマ名を明示して関数ハイジャックを防ぐ）。`revoke execute ... from public` のうえ、運営用RPCと読み取りRPC（`get_snapshot`）のみ `anon`・`authenticated` に `grant execute` する。`private` スキーマの関数・テーブルはAPIに公開しない（`private` を公開スキーマ設定に含めない）。
 - 拡張関数の参照: `search_path` を空にするため、pgcrypto の `crypt`・`gen_salt` は `extensions.crypt`・`extensions.gen_salt` とスキーマ名つきで呼ぶ（Supabaseでは拡張を `extensions` スキーマに作成するのが既定。実装WFで実環境の配置を確認し、異なる場合はその名前に合わせる。未確認事項）。
 - 戻り値（エンベロープ）: すべての運営用RPCは `jsonb` を返す。成功は `{"ok": true, ...}`、期待される失敗は `{"ok": false, "code": "...", ...}`。**例外（`raise`）は期待される失敗には使わない。** 理由: PL/pgSQLで例外を送出するとトランザクションがロールバックされ、PIN検証失敗時に記録した「失敗回数」も取り消されてしまい、総当たり対策が無効になるため（AI判断。重要）。想定外の異常のみ例外とする（クライアントは `UNEXPECTED`）。
-- 失敗コード（`code`）: `PIN_INVALID`（`remaining_attempts: int`）、`LOCKED`（`retry_after_seconds: int`）、`PIN_NOT_SET`、`VALIDATION`（`issues: [{field, code, params?}]`。`code` は `REQUIRED`/`TOO_LONG`/`OUT_OF_RANGE`/`INVALID_CHAR`/`RESERVED_WORD`/`DUPLICATE`/`INVALID_FORMAT`。`field` はクライアントの欄名: `eventName`・`team1Name`・`team2Name`・`startTime`・`matchMinutes`・`courtCount`・`roster`・`matches`・`name`・`pin`）、`NOT_FOUND`（イベント・枠が無い）、`SLOT_NOT_OPEN`、`NOT_REST_PLAYER`、`COURT_IN_USE`（`params.highest_used_court`）、`ROUND_OUT_OF_RANGE`（`params.round_count`）。クライアントの `GatewayErrorCode`（object-design-admin-page-application.md）と1対1で対応する。
+- 失敗コード（`code`）: `PIN_INVALID`（`remaining_attempts: int`）、`LOCKED`（`retry_after_seconds: int`）、`PIN_NOT_SET`、`VALIDATION`（`issues: [{field, code, params?}]`。`code` は `REQUIRED`/`TOO_LONG`/`OUT_OF_RANGE`/`INVALID_CHAR`/`RESERVED_WORD`/`DUPLICATE`/`INVALID_FORMAT`。`field` はクライアントの欄名: `eventName`・`team1Name`・`team2Name`・`startTime`・`matchMinutes`・`courtCount`・`roster`・`matches`・`name`・`position`・`pin`）、`NOT_FOUND`（イベント・枠が無い）、`SLOT_NOT_OPEN`、`NOT_REST_PLAYER`、`COURT_IN_USE`（`highest_used_court: "A"〜"F"`）、`ROUND_OUT_OF_RANGE`（`round_count: int`）。この2つの付加情報は戻りの最上位のフィールド（infra-interface-design.md 1.2 と同一。実装WFで確定）。クライアントの `GatewayErrorCode`（object-design-admin-page-application.md）と1対1で対応する。
 - 先頭手順: すべての運営用RPCは、最初に `private.check_pin(p_pin)` を呼び、nullでなければその値をそのまま返す（以降の処理を行わない）。
 - 原子性: 1つのRPC呼び出し＝1トランザクション。途中で失敗すれば何も書き込まない（UC-032・035）。
 - 直列化: `admin_verify_pin` と `admin_create_event` を除く運営RPCは、PIN検証の後に対象イベントの `events` 行を `FOR UPDATE` で取得し、同一イベントへの書き込みを直列化する（常に「PIN行→イベント行」の順でロックを取りデッドロックを避ける。検証の競合を防ぎ、revisionを単調増加にする）。
@@ -97,3 +97,23 @@
 - **例外（共通）**: 想定外の異常（型不一致で引数が受け取れない等。PostgRESTがHTTP 400を返す）のみ。クライアントは `UNEXPECTED` として扱う。
 - **依存**: `private.check_pin`・`private.touch_event`・`private.name_issue`、テーブル（`events`・`roster_members`・`matches`・`app_state`）。
 - **テスト観点（pgTAP・実DB。許可と拒否の両方）**: (a)公開キー相当のロール（`anon`）で全テーブルに INSERT/UPDATE/DELETE が拒否される（UC-038）。(b)PINなし・誤PINで全運営RPCが `PIN_INVALID` を返し何も書き込まない。(c)正PINで各RPCが成功し、revisionが+1される。(d)`admin_replace_match_table` の途中失敗で旧データが残る（原子性）、同じ試合表を2回送って結果が同じ（冪等）。(e)競合: 先に割り当てた枠への割当が `SLOT_NOT_OPEN`。(f)`anon` が `private` スキーマの関数・テーブルに到達できない。
+
+## 実装で確定した事項（実装WF フェーズ2。design-sync）
+
+> 実装（`supabase/migrations/20261201100200_private_pin_functions.sql`〜`20261201100400_rpc_admin.sql`）と pgTAP（`supabase/tests/database/01〜06`）を実DBで検証した結果、設計に追記した事項。いずれも設計の方針を変えない軽微な補足（ユーザー事前承認指示によりAIが安全側で判断）。
+
+| # | 対象 | 確定内容 | 理由 |
+|---|---|---|---|
+| 1 | `COURT_IN_USE`・`ROUND_OUT_OF_RANGE` | 付加情報は戻りの最上位のフィールド（`highest_used_court`・`round_count`）。`params` には入れない | infra-interface-design.md 1.2 の契約と同一にするため。クライアントの `AdminRpcResultMapper` は最上位の `remaining_attempts`・`retry_after_seconds`・`issues` を読む設計と揃う |
+| 2 | `private.check_pin` | 成功時・失敗時の更新で `updated_at` も更新する。関数は SECURITY INVOKER（呼ぶのは SECURITY DEFINER の `admin_*` と手動実行のみ）。`anon`・`authenticated`・PUBLIC に実行権限を付けない（`private` の4関数すべて） | 最小権限。pgTAP で `anon` から呼べない（42501）ことを検証 |
+| 3 | `private.set_admin_pin` | 制御文字（U+0001〜001F・007F〜009F）を含む PIN は `22023` で拒否する。メッセージに PIN を含めない | infra-interface-design.md 1.4「制御文字なし」を実装 |
+| 4 | `private.name_issue` | 禁止文字は PostgreSQL の正規表現が Unicode カテゴリ（`\p{Cf}` 等）を持たないため、制御(Cc)・行区切り(Zl)・段落区切り(Zp)・`<`・`>` に加え、書式文字(Cf)の主要な範囲（U+00AD・0600〜0605・061C・06DD・070F・08E2・180E・200B〜200F・202A〜202E・2060〜2064・2066〜206F・FEFF・FFF9〜FFFB・110BD・110CD・1D173〜1D17A・E0001・E0020〜E007F）を列挙する。Unicode のすべての Cf とは完全一致しない。第1線のクライアント（`\p{Cf}`）が全件を検査し、DB は二重防御の第2線 | 正規表現の制約。DB が受け入れる範囲はクライアントより広くなりうるが、DB が拒否するものはクライアントも拒否する（安全側） |
+| 5 | `admin_set_current_event` | `app_state.revision` を+1する。`events.revision` は変えない（pgTAP で検証）。`p_event_id` が NULL なら `NOT_FOUND` | 設計どおり。NULL の扱いを明記 |
+| 6 | `admin_create_event` | `p_event_id` が NULL のときは `raise exception`（SQLSTATE `22004`。想定外の異常）。既存IDの再送は名前を上書きしない | 設計の「想定外のみ例外」に沿う |
+| 7 | `admin_update_event_settings` | `issues` の並びは `eventName`→`team1Name`→`team2Name`→`startTime`→`matchMinutes`→`courtCount`。開始時刻は NULL/空が `REQUIRED`、形式違反が `INVALID_FORMAT`。範囲外の `params` は `{min, max}`。イベント不存在の判定（`NOT_FOUND`）を検証より先に行う | 判定順の確定 |
+| 8 | `admin_replace_roster` | 検証失敗の `issues` は `field: "roster"`。`params` は人数超過で `{team, max}`、名前の問題で `{team, index}`（0始まり）、重複で `{name}`。人数超過のチームは名前を個別に検証しない（大きな入力で処理を重くしない）。NULL 配列は空の名簿として扱う | クライアントがチーム・位置を特定できるようにする |
+| 9 | `admin_replace_match_table` | 検証失敗の `issues` は最大50件で打ち切る。各要素に `params`（`index`・`column`〈`round`/`court`/`slots`〉・`position`・`round`・`court`・`courtCount`・`missingRound`）。ラウンド欠番は他の問題が無いときだけ検査し、最初の欠番だけ報告する。コートが `A`〜`F` 以外・小文字・型違いは `INVALID_FORMAT`、イベントのコート数超過は `OUT_OF_RANGE`。ラウンドが整数でない・文字列は `INVALID_FORMAT`、1〜30外は `OUT_OF_RANGE`。配列でない・0件は `REQUIRED`、181件以上は `TOO_LONG`（`params.max=180`） | 巨大な応答を作らせない・原因の位置をクライアントが示せる |
+| 10 | `admin_rename_slot`・`admin_open_slot`・`admin_assign_rest_player` | 位置が0〜3外・NULL のときは `VALIDATION`（`field: "position"`、`OUT_OF_RANGE`）。判定順は PIN→イベント不存在→位置→名前→枠不存在。`admin_assign_rest_player` の冪等な再送（枠が既に同じ名前）は成功を返すが `revision` を進めない | 判定順の確定。再送でRealtime通知を増やさない |
+| 11 | 実行権限・マイグレーション構成 | `private.admin_pin` テーブルはマイグレーション1（`create_tables`）で作る（RLS・権限剥奪の検証対象にするため。infra-interface-design.md 2.3 を更新）。`public` の既定権限はテーブルに加えシーケンス・関数にも適用（マイグレーション2） | 設計書内の記載ゆれの解消 |
+| 12 | 試験の実行方法 | `supabase test db`（Docker 必須）の代わりに `npm run test:db`（`scripts/run-db-tests.mjs`。試験用DBへ直接接続し、各ファイルを `begin … rollback` で実行して TAP を判定。計画数・連番・SKIP/TODO を検査）。2接続の確認は `npm run verify:db-concurrency` | この PC は Docker が使えないため。dev-environment.md 10章 |
+| 13 | `get_snapshot` の `start_time`・時刻 | `start_time` は `HH:MM:SS`、`updated_at`・`matches_updated_at` は `YYYY-MM-DDTHH:MM:SS[.ffffff]+00:00`（セッションのタイムゾーンが UTC のとき。Supabase の既定）。pgTAP は `set local timezone = 'UTC'` で再現 | 契約2.5の例と一致することを検証 |

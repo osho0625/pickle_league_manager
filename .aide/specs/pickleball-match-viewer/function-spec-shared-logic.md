@@ -75,3 +75,11 @@
 - **例外**: `ConfigurationError`（どちらかが未設定・空）。メッセージは「設定が不足しています: VITE_SUPABASE_URL」のように**変数名のみ**を含み、値を含めない。キーの形式検証（`sb_publishable_` 等）は `SupabaseClientFactory.create` が行う（責務分離）。
 - **依存**: なし。
 - **テスト観点**: 両方あり・片方欠け・空白のみ。
+
+## 実装WFでの設計同期（フェーズ1・タスク8〜12。design-sync Phase 4 の記録）
+
+- 軽微（1ファイル以内）。設計の確定事項は変更していない。
+- `log-level.ts` は `LogLevel` に加えて、重みの表 `LOG_LEVEL_WEIGHT`（DEBUG=10・INFO=20・WARNING=30・ERROR=40）と既定値 `DEFAULT_LOG_LEVEL`（INFO）を公開する（`createLogger` が出力判定に使う。設計の「重み」「未指定・不正値は INFO」を定数にしたもの）。
+- `logger.ts` は `Logger`・`LogSink` に加えて、`createLogger` の第2引数の型 `LoggerOptions`（`level`・`sink`・`now`）を公開する。
+- `connection-config.ts` は `SupabaseConnectionConfig` の型を公開する（設計に記載済み）。
+- 例外メッセージは変数名のみを含み値を含めない（`readConnectionConfig`）。複数の変数が不足している場合は `, ` で区切って列挙する。

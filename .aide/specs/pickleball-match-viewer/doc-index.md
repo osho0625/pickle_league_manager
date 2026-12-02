@@ -84,6 +84,11 @@
 | [infra-interface-design.md](./infra-interface-design.md) | インフラ/インターフェース設計書（RPC契約・テーブル・RLS・Realtime・マイグレーション方針・公開キーの扱い・リポジトリ具象実装方針・データマッピング） | 設計フェーズ9 | ✅ 完了 |
 
 | [program-structure.md](./program-structure.md) | プログラム構成書（フォルダ構成ツリー・各ファイルの役割・命名規則・importルール〔許可/禁止〕・テスト配置・設定/環境変数・モック配置規約・GitHub Actions・supabase/構成・全クラス/関数の配置照合・実装WFへの申し送り） | 設計フェーズ10 | ✅ 完了 |
+
+| [impl-task-list.md](./impl-task-list.md) | 実装タスクリスト（依存グラフ・実行リンク・並列実行予測・タスク詳細・網羅性チェック結果。9フェーズ・親タスク136件・実装単位244件。ユーザー試験マイルストーン付き） | 実装フェーズ2 | ✅ 完了 |
+| [impl-process-checklist.md](./impl-process-checklist.md) | 工程チェック表（1工程=1行。実装・テスト実装・テスト実行・設計準拠レビュー・コード品質レビューの状態管理） | 実装フェーズ2 | ✅ 完了 |
+| [testing/manual-test-plan.md](./testing/manual-test-plan.md) | 動作確認試験書（GUIモック確認 MT-001〜003 を記載済み。以降は実装中にマイクロ実装エージェントが試験項目を逐次追記する） | 実装フェーズ2・3 | ✅ 完了 |
+
 ## ドキュメント参照ガイド
 
 - ヒアリングで確定した内容・未決事項を確認する → session-notes.md
@@ -109,3 +114,6 @@
 - 名前の最大文字数・許可文字、他端末変更の扱いなど phase8 で決定した事項を確認する → object-design-shared-logic-domain.md（共通の制約値）／object-design-admin-page-application.md（AdminWorkspace）
 - DBのテーブル・RLS・RPCの引数/戻り値・PINロック・Realtime・マイグレーション適用順序・公開キーの扱いを確認する → infra-interface-design.md
 - フォルダ構成・ファイル配置（クラス/関数ごと）・命名規則・importの許可/禁止・テスト配置・CI（GitHub Actions）・supabase/ の構成・モック配置規約を確認する → program-structure.md
+- 実装の順序・タスクの依存関係・並列実行の可否・ユーザー試験マイルストーンを確認する → impl-task-list.md
+- 各タスクの工程（実装・テスト・レビュー）の進捗状態を確認する → impl-process-checklist.md
+- 動作確認の試験項目と結果を確認する → testing/manual-test-plan.md

@@ -120,3 +120,14 @@
 | D | 上位（ドメイン・アプリ）はポートに依存。具象は `main` でコンストラクタ注入 |
 | テスタビリティ | 変換（Mapper）・分類（Translator）は純粋で単体テスト可。接続クラスは試験用Supabase環境の実サービスで試験（ダミー・スタブ不使用。layered-architecture.md 試験方針） |
 | 外部連携の記載 | 技術調査結果・参考ドキュメントURLを上表に記載（URL 4件） |
+
+## 実装WFでの設計同期（2026-12-01。すべて軽微。ユーザーの事前承認指示によりAIが安全側で判断）
+
+| # | 対象 | 内容 | 理由 |
+|---|---|---|---|
+| 1 | `SupabaseClientFactory.create` | `createClient` の `db.retry` を `false` にする | supabase-js 2.119 は読み取り（GET）を 502/503 等で自動リトライする既定がある。本書「リトライはここでは行わない（上位が持つ）」と infra-interface-design.md 3.3 を守るため |
+| 2 | 補助ファイル | `json-reader.ts`（型検証関数 `asRecord`・`asArray`・`asString`・`asNullableString`・`asInteger`・`asDate`・`asNullableDate` と `FormatError`）と `read-query.ts`（`executeReadQuery`・`QueryResponse`）を `supabase/` に追加 | `SnapshotMapper` を200行以内に保つ分割と、2つのリポジトリで同じ「タイムアウト付き1回実行＋失敗変換」を重複させないため。公開クラスの責務・メソッドは変えていない |
+| 3 | `SupabaseEventRepository` / `SupabaseMatchTableRepository` | タイムアウトは `AbortSignal.timeout(requestTimeoutMs)` を `.abortSignal(signal)` で渡す。`listSummaries` の `app_state` 取得は型の都合で `select → abortSignal → single` の順に呼ぶ | supabase-js の型（`single()` の戻りに `abortSignal` が無い）。infra-interface-design.md 5.3 の未確認事項6（abortSignal の指定方法）を解消 |
+| 4 | `SupabaseErrorTranslator.translate` | 失敗の原因として、Error のほか `message`・`code`・`hint`・`status` を持つオブジェクト（PostgREST の失敗）を受ける。`PGRST000`・`PGRST001`・`PGRST002` も `ServiceUnavailable`。タイムアウト判定は `AbortError`/`TimeoutError` の名前、`AbortError:` で始まるメッセージ、「aborted」を含むヒントのいずれか | postgrest-js は失敗を例外ではなくエラー値（`message: "AbortError: ..."`、status 0）で返すため |
+| 5 | `SupabaseEventChangeNotifier.start` | 購読は同時に1つ。再度 `start` すると前の購読を解除する。解除後の `connectionState()` は `Disconnected`。通知の内容が読めない場合は警告ログを出して無視する | 設計は単一購読を前提としつつ明記が無かったため |
+| 6 | `SnapshotMapper` | `api_version` が1以外なら `DataAccessError(Unexpected)`。`start_time` は `HH:MM` も許容（ドメインの `TimeOfDay.parse` の仕様） | infra-interface-design.md 2.5 の互換規定に従う |
