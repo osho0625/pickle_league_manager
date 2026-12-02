@@ -641,11 +641,13 @@
 | 90.3::run_test | 90.3 | AdminRpcPayloadSerializer.event | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | serializer 10件パス（同一ラン）。 |
 | 90.3::spec_review | 90.3 | AdminRpcPayloadSerializer.event | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 |
 | 90.3::quality_review | 90.3 | AdminRpcPayloadSerializer.event | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 |
+| 90::parent_check | 90 | AdminRpcPayloadSerializer | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。object-design-admin-page-infrastructure.md の AdminRpcPayloadSerializer 節（matches・roster・event の3メソッド、OPEN枠=null、ラウンド・コート順、startTime=HH:MM、SnapshotMapperとの往復）を実装・試験（unit 10件）と照合。RPC引数名は rpc_admin.sql のシグネチャと一致。 |
 | 91.1::implement | 91.1 | AdminRpcResultMapper.toResult | 実装 | ✅ done | micro-impl-agent代行(implement) | src/infrastructure/admin/admin-rpc-result-mapper.ts toResult: ok:true→pickで値（pick例外はUNEXPECTED）、ok:false→既知コードのみ採用（Record網羅で型検査）、issues/params/整数のみ採用、想定外の形はすべてUNEXPECTED。 |
 | 91.1::write_test | 91.1 | AdminRpcResultMapper.toResult | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/infrastructure/admin/admin-rpc-result-mapper.test.ts（34件）: 13コード全部・remaining_attempts=0・retry_after_seconds・issuesの選別・params選別・未知コード・prototype名（toString/__proto__）・null/配列/文字列などの想定外・未知フィールド（PIN・SQL）を複写しない。 |
 | 91.1::run_test | 91.1 | AdminRpcResultMapper.toResult | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/infrastructure/admin: mapper 34件パス。 |
 | 91.1::spec_review | 91.1 | AdminRpcResultMapper.toResult | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 設計同期: pickの引数型RpcEnvelopeを公開、issues/paramsの選別規則を追記。 |
 | 91.1::quality_review | 91.1 | AdminRpcResultMapper.toResult | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 catchの握りつぶしは設計（想定外はUNEXPECTED）に明記・コメントで根拠を記載。 |
+| 91::parent_check | 91 | AdminRpcResultMapper | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。toResult（唯一の公開メソッド）、ok:true→pick・pick例外→UNEXPECTED、ok:false→コード13種（未知はUNEXPECTED）・remaining_attempts/retry_after_seconds/issues の変換、形不正→UNEXPECTED、PIN非含有を照合（unit 34件）。設計同期#3と一致。 |
 | 92.1::implement | 92.1 | SessionStorageAdminPinStore.load | 実装 | ✅ done | micro-impl-agent代行(implement) | src/infrastructure/admin/session-storage-admin-pin-store.ts load: storage null/未保存/空文字/読み取り失敗→null（WARNING・理由の種別のみ）。キー pickle.admin.pin.v1。 |
 | 92.1::write_test | 92.1 | SessionStorageAdminPinStore.load | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/infrastructure/admin/session-storage-admin-pin-store.browser.test.ts（14件・実ブラウザ）: 保存→読み出し・未保存・null storage・空文字。 |
 | 92.1::run_test | 92.1 | SessionStorageAdminPinStore.load | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/infrastructure/admin: pin-store 14件パス（実Chrome）。 |
@@ -661,6 +663,7 @@
 | 92.3::run_test | 92.3 | SessionStorageAdminPinStore.clear | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | pin-store 14件パス（同一ラン）。 |
 | 92.3::spec_review | 92.3 | SessionStorageAdminPinStore.clear | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 |
 | 92.3::quality_review | 92.3 | SessionStorageAdminPinStore.clear | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 |
+| 92::parent_check | 92 | SessionStorageAdminPinStore | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。キー pickle.admin.pin.v1、load/save/clear、sessionStorage のみ（localStorage 不使用を grep で確認）、例外を出さない、ログは理由の種別のみでPINを出さない、空文字=null（設計同期#4）を照合（browser 14件）。 |
 | 93.1::implement | 93.1 | SupabaseAdminCommandGateway.verifyPin | 実装 | ✅ done | micro-impl-agent代行(implement) | src/infrastructure/admin/supabase-admin-command-gateway.ts verifyPin: client.rpc('admin_verify_pin') を1回（abortSignalタイムアウト15秒・リトライなし）。通信失敗・想定外はGatewayResultの失敗で返し例外を出さない。 |
 | 93.1::write_test | 93.1 | SupabaseAdminCommandGateway.verifyPin | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | 統合: 正PINでok・誤PINでPIN_INVALID＋remainingAttempts（直後に正PINで失敗回数を戻す）。ブラウザ: verifyPin の通信失敗（COMMUNICATION）・PIN非漏洩。 |
 | 93.1::run_test | 93.1 | SupabaseAdminCommandGateway.verifyPin | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts（28件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: 同 *.browser.test.ts 13件（実Chrome・接続を受け付けないホスト）で10メソッドとも COMMUNICATION を例外なしで返し、PIN・ログ非漏洩を確認。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
@@ -711,6 +714,7 @@
 | 93.10::run_test | 93.10 | SupabaseAdminCommandGateway.assignRestPlayer | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts（28件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: 同 *.browser.test.ts 13件（実Chrome・接続を受け付けないホスト）で10メソッドとも COMMUNICATION を例外なしで返し、PIN・ログ非漏洩を確認。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
 | 93.10::spec_review | 93.10 | SupabaseAdminCommandGateway.assignRestPlayer | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 対応RPC=admin_assign_rest_player。引数・結果変換・失敗分類がobject-design-admin-page-infrastructure.mdの表と一致。ログは翻訳器とDEBUGのみ（二重計上なし。設計同期済み）。 |
 | 93.10::quality_review | 93.10 | SupabaseAdminCommandGateway.assignRestPlayer | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 try範囲はrpc実行のみ。PINをログ・結果に出さない。 |
+| 93::parent_check | 93 | SupabaseAdminCommandGateway | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。ポート10メソッドとRPC対応表・引数名（rpc_admin.sql の10関数のシグネチャと一致）、AbortSignal.timeout(requestTimeoutMs)、try は rpc 実行のみ、error→translator→COMMUNICATION/TIMEOUT/SERVICE_UNAVAILABLE/UNEXPECTED、リトライなし、PINは引数のみを照合。通信失敗は browser 13件で確認、成功・拒否は統合28件（実行保留）。 |
 | 94.1::implement | 94.1 | AdminSession.restore | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/admin-session.ts restore: 保存済みPINがあればLoggedIn（メモリにも保持）、なければLoggedOut。 |
 | 94.1::write_test | 94.1 | AdminSession.restore | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | admin-session.browser.test.ts（36件）: 未保存・保存済みからの復元・requirePin。統合（admin-session.integration.test.ts 6件）: 実RPCでの遷移。 |
 | 94.1::run_test | 94.1 | AdminSession.restore | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/admin-session.integration.test.ts（6件）は試験用Supabaseの実RPC（正PIN・誤PIN・5回連続失敗のロックと60秒後の復帰）が必要で、社内プロキシのため実行見送り。実行できた範囲: admin-session.browser.test.ts 36件＋pin-format.test.ts 16件（実Chrome・実sessionStorage・実の通信失敗）はパス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
@@ -761,11 +765,13 @@
 | 94.10::run_test | 94.10 | AdminSession.model | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/admin-session.integration.test.ts（6件）は試験用Supabaseの実RPC（正PIN・誤PIN・5回連続失敗のロックと60秒後の復帰）が必要で、社内プロキシのため実行見送り。実行できた範囲: admin-session.browser.test.ts 36件＋pin-format.test.ts 16件（実Chrome・実sessionStorage・実の通信失敗）はパス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
 | 94.10::spec_review | 94.10 | AdminSession.model | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 設計との差分（ロック中のRPC省略・二重login共有・例外時の復帰・PIN_NOT_SETの扱い）は設計同期済み。 |
 | 94.10::quality_review | 94.10 | AdminSession.model | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 PINはログ・例外に出さない（テストで確認）。verifyのtry範囲はゲートウェイ呼び出しのみ。 |
+| 94::parent_check | 94 | AdminSession | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。restore・login・logout・requirePin・onPinRejected・onLocked・tick・remainingLockSeconds・subscribe・model の10メソッド、AdminSessionModel の4項目、LoginOutcome 5種、状態遷移表、PIN形式（8〜64文字・制御文字なし）、メモリ上のPIN保持、PIN非ログを照合（browser 36件・統合6件は保留）。設計同期#1〜#3と一致。 |
 | 95.1::implement | 95.1 | AuthorizedCommandExecutor.run | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/authorized-command-executor.ts run: requirePinでPINを渡しoperationを実行。ok→値、ok:false→13コードをAdminOperationErrorへ分類（PIN_INVALID→onPinRejected、LOCKED→onLocked(now+秒)）。通信系の連続3回でserviceSuspected、サーバー応答で連続数リセット。operationの例外はUnexpected（cause保持）、AdminOperationErrorは素通し。 |
 | 95.1::write_test | 95.1 | AuthorizedCommandExecutor.run | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | authorized-command-executor.browser.test.ts（34件・実AdminSession・実sessionStorage）: 成功・未ログイン・13コードの分類・issues/残回数の伝達・セッション反映・連続失敗の数え方5種・例外の包み・PIN非漏洩。統合: 実RPC（authorized-command-executor.integration.test.ts 6件、integration.browser.test.ts 2件）。 |
 | 95.1::run_test | 95.1 | AuthorizedCommandExecutor.run | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | 統合試験（Node 6件・ブラウザ 2件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: browser 34件パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
 | 95.1::spec_review | 95.1 | AuthorizedCommandExecutor.run | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 コンストラクタの時計引数・連続失敗の数え方は設計同期済み。 |
 | 95.1::quality_review | 95.1 | AuthorizedCommandExecutor.run | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 中間層のERRORログ＋throwは設計書（副作用: ERRORログ（コードのみ））に明記のため受容。ログにPINなし（テストで確認）。 |
+| 95::parent_check | 95 | AuthorizedCommandExecutor | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。run（唯一の公開メソッド）、分類表13コード、PinRejected→onPinRejected・Locked→onLocked（解除時刻=now+retryAfterSeconds、既定60秒）、通信系の連続失敗3回以上で serviceSuspected、operation の例外→Unexpected、ERRORログはコードのみを照合（browser 34件・統合8件は保留）。設計同期#4と一致。 |
 | 96.1::implement | 96.1 | AdminWorkspace.start | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/admin-workspace.ts start: 変更通知の購読を始め現在イベントを初回取得。開始済みなら止めてやり直す。接続前・切断の間はポーリング。 |
 | 96.1::write_test | 96.1 | AdminWorkspace.start | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | admin-workspace.browser.test.ts（17件）: 初回失敗でLoading→Error(Communication)・ログ1回・2回開始・ポーリング継続。統合: 実取得・実Realtime（9件）。 |
 | 96.1::run_test | 96.1 | AdminWorkspace.start | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/admin-workspace.integration.test.ts（9件）は試験用Supabaseの実取得・実Realtimeが必要で、社内プロキシのため実行見送り。実行できた範囲: admin-workspace.browser.test.ts 17件＋admin-workspace-fetch.test.ts 5件＋admin-workspace-model.test.ts 5件はパス（実Chrome・実の通信失敗）。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
@@ -796,6 +802,7 @@
 | 96.6::run_test | 96.6 | AdminWorkspace.model | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/admin-workspace.integration.test.ts（9件）は試験用Supabaseの実取得・実Realtimeが必要で、社内プロキシのため実行見送り。実行できた範囲: admin-workspace.browser.test.ts 17件＋admin-workspace-fetch.test.ts 5件＋admin-workspace-model.test.ts 5件はパス（実Chrome・実の通信失敗）。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
 | 96.6::spec_review | 96.6 | AdminWorkspace.model | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 ポーリングを「Connectedでない間」とした点・時計引数・ファイル分割（model/fetch）は設計同期済み。 |
 | 96.6::quality_review | 96.6 | AdminWorkspace.model | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 約200行以内（型・取得変換を分離）。取得失敗はERRORログ1回＋Error状態（二重計上なし）。 |
+| 96::parent_check | 96 | AdminWorkspace | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。start・stop・openEvent・reload・subscribe・model、WorkspaceModel の8項目、再取得の契機（ChangeSignal・Connected でない間のポーリング30秒・reload）、直列取得と要求の畳み込み、世代による古い結果の破棄、例外を出さず error で表すことを照合（unit 10件・browser 17件・統合9件は保留）。「自分の操作の直後の reload」はフェーズ6の各サービスが呼ぶ（本クラスは reload を提供）。 |
 | 98.1::implement | 98.1 | UndoRegistry.register | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/undo/undo-registry.ts register: 操作と期限（now+ttlMs）を保持。既存は置換。 |
 | 98.1::write_test | 98.1 | UndoRegistry.register | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/undo/undo-registry.test.ts（16件）: 期限の保持・置換・ttl0。 |
 | 98.1::run_test | 98.1 | UndoRegistry.register | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/application/admin: undo-registry 16件パス。 |
@@ -816,226 +823,230 @@
 | 98.4::run_test | 98.4 | UndoRegistry.clear | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | undo-registry 16件パス（同一ラン）。 |
 | 98.4::spec_review | 98.4 | UndoRegistry.clear | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 |
 | 98.4::quality_review | 98.4 | UndoRegistry.clear | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 |
+| 98::parent_check | 98 | UndoRegistry | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。register・pending・undoLast・clear、1件のみ保持・置換、期限（now+ttlMs、ちょうど期限で失効）、undo失敗時は保持して例外を伝える、二重呼び出しは Nothing（設計同期#7）を照合（unit 16件）。 |
 | 99.1::implement | 99.1 | RestoreRoundOperation.undo | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/undo/restore-round-operation.ts undo: executor.run→gateway.setCurrentRound(切替前ラウンド)。label=ラウンド切替・ttl=5000ms。 |
 | 99.1::write_test | 99.1 | RestoreRoundOperation.undo | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | restore-operations.browser.test.ts（9件）: 仕様値・未ログイン→NotLoggedIn・通信失敗→Communication（ログイン維持・PIN非漏洩）・レジストリ組み合わせ（失敗後も期限内は再試行）。統合: restore-round-operation.integration.test.ts（5件）。 |
 | 99.1::run_test | 99.1 | RestoreRoundOperation.undo | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/undo/restore-round-operation.integration.test.ts（5件）は試験用Supabaseの実RPC（取り消しの復元）が必要で、社内プロキシのため実行見送り。実行できた範囲: restore-operations.browser.test.ts 9件（実AdminSession・実の通信失敗・UndoRegistryとの組み合わせ）はパス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
 | 99.1::spec_review | 99.1 | RestoreRoundOperation.undo | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 |
 | 99.1::quality_review | 99.1 | RestoreRoundOperation.undo | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 |
+| 99::parent_check | 99 | RestoreRoundOperation | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。保持情報（eventId・切替前の CurrentRound）、label=ラウンド切替・ttl 5000ms、undo=executor.run(gateway.setCurrentRound) を照合（browser 9件（3操作共通の restore-operations.browser.test.ts）・統合5件は保留）。 |
 | 100.1::implement | 100.1 | RestoreSlotNameOperation.undo | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/undo/restore-slot-name-operation.ts undo: executor.run→gateway.renameSlot(元の名前)（後勝ち）。label=枠のOPEN化・ttl=5000ms。 |
 | 100.1::write_test | 100.1 | RestoreSlotNameOperation.undo | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | restore-operations.browser.test.ts（9件）: 仕様値・未ログイン・通信失敗。統合: restore-slot-name-operation.integration.test.ts（4件・後勝ち・NOT_FOUND→Conflict・5秒で期限切れ）。 |
 | 100.1::run_test | 100.1 | RestoreSlotNameOperation.undo | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/undo/restore-slot-name-operation.integration.test.ts（4件）は試験用Supabaseの実RPC（取り消しの復元）が必要で、社内プロキシのため実行見送り。実行できた範囲: restore-operations.browser.test.ts 9件（実AdminSession・実の通信失敗・UndoRegistryとの組み合わせ）はパス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
 | 100.1::spec_review | 100.1 | RestoreSlotNameOperation.undo | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 |
 | 100.1::quality_review | 100.1 | RestoreSlotNameOperation.undo | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 |
+| 100::parent_check | 100 | RestoreSlotNameOperation | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。保持情報（eventId・SlotRef・元の PlayerName）、label=枠のOPEN化・ttl 5000ms、undo=executor.run(gateway.renameSlot) を照合（browser 9件（3操作共通の restore-operations.browser.test.ts）・統合4件は保留）。 |
 | 101.1::implement | 101.1 | RestoreMatchTableOperation.undo | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/undo/restore-match-table-operation.ts undo: executor.run→gateway.replaceMatchTable(上書き前の試合表)（冪等）。label=試合表の取込・ttl=10000ms。 |
 | 101.1::write_test | 101.1 | RestoreMatchTableOperation.undo | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | restore-operations.browser.test.ts（9件）: 仕様値・未ログイン・通信失敗・ログアウト後のundo失敗とclear。統合: restore-match-table-operation.integration.test.ts（4件・完全復元・現在ラウンドのリセット後・冪等・10秒で期限切れ）。 |
 | 101.1::run_test | 101.1 | RestoreMatchTableOperation.undo | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/undo/restore-match-table-operation.integration.test.ts（4件）は試験用Supabaseの実RPC（取り消しの復元）が必要で、社内プロキシのため実行見送り。実行できた範囲: restore-operations.browser.test.ts 9件（実AdminSession・実の通信失敗・UndoRegistryとの組み合わせ）はパス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-013）。 |
 | 101.1::spec_review | 101.1 | RestoreMatchTableOperation.undo | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。 |
 | 101.1::quality_review | 101.1 | RestoreMatchTableOperation.undo | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。 |
-| 106.1::implement | 106.1 | ImportTextDecoder.decode | 実装 | ⬜ todo | — | — |
-| 106.1::write_test | 106.1 | ImportTextDecoder.decode | テスト実装 | ⬜ todo | — | — |
-| 106.1::run_test | 106.1 | ImportTextDecoder.decode | テスト実行 | ⬜ todo | — | — |
-| 106.1::spec_review | 106.1 | ImportTextDecoder.decode | 設計準拠レビュー | ⬜ todo | — | — |
-| 106.1::quality_review | 106.1 | ImportTextDecoder.decode | コード品質レビュー | ⬜ todo | — | — |
-| 107.1::implement | 107.1 | ImportHeaderResolver.resolve | 実装 | ⬜ todo | — | — |
-| 107.1::write_test | 107.1 | ImportHeaderResolver.resolve | テスト実装 | ⬜ todo | — | — |
-| 107.1::run_test | 107.1 | ImportHeaderResolver.resolve | テスト実行 | ⬜ todo | — | — |
-| 107.1::spec_review | 107.1 | ImportHeaderResolver.resolve | 設計準拠レビュー | ⬜ todo | — | — |
-| 107.1::quality_review | 107.1 | ImportHeaderResolver.resolve | コード品質レビュー | ⬜ todo | — | — |
-| 108.1::implement | 108.1 | SheetJsMatchTableFileParser.parse | 実装 | ⬜ todo | — | — |
-| 108.1::write_test | 108.1 | SheetJsMatchTableFileParser.parse | テスト実装 | ⬜ todo | — | — |
-| 108.1::run_test | 108.1 | SheetJsMatchTableFileParser.parse | テスト実行 | ⬜ todo | — | — |
-| 108.1::spec_review | 108.1 | SheetJsMatchTableFileParser.parse | 設計準拠レビュー | ⬜ todo | — | — |
-| 108.1::quality_review | 108.1 | SheetJsMatchTableFileParser.parse | コード品質レビュー | ⬜ todo | — | — |
-| 109.1::implement | 109.1 | MatchTableImportService.analyze | 実装 | ⬜ todo | — | — |
-| 109.1::write_test | 109.1 | MatchTableImportService.analyze | テスト実装 | ⬜ todo | — | — |
-| 109.1::run_test | 109.1 | MatchTableImportService.analyze | テスト実行 | ⬜ todo | — | — |
-| 109.1::spec_review | 109.1 | MatchTableImportService.analyze | 設計準拠レビュー | ⬜ todo | — | — |
-| 109.1::quality_review | 109.1 | MatchTableImportService.analyze | コード品質レビュー | ⬜ todo | — | — |
-| 109.2::implement | 109.2 | MatchTableImportService.commit | 実装 | ⬜ todo | — | — |
-| 109.2::write_test | 109.2 | MatchTableImportService.commit | テスト実装 | ⬜ todo | — | — |
-| 109.2::run_test | 109.2 | MatchTableImportService.commit | テスト実行 | ⬜ todo | — | — |
-| 109.2::spec_review | 109.2 | MatchTableImportService.commit | 設計準拠レビュー | ⬜ todo | — | — |
-| 109.2::quality_review | 109.2 | MatchTableImportService.commit | コード品質レビュー | ⬜ todo | — | — |
-| 110.1::implement | 110.1 | MatchTableEditService.renameSlot | 実装 | ⬜ todo | — | — |
-| 110.1::write_test | 110.1 | MatchTableEditService.renameSlot | テスト実装 | ⬜ todo | — | — |
-| 110.1::run_test | 110.1 | MatchTableEditService.renameSlot | テスト実行 | ⬜ todo | — | — |
-| 110.1::spec_review | 110.1 | MatchTableEditService.renameSlot | 設計準拠レビュー | ⬜ todo | — | — |
-| 110.1::quality_review | 110.1 | MatchTableEditService.renameSlot | コード品質レビュー | ⬜ todo | — | — |
-| 110.2::implement | 110.2 | MatchTableEditService.openSlot | 実装 | ⬜ todo | — | — |
-| 110.2::write_test | 110.2 | MatchTableEditService.openSlot | テスト実装 | ⬜ todo | — | — |
-| 110.2::run_test | 110.2 | MatchTableEditService.openSlot | テスト実行 | ⬜ todo | — | — |
-| 110.2::spec_review | 110.2 | MatchTableEditService.openSlot | 設計準拠レビュー | ⬜ todo | — | — |
-| 110.2::quality_review | 110.2 | MatchTableEditService.openSlot | コード品質レビュー | ⬜ todo | — | — |
-| 110.3::implement | 110.3 | MatchTableEditService.assignRestPlayer | 実装 | ⬜ todo | — | — |
-| 110.3::write_test | 110.3 | MatchTableEditService.assignRestPlayer | テスト実装 | ⬜ todo | — | — |
-| 110.3::run_test | 110.3 | MatchTableEditService.assignRestPlayer | テスト実行 | ⬜ todo | — | — |
-| 110.3::spec_review | 110.3 | MatchTableEditService.assignRestPlayer | 設計準拠レビュー | ⬜ todo | — | — |
-| 110.3::quality_review | 110.3 | MatchTableEditService.assignRestPlayer | コード品質レビュー | ⬜ todo | — | — |
-| 110.4::implement | 110.4 | MatchTableEditService.restPlayersOf | 実装 | ⬜ todo | — | — |
-| 110.4::write_test | 110.4 | MatchTableEditService.restPlayersOf | テスト実装 | ⬜ todo | — | — |
-| 110.4::run_test | 110.4 | MatchTableEditService.restPlayersOf | テスト実行 | ⬜ todo | — | — |
-| 110.4::spec_review | 110.4 | MatchTableEditService.restPlayersOf | 設計準拠レビュー | ⬜ todo | — | — |
-| 110.4::quality_review | 110.4 | MatchTableEditService.restPlayersOf | コード品質レビュー | ⬜ todo | — | — |
-| 111.1::implement | 111.1 | RoundSwitchService.next | 実装 | ⬜ todo | — | — |
-| 111.1::write_test | 111.1 | RoundSwitchService.next | テスト実装 | ⬜ todo | — | — |
-| 111.1::run_test | 111.1 | RoundSwitchService.next | テスト実行 | ⬜ todo | — | — |
-| 111.1::spec_review | 111.1 | RoundSwitchService.next | 設計準拠レビュー | ⬜ todo | — | — |
-| 111.1::quality_review | 111.1 | RoundSwitchService.next | コード品質レビュー | ⬜ todo | — | — |
-| 111.2::implement | 111.2 | RoundSwitchService.previous | 実装 | ⬜ todo | — | — |
-| 111.2::write_test | 111.2 | RoundSwitchService.previous | テスト実装 | ⬜ todo | — | — |
-| 111.2::run_test | 111.2 | RoundSwitchService.previous | テスト実行 | ⬜ todo | — | — |
-| 111.2::spec_review | 111.2 | RoundSwitchService.previous | 設計準拠レビュー | ⬜ todo | — | — |
-| 111.2::quality_review | 111.2 | RoundSwitchService.previous | コード品質レビュー | ⬜ todo | — | — |
-| 111.3::implement | 111.3 | RoundSwitchService.jumpTo | 実装 | ⬜ todo | — | — |
-| 111.3::write_test | 111.3 | RoundSwitchService.jumpTo | テスト実装 | ⬜ todo | — | — |
-| 111.3::run_test | 111.3 | RoundSwitchService.jumpTo | テスト実行 | ⬜ todo | — | — |
-| 111.3::spec_review | 111.3 | RoundSwitchService.jumpTo | 設計準拠レビュー | ⬜ todo | — | — |
-| 111.3::quality_review | 111.3 | RoundSwitchService.jumpTo | コード品質レビュー | ⬜ todo | — | — |
-| 112.1::implement | 112.1 | EventAdminService.createEvent | 実装 | ⬜ todo | — | — |
-| 112.1::write_test | 112.1 | EventAdminService.createEvent | テスト実装 | ⬜ todo | — | — |
-| 112.1::run_test | 112.1 | EventAdminService.createEvent | テスト実行 | ⬜ todo | — | — |
-| 112.1::spec_review | 112.1 | EventAdminService.createEvent | 設計準拠レビュー | ⬜ todo | — | — |
-| 112.1::quality_review | 112.1 | EventAdminService.createEvent | コード品質レビュー | ⬜ todo | — | — |
-| 112.2::implement | 112.2 | EventAdminService.setCurrentEvent | 実装 | ⬜ todo | — | — |
-| 112.2::write_test | 112.2 | EventAdminService.setCurrentEvent | テスト実装 | ⬜ todo | — | — |
-| 112.2::run_test | 112.2 | EventAdminService.setCurrentEvent | テスト実行 | ⬜ todo | — | — |
-| 112.2::spec_review | 112.2 | EventAdminService.setCurrentEvent | 設計準拠レビュー | ⬜ todo | — | — |
-| 112.2::quality_review | 112.2 | EventAdminService.setCurrentEvent | コード品質レビュー | ⬜ todo | — | — |
-| 112.3::implement | 112.3 | EventAdminService.saveSettings | 実装 | ⬜ todo | — | — |
-| 112.3::write_test | 112.3 | EventAdminService.saveSettings | テスト実装 | ⬜ todo | — | — |
-| 112.3::run_test | 112.3 | EventAdminService.saveSettings | テスト実行 | ⬜ todo | — | — |
-| 112.3::spec_review | 112.3 | EventAdminService.saveSettings | 設計準拠レビュー | ⬜ todo | — | — |
-| 112.3::quality_review | 112.3 | EventAdminService.saveSettings | コード品質レビュー | ⬜ todo | — | — |
-| 112.4::implement | 112.4 | EventAdminService.saveRoster | 実装 | ⬜ todo | — | — |
-| 112.4::write_test | 112.4 | EventAdminService.saveRoster | テスト実装 | ⬜ todo | — | — |
-| 112.4::run_test | 112.4 | EventAdminService.saveRoster | テスト実行 | ⬜ todo | — | — |
-| 112.4::spec_review | 112.4 | EventAdminService.saveRoster | 設計準拠レビュー | ⬜ todo | — | — |
-| 112.4::quality_review | 112.4 | EventAdminService.saveRoster | コード品質レビュー | ⬜ todo | — | — |
-| 112.5::implement | 112.5 | EventAdminService.previewSchedule | 実装 | ⬜ todo | — | — |
-| 112.5::write_test | 112.5 | EventAdminService.previewSchedule | テスト実装 | ⬜ todo | — | — |
-| 112.5::run_test | 112.5 | EventAdminService.previewSchedule | テスト実行 | ⬜ todo | — | — |
-| 112.5::spec_review | 112.5 | EventAdminService.previewSchedule | 設計準拠レビュー | ⬜ todo | — | — |
-| 112.5::quality_review | 112.5 | EventAdminService.previewSchedule | コード品質レビュー | ⬜ todo | — | — |
-| 112.6::implement | 112.6 | EventAdminService.listEvents | 実装 | ⬜ todo | — | — |
-| 112.6::write_test | 112.6 | EventAdminService.listEvents | テスト実装 | ⬜ todo | — | — |
-| 112.6::run_test | 112.6 | EventAdminService.listEvents | テスト実行 | ⬜ todo | — | — |
-| 112.6::spec_review | 112.6 | EventAdminService.listEvents | 設計準拠レビュー | ⬜ todo | — | — |
-| 112.6::quality_review | 112.6 | EventAdminService.listEvents | コード品質レビュー | ⬜ todo | — | — |
-| 112.7::implement | 112.7 | EventAdminService.loadForReview | 実装 | ⬜ todo | — | — |
-| 112.7::write_test | 112.7 | EventAdminService.loadForReview | テスト実装 | ⬜ todo | — | — |
-| 112.7::run_test | 112.7 | EventAdminService.loadForReview | テスト実行 | ⬜ todo | — | — |
-| 112.7::spec_review | 112.7 | EventAdminService.loadForReview | 設計準拠レビュー | ⬜ todo | — | — |
-| 112.7::quality_review | 112.7 | EventAdminService.loadForReview | コード品質レビュー | ⬜ todo | — | — |
-| 114::implement | 114 | h（安全な要素生成・運営側） | 実装 | ⬜ todo | — | — |
-| 114::write_test | 114 | h（安全な要素生成・運営側） | テスト実装 | ⬜ todo | — | — |
-| 114::run_test | 114 | h（安全な要素生成・運営側） | テスト実行 | ⬜ todo | — | — |
-| 114::spec_review | 114 | h（安全な要素生成・運営側） | 設計準拠レビュー | ⬜ todo | — | — |
-| 114::quality_review | 114 | h（安全な要素生成・運営側） | コード品質レビュー | ⬜ todo | — | — |
-| 115::implement | 115 | parseAdminHash | 実装 | ⬜ todo | — | — |
-| 115::write_test | 115 | parseAdminHash | テスト実装 | ⬜ todo | — | — |
-| 115::run_test | 115 | parseAdminHash | テスト実行 | ⬜ todo | — | — |
-| 115::spec_review | 115 | parseAdminHash | 設計準拠レビュー | ⬜ todo | — | — |
-| 115::quality_review | 115 | parseAdminHash | コード品質レビュー | ⬜ todo | — | — |
-| 116.1::implement | 116.1 | messageOfOperationError | 実装 | ⬜ todo | — | — |
-| 116.1::write_test | 116.1 | messageOfOperationError | テスト実装 | ⬜ todo | — | — |
-| 116.1::run_test | 116.1 | messageOfOperationError | テスト実行 | ⬜ todo | — | — |
-| 116.1::spec_review | 116.1 | messageOfOperationError | 設計準拠レビュー | ⬜ todo | — | — |
-| 116.1::quality_review | 116.1 | messageOfOperationError | コード品質レビュー | ⬜ todo | — | — |
-| 116.2::implement | 116.2 | messageOfIssue | 実装 | ⬜ todo | — | — |
-| 116.2::write_test | 116.2 | messageOfIssue | テスト実装 | ⬜ todo | — | — |
-| 116.2::run_test | 116.2 | messageOfIssue | テスト実行 | ⬜ todo | — | — |
-| 116.2::spec_review | 116.2 | messageOfIssue | 設計準拠レビュー | ⬜ todo | — | — |
-| 116.2::quality_review | 116.2 | messageOfIssue | コード品質レビュー | ⬜ todo | — | — |
-| 116.3::implement | 116.3 | messageOfImportIssue | 実装 | ⬜ todo | — | — |
-| 116.3::write_test | 116.3 | messageOfImportIssue | テスト実装 | ⬜ todo | — | — |
-| 116.3::run_test | 116.3 | messageOfImportIssue | テスト実行 | ⬜ todo | — | — |
-| 116.3::spec_review | 116.3 | messageOfImportIssue | 設計準拠レビュー | ⬜ todo | — | — |
-| 116.3::quality_review | 116.3 | messageOfImportIssue | コード品質レビュー | ⬜ todo | — | — |
-| 117::implement | 117 | describeLogin | 実装 | ⬜ todo | — | — |
-| 117::write_test | 117 | describeLogin | テスト実装 | ⬜ todo | — | — |
-| 117::run_test | 117 | describeLogin | テスト実行 | ⬜ todo | — | — |
-| 117::spec_review | 117 | describeLogin | 設計準拠レビュー | ⬜ todo | — | — |
-| 117::quality_review | 117 | describeLogin | コード品質レビュー | ⬜ todo | — | — |
-| 118.1::implement | 118.1 | isSettingsDirty | 実装 | ⬜ todo | — | — |
-| 118.1::write_test | 118.1 | isSettingsDirty | テスト実装 | ⬜ todo | — | — |
-| 118.1::run_test | 118.1 | isSettingsDirty | テスト実行 | ⬜ todo | — | — |
-| 118.1::spec_review | 118.1 | isSettingsDirty | 設計準拠レビュー | ⬜ todo | — | — |
-| 118.1::quality_review | 118.1 | isSettingsDirty | コード品質レビュー | ⬜ todo | — | — |
-| 118.2::implement | 118.2 | splitRosterText | 実装 | ⬜ todo | — | — |
-| 118.2::write_test | 118.2 | splitRosterText | テスト実装 | ⬜ todo | — | — |
-| 118.2::run_test | 118.2 | splitRosterText | テスト実行 | ⬜ todo | — | — |
-| 118.2::spec_review | 118.2 | splitRosterText | 設計準拠レビュー | ⬜ todo | — | — |
-| 118.2::quality_review | 118.2 | splitRosterText | コード品質レビュー | ⬜ todo | — | — |
-| 119::implement | 119 | buildTemplateCsv | 実装 | ⬜ todo | — | — |
-| 119::write_test | 119 | buildTemplateCsv | テスト実装 | ⬜ todo | — | — |
-| 119::run_test | 119 | buildTemplateCsv | テスト実行 | ⬜ todo | — | — |
-| 119::spec_review | 119 | buildTemplateCsv | 設計準拠レビュー | ⬜ todo | — | — |
-| 119::quality_review | 119 | buildTemplateCsv | コード品質レビュー | ⬜ todo | — | — |
-| 120::implement | 120 | buildPublicViewerUrl | 実装 | ⬜ todo | — | — |
-| 120::write_test | 120 | buildPublicViewerUrl | テスト実装 | ⬜ todo | — | — |
-| 120::run_test | 120 | buildPublicViewerUrl | テスト実行 | ⬜ todo | — | — |
-| 120::spec_review | 120 | buildPublicViewerUrl | 設計準拠レビュー | ⬜ todo | — | — |
-| 120::quality_review | 120 | buildPublicViewerUrl | コード品質レビュー | ⬜ todo | — | — |
-| 121::implement | 121 | renderQrCode（qrcode 動的import） | 実装 | ⬜ todo | — | — |
-| 121::write_test | 121 | renderQrCode（qrcode 動的import） | テスト実装 | ⬜ todo | — | — |
-| 121::run_test | 121 | renderQrCode（qrcode 動的import） | テスト実行 | ⬜ todo | — | — |
-| 121::spec_review | 121 | renderQrCode（qrcode 動的import） | 設計準拠レビュー | ⬜ todo | — | — |
-| 121::quality_review | 121 | renderQrCode（qrcode 動的import） | コード品質レビュー | ⬜ todo | — | — |
-| 122.1::implement | 122.1 | renderAdminApp | 実装 | ⬜ todo | — | — |
-| 122.1::write_test | 122.1 | renderAdminApp | テスト実装 | ⬜ todo | — | — |
-| 122.1::run_test | 122.1 | renderAdminApp | テスト実行 | ⬜ todo | — | — |
-| 122.1::spec_review | 122.1 | renderAdminApp | 設計準拠レビュー | ⬜ todo | — | — |
-| 122.1::quality_review | 122.1 | renderAdminApp | コード品質レビュー | ⬜ todo | — | — |
-| 122.2::implement | 122.2 | renderUndoToast | 実装 | ⬜ todo | — | — |
-| 122.2::write_test | 122.2 | renderUndoToast | テスト実装 | ⬜ todo | — | — |
-| 122.2::run_test | 122.2 | renderUndoToast | テスト実行 | ⬜ todo | — | — |
-| 122.2::spec_review | 122.2 | renderUndoToast | 設計準拠レビュー | ⬜ todo | — | — |
-| 122.2::quality_review | 122.2 | renderUndoToast | コード品質レビュー | ⬜ todo | — | — |
-| 123::implement | 123 | renderLogin（A-LOGIN） | 実装 | ⬜ todo | — | — |
-| 123::write_test | 123 | renderLogin（A-LOGIN） | テスト実装 | ⬜ todo | — | — |
-| 123::run_test | 123 | renderLogin（A-LOGIN） | テスト実行 | ⬜ todo | — | — |
-| 123::spec_review | 123 | renderLogin（A-LOGIN） | 設計準拠レビュー | ⬜ todo | — | — |
-| 123::quality_review | 123 | renderLogin（A-LOGIN） | コード品質レビュー | ⬜ todo | — | — |
-| 124::implement | 124 | renderProgress（A-PROGRESS） | 実装 | ⬜ todo | — | — |
-| 124::write_test | 124 | renderProgress（A-PROGRESS） | テスト実装 | ⬜ todo | — | — |
-| 124::run_test | 124 | renderProgress（A-PROGRESS） | テスト実行 | ⬜ todo | — | — |
-| 124::spec_review | 124 | renderProgress（A-PROGRESS） | 設計準拠レビュー | ⬜ todo | — | — |
-| 124::quality_review | 124 | renderProgress（A-PROGRESS） | コード品質レビュー | ⬜ todo | — | — |
-| 125::implement | 125 | renderEdit（A-EDIT） | 実装 | ⬜ todo | — | — |
-| 125::write_test | 125 | renderEdit（A-EDIT） | テスト実装 | ⬜ todo | — | — |
-| 125::run_test | 125 | renderEdit（A-EDIT） | テスト実行 | ⬜ todo | — | — |
-| 125::spec_review | 125 | renderEdit（A-EDIT） | 設計準拠レビュー | ⬜ todo | — | — |
-| 125::quality_review | 125 | renderEdit（A-EDIT） | コード品質レビュー | ⬜ todo | — | — |
-| 126::implement | 126 | renderImport（A-IMPORT） | 実装 | ⬜ todo | — | — |
-| 126::write_test | 126 | renderImport（A-IMPORT） | テスト実装 | ⬜ todo | — | — |
-| 126::run_test | 126 | renderImport（A-IMPORT） | テスト実行 | ⬜ todo | — | — |
-| 126::spec_review | 126 | renderImport（A-IMPORT） | 設計準拠レビュー | ⬜ todo | — | — |
-| 126::quality_review | 126 | renderImport（A-IMPORT） | コード品質レビュー | ⬜ todo | — | — |
-| 127::implement | 127 | renderSettings（A-SETTINGS） | 実装 | ⬜ todo | — | — |
-| 127::write_test | 127 | renderSettings（A-SETTINGS） | テスト実装 | ⬜ todo | — | — |
-| 127::run_test | 127 | renderSettings（A-SETTINGS） | テスト実行 | ⬜ todo | — | — |
-| 127::spec_review | 127 | renderSettings（A-SETTINGS） | 設計準拠レビュー | ⬜ todo | — | — |
-| 127::quality_review | 127 | renderSettings（A-SETTINGS） | コード品質レビュー | ⬜ todo | — | — |
-| 128::implement | 128 | renderShare（A-SHARE） | 実装 | ⬜ todo | — | — |
-| 128::write_test | 128 | renderShare（A-SHARE） | テスト実装 | ⬜ todo | — | — |
-| 128::run_test | 128 | renderShare（A-SHARE） | テスト実行 | ⬜ todo | — | — |
-| 128::spec_review | 128 | renderShare（A-SHARE） | 設計準拠レビュー | ⬜ todo | — | — |
-| 128::quality_review | 128 | renderShare（A-SHARE） | コード品質レビュー | ⬜ todo | — | — |
-| 129::implement | 129 | renderEvents（A-EVENTS） | 実装 | ⬜ todo | — | — |
-| 129::write_test | 129 | renderEvents（A-EVENTS） | テスト実装 | ⬜ todo | — | — |
-| 129::run_test | 129 | renderEvents（A-EVENTS） | テスト実行 | ⬜ todo | — | — |
-| 129::spec_review | 129 | renderEvents（A-EVENTS） | 設計準拠レビュー | ⬜ todo | — | — |
-| 129::quality_review | 129 | renderEvents（A-EVENTS） | コード品質レビュー | ⬜ todo | — | — |
-| 130::implement | 130 | renderDialog（DLG-1〜DLG-8） | 実装 | ⬜ todo | — | — |
-| 130::write_test | 130 | renderDialog（DLG-1〜DLG-8） | テスト実装 | ⬜ todo | — | — |
-| 130::run_test | 130 | renderDialog（DLG-1〜DLG-8） | テスト実行 | ⬜ todo | — | — |
-| 130::spec_review | 130 | renderDialog（DLG-1〜DLG-8） | 設計準拠レビュー | ⬜ todo | — | — |
-| 130::quality_review | 130 | renderDialog（DLG-1〜DLG-8） | コード品質レビュー | ⬜ todo | — | — |
-| 131::implement | 131 | bindAdminHandlers | 実装 | ⬜ todo | — | — |
-| 131::write_test | 131 | bindAdminHandlers | テスト実装 | ⬜ todo | — | — |
-| 131::run_test | 131 | bindAdminHandlers | テスト実行 | ⬜ todo | — | — |
-| 131::spec_review | 131 | bindAdminHandlers | 設計準拠レビュー | ⬜ todo | — | — |
-| 131::quality_review | 131 | bindAdminHandlers | コード品質レビュー | ⬜ todo | — | — |
+| 101::parent_check | 101 | RestoreMatchTableOperation | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし（0件。2026-12-02）。保持情報（eventId・上書き前の MatchTable）、label=試合表の取込・ttl 10000ms、undo=executor.run(gateway.replaceMatchTable) を照合（browser 9件（3操作共通の restore-operations.browser.test.ts）・統合4件は保留）。 |
+| 106.1::implement | 106.1 | ImportTextDecoder.decode | 実装 | ✅ done | micro-impl-agent代行(implement) | src/infrastructure/admin/import-text-decoder.ts decode: UTF-8（fatal・BOM除去）→不正ならShift_JIS（TextDecoder shift_jis）。U+FFFDを含めばnull。例外は捕捉してnull。型 DecodedText/TextEncodingName を追加（設計同期済み）。 |
+| 106.1::write_test | 106.1 | ImportTextDecoder.decode | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/infrastructure/admin/import-text-decoder.test.ts（9件・Node）: 実ファイル（UTF-8 BOM付き・Shift_JIS）・BOMなし・ASCII・空・両方不正・Shift_JIS先頭バイトで切れた入力・U+FFFD入りUTF-8・Shift_JIS/UTF-8の同一内容。 |
+| 106.1::run_test | 106.1 | ImportTextDecoder.decode | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit（decoder 9件＋resolver 10件）全パス。 |
+| 106.1::spec_review | 106.1 | ImportTextDecoder.decode | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。decodeの手順・戻り値・例外なしを設計と照合。 |
+| 106.1::quality_review | 106.1 | ImportTextDecoder.decode | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchは TextDecoder 生成・復号のみで、想定内の失敗理由をコメントで明記（握りつぶしではなく次の文字コードへ）。 |
+| 107.1::implement | 107.1 | ImportHeaderResolver.resolve | 実装 | ✅ done | micro-impl-agent代行(implement) | src/infrastructure/admin/import-header-resolver.ts resolve: NFKC・全空白・BOM除去で照合し4列の位置を返す。重複は最初の列、順序不問、欠落は欠けた見出し（ラウンド・コート・ペア1・ペア2の順）。型 ColumnIndex/HeaderResolution（設計同期済み）。 |
+| 107.1::write_test | 107.1 | ImportHeaderResolver.resolve | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/infrastructure/admin/import-header-resolver.test.ts（10件・Node）: 標準・順序違い・全角/空白・BOM・余分な列・重複・1列欠落・複数欠落・空・似た名前の非一致。 |
+| 107.1::run_test | 107.1 | ImportHeaderResolver.resolve | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit（decoder 9件＋resolver 10件）全パス。 |
+| 107.1::spec_review | 107.1 | ImportHeaderResolver.resolve | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。照合規則（NFKC・空白除去・重複は最初・順序不問）を設計と照合。 |
+| 107.1::quality_review | 107.1 | ImportHeaderResolver.resolve | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。純粋関数・状態なし。 |
+| 108.1::implement | 108.1 | SheetJsMatchTableFileParser.parse | 実装 | ✅ done | micro-impl-agent代行(implement) | src/infrastructure/admin/sheetjs-match-table-file-parser.ts parse: サイズ→形式（拡張子・zip署名）→CSVはdecoder→SheetJS read→先頭シート→行配列→ヘッダー解決→RawMatchRow（行番号=実際の行）。全セル空行は読み飛ばし。例外なし。loadSheetJsModule（UMD対応の読込。名前空間→default→globalThis.XLSX）と SheetJsModule 型を追加。SheetJS読込方式の決定: mini UMD維持（設計同期#1）。202行（コメント含む。既存admin-session.ts 212行と同程度）。 |
+| 108.1::write_test | 108.1 | SheetJsMatchTableFileParser.parse | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/infrastructure/admin/sheetjs-match-table-file-parser.browser.test.ts（29件・実Chrome・実SheetJS）: 実ファイル3形式が同一行・大文字拡張子・内容不正CSV・Excel数値セル・空行/行番号・順序違い・引用符・先頭ゼロ・ヘッダーのみ/空・列欠落・サイズ境界・拡張子不正・偽xlsx・壊れたzip（ファイル名をログに出さない）・両方不正の文字コード・読込失敗・loadSheetJsModule 5件。Node補助 tests/support/load-sheetjs-for-node.test.ts（4件）。 |
+| 108.1::run_test | 108.1 | SheetJsMatchTableFileParser.parse | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/infrastructure/admin/sheetjs-match-table-file-parser.browser.test.ts: 29件全パス。vite dev相当（Vitestブラウザ）でUTF-8/Shift_JIS CSV・xlsxを実際に解析。本番ビルド（vite build＋preview・実Chrome）でも globalThis.XLSX から取得でき、遅延チャンク257,155バイトを確認（設計同期#1）。 |
+| 108.1::spec_review | 108.1 | SheetJsMatchTableFileParser.parse | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（blankrows:true・range:0・raw:true・空ファイルはok:true rows:[]・MISSING_COLUMNの形・loadSheetJsModule・SheetJsModule型）は実装側が正しいFAIL_DESIGNとして設計同期済み（infrastructure設計 フェーズ6 #1〜#8）。 |
+| 108.1::quality_review | 108.1 | SheetJsMatchTableFileParser.parse | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchは SheetJS 呼び出しのみ（結果の変換は外）。ERRORログ1回・ファイル名なし。1ファイル202行（コメント込み・既存と同程度）のため分割せず。 |
+| 109.1::implement | 109.1 | MatchTableImportService.analyze | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/match-table-import-service.ts analyze: parser.parse→validator.validate。解析失敗は errors のみのプレビュー（canCommit=false）。mode/existing は snapshot.matchTable から決定。 |
+| 109.1::write_test | 109.1 | MatchTableImportService.analyze | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/match-table-import-service.browser.test.ts（17件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ match-table-import-service.integration.test.ts（9件: 実パーサー・実ファイルで保存・上書き・Undo復元・競合・未ログイン・名簿外警告）。 |
+| 109.1::run_test | 109.1 | MatchTableImportService.analyze | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/match-table-import-service.integration.test.ts（9件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: match-table-import-service.browser.test.ts 17件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 109.1::spec_review | 109.1 | MatchTableImportService.analyze | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 109.1::quality_review | 109.1 | MatchTableImportService.analyze | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 109.2::implement | 109.2 | MatchTableImportService.commit | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/match-table-import-service.ts commit: canCommit・上書き確認の強制（Error）。上書き前の試合表を最新で取得（失敗は保存せず AdminOperationError）。初回取込でも他者が先に取込済み＆確認なしなら Conflict。成功後 RestoreMatchTableOperation（10秒）を登録。時計 now 引数を追加（設計同期）。 |
+| 109.2::write_test | 109.2 | MatchTableImportService.commit | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/match-table-import-service.browser.test.ts（17件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ match-table-import-service.integration.test.ts（9件: 実パーサー・実ファイルで保存・上書き・Undo復元・競合・未ログイン・名簿外警告）。 |
+| 109.2::run_test | 109.2 | MatchTableImportService.commit | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/match-table-import-service.integration.test.ts（9件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: match-table-import-service.browser.test.ts 17件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 109.2::spec_review | 109.2 | MatchTableImportService.commit | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 109.2::quality_review | 109.2 | MatchTableImportService.commit | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 110.1::implement | 110.1 | MatchTableEditService.renameSlot | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/match-table-edit-service.ts renameSlot: PlayerName.parse（Validation）→table.renameSlot で検証→gateway.renameSlot。警告は純粋関数 findRenameWarnings（NOT_IN_ROSTER・DUPLICATE_IN_ROUND）。 |
+| 110.1::write_test | 110.1 | MatchTableEditService.renameSlot | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/match-table-edit-service.browser.test.ts（23件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ match-table-edit-service.integration.test.ts（14件: 保存・警告・OPEN化とUndo・休憩者割当と競合）。 |
+| 110.1::run_test | 110.1 | MatchTableEditService.renameSlot | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/match-table-edit-service.integration.test.ts（14件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: match-table-edit-service.browser.test.ts 23件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 110.1::spec_review | 110.1 | MatchTableEditService.renameSlot | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 110.1::quality_review | 110.1 | MatchTableEditService.renameSlot | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 110.2::implement | 110.2 | MatchTableEditService.openSlot | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/match-table-edit-service.ts openSlot: 名前あり枠のみ gateway.openSlot＋RestoreSlotNameOperation(5秒)。すでにOPENならRPC・Undoなし（冪等）。 |
+| 110.2::write_test | 110.2 | MatchTableEditService.openSlot | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/match-table-edit-service.browser.test.ts（23件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ match-table-edit-service.integration.test.ts（14件: 保存・警告・OPEN化とUndo・休憩者割当と競合）。 |
+| 110.2::run_test | 110.2 | MatchTableEditService.openSlot | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/match-table-edit-service.integration.test.ts（14件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: match-table-edit-service.browser.test.ts 23件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 110.2::spec_review | 110.2 | MatchTableEditService.openSlot | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 110.2::quality_review | 110.2 | MatchTableEditService.openSlot | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 110.3::implement | 110.3 | MatchTableEditService.assignRestPlayer | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/match-table-edit-service.ts assignRestPlayer: table.assignRestPlayer でOPEN・休憩者を事前検証（ドメイン例外→Conflict）→gateway.assignRestPlayer。 |
+| 110.3::write_test | 110.3 | MatchTableEditService.assignRestPlayer | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/match-table-edit-service.browser.test.ts（23件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ match-table-edit-service.integration.test.ts（14件: 保存・警告・OPEN化とUndo・休憩者割当と競合）。 |
+| 110.3::run_test | 110.3 | MatchTableEditService.assignRestPlayer | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/match-table-edit-service.integration.test.ts（14件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: match-table-edit-service.browser.test.ts 23件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 110.3::spec_review | 110.3 | MatchTableEditService.assignRestPlayer | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 110.3::quality_review | 110.3 | MatchTableEditService.assignRestPlayer | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 110.4::implement | 110.4 | MatchTableEditService.restPlayersOf | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/match-table-edit-service.ts restPlayersOf: snapshot.restPlayersOf（試合表なしは名簿全員。0名は空配列）。 |
+| 110.4::write_test | 110.4 | MatchTableEditService.restPlayersOf | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/match-table-edit-service.browser.test.ts（23件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ match-table-edit-service.integration.test.ts（14件: 保存・警告・OPEN化とUndo・休憩者割当と競合）。 |
+| 110.4::run_test | 110.4 | MatchTableEditService.restPlayersOf | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/match-table-edit-service.integration.test.ts（14件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: match-table-edit-service.browser.test.ts 23件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 110.4::spec_review | 110.4 | MatchTableEditService.restPlayersOf | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 110.4::quality_review | 110.4 | MatchTableEditService.restPlayersOf | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 111.1::implement | 111.1 | RoundSwitchService.next | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/round-switch-service.ts next: currentRound.next(roundCount)（端はConflict）→switchTo。現在と同じならRPC・Undoなし。成功後 RestoreRoundOperation(5秒)。 |
+| 111.1::write_test | 111.1 | RoundSwitchService.next | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/round-switch-service.browser.test.ts（13件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ round-switch-service.integration.test.ts（10件: 前後・直接切替・Undo・サーバー側の範囲外拒否）。 |
+| 111.1::run_test | 111.1 | RoundSwitchService.next | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/round-switch-service.integration.test.ts（10件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: round-switch-service.browser.test.ts 13件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 111.1::spec_review | 111.1 | RoundSwitchService.next | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 111.1::quality_review | 111.1 | RoundSwitchService.next | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 111.2::implement | 111.2 | RoundSwitchService.previous | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/round-switch-service.ts previous: currentRound.previous()（未開始はConflict）→switchTo。 |
+| 111.2::write_test | 111.2 | RoundSwitchService.previous | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/round-switch-service.browser.test.ts（13件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ round-switch-service.integration.test.ts（10件: 前後・直接切替・Undo・サーバー側の範囲外拒否）。 |
+| 111.2::run_test | 111.2 | RoundSwitchService.previous | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/round-switch-service.integration.test.ts（10件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: round-switch-service.browser.test.ts 13件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 111.2::spec_review | 111.2 | RoundSwitchService.previous | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 111.2::quality_review | 111.2 | RoundSwitchService.previous | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 111.3::implement | 111.3 | RoundSwitchService.jumpTo | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/round-switch-service.ts jumpTo: CurrentRound.of(target, roundCount)（不正値はValidation、範囲外はConflict）→switchTo。 |
+| 111.3::write_test | 111.3 | RoundSwitchService.jumpTo | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/round-switch-service.browser.test.ts（13件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ round-switch-service.integration.test.ts（10件: 前後・直接切替・Undo・サーバー側の範囲外拒否）。 |
+| 111.3::run_test | 111.3 | RoundSwitchService.jumpTo | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/round-switch-service.integration.test.ts（10件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: round-switch-service.browser.test.ts 13件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 111.3::spec_review | 111.3 | RoundSwitchService.jumpTo | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 111.3::quality_review | 111.3 | RoundSwitchService.jumpTo | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 112.1::implement | 112.1 | EventAdminService.createEvent | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/event-admin-service.ts createEvent: EventName.parse（Validation）→gateway.createEvent（eventIdはDLG-7が採番・冪等）。 |
+| 112.1::write_test | 112.1 | EventAdminService.createEvent | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/event-admin-service.browser.test.ts（29件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ event-admin-service.integration.test.ts（15件: 作成（冪等）・現在イベント・設定・名簿・一覧・過去イベント閲覧）。 |
+| 112.1::run_test | 112.1 | EventAdminService.createEvent | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/event-admin-service.integration.test.ts（15件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: event-admin-service.browser.test.ts 29件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 112.1::spec_review | 112.1 | EventAdminService.createEvent | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 112.1::quality_review | 112.1 | EventAdminService.createEvent | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 112.2::implement | 112.2 | EventAdminService.setCurrentEvent | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/event-admin-service.ts setCurrentEvent: gateway.setCurrentEvent。 |
+| 112.2::write_test | 112.2 | EventAdminService.setCurrentEvent | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/event-admin-service.browser.test.ts（29件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ event-admin-service.integration.test.ts（15件: 作成（冪等）・現在イベント・設定・名簿・一覧・過去イベント閲覧）。 |
+| 112.2::run_test | 112.2 | EventAdminService.setCurrentEvent | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/event-admin-service.integration.test.ts（15件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: event-admin-service.browser.test.ts 29件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 112.2::spec_review | 112.2 | EventAdminService.setCurrentEvent | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 112.2::quality_review | 112.2 | EventAdminService.setCurrentEvent | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 112.3::implement | 112.3 | EventAdminService.saveSettings | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/event-admin-service.ts saveSettings: 全欄の問題を issues にまとめて Validation。使用中コート超過は courtCount 欄の指摘（code COURT_IN_USE）。通過後 gateway.updateEventSettings。 |
+| 112.3::write_test | 112.3 | EventAdminService.saveSettings | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/event-admin-service.browser.test.ts（29件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ event-admin-service.integration.test.ts（15件: 作成（冪等）・現在イベント・設定・名簿・一覧・過去イベント閲覧）。 |
+| 112.3::run_test | 112.3 | EventAdminService.saveSettings | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/event-admin-service.integration.test.ts（15件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: event-admin-service.browser.test.ts 29件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 112.3::spec_review | 112.3 | EventAdminService.saveSettings | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 112.3::quality_review | 112.3 | EventAdminService.saveSettings | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 112.4::implement | 112.4 | EventAdminService.saveRoster | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/event-admin-service.ts saveRoster: Roster.parse（行番号付きissues）→gateway.replaceRoster。保存後に table.namesNotIn で名簿にない試合表の名前を返す。 |
+| 112.4::write_test | 112.4 | EventAdminService.saveRoster | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/event-admin-service.browser.test.ts（29件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ event-admin-service.integration.test.ts（15件: 作成（冪等）・現在イベント・設定・名簿・一覧・過去イベント閲覧）。 |
+| 112.4::run_test | 112.4 | EventAdminService.saveRoster | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/event-admin-service.integration.test.ts（15件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: event-admin-service.browser.test.ts 29件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 112.4::spec_review | 112.4 | EventAdminService.saveRoster | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 112.4::quality_review | 112.4 | EventAdminService.saveRoster | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 112.5::implement | 112.5 | EventAdminService.previewSchedule | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/event-admin-service.ts previewSchedule: 時刻・長さのみ検証（純粋）。最低3・最大30ラウンドの HH:MM を返す。 |
+| 112.5::write_test | 112.5 | EventAdminService.previewSchedule | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/event-admin-service.browser.test.ts（29件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ event-admin-service.integration.test.ts（15件: 作成（冪等）・現在イベント・設定・名簿・一覧・過去イベント閲覧）。 |
+| 112.5::run_test | 112.5 | EventAdminService.previewSchedule | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/event-admin-service.integration.test.ts（15件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: event-admin-service.browser.test.ts 29件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 112.5::spec_review | 112.5 | EventAdminService.previewSchedule | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 112.5::quality_review | 112.5 | EventAdminService.previewSchedule | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 112.6::implement | 112.6 | EventAdminService.listEvents | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/event-admin-service.ts listEvents: eventRepository.listSummaries。DataAccessError→AdminOperationError。 |
+| 112.6::write_test | 112.6 | EventAdminService.listEvents | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/event-admin-service.browser.test.ts（29件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ event-admin-service.integration.test.ts（15件: 作成（冪等）・現在イベント・設定・名簿・一覧・過去イベント閲覧）。 |
+| 112.6::run_test | 112.6 | EventAdminService.listEvents | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/event-admin-service.integration.test.ts（15件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: event-admin-service.browser.test.ts 29件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 112.6::spec_review | 112.6 | EventAdminService.listEvents | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 112.6::quality_review | 112.6 | EventAdminService.listEvents | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 112.7::implement | 112.7 | EventAdminService.loadForReview | 実装 | ✅ done | micro-impl-agent代行(implement) | src/application/admin/event-admin-service.ts loadForReview: eventRepository.loadById。DataAccessError→AdminOperationError。見つからなければ null。 |
+| 112.7::write_test | 112.7 | EventAdminService.loadForReview | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/application/admin/event-admin-service.browser.test.ts（29件・実Chrome。接続できないホストを向いた実のゲートウェイ／リポジトリ・実パーサー・実検証）＋ event-admin-service.integration.test.ts（15件: 作成（冪等）・現在イベント・設定・名簿・一覧・過去イベント閲覧）。 |
+| 112.7::run_test | 112.7 | EventAdminService.loadForReview | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | tests/application/admin/event-admin-service.integration.test.ts（15件）は試験用Supabaseの実RPCが必要で、社内プロキシのため実行見送り。実行できた範囲: event-admin-service.browser.test.ts 29件（サーバー応答を要しない検証・変換・冪等・通信失敗の分類）は全パス。 再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-016）。 |
+| 112.7::spec_review | 112.7 | EventAdminService.loadForReview | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。設計(object-design-admin-page-*.md)と全項目照合、importルールPASS。設計との差分（時計の注入・Conflict化・型名・エラー変換関数・欄の識別子）は実装側が正しいFAIL_DESIGNとして設計同期済み（application設計 フェーズ6 #1〜#9）。 |
+| 112.7::quality_review | 112.7 | EventAdminService.loadForReview | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。型・TSDoc・命名・import方向（ESLint許可リスト）OK、ダミー実装なし、定数化済み、デッドコードなし。try/catchはドメイン検証・読み取りのみで cause を保持（fromDomainError/fromDataAccessError）。PIN・内部コードは例外・ログに出さない。 |
+| 114::implement | 114 | h（安全な要素生成・運営側） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/dom.ts: viewer/dom.ts と同一仕様の h（textContent と許可属性のみ。on* 属性と javascript: の href を拒否）。ページ間でコードを共有しない設計（program-structure.md）のため意図的に複製し、冒頭コメントで明記。 |
+| 114::write_test | 114 | h（安全な要素生成・運営側） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/dom.browser.test.ts（23件・実ブラウザ）: script・img onerror の文字列が実行されない、要素組み立て、on* 属性（大小文字・one-off）と javascript: href（空白・改行・タブによる迂回）の拒否、安全な href の許可。 |
+| 114::run_test | 114 | h（安全な要素生成・運営側） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/dom.browser.test.ts: 23件パス。 |
+| 114::spec_review | 114 | h（安全な要素生成・運営側） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec-admin-page.md 11（viewer と同一仕様）と全項目一致。import は不要（DOM のみ）。XSS 試験を網羅。 |
+| 114::quality_review | 114 | h（安全な要素生成・運営側） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。TSDoc・命名・定数化OK。不正属性は例外で開発時に気付ける設計。モック無し。 |
+| 115::implement | 115 | parseAdminHash | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/routing.ts: AdminRoute 型・ADMIN_TAB_ROUTES・parseAdminHash。未認証は常に login、認証済みで不明・空・#/login は progress。Object.hasOwn で #/constructor 等の継承キーを弾く。 |
+| 115::write_test | 115 | parseAdminHash | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/routing.test.ts（25件・Node）: 6ルート×認証済み、不明ハッシュ9種（#/login・大文字・#/constructor・#/__proto__ 含む）、未認証9種、タブ順。 |
+| 115::run_test | 115 | parseAdminHash | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/routing.test.ts: 25件パス。 |
+| 115::spec_review | 115 | parseAdminHash | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 2（7ルート×認証有無・F7・F17）と一致。副作用・依存なし。 |
+| 115::quality_review | 115 | parseAdminHash | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。純粋関数。継承プロパティ名での誤判定を防いでいる。 |
+| 116.1::implement | 116.1 | messageOfOperationError | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/messages.ts messageOfOperationError: 8種別すべてを日本語メッセージと action（relogin/retry/reload/none）にする。Locked は retryAfterSeconds（なければ60）、Communication は serviceSuspected で一時停止の可能性を併記、ServiceUnavailable は PIN_NOT_SET で文言切替。内部コード・原因は文言に含めない。 |
+| 116.1::write_test | 116.1 | messageOfOperationError | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/messages.test.ts（49件のうち本メソッド分）: 全8種別の文言と action の完全一致、秒数、serviceSuspected、PIN_NOT_SET、cause・コードが漏れないこと。 |
+| 116.1::run_test | 116.1 | messageOfOperationError | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/messages.test.ts: 49件パス。 |
+| 116.1::spec_review | 116.1 | messageOfOperationError | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 4 の全種別・文言と一致（NotLoggedIn の文言は仕様に無いため「ログインしていません。PINを入力してください」とした。AI判断）。 |
+| 116.1::quality_review | 116.1 | messageOfOperationError | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。switch が網羅的（型で漏れを検出）。system-requirements.md 6.4（内部コード非表示）を試験で担保。 |
+| 116.2::implement | 116.2 | messageOfIssue | 実装 | ✅ done | micro-impl-agent代行(implement) | messages.ts messageOfIssue: OUT_OF_RANGE（範囲・単位「分」・使用中コート）・TOO_LONG・REQUIRED・INVALID_CHAR・RESERVED_WORD・DUPLICATE・INVALID_FORMAT を欄ごとの文言にする。params.line があれば「N行目: 」を付ける。 |
+| 116.2::write_test | 116.2 | messageOfIssue | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | 同上（messages.test.ts）: 全 code、設計例「1〜60分で入力してください」、courtCount 下限2以上の使用中コート文言、行番号、パラメーター無しの範囲。 |
+| 116.2::run_test | 116.2 | messageOfIssue | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/messages.test.ts: 49件パス。 |
+| 116.2::spec_review | 116.2 | messageOfIssue | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 5 と一致。COURT_IN_USE は ValidationIssueCode に無いため、設計同期（フェーズ6 #7）の params.min を使う形に具体化し function-spec に追記。 |
+| 116.2::quality_review | 116.2 | messageOfIssue | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。fieldLabel は INVALID_FORMAT の文言で使用。未使用引数なし。 |
+| 116.3::implement | 116.3 | messageOfImportIssue | 実装 | ✅ done | micro-impl-agent代行(implement) | messages.ts messageOfImportIssue: ImportIssueCode 16種すべてを文言にし、rowNumber があれば「N行目: 」を付ける。params（column・round・courtCount・name）を埋め込む。 |
+| 116.3::write_test | 116.3 | messageOfImportIssue | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | 同上（messages.test.ts）: 設計例（3行目: コート番号が不正です 等）、全16 code が空でなくコード名を含まないこと、行番号の有無、名前重複。 |
+| 116.3::run_test | 116.3 | messageOfImportIssue | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/messages.test.ts: 49件パス。 |
+| 116.3::spec_review | 116.3 | messageOfImportIssue | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 6 の全 code・文言と一致。仕様に無い code（FILE_TOO_LARGE 等）も利用者向けの文言を用意。 |
+| 116.3::quality_review | 116.3 | messageOfImportIssue | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。switch が網羅的。 |
+| 117::implement | 117 | describeLogin | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/login-state.ts describeLogin: Locked（残り秒・切り上げ）・PinRejected 通知・通信エラー・残り回数の文言と canSubmit（Verifying/Locked でなく isValidPinFormat）を決める。ロック秒は AdminSession.remainingLockSeconds と同じ切り上げ計算。 |
+| 117::write_test | 117 | describeLogin | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/login-state.test.ts（12件・Node）: 初期・8文字境界・検証中・残り回数・通知・通信エラー・通知優先・ロック（60秒・端数切り上げ・期限超過・期限なし）。 |
+| 117::run_test | 117 | describeLogin | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/login-state.test.ts: 12件パス。 |
+| 117::spec_review | 117 | describeLogin | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 3・gui-design.md 2.7 の全文言一致。pin-format（isValidPinFormat）を共有（設計同期#3）。 |
+| 117::quality_review | 117 | describeLogin | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。純粋関数。文言は設計の完全一致で試験。 |
+| 118.1::implement | 118.1 | isSettingsDirty | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/settings-form.ts isSettingsDirty（＋型 SettingsFormValues・settingsValuesOf）: 6欄を normalizeText（前後空白・NFKC）で、名簿を空行除去・正規化した行で保存済みと比較。 |
+| 118.1::write_test | 118.1 | isSettingsDirty | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/settings-form.test.ts（18件のうち本メソッド分）: 同値・各欄変更・空白のみ・全角数字・名簿追加・空行・順序変更。 |
+| 118.1::run_test | 118.1 | isSettingsDirty | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/settings-form.test.ts: 18件パス。 |
+| 118.1::spec_review | 118.1 | isSettingsDirty | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 7（空白だけの違いは dirty にしない）と一致。 |
+| 118.1::quality_review | 118.1 | isSettingsDirty | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 118.2::implement | 118.2 | splitRosterText | 実装 | ✅ done | micro-impl-agent代行(implement) | settings-form.ts splitRosterText: LF・CRLF・CR で分割し、空白だけの行を除く（検証・正規化は Roster.parse）。 |
+| 118.2::write_test | 118.2 | splitRosterText | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | 同上（settings-form.test.ts）: LF・CRLF・CR・空行・空文字・行内空白の保持。 |
+| 118.2::run_test | 118.2 | splitRosterText | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/settings-form.test.ts: 18件パス。 |
+| 118.2::spec_review | 118.2 | splitRosterText | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 8 と一致（空行は除く）。注: 空行を除くため Roster の「N行目」は空行を除いた番号になる（設計どおり。function-spec に明記）。 |
+| 118.2::quality_review | 118.2 | splitRosterText | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 119::implement | 119 | buildTemplateCsv | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/template-csv.ts buildTemplateCsv: BOM付きUTF-8・CRLF・ヘッダー（ラウンド,コート,ペア1,ペア2）と記入例2行（2行目の相手は OPEN）。 |
+| 119::write_test | 119 | buildTemplateCsv | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/template-csv.test.ts（5件・Node）: BOM・行構成・CRLF・冪等、実の SheetJsMatchTableFileParser と MatchTableImportValidator に通して解析でき（2行・UTF-8）エラー0・取込可能・サマリ（2行・1ラウンド・2面）になること。 |
+| 119::run_test | 119 | buildTemplateCsv | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/template-csv.test.ts: 5件パス。 |
+| 119::spec_review | 119 | buildTemplateCsv | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 9（UTF-8 BOM・CRLF・雛形が取込仕様と一致する）と一致。実パーサー・実検証で確認。 |
+| 119::quality_review | 119 | buildTemplateCsv | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。モック無し（実SheetJS）。 |
+| 120::implement | 120 | buildPublicViewerUrl | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/share-url.ts buildPublicViewerUrl: URL の admin/・admin/index.html・admin（末尾）とクエリ・ハッシュを除いたルートを末尾 / で返す。不正URLは TypeError。 |
+| 120::write_test | 120 | buildPublicViewerUrl | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/share-url.test.ts（10件・Node）: 本番(GitHub Pages)・開発(localhost)・index.html・末尾スラッシュなし・superadmin 等の部分一致を誤判定しない・不正URL。 |
+| 120::run_test | 120 | buildPublicViewerUrl | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project unit tests/presentation/admin/share-url.test.ts: 10件パス。 |
+| 120::spec_review | 120 | buildPublicViewerUrl | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 10（本番・開発・末尾スラッシュなし）と一致。 |
+| 120::quality_review | 120 | buildPublicViewerUrl | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 121::implement | 121 | renderQrCode（qrcode 動的import） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-qr-code.ts renderQrCode: await import(qrcode) の動的 import で toCanvas（誤り訂正M・余白4・幅280・黒/白）。失敗は例外のまま呼び出し側へ。qrcode はこの1ファイルだけが参照。 |
+| 121::write_test | 121 | renderQrCode（qrcode 動的import） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-qr-code.browser.test.ts（8件・実ブラウザ）: 黒モジュール＋白地のみ（中間色なし）、幅280以上、四辺の余白に黒なし、URL違いで画像が変わる、同一URLで同一画像、同一canvasへ再描画、空URL・長すぎる文字列は失敗。 |
+| 121::run_test | 121 | renderQrCode（qrcode 動的import） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-qr-code.browser.test.ts: 8件（実Chrome）パス。 |
+| 121::spec_review | 121 | renderQrCode（qrcode 動的import） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 22・gui-design.md A-SHARE（白地・黒・余白）と一致。import ルール: qrcode は動的 import のみ（render-qr-code.ts 限定）。ビルドでも別チャンク（browser-*.js 23KB）になり閲覧ページに含まれないことを確認。 |
+| 121::quality_review | 121 | renderQrCode（qrcode 動的import） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 122.1::implement | 122.1 | renderAdminApp | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-admin-app.ts renderAdminApp(root, ctx): ヘッダー（イベント名▼・ログアウト）・ステータス行・本文（7画面）・取得状態（読込中・通信失敗・イベントなし・更新失敗バナー）・通知・トースト・下部タブバー・ダイアログ（showModal）・QR描画（失敗時は案内表示）。描画例外は捕捉してERRORログ＋全画面エラー。再描画でフォーカス（focus-memory.ts）とスクロールを維持。ui-state.ts・focus-memory.ts を分離。 |
+| 122.1::write_test | 122.1 | renderAdminApp | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-admin-app.browser.test.ts（80件）・focus-memory.browser.test.ts（17件）・ui-state.test.ts（2件）: 認証別の表示、タブ選択、全ルートの振り分け、取得状態、通知・トースト・ダイアログ、QR描画と失敗、フォーカス・選択範囲・スクロール維持、描画失敗の代替表示、360/320px。 |
+| 122.1::run_test | 122.1 | renderAdminApp | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-admin-app.browser.test.ts・focus-memory.browser.test.ts: 97件（実Chrome）パス。 |
+| 122.1::spec_review | 122.1 | renderAdminApp | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 12 と一致（引数は (root, ctx) に具体化し設計同期に追記）。レビュー指摘1件→修正: focusKeyOf が CSS.escape で先頭数字を \32 に変え属性値が不一致になる不具合を、引用符内エスケープに修正し試験追加。 |
+| 122.1::quality_review | 122.1 | renderAdminApp | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。レビュー指摘: 200行超（347行）→ ui-state.ts・focus-memory.ts に分離して244行へ。try/catch は描画呼び出しのみでログ出力あり。 |
+| 122.2::implement | 122.2 | renderUndoToast | 実装 | ✅ done | micro-impl-agent代行(implement) | render-admin-app.ts renderUndoToast: 取り消し可能な操作のラベルと残り秒（切り上げ）・「元に戻す」ボタン（data-action=undo）の role=status トースト。なければ null。 |
+| 122.2::write_test | 122.2 | renderUndoToast | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | 同上（render-admin-app.browser.test.ts）: null、残り1ms→あと1秒、10秒、タブバーの上に出る位置、role=status。 |
+| 122.2::run_test | 122.2 | renderUndoToast | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-admin-app.browser.test.ts: 80件（実Chrome）パス。 |
+| 122.2::spec_review | 122.2 | renderUndoToast | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 21 と一致（ラベルは文字、5秒/10秒は UndoRegistry の期限）。 |
+| 122.2::quality_review | 122.2 | renderUndoToast | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 123::implement | 123 | renderLogin（A-LOGIN） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-login.ts renderLogin(props): 見出し・PIN入力（password・autocomplete=off・表示切替）・ログインボタン（確認中…）・メッセージ（error=alert／info=status）・閲覧ページへのリンク。PIN は value のみで属性・文字列に出さない。 |
+| 123::write_test | 123 | renderLogin（A-LOGIN） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-login.browser.test.ts（18件）: 構成要素・ラベル・表示切替・PINが innerHTML に出ない・送信ボタンの状態・各メッセージ・HTML 非解釈・360/320px・タップ48px/入力56px。 |
+| 123::run_test | 123 | renderLogin（A-LOGIN） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-login.browser.test.ts: 18件（実Chrome）パス。 |
+| 123::spec_review | 123 | renderLogin（A-LOGIN） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 13・gui-design.md 2.7 の全UI要素・状態（初期・検証中・失敗・ロック・通信エラー）と一致。ハンドラ引数は data-form/data-action 委譲に具体化（設計同期#1）。 |
+| 123::quality_review | 123 | renderLogin（A-LOGIN） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。UR-022（PINを表示・埋め込まない）を試験で担保。 |
+| 124::implement | 124 | renderProgress（A-PROGRESS） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-progress.ts renderProgress(props): 現在ラウンド（72px）・開始時刻・前へ/次へ（端で無効・保存中は全無効＋「保存中…」）・ラウンドチップ（未開始＋各ラウンド・現在は●）・現在ラウンドの組み合わせ。試合表なしは取込へ案内。renderOverviewBody/pairElement を A-EVENTS と共有。 |
+| 124::write_test | 124 | renderProgress（A-PROGRESS） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-progress.browser.test.ts（18件）: 表示・各ボタンの有効/無効・チップ・タップ48px・72px高・組み合わせ・OPEN・名前の文字列扱い・試合表なし・360/320px。 |
+| 124::run_test | 124 | renderProgress（A-PROGRESS） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-progress.browser.test.ts: 18件（実Chrome）パス。 |
+| 124::spec_review | 124 | renderProgress（A-PROGRESS） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 14・gui-design.md 2.8 の UI要素1〜5（トーストは renderAdminApp 側）と一致。 |
+| 124::quality_review | 124 | renderProgress（A-PROGRESS） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 125::implement | 125 | renderEdit（A-EDIT） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-edit.ts renderEdit(props): ラウンドチップ（横スクロール・現在は●）・コートカード（4枠のボタン。OPEN枠は警告色「OPEN ＋割当」）・休憩者行・保存状態（role=status）。保存中の枠は半透明＋aria-busy、保存中は全枠無効。試合表なしは取込へ案内。 |
+| 125::write_test | 125 | renderEdit（A-EDIT） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-edit.browser.test.ts（14件）: チップ・コートカード・枠の位置属性・OPEN枠・アクセシブル名・休憩者行・保存中・保存状態・試合表なし・360/320px。 |
+| 125::run_test | 125 | renderEdit（A-EDIT） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-edit.browser.test.ts: 14件（実Chrome）パス。 |
+| 125::spec_review | 125 | renderEdit（A-EDIT） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 15・gui-design.md 2.9 の UI要素1〜6と一致。 |
+| 125::quality_review | 125 | renderEdit（A-EDIT） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 126::implement | 126 | renderImport（A-IMPORT） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-import.ts renderImport(props): 取込先・ファイル選択（.csv,.xlsx）・雛形ボタン・状態表示（解析中/保存中/完了＋進行へ/元に戻した）・上書き事前注意バナー（既存更新時刻つき）・サマリ・エラー/警告（行番号つき）・プレビュー表（横スクロール）・確定ボタン（既存あり=「上書きして取り込む」危険色。無効時は理由の補助文）。 |
+| 126::write_test | 126 | renderImport（A-IMPORT） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-import.browser.test.ts（21件）: 初期・OKプレビュー・上書き（バナー・ラベル・危険色）・エラー・警告・名簿未登録案内・進行状態・HTML非解釈・360/320px・56px。 |
+| 126::run_test | 126 | renderImport（A-IMPORT） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-import.browser.test.ts: 21件（実Chrome）パス。 |
+| 126::spec_review | 126 | renderImport（A-IMPORT） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 16・gui-design.md 2.10 の UI要素1〜10（取込Undoトーストは renderAdminApp 側）と一致。 |
+| 126::quality_review | 126 | renderImport（A-IMPORT） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 127::implement | 127 | renderSettings（A-SETTINGS） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-settings.ts renderSettings(props): 6欄（イベント名・チーム名×2・開始時刻 time・長さ number 1〜60・コート数 number 1〜6）・時刻プレビュー・名簿×2（注記つき）・欄ごとのエラー（aria-invalid・alert）・他の運営者の変更バナー・名簿警告・保存ボタン（エラー中/保存中は無効）。欄に maxlength を付けない（ドメインの文言に到達できるように）。 |
+| 127::write_test | 127 | renderSettings（A-SETTINGS） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-settings.browser.test.ts（22件）: 初期値・型と範囲・ラベル・名簿・プレビュー・欄エラー・名簿エラー行番号・保存ボタンの状態・バナー・HTML非解釈・360/320px・48px。 |
+| 127::run_test | 127 | renderSettings（A-SETTINGS） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-settings.browser.test.ts: 22件（実Chrome）パス。 |
+| 127::spec_review | 127 | renderSettings（A-SETTINGS） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 17・gui-design.md 2.11 の UI要素1〜8と一致（1ラウンドの試合数の欄は無い=UR-020）。 |
+| 127::quality_review | 127 | renderSettings（A-SETTINGS） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 128::implement | 128 | renderShare（A-SHARE） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-share.ts renderShare(props): QR canvas（280×280・白枠・aria-label）・URL（readonly）＋コピー・QR画像保存・前日確認ガイド・QR失敗時の案内（初期は非表示）。QR描画自体は renderAdminApp が renderQrCode を呼ぶ。 |
+| 128::write_test | 128 | renderShare（A-SHARE） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-share.browser.test.ts（9件）: 構成・canvas の寸法と白枠・失敗案内の初期非表示と文言・ガイド・status・URLのマークアップ非解釈・48px・360/320px。 |
+| 128::run_test | 128 | renderShare（A-SHARE） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-share.browser.test.ts: 9件（実Chrome）パス。 |
+| 128::spec_review | 128 | renderShare（A-SHARE） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 18・gui-design.md 2.12 の UI要素1〜4と一致。 |
+| 128::quality_review | 128 | renderShare（A-SHARE） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 129::implement | 129 | renderEvents（A-EVENTS） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-events.ts renderEvents(props): 戻る・新規作成・イベント一覧（表示中/編集中バッジ・最終更新・ラウンド数・「現在イベントにする」「閲覧」）・0件案内・過去イベントの読み取り専用表示（RoundOverviewBuilder・A-PROGRESS と同じ組み合わせ表示）。 |
+| 129::write_test | 129 | renderEvents（A-EVENTS） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-events.browser.test.ts（15件）: 一覧・バッジ・無効化・属性・0件・閲覧表示（編集ボタンなし）・試合表なし・保存中・マークアップ非解釈・48px・360/320px。 |
+| 129::run_test | 129 | renderEvents（A-EVENTS） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-events.browser.test.ts: 15件（実Chrome）パス。 |
+| 129::spec_review | 129 | renderEvents（A-EVENTS） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 19・gui-design.md 2.13 の UI要素1〜5と一致。「編集中」バッジは設計同期で追記。 |
+| 129::quality_review | 129 | renderEvents（A-EVENTS） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 130::implement | 130 | renderDialog（DLG-1〜DLG-8） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/render-dialog.ts renderDialog(props): DLG-1〜DLG-8 を種別ごとの <dialog> で描く。危険操作（DLG-1・DLG-8）はキャンセル側が既定フォーカス。DLG-5/7 は入力欄＋エラー欄・警告欄を常設（再描画せず文言差し替え）。DLG-5 は名簿候補ボタン、DLG-6 は休憩者の選択（0名は案内）。 |
+| 130::write_test | 130 | renderDialog（DLG-1〜DLG-8） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/render-dialog.browser.test.ts（28件）: 全8種別の文言・ボタン・既定フォーカス・危険色・無効状態・入力欄ラベル・候補・警告/エラー欄・HTML非解釈・360px。 |
+| 130::run_test | 130 | renderDialog（DLG-1〜DLG-8） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npx vitest run --project browser tests/presentation/admin/render-dialog.browser.test.ts: 28件（実Chrome）パス。 |
+| 130::spec_review | 130 | renderDialog（DLG-1〜DLG-8） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 20・gui-design.md 2.14 の DLG-1〜8 の内容・ボタン・既定フォーカスと一致。 |
+| 130::quality_review | 130 | renderDialog（DLG-1〜DLG-8） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。 |
+| 131::implement | 131 | bindAdminHandlers | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/handlers.ts bindAdminHandlers（登録・1秒タイマー・ハッシュ移動の未保存確認・通知）と、handler-support.ts（attempt・withBusy 等）・handler-actions.ts・handler-forms.ts・handler-dispatch.ts に分割して、イベント制御表3.3の全操作を実装。失敗は messageOfOperationError で表示し action（relogin/reload/retry）に従う。 |
+| 131::write_test | 131 | bindAdminHandlers | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | tests/presentation/admin/handlers.browser.test.ts（22件）・handler-support（40）・handler-actions（81）・handler-forms（53）・handler-dispatch（20）の各 .browser.test.ts＝計216件（接続できないホスト向けの実サービス）。実Supabase の統合試験 handlers.integration.browser.test.ts（16件）を作成。 |
+| 131::run_test | 131 | bindAdminHandlers | テスト実行 | ⏸ 保留 | micro-impl-agent代行(run_test) | 実行できた範囲: 上記216件（実Chrome）全パス。tests/presentation/admin/handlers.integration.browser.test.ts（16件）は試験用Supabaseが必要で、社内プロキシのため実行見送り。再開条件: 社内プロキシを通らない環境で試験用PINを登録し `npm run test:integration` を実行して全件パスを確認する（pending-issues.md PENDING-001・MT-018）。 |
+| 131::spec_review | 131 | bindAdminHandlers | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 23 とイベント制御表3.3の全操作・エラー処理（relogin/reload/retry）と照合。レビュー指摘3件→修正: (1) slotRefOf/askJumpRound が Number("")=0 で空属性を有効値にする→wholeNumberOf で拒否、(2) 画面と食い違う枠の指定で SlotNotFoundError が捕捉されない→Conflict の通知、(3) 未保存確認が初回の遷移で効かない可能性→ui.settings の有無で判定。 |
+| 131::quality_review | 131 | bindAdminHandlers | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。レビュー指摘: 1ファイル416行→5ファイルに分割（各 ≤400行。handler-actions.ts は約350行のため警告として記録）。try/catch は run()・attempt() に集約しログあり。例外は外へ出さない。 |
 | 9::parent_check | 9 | formatLogLine / redactSecrets | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec の formatLogLine・redactSecrets 全項目を log-format.ts と照合。 |
 | 15::parent_check | 15 | normalizeText / countCodePoints / hasForbiddenChar | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。object-design「共通の制約値」(正規化・コードポイント・禁止文字)の3関数をすべて実装・試験済み。 |
 | 33::parent_check | 33 | Match（エンティティ） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。object-design の Match 節(プロパティ4・メソッド5・不変条件)をすべて実装・試験済み。 |
@@ -1215,56 +1226,80 @@
 | 97::run_test | 97 | UndoableOperation（インターフェース） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: 型・ポート定義のみ（program-structure.md 6章: テストを置かないファイル。実行ロジックなし） |
 | 97::spec_review | 97 | UndoableOperation（インターフェース） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。label/ttlMs/undo()が設計と一致。importなし。 |
 | 97::quality_review | 97 | UndoableOperation（インターフェース） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: 型・ポート定義のみ（program-structure.md 6章: テストを置かないファイル。実行ロジックなし） |
-| 102::implement | 102 | tests/fixtures/match-table-utf8.csv | 実装 | ⬜ todo | — | — |
+| 102::implement | 102 | tests/fixtures/match-table-utf8.csv | 実装 | ✅ done | micro-impl-agent代行(implement) | tests/fixtures/match-table-utf8.csv を生成。tests/fixtures/generate-match-table-fixtures.mjs で生成。「CSV UTF-8」相当（BOM付き・CRLF）。3ラウンド×2コート・6行・区切り「・」と「/」混在・OPEN1か所。decoder単体・parser実ブラウザ・取込サービスの試験で実使用。 |
 | 102::write_test | 102 | tests/fixtures/match-table-utf8.csv | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（Excel保存のUTF-8 CSV。実Excelで保存したものを優先） |
 | 102::run_test | 102 | tests/fixtures/match-table-utf8.csv | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（Excel保存のUTF-8 CSV。実Excelで保存したものを優先） |
-| 102::spec_review | 102 | tests/fixtures/match-table-utf8.csv | 設計準拠レビュー | ⬜ todo | — | — |
+| 102::spec_review | 102 | tests/fixtures/match-table-utf8.csv | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。csv-column-format.md の列構成（ラウンド・コート・ペア1・ペア2）・実Excel保存相当の形式と一致。実際のExcel保存ファイルでの確認はユーザー確認項目 MT-015 に追加。 |
 | 102::quality_review | 102 | tests/fixtures/match-table-utf8.csv | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（Excel保存のUTF-8 CSV。実Excelで保存したものを優先） |
-| 103::implement | 103 | tests/fixtures/match-table-sjis.csv | 実装 | ⬜ todo | — | — |
+| 103::implement | 103 | tests/fixtures/match-table-sjis.csv | 実装 | ✅ done | micro-impl-agent代行(implement) | tests/fixtures/match-table-sjis.csv を生成。tests/fixtures/generate-match-table-fixtures.mjs で生成。「CSV（コンマ区切り）」相当（Windows-31J・BOMなし・CRLF。先頭バイト 83 89 83 45=「ラウンド」を確認）。utf8と同内容。 |
 | 103::write_test | 103 | tests/fixtures/match-table-sjis.csv | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（Excel保存のShift_JIS CSV。実Excelで保存したものを優先） |
 | 103::run_test | 103 | tests/fixtures/match-table-sjis.csv | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（Excel保存のShift_JIS CSV。実Excelで保存したものを優先） |
-| 103::spec_review | 103 | tests/fixtures/match-table-sjis.csv | 設計準拠レビュー | ⬜ todo | — | — |
+| 103::spec_review | 103 | tests/fixtures/match-table-sjis.csv | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。csv-column-format.md の列構成（ラウンド・コート・ペア1・ペア2）・実Excel保存相当の形式と一致。実際のExcel保存ファイルでの確認はユーザー確認項目 MT-015 に追加。 |
 | 103::quality_review | 103 | tests/fixtures/match-table-sjis.csv | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（Excel保存のShift_JIS CSV。実Excelで保存したものを優先） |
-| 104::implement | 104 | tests/fixtures/match-table.xlsx | 実装 | ⬜ todo | — | — |
+| 104::implement | 104 | tests/fixtures/match-table.xlsx | 実装 | ✅ done | micro-impl-agent代行(implement) | tests/fixtures/match-table.xlsx を生成。tests/fixtures/generate-match-table-fixtures.mjs で生成。vendorのSheetJSで書き出した1シートのブック（先頭バイト PK 03 04）。utf8と同内容。 |
 | 104::write_test | 104 | tests/fixtures/match-table.xlsx | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（実Excelで保存したxlsx） |
 | 104::run_test | 104 | tests/fixtures/match-table.xlsx | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（実Excelで保存したxlsx） |
-| 104::spec_review | 104 | tests/fixtures/match-table.xlsx | 設計準拠レビュー | ⬜ todo | — | — |
+| 104::spec_review | 104 | tests/fixtures/match-table.xlsx | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。csv-column-format.md の列構成（ラウンド・コート・ペア1・ペア2）・実Excel保存相当の形式と一致。実際のExcel保存ファイルでの確認はユーザー確認項目 MT-015 に追加。 |
 | 104::quality_review | 104 | tests/fixtures/match-table.xlsx | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（実Excelで保存したxlsx） |
-| 105::implement | 105 | tests/fixtures/match-table-invalid.csv | 実装 | ⬜ todo | — | — |
+| 105::implement | 105 | tests/fixtures/match-table-invalid.csv | 実装 | ✅ done | micro-impl-agent代行(implement) | tests/fixtures/match-table-invalid.csv を生成。tests/fixtures/generate-match-table-fixtures.mjs で生成。列は揃い内容が不正な5行（ラウンド「x」・コート「Z」・3名ペア・同一コート重複・欠番ラウンド）。解析は成功し検証でエラー（ROUND_INVALID・COURT_INVALID・PAIR_NOT_TWO_NAMES・COURT_DUPLICATE・ROUND_MISSING）。列欠落・文字化け疑い・空ファイルはバイト列を試験内で作って検証。 |
 | 105::write_test | 105 | tests/fixtures/match-table-invalid.csv | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（列欠け・コート超過・名簿外・文字化けの各異常ケース） |
 | 105::run_test | 105 | tests/fixtures/match-table-invalid.csv | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（列欠け・コート超過・名簿外・文字化けの各異常ケース） |
-| 105::spec_review | 105 | tests/fixtures/match-table-invalid.csv | 設計準拠レビュー | ⬜ todo | — | — |
+| 105::spec_review | 105 | tests/fixtures/match-table-invalid.csv | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。csv-column-format.md の列構成（ラウンド・コート・ペア1・ペア2）・実Excel保存相当の形式と一致。実際のExcel保存ファイルでの確認はユーザー確認項目 MT-015 に追加。 |
 | 105::quality_review | 105 | tests/fixtures/match-table-invalid.csv | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: 試験データ（列欠け・コート超過・名簿外・文字化けの各異常ケース） |
-| 113::implement | 113 | src/presentation/styles/admin.css | 実装 | ⬜ todo | — | — |
+| 113::implement | 113 | src/presentation/styles/admin.css | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/styles/admin.css を新規作成。mockups/admin.css をもとに、ヘッダー・下部タブバー・取り消しトースト・チップ・コートカード・フォーム・取込プレビュー表・QR枠・ダイアログ（ボトムシート）を定義。閲覧ページと同じ部品（カード・コート行・バッジ）はページ間でCSSを共有しない方針のため再定義。色は base.css の変数のみ。 |
 | 113::write_test | 113 | src/presentation/styles/admin.css | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: スタイル定義（実行ロジックなし） |
 | 113::run_test | 113 | src/presentation/styles/admin.css | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: スタイル定義（実行ロジックなし） |
-| 113::spec_review | 113 | src/presentation/styles/admin.css | 設計準拠レビュー | ⬜ todo | — | — |
+| 113::spec_review | 113 | src/presentation/styles/admin.css | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。gui-design.md 4章（72px/24pxの文字、色変数、タップ領域48px以上、次へ/前へ72px、タブ56px、セーフエリア）と mockups に一致。各描画の実ブラウザ試験で、72px表示・OPEN枠の警告色・危険ボタン #FF4D4D・タブ56px・トースト位置・QR白枠・360/320pxの無はみ出しを確認。 |
 | 113::quality_review | 113 | src/presentation/styles/admin.css | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: スタイル定義（実行ロジックなし） |
-| 132::implement | 132 | admin/index.html（運営エントリ） | 実装 | ⬜ todo | — | — |
+| 132::implement | 132 | admin/index.html（運営エントリ） | 実装 | ✅ done | micro-impl-agent代行(implement) | admin/index.html: ルートの index.html と同じ構成（lang=ja・viewport-fit=cover・color-scheme=dark・noscript）に robots noindex を追加し、src/presentation/admin/main.ts を module スクリプトで読む。 |
 | 132::write_test | 132 | admin/index.html（運営エントリ） | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: エントリHTML（実行ロジックなし） |
 | 132::run_test | 132 | admin/index.html（運営エントリ） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: エントリHTML（実行ロジックなし） |
-| 132::spec_review | 132 | admin/index.html（運営エントリ） | 設計準拠レビュー | ⬜ todo | — | — |
+| 132::spec_review | 132 | admin/index.html（運営エントリ） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。program-structure.md 1章（admin/ にはHTMLだけ。コードは src/presentation/admin/）と一致。npm run build で dist/admin/index.html が出力されることを確認。 |
 | 132::quality_review | 132 | admin/index.html（運営エントリ） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: エントリHTML（実行ロジックなし） |
-| 133::implement | 133 | main（運営ページ コンポジションルート） | 実装 | ⬜ todo | — | — |
+| 133::implement | 133 | main（運営ページ コンポジションルート） | 実装 | ✅ done | micro-impl-agent代行(implement) | src/presentation/admin/main.ts: readConnectionConfig→SupabaseClientFactory→リポジトリ・通知・SupabaseAdminCommandGateway（書き込み15秒）・SessionStorageAdminPinStore・SheetJsMatchTableFileParser（loadSheetJs = () => loadSheetJsModule(() => import("@vendor/sheetjs/xlsx.mini.min.js"))）→AdminSession・実行器・ワークスペース・各サービス→bindAdminHandlers。設定不備は renderAdminConfigError。 |
 | 133::write_test | 133 | main（運営ページ コンポジションルート） | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: 組み立てのみ（program-structure.md 6章: main.ts はテストを置かない。ビルドと実機確認で検証） |
 | 133::run_test | 133 | main（運営ページ コンポジションルート） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: 組み立てのみ（program-structure.md 6章: main.ts はテストを置かない。ビルドと実機確認で検証） |
-| 133::spec_review | 133 | main（運営ページ コンポジションルート） | 設計準拠レビュー | ⬜ todo | — | — |
+| 133::spec_review | 133 | main（運営ページ コンポジションルート） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。function-spec 1 と一致（1秒tickは handlers.ts へ移した=設計同期#4）。importルール: main.ts だけが infrastructure/supabase・infrastructure/admin と @vendor を使い、SheetJS は動的 import のみ。ビルドの確認: 閲覧ページの静的チャンク（main 23KB・共通244KB）に運営コード・SheetJS・qrcode が無く、運営は admin-*.js 85KB＋SheetJS(257KB)・qrcode(23KB)が別チャンク。 |
 | 133::quality_review | 133 | main（運営ページ コンポジションルート） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: 組み立てのみ（program-structure.md 6章: main.ts はテストを置かない。ビルドと実機確認で検証） |
-| 134::implement | 134 | scripts/check-dist.mjs（配信物検査） | 実装 | ⬜ todo | — | — |
-| 134::write_test | 134 | scripts/check-dist.mjs（配信物検査） | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: 検査スクリプト（陽性・陰性の実行確認を設計準拠レビューの条件とする。専用テスト配置は設計に無い） |
-| 134::run_test | 134 | scripts/check-dist.mjs（配信物検査） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: 検査スクリプト（陽性・陰性の実行確認を設計準拠レビューの条件とする。専用テスト配置は設計に無い） |
-| 134::spec_review | 134 | scripts/check-dist.mjs（配信物検査） | 設計準拠レビュー | ⬜ todo | — | — |
-| 134::quality_review | 134 | scripts/check-dist.mjs（配信物検査） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: 検査スクリプト（陽性・陰性の実行確認を設計準拠レビューの条件とする。専用テスト配置は設計に無い） |
-| 135::implement | 135 | .github/workflows/deploy.yml | 実装 | ⬜ todo | — | — |
+| 134::implement | 134 | scripts/check-dist.mjs（配信物検査） | 実装 | ✅ done | micro-impl-agent代行(implement) | scripts/check-dist.mjs（CLI。dist 走査・終了コード 0成功/1検出/2実行エラー）と scripts/lib/dist-check.mjs・dist-check.d.mts（検出ロジック）を新規作成。検査: (1) 禁止パターン（sb_secret_ キー値・service_role ロール定義・JWT・PEM・pin_hash・set_admin_pin・admin_pin・パスワード付き接続文字列）、(2) manifest の index.html からの静的 import 閉包に SheetJS・qrcode・運営コードの元ファイル／運営RPC名・SheetJS の本文が無いこと。検出値は出力しない。実 dist で語の `sb_secret_`・`service_role`・JWT 正規表現リテラルが公開キー検証コード（SupabaseClientFactory）と伏字処理に正当に存在することを確認し、語ではなく値の形で検出する設計同期を実施（program-structure.md 9章・infra-interface-design.md 2.7）。pin_hash・set_admin_pin・admin_pin は実 dist に出ず誤検知なし。 |
+| 134::write_test | 134 | scripts/check-dist.mjs（配信物検査） | テスト実装 | ✅ done | micro-impl-agent代行(write_test) | 設計では対象外だったが、前回の懸念（誤検知）を確認するため作成。tests/scripts/dist-check.test.ts（検出する例8・誤検知しない例3＝実 dist の正当なコード・バンドル分離6）と tests/scripts/check-dist.test.ts（一時フォルダの疑似 dist に対し実際に node を実行して終了コード0/1/2・値を出力しないことを確認 4件）。skip/only/モック不使用。秘密に見える値は連結で作り、秘密情報スキャンに誤検知されない。 |
+| 134::run_test | 134 | scripts/check-dist.mjs（配信物検査） | テスト実行 | ✅ done | micro-impl-agent代行(run_test) | npm test: 63ファイル1068件パス（追加21件）。実 dist に対し npm run check:dist 成功（11ファイル検査）。実 dist の複製に secret キー風の値と運営RPC名を混入すると exit 1・2件検出（陽性）。 |
+| 134::spec_review | 134 | scripts/check-dist.mjs（配信物検査） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS（設計乖離1件は設計同期で解消）。program-structure.md 9章の検査(1)(2)・build.manifest 利用・値の非表示・npm スクリプト check:dist（7.1）と一致。乖離: 設計は sb_secret_/service_role を語で禁止していたが、実 dist の正当コードで常に失敗するため値の形で検出へ変更（AI判断。安全側＝実際の秘密値形式は引き続き検出。設計書2か所に同期記録）。 |
+| 134::quality_review | 134 | scripts/check-dist.mjs（配信物検査） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS(ERROR0/WARNING0)。検出ロジックは純粋関数＋CLI の分離、型宣言(.d.mts)・JSDoc 有、規則は定数表、検出値を結果に含めない、終了コードを区別。テストは実値で独立・モック無し。 |
+| 135::implement | 135 | .github/workflows/deploy.yml | 実装 | ✅ done | micro-impl-agent代行(implement) | .github/workflows/deploy.yml を新規作成。ジョブ: verify（gitleaks→npm ci→lint→typecheck→test→build[VITE_* は Secrets]→check:dist→Pages 成果物アップロード[main push のみ]）、browser-test（ubuntu-24.04 の Chrome で npm run test:browser）、deploy（needs verify・browser-test、main push のみ、actions/deploy-pages）。権限: 既定 contents: read、verify は +pull-requests: read（gitleaks）、deploy だけ pages: write・id-token: write。アクションは全て SHA 固定（checkout v7.0.1・setup-node v7.2.0・gitleaks-action v3.0.0・upload-pages-artifact v5.0.0・deploy-pages v5.0.1）。DB資格情報・統合試験・DB試験・マイグレーションは含めない。YAML は PyYAML で構文確認（actionlint は未導入のため未実施）。 |
 | 135::write_test | 135 | .github/workflows/deploy.yml | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: CI定義（YAML。実行ロジックなし。構文・手順順序・最小権限をレビューで確認） |
 | 135::run_test | 135 | .github/workflows/deploy.yml | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: CI定義（YAML。実行ロジックなし。構文・手順順序・最小権限をレビューで確認） |
-| 135::spec_review | 135 | .github/workflows/deploy.yml | 設計準拠レビュー | ⬜ todo | — | — |
+| 135::spec_review | 135 | .github/workflows/deploy.yml | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS（拡張1件は設計同期）。program-structure.md 9章: 順序（秘密スキャン→ci→lint→typecheck→test→build→check:dist→アップロード）・トリガー（PR は検査のみ、main push で公開）・最小権限・Secrets 利用・DB資格情報なしと一致。拡張: 実ブラウザ試験ジョブを追加（設計は実装WFで判断としていた）→設計同期。 |
 | 135::quality_review | 135 | .github/workflows/deploy.yml | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: CI定義（YAML。実行ロジックなし。構文・手順順序・最小権限をレビューで確認） |
-| 136::implement | 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | 実装 | ⬜ todo | — | — |
+| 136::implement | 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | 実装 | ✅ done | micro-impl-agent代行(implement) | docs/operations-checklist.md を新規作成（8章）。初回セットアップ（本番Supabase・マイグレーション手動適用・PINをSQL Editorで登録・GitHub Secrets・Pages Source）、開催前日の確認（停止回避・Restore）と変更凍結、当日運用、DB→フロントの適用順序・バックアップ・前進修正、配信物検査、トラブル対応表、使用後のトークン削除、設定チェック表。PIN・キー・接続文字列の実値は含めない。doc-index.md に登録。 |
 | 136::write_test | 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | テスト実装 | ➖ skip | — | 非プログラム成果物のため対象外: 運用手順書（文書） |
 | 136::run_test | 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外: 運用手順書（文書） |
-| 136::spec_review | 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | 設計準拠レビュー | ⬜ todo | — | — |
+| 136::spec_review | 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS。UR-028（前日確認）・system-requirements.md 5.2・UC-029/036/037・infra-interface-design.md 2.3（手動 db push・DB先→フロント・開催前日〜当日の凍結・前進修正・db dump）・dev-environment.md（--db-url・環境変数・Secrets は VITE_* のみ）を照合し反映。保存先は task list の docs/ を採用。 |
 | 136::quality_review | 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外: 運用手順書（文書） |
+| 113::parent_check | 113 | src/presentation/styles/admin.css | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 4章・2.6〜2.14 で使うクラス（ヘッダー・タブ・チップ・コート行・バッジ・トースト・シート・フォーム・表・QR）を各描画関数と照合し、すべて定義済み。 |
+| 114::parent_check | 114 | h（安全な要素生成・運営側） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 11 の全項目。 |
+| 115::parent_check | 115 | parseAdminHash | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 2 の全項目。 |
+| 116::parent_check | 116 | 利用者向けメッセージ変換 | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 4〜6 の3関数（116.1〜116.3）。全 kind/code を試験。 |
+| 117::parent_check | 117 | describeLogin | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 3 の全項目。 |
+| 118::parent_check | 118 | 設定フォームの入力判定 | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 7・8 の2関数（118.1・118.2）。 |
+| 119::parent_check | 119 | buildTemplateCsv | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 9 の全項目。 |
+| 120::parent_check | 120 | buildPublicViewerUrl | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 10 の全項目。 |
+| 121::parent_check | 121 | renderQrCode（qrcode 動的import） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 22 の全項目。 |
+| 122::parent_check | 122 | ヘッダー・タブ・本文・トースト | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 12・21（122.1・122.2）。設計の7画面・取得状態・通知・ダイアログ・QRを全件接続。 |
+| 123::parent_check | 123 | renderLogin（A-LOGIN） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 2.7 の UI要素1〜6・状態5種。 |
+| 124::parent_check | 124 | renderProgress（A-PROGRESS） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 2.8 の UI要素1・2・4・5（3はトースト）。 |
+| 125::parent_check | 125 | renderEdit（A-EDIT） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 2.9 の UI要素1〜6・状態。 |
+| 126::parent_check | 126 | renderImport（A-IMPORT） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 2.10 の UI要素1〜9・状態（10はトースト）。 |
+| 127::parent_check | 127 | renderSettings（A-SETTINGS） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 2.11 の UI要素1〜8・状態。 |
+| 128::parent_check | 128 | renderShare（A-SHARE） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 2.12 の UI要素1〜4・状態。 |
+| 129::parent_check | 129 | renderEvents（A-EVENTS） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 2.13 の UI要素1〜5・状態。 |
+| 130::parent_check | 130 | renderDialog（DLG-1〜DLG-8） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。gui-design.md 2.14 の8種別。 |
+| 131::parent_check | 131 | bindAdminHandlers | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。イベント制御表3.3の運営の全行（ログイン・次へ/前へ・元に戻す・名前変更・OPEN・割当・ファイル選択・取込確定・取込Undo・設定入力/保存・QR保存・新規作成・現在イベント・閲覧）と未保存確認（DLG-8）・雛形・URLコピーを実装。保存成功・取り消し復元・他端末反映は統合試験（保留）。 |
+| 132::parent_check | 132 | admin/index.html（運営エントリ） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。program-structure.md 1章。 |
+| 133::parent_check | 133 | main（運営ページ コンポジションルート） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。function-spec 1 の全項目（1秒tick以外）。 |
+| 134::parent_check | 134 | scripts/check-dist.mjs（配信物検査） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。program-structure.md 9章の検査2種・終了コード・値の非表示・単体試験を照合。 |
+| 135::parent_check | 135 | .github/workflows/deploy.yml | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。9章のジョブ順序・トリガー・最小権限・含めないものを照合。 |
+| 136::parent_check | 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | 親タスク完了チェック | ✅ done | design-review-agent代行(holistic) | 漏れなし(0件)。依頼の必須項目（初回セットアップ・前日確認・当日・適用順序・トラブル・トークン削除）をすべて章として含む。 |
 
 
 ## フェーズ0完了メモ
@@ -1292,5 +1327,20 @@
 - 統合試験（作成・レビュー済み・実行保留）: gateway 28件・session 6件・executor 6件＋integration.browser 2件・workspace 9件・restore-round 5件・restore-slot-name 4件・restore-match-table 4件＝計64件。
 - 実行した試験: unit 92件（管理系7ファイル）・browser 123件（管理系6ファイル）がすべてパス。全体は unit 881件（50ファイル）・browser 307件（17ファイル）。
 - 親タスク完了チェック（セクション全体と実装の照合）: 89〜101の各親タスクで、設計の全publicメソッド・定数・型・不変条件を実装と1項目ずつ照合し、漏れなし（追加サブタスクなし）。
+- 2026-12-02 再開時の照合: 前回の中断で、上記の親タスク完了チェックの記録行（`{親}::parent_check`）が工程チェック表に無かった。再開後に設計（object-design-admin-page-application.md・object-design-admin-page-infrastructure.md の各節全体と設計同期の節）と実装ファイルを改めて照合し、90・91・92・93・94・95・96・98・99・100・101 の11行を追加した（いずれも漏れなし）。あわせて、工程行の記録（ファイルの存在・試験件数 unit 92件／browser 123件／統合64件・skip/only/モック不使用）が実物と一致することを確認した。
 - 設計同期（design-sync）: object-design-admin-page-application.md（7件）・object-design-admin-page-infrastructure.md（5件）に追記、program-structure.md に新規ファイル（admin-session-model.ts・pin-format.ts・admin-workspace-model.ts・admin-workspace-fetch.ts）と型名・試験の種別を反映。すべて軽微（1クラス以内）で、ユーザー事前承認指示に基づきAIが安全側で判断。
 - 次はフェーズ6（運営ユースケースサービス）から再開。
+## フェーズ7完了メモ（運営ページ プレゼンテーション。タスク113〜133）
+- 2026-12-05 フェーズ7の実装・単体試験・実ブラウザ試験・レビュー・設計同期まで完了。非プログラム成果物（113・132・133）は実装・設計準拠レビューのみ（他は ➖ skip）。
+- run_test を `⏸ 保留` にしたもの: 131.1（bindAdminHandlers）。理由: 保存の成功・取り消しの復元・他端末変更の反映・取込上書き・未保存確認の実動作は、試験用Supabaseに接続する統合試験（handlers.integration.browser.test.ts 16件）でしか検証できず、社内プロキシのため接続できない。解消は pending-issues.md PENDING-001。
+- 実行した試験: 運営ページ unit 121件（7ファイル）・browser 489件（17ファイル）がすべてパス。全体は unit 1047件（61ファイル）・browser 907件（39ファイル）。typecheck・lint・build も終了コード0。
+- ユーザー確認待ち: 運営ページの動作確認（testing/manual-test-plan.md の MT-017〜MT-019・MT-014・MT-015。タスクリストのマイルストーン M2b/M3/M4）。AIは実施していない。
+- 親タスク完了チェック: 113〜133の各親タスクで設計（function-spec-admin-page.md・gui-design.md 2.6〜2.14・3.3）の全項目を実装と照合し、漏れなし。
+- 設計同期（design-sync）: function-spec-admin-page.md に12件、program-structure.md に新規6ファイルを追記（すべて軽微。ユーザー事前承認指示によりAIが安全側で判断）。
+- 次はフェーズ8（公開・検査・運用）から再開。
+
+## フェーズ8完了メモ（公開・検査・運用。タスク134〜136）
+- 2026-12-05 フェーズ8の実装・単体試験・レビュー・設計同期まで完了。タスクリストの全フェーズ（0〜8）が完了。**DB／統合試験の run_test 行は ⏸ 保留のまま（PENDING-001）。ユーザー確認待ち。**
+- 実行した検証: npm run typecheck・lint・build・check:dist は終了コード0。unit 63ファイル1068件・browser 39ファイル907件パス。check:dist は実 dist で成功、混入を入れた複製で失敗（陽性）を確認。
+- 設計同期: program-structure.md 9章・scripts 構成、infra-interface-design.md 2.7（禁止パターンを値の形で検出／実ブラウザ試験ジョブ追加）。すべて軽微、ユーザー事前承認指示によりAIが安全側で判断。
+- 次は fs-impl-phase4 の後処理と fs-impl-phase5-final-check。Actions の実行確認はユーザーの push 後。
