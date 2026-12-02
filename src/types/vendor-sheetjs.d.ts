@@ -8,6 +8,8 @@ declare module '@vendor/sheetjs/xlsx.mini.min.js' {
   export interface ReadOptions {
     /** 'string'（CSV 文字列）または 'array'（xlsx のバイト列）。 */
     type: 'string' | 'array';
+    /** true なら CSV の値を数値・日付へ推測変換せず文字列のまま読む。 */
+    raw?: boolean;
   }
 
   /** シート（セルの集合）。中身は SheetJS が管理するため不透明な型として扱う。 */
@@ -25,6 +27,8 @@ declare module '@vendor/sheetjs/xlsx.mini.min.js' {
     raw: boolean;
     blankrows: boolean;
     defval: string;
+    /** 開始行（0始まりの絶対位置）。0 で先頭行から読み、空行を含めて行番号を保つ。 */
+    range: number;
   }
 
   /** CSV 文字列または xlsx のバイト列からブックを読む。 */

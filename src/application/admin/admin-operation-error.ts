@@ -1,4 +1,6 @@
 import type { ValidationIssue } from '@/domain/common/validation-issue';
+import { DataAccessError, type DataAccessErrorKind } from '@/domain/errors/data-access-error';
+import { DomainError, DomainValidationError } from '@/domain/errors/domain-errors';
 import type { GatewayErrorCode } from '@/application/admin/ports/admin-command-gateway';
 
 /** 運営操作の失敗の種別。画面は `kind` から日本語メッセージを決める。 */
@@ -40,6 +42,23 @@ const KIND_MESSAGES: Readonly<Record<AdminOperationErrorKind, string>> = {
   Unexpected: '予期しないエラーが発生しました。',
 };
 
+/** 読み取りの失敗種別（`DataAccessError.kind`）から運営操作の失敗種別への対応。 */
+const KIND_OF_DATA_ACCESS: Readonly<Record<DataAccessErrorKind, AdminOperationErrorKind>> = {
+  Communication: 'Communication',
+  Timeout: 'Communication',
+  ServiceUnavailable: 'ServiceUnavailable',
+  Unexpected: 'Unexpected',
+};
+
+/** ドメイン例外の識別子（DomainError.code）から、競合として扱うゲートウェイのコードへの対応。 */
+const CONFLICT_CODE_OF_DOMAIN: Readonly<Record<string, GatewayErrorCode>> = {
+  SLOT_NOT_FOUND: 'NOT_FOUND',
+  SLOT_NOT_OPEN: 'SLOT_NOT_OPEN',
+  NOT_REST_PLAYER: 'NOT_REST_PLAYER',
+  COURT_IN_USE: 'COURT_IN_USE',
+  ROUND_OUT_OF_RANGE: 'ROUND_OUT_OF_RANGE',
+};
+
 /** 運営操作（アプリケーション層）の共通の例外。画面は `kind` と詳細から利用者向けの文言を決める。 */
 export class AdminOperationError extends Error {
   readonly kind: AdminOperationErrorKind;
@@ -67,4 +86,30 @@ export class AdminOperationError extends Error {
       this.remainingAttempts = detail.remainingAttempts;
     }
   }
+}
+
+/**
+ * 読み取り（リポジトリ）の失敗を運営操作の例外へ変換する。通信・タイムアウトは `Communication`、停止は `ServiceUnavailable`、
+ * それ以外（`DataAccessError` 以外を含む）は `Unexpected`。原因は `cause` に残す。
+ * @param error リポジトリが送出した例外
+ */
+export function fromDataAccessError(error: unknown): AdminOperationError {
+  const kind = error instanceof DataAccessError ? KIND_OF_DATA_ACCESS[error.kind] : 'Unexpected';
+  return new AdminOperationError(kind, { cause: error });
+}
+
+/**
+ * ドメイン層の例外を運営操作の例外へ変換する（サーバーへ送る前の検証で拒否した場合）。
+ * 値の検証失敗は `Validation`（欄ごとの指摘付き）、存在しない枠・OPENでない枠・休憩者でない名前・使用中コート・範囲外ラウンドは
+ * サーバー側の拒否と同じ `Conflict`（同じコード）、それ以外は `Unexpected`。原因は `cause` に残す。
+ * @param error ドメイン層が送出した例外
+ */
+export function fromDomainError(error: unknown): AdminOperationError {
+  if (error instanceof DomainValidationError) {
+    return new AdminOperationError('Validation', { issues: error.issues, code: 'VALIDATION', cause: error });
+  }
+  if (error instanceof DomainError && Object.hasOwn(CONFLICT_CODE_OF_DOMAIN, error.code)) {
+    return new AdminOperationError('Conflict', { code: CONFLICT_CODE_OF_DOMAIN[error.code], cause: error });
+  }
+  return new AdminOperationError('Unexpected', { cause: error });
 }

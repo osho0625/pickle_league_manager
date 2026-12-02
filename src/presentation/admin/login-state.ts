@@ -1,0 +1,59 @@
+import type { AdminSessionModel } from '@/application/admin/admin-session-model';
+import { isValidPinFormat } from '@/application/admin/pin-format';
+
+/** A-LOGIN の表示状態。 */
+export interface LoginDescription {
+  /** 表示するメッセージ。なければ null。 */
+  readonly message: string | null;
+  /** メッセージの種類（`error`＝`role="alert"`、`info`＝`role="status"`）。 */
+  readonly severity: 'error' | 'info' | null;
+  /** ロックの残り秒（ロックでなければ 0）。 */
+  readonly lockSeconds: number;
+  /** ログインボタンを押せるか。 */
+  readonly canSubmit: boolean;
+}
+
+const MILLISECONDS_PER_SECOND = 1000;
+
+/** ロック残り秒（切り上げ）。`AdminSession.remainingLockSeconds` と同じ計算。 */
+function lockSecondsOf(model: AdminSessionModel, now: Date): number {
+  if (model.state !== 'Locked' || model.lockedUntil === null) {
+    return 0;
+  }
+  return Math.max(0, Math.ceil((model.lockedUntil.getTime() - now.getTime()) / MILLISECONDS_PER_SECOND));
+}
+
+function messageOf(
+  model: AdminSessionModel,
+  lockSeconds: number,
+  communicationError: boolean,
+): Pick<LoginDescription, 'message' | 'severity'> {
+  if (model.state === 'Locked') {
+    return { message: `PINの入力に複数回失敗したため、${lockSeconds}秒後に再試行してください`, severity: 'error' };
+  }
+  if (model.notice === 'PinRejected') {
+    return { message: 'PINが確認できませんでした。再度入力してください', severity: 'info' };
+  }
+  if (communicationError) {
+    return { message: '接続できませんでした。通信を確認して再試行してください', severity: 'error' };
+  }
+  if (model.state === 'LoggedOut' && model.remainingAttempts !== null) {
+    return { message: `PINが正しくありません（あと${model.remainingAttempts}回で60秒間ロックされます）`, severity: 'error' };
+  }
+  return { message: null, severity: null };
+}
+
+/**
+ * A-LOGIN の状態（エラー文言・残り回数・ロック秒・ボタンの有効）を決める（gui-design.md 2.7・UC-012）。
+ * @param model 認証状態
+ * @param now 現在時刻（ロックの残り秒の計算に使う）
+ * @param pinInput 入力中のPIN
+ * @param communicationError 直前のログインが通信エラーだったか
+ * @returns 表示状態
+ */
+export function describeLogin(model: AdminSessionModel, now: Date, pinInput: string, communicationError: boolean): LoginDescription {
+  const lockSeconds = lockSecondsOf(model, now);
+  const { message, severity } = messageOf(model, lockSeconds, communicationError);
+  const canSubmit = model.state !== 'Verifying' && model.state !== 'Locked' && isValidPinFormat(pinInput);
+  return { message, severity, lockSeconds, canSubmit };
+}

@@ -1,0 +1,605 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { RestoreRoundOperation } from '@/application/admin/undo/restore-round-operation';
+import { CurrentRound } from '@/domain/schedule/current-round';
+import {
+  askJumpRound,
+  askMakeCurrent,
+  assignRestPlayer,
+  changeDialogText,
+  copyUrl,
+  createEvent,
+  jumpRound,
+  login,
+  logout,
+  makeCurrent,
+  openCreateEventDialog,
+  openRenameDialog,
+  openSlot,
+  openSlotDialog,
+  pickCandidate,
+  renameSlot,
+  reviewEvent,
+  rosterWarningOf,
+  saveQrImage,
+  selectEditRound,
+  selectRestPlayer,
+  stepRound,
+  undoLast,
+} from '@/presentation/admin/handler-actions';
+import { openDialog } from '@/presentation/admin/handler-support';
+import { renderDialog } from '@/presentation/admin/render-dialog';
+import { renderShare } from '@/presentation/admin/render-share';
+import { ADMIN_PIN_STORAGE_KEY } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import { buildSnapshot, EVENT_ID, ref } from '../../support/domain-builders';
+import { createHandlerKit } from '../../support/admin-handler-kit';
+import { disposeServiceKits } from '../../support/admin-service-kit';
+import { cleanupAdminDom, mountAdminRoot } from '../../support/admin-browser-dom';
+
+afterEach(async () => {
+  cleanupAdminDom();
+  await disposeServiceKits();
+});
+
+const COMMUNICATION_TEXT = '保存できませんでした（通信エラー）。もう一度お試しください';
+
+function button(dataset: Readonly<Record<string, string | undefined>>): HTMLElement {
+  const element = document.createElement('button');
+  for (const [key, value] of Object.entries(dataset)) {
+    if (value !== undefined) {
+      element.dataset[key] = value;
+    }
+  }
+  document.body.append(element);
+  return element;
+}
+
+function slotButton(round: string, court: string, position: string): HTMLElement {
+  return button({ action: 'slot-menu', round, court, position });
+}
+
+/** DLG を画面に出して、ハンドラが画面上の文言を差し替えられる状態にする。 */
+function showDialogOnScreen(ui: { dialog: Parameters<typeof renderDialog>[0] | null }): void {
+  if (ui.dialog === null) {
+    throw new Error('ダイアログがありません');
+  }
+  const dialog = renderDialog(ui.dialog);
+  mountAdminRoot().append(dialog);
+  dialog.showModal();
+}
+
+describe('login', () => {
+  it('login_whenServerUnreachable_flagsCommunicationErrorAndStaysLoggedOut', async () => {
+    const { ctx, ui, services, renders, hashes } = createHandlerKit('test/actions', { loggedIn: false });
+    ui.pinInput = 'abcdefgh';
+    await login(ctx);
+    expect(ui.loginCommunicationError).toBe(true);
+    expect(services.session.model().state).toBe('LoggedOut');
+    expect(ui.pinInput).toBe('abcdefgh');
+    expect(hashes).toEqual([]);
+    expect(renders.count).toBeGreaterThan(0);
+    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+  });
+
+  it('login_invalidFormat_doesNotCallServerAndDoesNotFlagCommunicationError', async () => {
+    const { ctx, ui, services } = createHandlerKit('test/actions', { loggedIn: false });
+    ui.pinInput = 'short';
+    await login(ctx);
+    expect(ui.loginCommunicationError).toBe(false);
+    expect(services.session.model().state).toBe('LoggedOut');
+  });
+
+  it('login_retryAfterCommunicationError_resetsFlagBeforeTrying', async () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { loggedIn: false });
+    ui.pinInput = 'short';
+    ui.loginCommunicationError = true;
+    await login(ctx);
+    expect(ui.loginCommunicationError).toBe(false);
+  });
+});
+
+describe('logout', () => {
+  it('logout_clearsPinStoreStateAndUiAndNavigatesToProgress', () => {
+    const { ctx, ui, services, hashes, kit } = createHandlerKit('test/actions');
+    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).not.toBeNull();
+    services.undo.register(new RestoreRoundOperation(kit.executor, kit.gateway, EVENT_ID, CurrentRound.NOT_STARTED), ctx.now());
+    ui.pinInput = 'leftover';
+    ui.showPin = true;
+    ui.importState = 'done';
+    ui.notice = { text: 'x', kind: 'ok' };
+    ui.dialog = { kind: 'DLG-8' };
+    logout(ctx);
+    expect(services.session.model().state).toBe('LoggedOut');
+    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(services.undo.pending(ctx.now())).toBeNull();
+    expect([ui.pinInput, ui.showPin, ui.importState, ui.notice, ui.dialog, ui.settings, ui.reviewing, ui.importPreview]).toEqual(['', false, 'idle', null, null, null, null, null]);
+    expect(hashes).toEqual(['#/progress']);
+  });
+});
+
+describe('stepRound', () => {
+  it('stepRound_withoutSnapshot_notifiesAndSendsNothing', async () => {
+    const { ctx, notices, renders } = createHandlerKit('test/actions');
+    await stepRound(ctx, 'next');
+    expect(notices[0]?.kind).toBe('error');
+    expect(renders.count).toBe(0);
+  });
+
+  it.each(['next', 'previous'] as const)('stepRound_%s_whenServerUnreachable_showsCommunicationErrorAndReleasesBusy', async (direction) => {
+    const { ctx, ui, notices, renders } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    await stepRound(ctx, direction);
+    expect(notices).toEqual([{ text: COMMUNICATION_TEXT, kind: 'error' }]);
+    expect(renders.busyAtRender[0]).toBe(true);
+    expect(ui.busy).toBe(false);
+    expect(ui.editStatusText).toBe('');
+  });
+
+  it('stepRound_nextAtLastRound_isRejectedAsConflictWithoutSendingRequest', async () => {
+    const { ctx, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 3 }) });
+    await stepRound(ctx, 'next');
+    expect(notices[0]?.text).toBe('他の運営者の変更により操作できませんでした。最新の内容を表示しています');
+  });
+
+  it('stepRound_previousAtNotStarted_isRejectedAsConflict', async () => {
+    const { ctx, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 0 }) });
+    await stepRound(ctx, 'previous');
+    expect(notices[0]?.text).toContain('他の運営者の変更');
+  });
+});
+
+describe('askJumpRound・jumpRound', () => {
+  it('askJumpRound_differentRound_opensDlg2WithJumpContext', () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 1 }) });
+    const chip = button({ action: 'jump-round', round: '3' });
+    askJumpRound(ctx, chip);
+    expect(ui.dialog).toEqual({ kind: 'DLG-2', target: 3, busy: false });
+    expect(ui.dialogContext).toEqual({ kind: 'jump', target: 3 });
+    expect(ui.returnFocusKey).toBe('[data-action="jump-round"][data-round="3"]');
+  });
+
+  it('askJumpRound_notStartedTarget_isAllowed', () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    askJumpRound(ctx, button({ action: 'jump-round', round: '0' }));
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-2', target: 0 });
+  });
+
+  it('askJumpRound_sameAsCurrent_doesNothing', () => {
+    const { ctx, ui, renders } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    askJumpRound(ctx, button({ action: 'jump-round', round: '2' }));
+    expect(ui.dialog).toBeNull();
+    expect(renders.count).toBe(0);
+  });
+
+  it.each(['', 'x', '-1', '1.5'])('askJumpRound_invalidRoundAttribute_%j_doesNothing', (round) => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    askJumpRound(ctx, button({ action: 'jump-round', round }));
+    expect(ui.dialog).toBeNull();
+  });
+
+  it('askJumpRound_withoutSnapshot_doesNothingButNotifies', () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions');
+    askJumpRound(ctx, button({ action: 'jump-round', round: '1' }));
+    expect(ui.dialog).toBeNull();
+    expect(notices).toHaveLength(1);
+  });
+
+  it('jumpRound_confirmed_closesDialogThenReportsCommunicationErrorWhenUnreachable', async () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 1 }) });
+    openDialog(ctx, { kind: 'DLG-2', target: 3, busy: false }, { kind: 'jump', target: 3 }, '');
+    await jumpRound(ctx);
+    expect(ui.dialog).toBeNull();
+    expect(notices).toEqual([{ text: COMMUNICATION_TEXT, kind: 'error' }]);
+  });
+
+  it('jumpRound_withoutJumpContext_doesNothing', async () => {
+    const { ctx, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 1 }) });
+    await jumpRound(ctx);
+    expect(notices).toEqual([]);
+  });
+
+  it('jumpRound_targetBeyondRoundCount_isRejectedAsConflict', async () => {
+    const { ctx, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 1 }) });
+    openDialog(ctx, { kind: 'DLG-2', target: 9, busy: false }, { kind: 'jump', target: 9 }, '');
+    await jumpRound(ctx);
+    expect(notices[0]?.text).toContain('他の運営者の変更');
+  });
+});
+
+describe('selectEditRound', () => {
+  it('selectEditRound_validRound_setsEditRoundAndRerenders', () => {
+    const { ctx, ui, renders } = createHandlerKit('test/actions');
+    selectEditRound(ctx, button({ round: '3' }));
+    expect(ui.editRound).toBe(3);
+    expect(renders.count).toBe(1);
+  });
+
+  it.each(['', '0', '31', 'a', '-2'])('selectEditRound_invalid_%j_isIgnored', (round) => {
+    const { ctx, ui, renders } = createHandlerKit('test/actions');
+    selectEditRound(ctx, button({ round }));
+    expect(ui.editRound).toBeNull();
+    expect(renders.count).toBe(0);
+  });
+});
+
+describe('openSlotDialog', () => {
+  it('openSlotDialog_namedSlot_opensDlg4WithNameAndLabel', () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    openSlotDialog(ctx, slotButton('2', 'A', '0'));
+    expect(ui.dialog).toEqual({ kind: 'DLG-4', slotLabel: 'R2 コートA ペア1', currentName: '山田', busy: false });
+    expect(ui.dialogContext?.kind).toBe('slot');
+    expect(ui.returnFocusKey).toBe('[data-action="slot-menu"][data-round="2"][data-court="A"][data-position="0"]');
+  });
+
+  it('openSlotDialog_openSlot_opensDlg6WithRestPlayersAsCandidates', () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    openSlotDialog(ctx, button({ action: 'assign-slot', round: '2', court: 'B', position: '3' }));
+    expect(ui.dialog).toEqual({ kind: 'DLG-6', slotLabel: 'R2 コートB ペア2', candidates: ['中村', '小林'], selected: null, busy: false });
+  });
+
+  it('openSlotDialog_invalidAttributes_doesNothing', () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    openSlotDialog(ctx, slotButton('2', 'Z', '0'));
+    expect(ui.dialog).toBeNull();
+  });
+
+  it('openSlotDialog_slotMissingFromTable_reportsConflictAndOpensNoDialog', () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 1, specs: [[1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']]] }) });
+    expect(() => openSlotDialog(ctx, slotButton('1', 'B', '0'))).not.toThrow();
+    expect(ui.dialog).toBeNull();
+    expect(notices).toEqual([{ text: '他の運営者の変更により操作できませんでした。最新の内容を表示しています', kind: 'error' }]);
+  });
+
+  it('openSlotDialog_withoutMatchTable_doesNothing', () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ specs: null }) });
+    openSlotDialog(ctx, slotButton('1', 'A', '0'));
+    expect(ui.dialog).toBeNull();
+  });
+});
+
+describe('名前変更（DLG-4 → DLG-5）', () => {
+  function openNamed(): ReturnType<typeof createHandlerKit> {
+    const kit = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    openSlotDialog(kit.ctx, slotButton('2', 'A', '0'));
+    return kit;
+  }
+
+  it('openRenameDialog_fromMenu_opensDlg5WithCurrentNameAndRosterCandidates', () => {
+    const { ctx, ui } = openNamed();
+    openRenameDialog(ctx);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-5', currentName: '山田', draft: '山田', warning: null, error: null });
+    expect(ui.dialog?.kind === 'DLG-5' ? ui.dialog.rosterNames : []).toHaveLength(9);
+  });
+
+  it('openRenameDialog_withoutMenuDialog_doesNothing', () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot() });
+    openRenameDialog(ctx);
+    expect(ui.dialog).toBeNull();
+  });
+
+  it('rosterWarningOf_nameNotInRoster_warns', () => {
+    expect(rosterWarningOf(openNamed().ctx, '加藤')).toBe('名簿にない名前です');
+  });
+
+  it.each(['山田', ' 山田 ', '山田\u3000'])('rosterWarningOf_rosterName_%j_isEmpty', (draft) => {
+    expect(rosterWarningOf(openNamed().ctx, draft)).toBe('');
+  });
+
+  it.each(['', 'OPEN', '名前は二十文字を超えてはいけないので長い長い長い長い長い名前'])('rosterWarningOf_invalidName_%j_isEmptyBecauseValidationReportsIt', (draft) => {
+    expect(rosterWarningOf(openNamed().ctx, draft)).toBe('');
+  });
+
+  it('rosterWarningOf_emptyRoster_isAlwaysEmpty', () => {
+    const { ctx } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 1, roster: undefined }) });
+    expect(rosterWarningOf(ctx, '誰か')).toBe('名簿にない名前です');
+  });
+
+  it('changeDialogText_inRenameDialog_updatesDraftAndWarningInPlaceWithoutRerender', () => {
+    const { ctx, ui, renders } = openNamed();
+    openRenameDialog(ctx);
+    showDialogOnScreen(ui);
+    const before = renders.count;
+    changeDialogText(ctx, '加藤');
+    expect(ui.dialog).toMatchObject({ draft: '加藤', warning: '名簿にない名前です', error: null });
+    expect(document.getElementById('dialog-warning')?.textContent).toBe('名簿にない名前です');
+    changeDialogText(ctx, '佐藤');
+    expect(document.getElementById('dialog-warning')?.textContent).toBe('');
+    expect(renders.count).toBe(before);
+  });
+
+  it('changeDialogText_clearsShownError', () => {
+    const { ctx, ui } = openNamed();
+    openRenameDialog(ctx);
+    ui.dialog = { ...(ui.dialog as Extract<NonNullable<typeof ui.dialog>, { kind: 'DLG-5' }>), error: '入力してください' };
+    showDialogOnScreen(ui);
+    changeDialogText(ctx, 'あ');
+    expect(document.getElementById('dialog-error')?.textContent).toBe('');
+    expect(ui.dialog).toMatchObject({ error: null });
+  });
+
+  it('changeDialogText_inNonInputDialog_isIgnored', () => {
+    const { ctx, ui } = createHandlerKit('test/actions');
+    ui.dialog = { kind: 'DLG-8' };
+    changeDialogText(ctx, 'x');
+    expect(ui.dialog).toEqual({ kind: 'DLG-8' });
+  });
+
+  it('pickCandidate_setsInputValueAndDraft', () => {
+    const { ctx, ui } = openNamed();
+    openRenameDialog(ctx);
+    showDialogOnScreen(ui);
+    pickCandidate(ctx, '佐藤');
+    expect((document.getElementById('dialog-input') as HTMLInputElement).value).toBe('佐藤');
+    expect(ui.dialog).toMatchObject({ draft: '佐藤' });
+  });
+
+  it.each([
+    ['', '入力してください'],
+    ['   ', '入力してください'],
+    ['OPEN', 'OPEN は名前に使えません'],
+    ['山・田', '使用できない文字が含まれています'],
+    ['あ'.repeat(21), '20文字以内で入力してください'],
+  ])('renameSlot_invalidName_%j_staysOpenWithError_%s_andSendsNothing', async (draft, message) => {
+    const { ctx, ui, notices } = openNamed();
+    openRenameDialog(ctx);
+    changeDialogText(ctx, draft);
+    await renameSlot(ctx);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-5', error: message });
+    expect(notices).toEqual([]);
+    expect(ui.busy).toBe(false);
+  });
+
+  it('renameSlot_validNameWhenServerUnreachable_staysOpenWithRetryMessage', async () => {
+    const { ctx, ui } = openNamed();
+    openRenameDialog(ctx);
+    changeDialogText(ctx, '加藤');
+    await renameSlot(ctx);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-5', draft: '加藤', error: COMMUNICATION_TEXT });
+    expect(ui.busyRef).toBeNull();
+  });
+
+  it('renameSlot_withoutDlg5_doesNothing', async () => {
+    const { ctx, notices } = openNamed();
+    await renameSlot(ctx);
+    expect(notices).toEqual([]);
+  });
+});
+
+describe('openSlot（消してOPENにする）', () => {
+  it('openSlot_serverUnreachable_closesDialogAndNotifiesCommunicationError', async () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    openSlotDialog(ctx, slotButton('2', 'A', '0'));
+    await openSlot(ctx);
+    expect(ui.dialog).toBeNull();
+    expect(notices).toEqual([{ text: COMMUNICATION_TEXT, kind: 'error' }]);
+    expect(ui.busyRef).toBeNull();
+  });
+
+  it('openSlot_alreadyOpenSlotInSnapshot_sendsNothing', async () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    ui.dialogContext = { kind: 'slot', ref: ref(2, 'B', 3) };
+    await openSlot(ctx);
+    expect(notices).toEqual([]);
+  });
+
+  it('openSlot_withoutSlotContext_doesNothing', async () => {
+    const { ctx, renders } = createHandlerKit('test/actions', { snapshot: buildSnapshot() });
+    await openSlot(ctx);
+    expect(renders.count).toBe(0);
+  });
+});
+
+describe('休憩者の割当（DLG-6）', () => {
+  function openAssign(): ReturnType<typeof createHandlerKit> {
+    const kit = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    openSlotDialog(kit.ctx, button({ action: 'assign-slot', round: '2', court: 'B', position: '3' }));
+    return kit;
+  }
+
+  it('selectRestPlayer_candidate_marksSelected', () => {
+    const { ctx, ui } = openAssign();
+    selectRestPlayer(ctx, '小林');
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-6', selected: '小林' });
+  });
+
+  it('selectRestPlayer_nameNotInCandidates_isIgnored', () => {
+    const { ctx, ui } = openAssign();
+    selectRestPlayer(ctx, '山田');
+    expect(ui.dialog).toMatchObject({ selected: null });
+  });
+
+  it('assignRestPlayer_withoutSelection_doesNothing', async () => {
+    const { ctx, ui, notices } = openAssign();
+    await assignRestPlayer(ctx);
+    expect(ui.dialog).not.toBeNull();
+    expect(notices).toEqual([]);
+  });
+
+  it('assignRestPlayer_selectedWhenServerUnreachable_closesDialogAndNotifies', async () => {
+    const { ctx, ui, notices } = openAssign();
+    selectRestPlayer(ctx, '中村');
+    await assignRestPlayer(ctx);
+    expect(ui.dialog).toBeNull();
+    expect(notices).toEqual([{ text: COMMUNICATION_TEXT, kind: 'error' }]);
+  });
+
+  it('assignRestPlayer_slotNoLongerOpen_isReportedAsConflictWithoutRequest', async () => {
+    const { ctx, ui, notices } = openAssign();
+    selectRestPlayer(ctx, '中村');
+    ui.dialogContext = { kind: 'slot', ref: ref(2, 'A', 0) };
+    await assignRestPlayer(ctx);
+    expect(notices[0]?.text).toBe('他の運営者の変更により操作できませんでした。最新の内容を表示しています');
+  });
+});
+
+describe('新規イベント作成（DLG-7）', () => {
+  it('openCreateEventDialog_issuesIdOnceAndKeepsItInContext', () => {
+    const { ctx, ui } = createHandlerKit('test/actions');
+    openCreateEventDialog(ctx, button({ action: 'new-event' }));
+    expect(ui.dialog).toEqual({ kind: 'DLG-7', draft: '', error: null, busy: false });
+    expect(ui.dialogContext).toEqual({ kind: 'create-event', eventId: '00000000-0000-4000-8000-000000000001' });
+    expect(ui.returnFocusKey).toBe('[data-action="new-event"]');
+  });
+
+  it('openCreateEventDialog_openedAgain_issuesNewId', () => {
+    const { ctx, ui } = createHandlerKit('test/actions');
+    openCreateEventDialog(ctx, button({ action: 'new-event' }));
+    openCreateEventDialog(ctx, button({ action: 'new-event' }));
+    expect(ui.dialogContext).toEqual({ kind: 'create-event', eventId: '00000000-0000-4000-8000-000000000002' });
+  });
+
+  it('createEvent_emptyName_showsRequiredErrorAndStaysOpen', async () => {
+    const { ctx, ui, hashes } = createHandlerKit('test/actions');
+    openCreateEventDialog(ctx, button({ action: 'new-event' }));
+    await createEvent(ctx);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-7', error: '入力してください' });
+    expect(hashes).toEqual([]);
+  });
+
+  it('createEvent_tooLongName_showsLimitMessage', async () => {
+    const { ctx, ui } = createHandlerKit('test/actions');
+    openCreateEventDialog(ctx, button({ action: 'new-event' }));
+    changeDialogText(ctx, 'あ'.repeat(41));
+    await createEvent(ctx);
+    expect(ui.dialog).toMatchObject({ error: '40文字以内で入力してください' });
+  });
+
+  it('createEvent_validNameWhenServerUnreachable_staysOpenForRetryWithSameId', async () => {
+    const { ctx, ui, hashes } = createHandlerKit('test/actions');
+    openCreateEventDialog(ctx, button({ action: 'new-event' }));
+    changeDialogText(ctx, '2027春 交流戦');
+    await createEvent(ctx);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-7', draft: '2027春 交流戦', error: COMMUNICATION_TEXT });
+    expect(ui.dialogContext).toEqual({ kind: 'create-event', eventId: '00000000-0000-4000-8000-000000000001' });
+    expect(hashes).toEqual([]);
+  });
+
+  it('createEvent_withoutDlg7_doesNothing', async () => {
+    const { ctx, notices } = createHandlerKit('test/actions');
+    await createEvent(ctx);
+    expect(notices).toEqual([]);
+  });
+});
+
+describe('現在イベントの切替（DLG-3）・過去イベントの閲覧', () => {
+  const eventButton = (): HTMLElement => button({ action: 'make-current', eventId: EVENT_ID.value, eventName: '2026秋 交流戦' });
+
+  it('askMakeCurrent_withIdAndName_opensDlg3', () => {
+    const { ctx, ui } = createHandlerKit('test/actions');
+    askMakeCurrent(ctx, eventButton());
+    expect(ui.dialog).toEqual({ kind: 'DLG-3', eventName: '2026秋 交流戦', busy: false });
+    expect(ui.dialogContext).toEqual({ kind: 'make-current', eventId: EVENT_ID.value, eventName: '2026秋 交流戦' });
+  });
+
+  it.each([{ action: 'make-current', eventName: 'x' }, { action: 'make-current', eventId: 'x' }, { action: 'make-current' }])('askMakeCurrent_missingAttributes_%#_doesNothing', (dataset) => {
+    const { ctx, ui } = createHandlerKit('test/actions');
+    askMakeCurrent(ctx, button(dataset));
+    expect(ui.dialog).toBeNull();
+  });
+
+  it('makeCurrent_serverUnreachable_closesDialogNotifiesAndKeepsSettingsDraft', async () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions');
+    askMakeCurrent(ctx, eventButton());
+    await makeCurrent(ctx);
+    expect(ui.dialog).toBeNull();
+    expect(notices).toEqual([{ text: COMMUNICATION_TEXT, kind: 'error' }]);
+    expect(notices.some((notice) => notice?.kind === 'ok')).toBe(false);
+  });
+
+  it('makeCurrent_withoutContext_doesNothing', async () => {
+    const { ctx, notices } = createHandlerKit('test/actions');
+    await makeCurrent(ctx);
+    expect(notices).toEqual([]);
+  });
+
+  it('reviewEvent_serverUnreachable_notifiesAndShowsNothing', async () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions');
+    await reviewEvent(ctx, button({ action: 'review-event', eventId: EVENT_ID.value }));
+    expect(ui.reviewing).toBeNull();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.kind).toBe('error');
+  });
+
+  it('reviewEvent_tamperedEventId_reportsUnexpectedErrorWithoutThrowing', async () => {
+    const { ctx, notices } = createHandlerKit('test/actions');
+    await expect(reviewEvent(ctx, button({ action: 'review-event', eventId: 'not-a-uuid' }))).resolves.toBeUndefined();
+    expect(notices[0]?.kind).toBe('error');
+  });
+});
+
+describe('undoLast', () => {
+  it('undoLast_nothingPending_doesNothingVisible', async () => {
+    const { ctx, notices, renders } = createHandlerKit('test/actions');
+    await undoLast(ctx);
+    expect(notices).toEqual([]);
+    expect(renders.count).toBe(1);
+  });
+
+  it('undoLast_whenServerUnreachable_notifiesErrorAndKeepsOperationForRetry', async () => {
+    const { ctx, services, kit, notices } = createHandlerKit('test/actions');
+    services.undo.register(new RestoreRoundOperation(kit.executor, kit.gateway, EVENT_ID, CurrentRound.NOT_STARTED), ctx.now());
+    await undoLast(ctx);
+    expect(notices).toEqual([{ text: COMMUNICATION_TEXT, kind: 'error' }]);
+    expect(services.undo.pending(ctx.now())?.label).toBe('ラウンド切替');
+  });
+});
+
+describe('copyUrl・saveQrImage', () => {
+  it('copyUrl_withoutShareScreen_doesNothing', async () => {
+    await expect(copyUrl()).resolves.toBeUndefined();
+  });
+
+  it('copyUrl_showsEitherCopiedOrManualCopyGuidanceAndSelectsUrlOnFailure', async () => {
+    const root = mountAdminRoot();
+    root.append(renderShare({ publicUrl: 'https://example.github.io/pickle_league_manager/' }));
+    await copyUrl();
+    const status = document.getElementById('copy-status')?.textContent ?? '';
+    const input = document.getElementById('public-url') as HTMLInputElement;
+    if (status === 'URLをコピーしました') {
+      expect(status).toBe('URLをコピーしました');
+    } else {
+      expect(status).toContain('自動でコピーできませんでした');
+      expect(document.activeElement).toBe(input);
+      expect(input.selectionStart).toBe(0);
+      expect(input.selectionEnd).toBe(input.value.length);
+    }
+  });
+
+  it('saveQrImage_withoutCanvas_notifiesError', () => {
+    const { ctx, notices } = createHandlerKit('test/actions');
+    saveQrImage(ctx);
+    expect(notices).toEqual([{ text: 'QRコードがないため保存できません。URLをコピーして共有してください', kind: 'error' }]);
+  });
+
+  it('saveQrImage_hiddenCanvasAfterFailure_notifiesError', () => {
+    const { ctx, notices } = createHandlerKit('test/actions');
+    const root = mountAdminRoot();
+    root.append(renderShare({ publicUrl: 'x' }));
+    (document.querySelector('canvas.qr-canvas') as HTMLCanvasElement).hidden = true;
+    saveQrImage(ctx);
+    expect(notices).toHaveLength(1);
+  });
+
+  it('saveQrImage_withCanvas_downloadsPngNamedForViewer', async () => {
+    const { ctx, notices } = createHandlerKit('test/actions');
+    const root = mountAdminRoot();
+    root.append(renderShare({ publicUrl: 'x' }));
+    const downloads: { name: string; type: string }[] = [];
+    const listener = (event: Event): void => {
+      const anchor = event.target;
+      if (anchor instanceof HTMLAnchorElement && anchor.download !== '') {
+        event.preventDefault();
+        void fetch(anchor.href)
+          .then((response) => response.blob())
+          .then((blob) => downloads.push({ name: anchor.download, type: blob.type }));
+      }
+    };
+    document.addEventListener('click', listener, true);
+    try {
+      saveQrImage(ctx);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    } finally {
+      document.removeEventListener('click', listener, true);
+    }
+    expect(notices).toEqual([]);
+    expect(downloads).toEqual([{ name: 'pickle-league-viewer-qr.png', type: 'image/png' }]);
+  });
+});

@@ -362,7 +362,7 @@ erDiagram
 | 置いてはいけない情報 | secretキー（`sb_secret_...`）、`service_role` キー、データベース接続文字列、運営PINの平文・ハッシュ、PIN設定SQL。リポジトリ・Actions Secrets・配信物のいずれにも置かない（UR-022） |
 | 旧形式キーの扱い | 旧 `anon` キー（JWT）は使わず、新方式の `sb_publishable_` を最初から使う（R8対策。2027年初頭の旧キー非推奨化に備える）。`SupabaseClientFactory` が起動時に形式を検証し、秘密キー形式（`sb_secret_`・`service_role` のJWT）を拒否する（深層防御） |
 | `.env` | `.env.local` 等は `.gitignore`。リポジトリには値を含まない `.env.example` のみ |
-| 混入の自動検査（UC-039の決定。実施はphase10の構成設計・実装WF） | (1) CIで、リポジトリに対し秘密情報スキャン（gitleaks または Trivy の secret スキャナ）を実行。(2) ビルド後の `dist/` に対し、禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・JWT形式 `eyJ...`）を検索して見つかればCI失敗とする。(3) 検査が通らない限りGitHub Pagesへ配信しない |
+| 混入の自動検査（UC-039の決定。実施はphase10の構成設計・実装WF） | (1) CIで、リポジトリに対し秘密情報スキャン（gitleaks または Trivy の secret スキャナ）を実行。(2) ビルド後の `dist/` に対し、禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・JWT形式 `eyJ...`）を検索して見つかればCI失敗とする。**（設計同期: 実装WFフェーズ8）`sb_secret_`・`service_role` は、公開キー検証コードと伏字処理が語として正当に持つため、語ではなく秘密の値の形（`sb_secret_` に続く英数字16文字以上、`"role":"service_role"` の定義）で検出する。詳細は program-structure.md 9章。**(3) 検査が通らない限りGitHub Pagesへ配信しない |
 | 漏えい時の対応 | secretキーが混入したら直ちにダッシュボードで再発行し、履歴の除去を行う（UC-039 AF-1）。公開キーの再発行時は再ビルド・再配信 |
 | 参考 | https://supabase.com/docs/guides/api/api-keys （公開キーとsecretキーの扱い。企画WFで参照済み。この環境での再確認は実施していない） |
 

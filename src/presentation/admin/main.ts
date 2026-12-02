@@ -1,0 +1,123 @@
+import '@/presentation/styles/base.css';
+import '@/presentation/styles/admin.css';
+import { AdminSession } from '@/application/admin/admin-session';
+import { AdminWorkspace } from '@/application/admin/admin-workspace';
+import { AuthorizedCommandExecutor } from '@/application/admin/authorized-command-executor';
+import { EventAdminService } from '@/application/admin/event-admin-service';
+import { MatchTableEditService } from '@/application/admin/match-table-edit-service';
+import { MatchTableImportService } from '@/application/admin/match-table-import-service';
+import { RoundSwitchService } from '@/application/admin/round-switch-service';
+import { UndoRegistry } from '@/application/admin/undo/undo-registry';
+import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
+import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payload-serializer';
+import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
+import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
+import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
+import { SessionStorageAdminPinStore } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import {
+  DEFAULT_MAX_IMPORT_BYTES,
+  loadSheetJsModule,
+  SheetJsMatchTableFileParser,
+} from '@/infrastructure/admin/sheetjs-match-table-file-parser';
+import { SupabaseAdminCommandGateway } from '@/infrastructure/admin/supabase-admin-command-gateway';
+import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
+import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client-factory';
+import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
+import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
+import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
+import { SupabaseMatchTableRepository } from '@/infrastructure/supabase/supabase-match-table-repository';
+import { bindAdminHandlers } from '@/presentation/admin/handlers';
+import { renderAdminConfigError, renderAdminApp } from '@/presentation/admin/render-admin-app';
+import { renderQrCode } from '@/presentation/admin/render-qr-code';
+import { buildPublicViewerUrl } from '@/presentation/admin/share-url';
+import { createAdminUiState } from '@/presentation/admin/ui-state';
+import { ConfigurationError, readConnectionConfig } from '@/shared/connection-config';
+import { createLogger } from '@/shared/logger';
+
+/** 読み取りのタイムアウト（infra-interface-design.md 3.3: 10秒）。 */
+const READ_TIMEOUT_MS = 10_000;
+/** 書き込み（RPC）のタイムアウト（同: 15秒。PIN検証を含むため読み取りより長い）。 */
+const WRITE_TIMEOUT_MS = 15_000;
+const CHANNEL_NAME = 'pickle-admin-changes';
+
+/** sessionStorage を取得する。取得時に例外が出る環境（保存無効など）では null を返す。 */
+function resolveSessionStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** 具象クラスを組み立て、セッションを復元して画面を描く（コンポジションルート）。 */
+function main(): void {
+  const root = document.getElementById('app');
+  if (root === null) {
+    return;
+  }
+  const logger = createLogger('presentation/admin-main');
+  try {
+    const client = SupabaseClientFactory.create(readConnectionConfig(import.meta.env));
+    const translator = new SupabaseErrorTranslator();
+    const mapper = new SnapshotMapper();
+    const eventRepository = new SupabaseEventRepository(client, mapper, translator, { requestTimeoutMs: READ_TIMEOUT_MS });
+    const matchTableRepository = new SupabaseMatchTableRepository(client, mapper, translator, { requestTimeoutMs: READ_TIMEOUT_MS });
+    const notifier = new SupabaseEventChangeNotifier(client, { channelName: CHANNEL_NAME });
+    const gateway = new SupabaseAdminCommandGateway(client, new AdminRpcPayloadSerializer(), new AdminRpcResultMapper(), translator, logger, {
+      requestTimeoutMs: WRITE_TIMEOUT_MS,
+    });
+    const parser = new SheetJsMatchTableFileParser(
+      () => loadSheetJsModule(() => import('@vendor/sheetjs/xlsx.mini.min.js')),
+      new ImportTextDecoder(),
+      new ImportHeaderResolver(),
+      { maxBytes: DEFAULT_MAX_IMPORT_BYTES },
+      logger,
+    );
+    const session = new AdminSession(gateway, new SessionStorageAdminPinStore(resolveSessionStorage(), logger), logger);
+    const executor = new AuthorizedCommandExecutor(session, logger);
+    const undo = new UndoRegistry();
+    const workspace = new AdminWorkspace(eventRepository, notifier, logger);
+    const eventAdmin = new EventAdminService(eventRepository, gateway, executor, logger);
+    const services = {
+      session,
+      workspace,
+      undo,
+      eventAdmin,
+      importService: new MatchTableImportService(parser, new MatchTableImportValidator(), matchTableRepository, gateway, executor, undo, logger),
+      editService: new MatchTableEditService(gateway, executor, undo, logger),
+      roundSwitch: new RoundSwitchService(gateway, executor, undo, logger),
+    };
+    const ui = createAdminUiState();
+    bindAdminHandlers({
+      root,
+      services,
+      ui,
+      render: (route) =>
+        renderAdminApp(root, {
+          session: session.model(),
+          workspace: workspace.model(),
+          route,
+          now: new Date(),
+          pending: undo.pending(new Date()),
+          ui,
+          publicUrl: buildPublicViewerUrl(window.location.href),
+          previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
+          drawQr: renderQrCode,
+        }),
+    });
+    // ログアウト時は取り消しを破棄する（取り消し対象の試合表・PINを残さない）。
+    session.subscribe((model) => {
+      if (model.state !== 'LoggedIn') {
+        undo.clear();
+      }
+    });
+    session.restore();
+    workspace.start();
+    logger.info('運営ページを起動');
+  } catch (cause) {
+    logger.error('運営ページを起動できませんでした', cause);
+    renderAdminConfigError(root, cause instanceof ConfigurationError ? 'config' : 'unexpected');
+  }
+}
+
+main();

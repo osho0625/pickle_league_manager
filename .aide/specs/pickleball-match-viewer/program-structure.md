@@ -201,7 +201,7 @@ pickle_league_manager/
 │   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離）
 │   ├── run-db-tests.mjs               pgTAP を試験用DBで実行して TAP を判定（`npm run test:db`。Docker 不要）
 │   ├── verify-db-concurrency.mjs      2接続による PIN 検証・枠割当の同時実行確認（`npm run verify:db-concurrency`）
-│   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option。単体試験は `tests/scripts/`）
+│   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option・dist-check〔+ `.d.mts` 型宣言〕。単体試験は `tests/scripts/`。`dist-check.test.ts`＝検出関数、`check-dist.test.ts`＝一時フォルダの疑似 dist に対する実行〔設計同期: 実装WFフェーズ8〕）
 ├── mockups/                           設計確認用モック（使い捨て。第8章）
 ├── .github/
 │   └── workflows/
@@ -568,6 +568,7 @@ tests/
 | 公開URL | `https://<owner>.github.io/pickle_league_manager/`（閲覧）、`.../pickle_league_manager/admin/`（運営）。`base` を `/pickle_league_manager/` にする（tech-investigation/github-pages-hosting.md） |
 | 含めないもの | DBマイグレーションの適用（開発者が手動で `supabase db push`。本番DBの資格情報をCIに渡さない）、`*.integration.test.ts`、`supabase test db`（ローカルで実行）、`*.browser.test.ts`（ブラウザツールの導入を実装WFで確認してからCIに追加するか判断） |
 | `scripts/check-dist.mjs` | (1) `dist/` に禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・`eyJ` で始まるJWT形式）があれば失敗。(2) `build.manifest` を読み、`index.html` からの静的importの閉包に SheetJS・qrcode のチャンクがあれば失敗。禁止パターンは infra-interface-design.md 2.7 と一致させる |
+| 設計同期（実装WFフェーズ8。軽微。ユーザー事前承認指示によりAIが安全側で判断） | **(a) `sb_secret_`・`service_role` は語ではなく値の形で検出する。** 実際の `dist/` を調べたところ、公開キー形式を検証する `SupabaseClientFactory`（秘密キー形式を拒否する深層防御）と `redactSecrets` が、これらの語・JWTの正規表現を正当に持つため、語の一致では常に失敗する。検出対象は `sb_secret_` に続く英数字16文字以上、`"role":"service_role"` の定義、JWT形式（各区間10文字以上）、`-----BEGIN`、`pin_hash`・`set_admin_pin`・`admin_pin`、パスワード付きDB接続文字列。`pin_hash`・`set_admin_pin`・`admin_pin` は実際の `dist/` に出ず誤検知なし。**(b) バンドル分離は元ファイル名に加えてチャンク本文も検査する**（閲覧ページの静的閉包に `admin_*` のRPC名・SheetJS があれば失敗。共有チャンクはマニフェストに元ファイル名が無いため）。**(c) `*.browser.test.ts` を CI の `browser-test` ジョブで実行する**（ubuntu-24.04 に Google Chrome が標準で入り、`vitest.config.ts` の `channel: 'chrome'` で動くため。9章「含めないもの」の判断を確定）。`deploy` は `verify` と `browser-test` の両方の成功が必要。**(d) 秘密情報スキャンは `verify` ジョブの先頭手順**に gitleaks-action を使う。**(e) アクションはすべてコミットSHAで固定**する |
 
 ## 10. supabase/ の構成とSQL関数の配置
 
@@ -625,3 +626,28 @@ tests/
 | 5 | pgTAP テストの配置 `supabase/tests/database/` は、Supabase公式のテスト概要ページ（https://supabase.com/docs/guides/local-development/testing/overview）が参照する実例リポジトリ（basejump）のパスに基づく。公式ページ本文でディレクトリ名は直接確認できなかったため、実際に `supabase test db` で認識されることを実装WFで確認する | 実装WF |
 | 6 | `.gitignore` に Python用エントリが残っている。dev-environment.md 8章の方針（`.env.*`・`!.env.example`）を反映して整理する | 実装WFフェーズ2 |
 | 7 | `mockups/` の最終扱い（削除／保存）を実装WFで判断する | 実装WFフェーズ3 |
+
+## 13. 実装WFでの設計同期（フェーズ6: 運営ユースケースサービス。2026-12-03）
+
+| # | 内容 | 理由 |
+|---|---|---|
+| 1 | 第12章 #3（`@vendor/sheetjs/xlsx.mini.min.js` の動的import）は**確認済み**。`vite dev`・Vitestブラウザ・本番ビルドのいずれでも、動的 import の戻りに公開APIは無く `globalThis.XLSX` から取得する（`loadSheetJsModule`。`sheetjs-match-table-file-parser.ts`）。mini でCSV（UTF-8・Shift_JIS）・xlsx が読めることを実ファイルで確認。詳細は object-design-admin-page-infrastructure.md 末尾「フェーズ6」#1 | 実装WFの確認事項の解消 |
+| 2 | 新規のテスト補助（`tests/` のみ。`src/` に追加ファイルなし）: `tests/fixtures/generate-match-table-fixtures.mjs`（実ファイルの生成。Excel保存相当の UTF-8 BOM付きCSV・Shift_JIS CSV・xlsx・不正CSV）、`tests/support/admin-service-kit.ts`（接続できないホストを向いた実の運営スタック。サービスの `*.browser.test.ts` 用）、`tests/support/load-sheetjs-for-node.ts`（Node の統合試験で vendor の SheetJS を `vm` で評価して使う）と `.test.ts` | 第6章「support には実クラスのビルダーのみ（モック・ダミーなし）」に沿う。いずれも実物のクラス・実ライブラリを使い、ダミーは置かない |
+| 3 | 第6章「`tests/` と `src/` は1対1」に対する追加: サービスのテストは `*.browser.test.ts`（サーバー応答を要しない部分）と `*.integration.test.ts`（保存成功・Undo・競合）の2本、`match-table-edit-service` は純粋関数 `findRenameWarnings` の単体試験 `*.test.ts` も加えた3本。`import-text-decoder`・`import-header-resolver` は単体（Node）、`sheetjs-match-table-file-parser` は実ブラウザ | 試験種別の分離（DBなしで実行できる範囲を最大化） |
+| 4 | `src/application/admin/admin-operation-error.ts` に `fromDataAccessError`・`fromDomainError` を追加（第3章の配置は変更なし） | object-design-admin-page-application.md フェーズ6 #4 |
+
+## 実装WFでの設計同期（フェーズ7: 運営ページ プレゼンテーション。2026-12-05）
+
+`src/presentation/admin/` のファイルを、1ファイル200行以下の目安に合わせて6ファイル追加した（関数・依存方向・import規則は不変。いずれも `src/presentation/admin/**` の中だけで参照し合う）。詳細は function-spec-admin-page.md の同名の設計同期の節を参照。
+
+| 追加ファイル | 内容 | 理由 |
+|---|---|---|
+| `admin/ui-state.ts` | `AdminUiState`・`SettingsUiState`・`DialogContext`・`AdminNotice` の型と `createAdminUiState` | 画面状態の入れ物（描画の入力・ハンドラが更新）。`render-admin-app.ts` と `handlers.ts` の双方から参照する |
+| `admin/focus-memory.ts` | `focusKeyOf`・`findByFocusKey`・`captureFocus`・`restoreFocus` | 再描画でのフォーカス・入力欄の選択範囲の維持。`render-admin-app.ts` を200行台に保つ |
+| `admin/handler-support.ts` | `AdminServices`・`ActionContext`・`attempt`・`withBusy`・ダイアログ開閉・`downloadBlob` など | 全操作が共有する失敗の反映・二重送信の防止 |
+| `admin/handler-actions.ts` | ログイン・ログアウト・ラウンド切替・名前編集・休憩者割当・イベント管理・取り消し・URLコピー・QR保存 | `bindAdminHandlers` の操作の実装 |
+| `admin/handler-forms.ts` | 取込（解析・確定・雛形）・設定（入力状態・保存） | 入力欄を持つ画面の操作 |
+| `admin/handler-dispatch.ts` | `dispatchAction`（`data-action` の振り分け）・`confirmDialog`（ダイアログ確定の振り分け） | `handlers.ts` を、リスナー登録・タイマー・ハッシュ移動の確認だけに保つ |
+
+- `presentation/admin/` は 24 ファイル（`main.ts` を除く関数・型のファイル）になる。
+- ビルド成果物の確認（2026-12-05）: 閲覧ページの静的チャンク（`main-*.js` 23KB・共通 `format-clock-*.js` 244KB）に、運営側コード・SheetJS・qrcode は含まれない。運営ページは `admin-*.js` 85KB、SheetJS（`xlsx.mini.min-*.js` 257KB）と qrcode（`browser-*.js` 23KB）は動的 import の別チャンク。

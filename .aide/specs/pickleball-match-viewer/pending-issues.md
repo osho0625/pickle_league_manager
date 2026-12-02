@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-02
+- 最終更新: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -16,7 +16,7 @@
 - 詳細: 社内SSLプロキシの証明書が期限切れで、試験用Supabase（DB接続・API）へのTLS検証に失敗し、DB接続を伴う試験を実行できない。ユーザーが「DB接続テストは今回飛ばす。実運用は社内プロキシを通らない」と判断したため、次の試験は実行せず保留とした。工程チェック表の該当 run_test 行は `⏸ 保留` にしてあり、`✅ done` にしていない。
   - 対象1（pgTAP）: `supabase/tests/database/01〜06`（`npm run test:db`）
   - 対象2（同時実行確認）: `scripts/verify-db-concurrency.mjs`（`npm run verify:db-concurrency`）
-  - 対象3（統合試験）: `*.integration.test.ts`（`npm run test:integration`）。現時点で作成済みのもの: `tests/infrastructure/supabase/` の `supabase-client-factory`・`supabase-event-repository`・`supabase-match-table-repository`・`supabase-event-change-notifier`。フェーズ4で追加: `tests/application/viewer/viewer-sync-service.integration.browser.test.ts`（7件）・`tests/presentation/viewer/handlers.integration.browser.test.ts`（9件。実ブラウザ＋試験用Supabase。`npm run test:integration` の `integration-browser` プロジェクトで実行。対応する run_test 行は 68.1・84.1）。以後のフェーズで増える統合試験（例: 運営ゲートウェイ）も同じ項目に追記する。あわせて、閲覧ページの実機確認（testing/manual-test-plan.md の MT-005〜MT-012。ユーザー確認待ち）も、この環境で行う
+  - 対象3（統合試験）: `*.integration.test.ts`（`npm run test:integration`）。現時点で作成済みのもの: `tests/infrastructure/supabase/` の `supabase-client-factory`・`supabase-event-repository`・`supabase-match-table-repository`・`supabase-event-change-notifier`。フェーズ4で追加: `tests/application/viewer/viewer-sync-service.integration.browser.test.ts`（7件）・`tests/presentation/viewer/handlers.integration.browser.test.ts`（9件。実ブラウザ＋試験用Supabase。`npm run test:integration` の `integration-browser` プロジェクトで実行。対応する run_test 行は 68.1・84.1）。フェーズ5（運営基盤。2026-12-02）で追加（計64件。対応する run_test 行は 93.1〜93.10・94.1〜94.10・95.1・96.1〜96.6・99.1・100.1・101.1）: `tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts`（28件）・`tests/application/admin/admin-session.integration.test.ts`（6件。5回連続の誤PINで試験用DBが60秒ロックされ、ロック解除を実時間で待つ）・`tests/application/admin/authorized-command-executor.integration.test.ts`（6件）・`tests/application/admin/authorized-command-executor.integration.browser.test.ts`（2件。実ブラウザ＋実sessionStorage）・`tests/application/admin/admin-workspace.integration.test.ts`（9件。実Realtime）・`tests/application/admin/undo/restore-round-operation.integration.test.ts`（5件）・`restore-slot-name-operation.integration.test.ts`（4件）・`restore-match-table-operation.integration.test.ts`（4件）。フェーズ6（運営ユースケースサービス。2026-12-03）で追加（計48件。対応する run_test 行は 109.1・109.2・110.1〜110.4・111.1〜111.3・112.1〜112.7）: `tests/application/admin/match-table-import-service.integration.test.ts`（8件。実パーサー・実ファイルで保存・上書き・Undo復元・競合）・`match-table-edit-service.integration.test.ts`（14件）・`round-switch-service.integration.test.ts`（10件）・`event-admin-service.integration.test.ts`（15件。現在イベントを書き換える）。フェーズ7（運営ページ プレゼンテーション。2026-12-05）で追加（計16件。対応する run_test 行は 131.1）: `tests/presentation/admin/handlers.integration.browser.test.ts`（実ブラウザ＋試験用Supabase。`npm run test:integration` の `integration-browser` プロジェクトで実行。ログイン・進行と取り消し・名前編集・休憩者割当・取込上書きと取り消し・設定と名簿・未保存確認・イベント管理・共有。誤PINは1回だけ入力する）。あわせて運営ページの実機確認（testing/manual-test-plan.md の MT-017〜MT-019。ユーザー確認待ち）も、この環境で行う。以後のフェーズで増える統合試験も同じ項目に追記する。あわせて、閲覧ページの実機確認（testing/manual-test-plan.md の MT-005〜MT-012。ユーザー確認待ち）も、この環境で行う
 - 前提:
   - 試験用DBで pgTAP を有効化してある（実施済み）
   - 試験用PINを登録し、`.env.test.local` の `SUPABASE_TEST_ADMIN_PIN` に記入する（手順: `.aide/specs/pickleball-match-viewer/testing/test-db-pin-registration.md`）

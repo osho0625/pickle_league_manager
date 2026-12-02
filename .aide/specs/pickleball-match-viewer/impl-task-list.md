@@ -19,7 +19,7 @@
 | 6 | 設計の実装優先順位（第1段階ポーリング→第2段階Realtime→第3段階QR・過去イベント）は、クラスが1ファイル=1親タスクのため段階別に分離せず、サブタスク順序（`start`→`refresh`→…）とマイルストーンの確認順で守る | 同一ファイルを複数親タスクで編集すると競合するため |
 | 7 | 閲覧ページ(フェーズ4)は運営ページより先に仕上げ、実機（スマホ）での確認を早く得る | 成功基準S1〜S3（3タップ・30秒反映）の検証を早期化 |
 | 8 | `*.browser.test.ts` は Vitest ブラウザモード＋ `@vitest/browser-playwright` ＋ ローカルの Google Chrome（`channel: 'chrome'`）で実行する。CI（GitHub Actions）では当面実行しない（program-structure.md 9章） | 環境検証メモ（phase2レポート）で実Chromeでの動作を確認済み |
-| 9 | `SheetJsMatchTableFileParser` タスクは、検証で判明した「vendor の `xlsx.mini.min.js`（UMD）は `vite dev`・Vitestブラウザ（未バンドル）では動的importしても公開APIが得られない（本番ビルドでは動作）」を前提に着手時に方式を決める（`xlsx.mjs`（ESM, 本番チャンク488KB）への切替を design-sync で設計書へ反映するか、UMD対応の読込を用いるか） | 設計書は「mini不足なら full に切替」と記載済み。実装WFで確定する事項（phase2レポートの懸念事項参照） |
+| 9 | `SheetJsMatchTableFileParser` タスクは、検証で判明した「vendor の `xlsx.mini.min.js`（UMD）は `vite dev`・Vitestブラウザ（未バンドル）では動的importしても公開APIが得られない（本番ビルドでは動作）」を前提に着手時に方式を決める（`xlsx.mjs`（ESM, 本番チャンク488KB）への切替を design-sync で設計書へ反映するか、UMD対応の読込を用いるか） | 設計書は「mini不足なら full に切替」と記載済み。実装WFで確定する事項（phase2レポートの懸念事項参照） **【決定済み・フェーズ6（2026-12-03）】** vendor の `xlsx.mini.min.js`（UMD）を維持し、`loadSheetJsModule`（動的 import の戻り→`default`→`globalThis.XLSX` の順に公開APIを取得）で読む。`xlsx.mjs`（約488KB）への切替は不要。実Chrome（Vitestブラウザ＝vite dev相当）と本番ビルド（遅延チャンク257,155バイト）の両方で動作を確認済み。設計書は design-sync で反映済み（object-design-admin-page-infrastructure.md 末尾「フェーズ6」#1）。 |
 
 ## 全体の依存関係（フェーズ間）
 
@@ -901,63 +901,63 @@ graph TD
 
 | # | タスク | ステータス | 対象ファイル | テストファイル | 依存先 | 設計参照 |
 |---|--------|-----------|-------------|--------------|--------|---------|
-| 86 | AdminCommandGateway（ポート）ほか | ⬜ todo | `src/application/admin/ports/admin-command-gateway.ts` | （なし） | 13, 18, 19, 22, 27, 31, 34, 35, 36 | object-design-admin-page-application.md ポート |
-| 87 | AdminPinStore（ポート） | ⬜ todo | `src/application/admin/ports/admin-pin-store.ts` | （なし） | 3, 4 | object-design-admin-page-application.md ポート |
-| 88 | MatchTableFileParser（ポート）ほか | ⬜ todo | `src/application/admin/ports/match-table-file-parser.ts` | （なし） | 45, 46 | object-design-admin-page-application.md ポート |
-| 89 | AdminOperationError | ⬜ todo | `src/application/admin/admin-operation-error.ts` | `tests/application/admin/admin-operation-error.test.ts` | 13, 86 | object-design-admin-page-application.md 共通の型・例外 |
-| 90 | AdminRpcPayloadSerializer | ⬜ todo | `src/infrastructure/admin/admin-rpc-payload-serializer.ts` | `tests/infrastructure/admin/admin-rpc-payload-serializer.test.ts` | 34, 35, 36, 42 | object-design-admin-page-infrastructure.md |
-| 90.1 | └ matches | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
-| 90.2 | └ roster | ⬜ todo | （同一ファイル） | （同一テストファイル） | 90.1 | object-design-admin-page-infrastructure.md |
-| 90.3 | └ event | ⬜ todo | （同一ファイル） | （同一テストファイル） | 90.2 | object-design-admin-page-infrastructure.md |
-| 91 | AdminRpcResultMapper | ⬜ todo | `src/infrastructure/admin/admin-rpc-result-mapper.ts` | `tests/infrastructure/admin/admin-rpc-result-mapper.test.ts` | 13, 86 | object-design-admin-page-infrastructure.md |
-| 91.1 | └ toResult | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
-| 92 | SessionStorageAdminPinStore | ⬜ todo | `src/infrastructure/admin/session-storage-admin-pin-store.ts` | `tests/infrastructure/admin/session-storage-admin-pin-store.browser.test.ts` | 10, 87 | object-design-admin-page-infrastructure.md |
-| 92.1 | └ load | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
-| 92.2 | └ save | ⬜ todo | （同一ファイル） | （同一テストファイル） | 92.1 | object-design-admin-page-infrastructure.md |
-| 92.3 | └ clear | ⬜ todo | （同一ファイル） | （同一テストファイル） | 92.2 | object-design-admin-page-infrastructure.md |
-| 93 | SupabaseAdminCommandGateway | ⬜ todo | `src/infrastructure/admin/supabase-admin-command-gateway.ts` | `tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts` | 10, 57, 59, 60, 86, 90, 91 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.1 | └ verifyPin | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.2 | └ createEvent | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.1 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.3 | └ setCurrentEvent | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.2 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.4 | └ updateEventSettings | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.3 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.5 | └ replaceRoster | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.4 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.6 | └ setCurrentRound | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.5 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.7 | └ replaceMatchTable | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.6 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.8 | └ renameSlot | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.7 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.9 | └ openSlot | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.8 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 93.10 | └ assignRestPlayer | ⬜ todo | （同一ファイル） | （同一テストファイル） | 93.9 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
-| 94 | AdminSession | ⬜ todo | `src/application/admin/admin-session.ts` | `tests/application/admin/admin-session.integration.test.ts` | 10, 86, 87, 89, 92, 93 | object-design-admin-page-application.md AdminSession |
-| 94.1 | └ restore | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md AdminSession |
-| 94.2 | └ login | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.1 | object-design-admin-page-application.md AdminSession |
-| 94.3 | └ logout | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.2 | object-design-admin-page-application.md AdminSession |
-| 94.4 | └ requirePin | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.3 | object-design-admin-page-application.md AdminSession |
-| 94.5 | └ onPinRejected | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.4 | object-design-admin-page-application.md AdminSession |
-| 94.6 | └ onLocked | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.5 | object-design-admin-page-application.md AdminSession |
-| 94.7 | └ tick | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.6 | object-design-admin-page-application.md AdminSession |
-| 94.8 | └ remainingLockSeconds | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.7 | object-design-admin-page-application.md AdminSession |
-| 94.9 | └ subscribe | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.8 | object-design-admin-page-application.md AdminSession |
-| 94.10 | └ model | ⬜ todo | （同一ファイル） | （同一テストファイル） | 94.9 | object-design-admin-page-application.md AdminSession |
-| 95 | AuthorizedCommandExecutor | ⬜ todo | `src/application/admin/authorized-command-executor.ts` | `tests/application/admin/authorized-command-executor.integration.test.ts` | 10, 86, 89, 93, 94 | object-design-admin-page-application.md AuthorizedCommandExecutor |
-| 95.1 | └ run | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md AuthorizedCommandExecutor |
-| 96 | AdminWorkspace | ⬜ todo | `src/application/admin/admin-workspace.ts` | `tests/application/admin/admin-workspace.integration.test.ts` | 10, 37, 49, 51, 63, 65 | object-design-admin-page-application.md AdminWorkspace |
-| 96.1 | └ start | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md AdminWorkspace |
-| 96.2 | └ stop | ⬜ todo | （同一ファイル） | （同一テストファイル） | 96.1 | object-design-admin-page-application.md AdminWorkspace |
-| 96.3 | └ openEvent | ⬜ todo | （同一ファイル） | （同一テストファイル） | 96.2 | object-design-admin-page-application.md AdminWorkspace |
-| 96.4 | └ reload | ⬜ todo | （同一ファイル） | （同一テストファイル） | 96.3 | object-design-admin-page-application.md AdminWorkspace |
-| 96.5 | └ subscribe | ⬜ todo | （同一ファイル） | （同一テストファイル） | 96.4 | object-design-admin-page-application.md AdminWorkspace |
-| 96.6 | └ model | ⬜ todo | （同一ファイル） | （同一テストファイル） | 96.5 | object-design-admin-page-application.md AdminWorkspace |
-| 97 | UndoableOperation（インターフェース） | ⬜ todo | `src/application/admin/undo/undoable-operation.ts` | （なし） | 3, 4 | object-design-admin-page-application.md UndoRegistry と Undo操作 |
-| 98 | UndoRegistry | ⬜ todo | `src/application/admin/undo/undo-registry.ts` | `tests/application/admin/undo/undo-registry.test.ts` | 89, 97 | object-design-admin-page-application.md UndoRegistry |
-| 98.1 | └ register | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md UndoRegistry |
-| 98.2 | └ pending | ⬜ todo | （同一ファイル） | （同一テストファイル） | 98.1 | object-design-admin-page-application.md UndoRegistry |
-| 98.3 | └ undoLast | ⬜ todo | （同一ファイル） | （同一テストファイル） | 98.2 | object-design-admin-page-application.md UndoRegistry |
-| 98.4 | └ clear | ⬜ todo | （同一ファイル） | （同一テストファイル） | 98.3 | object-design-admin-page-application.md UndoRegistry |
-| 99 | RestoreRoundOperation | ⬜ todo | `src/application/admin/undo/restore-round-operation.ts` | `tests/application/admin/undo/restore-round-operation.integration.test.ts` | 18, 27, 86, 95, 97 | object-design-admin-page-application.md Undo操作 |
-| 99.1 | └ undo | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md Undo操作 |
-| 100 | RestoreSlotNameOperation | ⬜ todo | `src/application/admin/undo/restore-slot-name-operation.ts` | `tests/application/admin/undo/restore-slot-name-operation.integration.test.ts` | 18, 19, 31, 86, 95, 97 | object-design-admin-page-application.md Undo操作 |
-| 100.1 | └ undo | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md Undo操作 |
-| 101 | RestoreMatchTableOperation | ⬜ todo | `src/application/admin/undo/restore-match-table-operation.ts` | `tests/application/admin/undo/restore-match-table-operation.integration.test.ts` | 18, 35, 86, 95, 97 | object-design-admin-page-application.md Undo操作 |
-| 101.1 | └ undo | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md Undo操作 |
+| 86 | AdminCommandGateway（ポート）ほか | ✅ done | `src/application/admin/ports/admin-command-gateway.ts` | （なし） | 13, 18, 19, 22, 27, 31, 34, 35, 36 | object-design-admin-page-application.md ポート |
+| 87 | AdminPinStore（ポート） | ✅ done | `src/application/admin/ports/admin-pin-store.ts` | （なし） | 3, 4 | object-design-admin-page-application.md ポート |
+| 88 | MatchTableFileParser（ポート）ほか | ✅ done | `src/application/admin/ports/match-table-file-parser.ts` | （なし） | 45, 46 | object-design-admin-page-application.md ポート |
+| 89 | AdminOperationError | ✅ done | `src/application/admin/admin-operation-error.ts` | `tests/application/admin/admin-operation-error.test.ts` | 13, 86 | object-design-admin-page-application.md 共通の型・例外 |
+| 90 | AdminRpcPayloadSerializer | ✅ done | `src/infrastructure/admin/admin-rpc-payload-serializer.ts` | `tests/infrastructure/admin/admin-rpc-payload-serializer.test.ts` | 34, 35, 36, 42 | object-design-admin-page-infrastructure.md |
+| 90.1 | └ matches | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
+| 90.2 | └ roster | ✅ done | （同一ファイル） | （同一テストファイル） | 90.1 | object-design-admin-page-infrastructure.md |
+| 90.3 | └ event | ✅ done | （同一ファイル） | （同一テストファイル） | 90.2 | object-design-admin-page-infrastructure.md |
+| 91 | AdminRpcResultMapper | ✅ done | `src/infrastructure/admin/admin-rpc-result-mapper.ts` | `tests/infrastructure/admin/admin-rpc-result-mapper.test.ts` | 13, 86 | object-design-admin-page-infrastructure.md |
+| 91.1 | └ toResult | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
+| 92 | SessionStorageAdminPinStore | ✅ done | `src/infrastructure/admin/session-storage-admin-pin-store.ts` | `tests/infrastructure/admin/session-storage-admin-pin-store.browser.test.ts` | 10, 87 | object-design-admin-page-infrastructure.md |
+| 92.1 | └ load | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
+| 92.2 | └ save | ✅ done | （同一ファイル） | （同一テストファイル） | 92.1 | object-design-admin-page-infrastructure.md |
+| 92.3 | └ clear | ✅ done | （同一ファイル） | （同一テストファイル） | 92.2 | object-design-admin-page-infrastructure.md |
+| 93 | SupabaseAdminCommandGateway | ⏸ 保留 | `src/infrastructure/admin/supabase-admin-command-gateway.ts` | `tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts`<br>`tests/infrastructure/admin/supabase-admin-command-gateway.browser.test.ts` | 10, 57, 59, 60, 86, 90, 91 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.1 | └ verifyPin | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.2 | └ createEvent | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.1 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.3 | └ setCurrentEvent | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.2 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.4 | └ updateEventSettings | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.3 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.5 | └ replaceRoster | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.4 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.6 | └ setCurrentRound | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.5 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.7 | └ replaceMatchTable | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.6 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.8 | └ renameSlot | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.7 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.9 | └ openSlot | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.8 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 93.10 | └ assignRestPlayer | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 93.9 | object-design-admin-page-infrastructure.md・infra-interface-design.md 1.2 |
+| 94 | AdminSession | ⏸ 保留 | `src/application/admin/admin-session.ts`<br>`src/application/admin/admin-session-model.ts`<br>`src/application/admin/pin-format.ts` | `tests/application/admin/admin-session.integration.test.ts`<br>`tests/application/admin/admin-session.browser.test.ts`<br>`tests/application/admin/pin-format.test.ts` | 10, 86, 87, 89, 92, 93 | object-design-admin-page-application.md AdminSession |
+| 94.1 | └ restore | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md AdminSession |
+| 94.2 | └ login | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.1 | object-design-admin-page-application.md AdminSession |
+| 94.3 | └ logout | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.2 | object-design-admin-page-application.md AdminSession |
+| 94.4 | └ requirePin | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.3 | object-design-admin-page-application.md AdminSession |
+| 94.5 | └ onPinRejected | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.4 | object-design-admin-page-application.md AdminSession |
+| 94.6 | └ onLocked | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.5 | object-design-admin-page-application.md AdminSession |
+| 94.7 | └ tick | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.6 | object-design-admin-page-application.md AdminSession |
+| 94.8 | └ remainingLockSeconds | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.7 | object-design-admin-page-application.md AdminSession |
+| 94.9 | └ subscribe | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.8 | object-design-admin-page-application.md AdminSession |
+| 94.10 | └ model | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 94.9 | object-design-admin-page-application.md AdminSession |
+| 95 | AuthorizedCommandExecutor | ⏸ 保留 | `src/application/admin/authorized-command-executor.ts` | `tests/application/admin/authorized-command-executor.integration.test.ts`<br>`tests/application/admin/authorized-command-executor.integration.browser.test.ts`<br>`tests/application/admin/authorized-command-executor.browser.test.ts` | 10, 86, 89, 93, 94 | object-design-admin-page-application.md AuthorizedCommandExecutor |
+| 95.1 | └ run | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md AuthorizedCommandExecutor |
+| 96 | AdminWorkspace | ⏸ 保留 | `src/application/admin/admin-workspace.ts`<br>`src/application/admin/admin-workspace-model.ts`<br>`src/application/admin/admin-workspace-fetch.ts` | `tests/application/admin/admin-workspace.integration.test.ts`<br>`tests/application/admin/admin-workspace.browser.test.ts`<br>`tests/application/admin/admin-workspace-model.test.ts`<br>`tests/application/admin/admin-workspace-fetch.test.ts` | 10, 37, 49, 51, 63, 65 | object-design-admin-page-application.md AdminWorkspace |
+| 96.1 | └ start | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md AdminWorkspace |
+| 96.2 | └ stop | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 96.1 | object-design-admin-page-application.md AdminWorkspace |
+| 96.3 | └ openEvent | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 96.2 | object-design-admin-page-application.md AdminWorkspace |
+| 96.4 | └ reload | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 96.3 | object-design-admin-page-application.md AdminWorkspace |
+| 96.5 | └ subscribe | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 96.4 | object-design-admin-page-application.md AdminWorkspace |
+| 96.6 | └ model | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 96.5 | object-design-admin-page-application.md AdminWorkspace |
+| 97 | UndoableOperation（インターフェース） | ✅ done | `src/application/admin/undo/undoable-operation.ts` | （なし） | 3, 4 | object-design-admin-page-application.md UndoRegistry と Undo操作 |
+| 98 | UndoRegistry | ✅ done | `src/application/admin/undo/undo-registry.ts` | `tests/application/admin/undo/undo-registry.test.ts` | 89, 97 | object-design-admin-page-application.md UndoRegistry |
+| 98.1 | └ register | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md UndoRegistry |
+| 98.2 | └ pending | ✅ done | （同一ファイル） | （同一テストファイル） | 98.1 | object-design-admin-page-application.md UndoRegistry |
+| 98.3 | └ undoLast | ✅ done | （同一ファイル） | （同一テストファイル） | 98.2 | object-design-admin-page-application.md UndoRegistry |
+| 98.4 | └ clear | ✅ done | （同一ファイル） | （同一テストファイル） | 98.3 | object-design-admin-page-application.md UndoRegistry |
+| 99 | RestoreRoundOperation | ⏸ 保留 | `src/application/admin/undo/restore-round-operation.ts` | `tests/application/admin/undo/restore-round-operation.integration.test.ts`<br>`tests/application/admin/undo/restore-operations.browser.test.ts` | 18, 27, 86, 95, 97 | object-design-admin-page-application.md Undo操作 |
+| 99.1 | └ undo | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md Undo操作 |
+| 100 | RestoreSlotNameOperation | ⏸ 保留 | `src/application/admin/undo/restore-slot-name-operation.ts` | `tests/application/admin/undo/restore-slot-name-operation.integration.test.ts`<br>`tests/application/admin/undo/restore-operations.browser.test.ts` | 18, 19, 31, 86, 95, 97 | object-design-admin-page-application.md Undo操作 |
+| 100.1 | └ undo | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md Undo操作 |
+| 101 | RestoreMatchTableOperation | ⏸ 保留 | `src/application/admin/undo/restore-match-table-operation.ts` | `tests/application/admin/undo/restore-match-table-operation.integration.test.ts`<br>`tests/application/admin/undo/restore-operations.browser.test.ts` | 18, 35, 86, 95, 97 | object-design-admin-page-application.md Undo操作 |
+| 101.1 | └ undo | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md Undo操作 |
 
 ### ユーザー試験マイルストーン
 
@@ -1032,36 +1032,36 @@ graph TD
 
 | # | タスク | ステータス | 対象ファイル | テストファイル | 依存先 | 設計参照 |
 |---|--------|-----------|-------------|--------------|--------|---------|
-| 102 | tests/fixtures/match-table-utf8.csv | ⬜ todo | `tests/fixtures/match-table-utf8.csv` | （なし） | 3, 4 | tech-references/csv-column-format.md |
-| 103 | tests/fixtures/match-table-sjis.csv | ⬜ todo | `tests/fixtures/match-table-sjis.csv` | （なし） | 3, 4 | tech-references/csv-column-format.md |
-| 104 | tests/fixtures/match-table.xlsx | ⬜ todo | `tests/fixtures/match-table.xlsx` | （なし） | 3, 4 | tech-references/csv-column-format.md |
-| 105 | tests/fixtures/match-table-invalid.csv | ⬜ todo | `tests/fixtures/match-table-invalid.csv` | （なし） | 3, 4 | usecases/usecase-UC-015.md |
-| 106 | ImportTextDecoder | ⬜ todo | `src/infrastructure/admin/import-text-decoder.ts` | `tests/infrastructure/admin/import-text-decoder.test.ts` | 102, 103 | object-design-admin-page-infrastructure.md |
-| 106.1 | └ decode | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
-| 107 | ImportHeaderResolver | ⬜ todo | `src/infrastructure/admin/import-header-resolver.ts` | `tests/infrastructure/admin/import-header-resolver.test.ts` | 3, 4 | object-design-admin-page-infrastructure.md |
-| 107.1 | └ resolve | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
-| 108 | SheetJsMatchTableFileParser | ⬜ todo | `src/infrastructure/admin/sheetjs-match-table-file-parser.ts` | `tests/infrastructure/admin/sheetjs-match-table-file-parser.browser.test.ts` | 7, 10, 88, 102, 103, 104, 105, 106, 107 | object-design-admin-page-infrastructure.md・dev-environment.md 5章 |
-| 108.1 | └ parse | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md・dev-environment.md 5章 |
-| 109 | MatchTableImportService | ⬜ todo | `src/application/admin/match-table-import-service.ts` | `tests/application/admin/match-table-import-service.integration.test.ts` | 48, 50, 64, 93, 95, 98, 101, 108 | object-design-admin-page-application.md MatchTableImportService |
-| 109.1 | └ analyze | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md MatchTableImportService |
-| 109.2 | └ commit | ⬜ todo | （同一ファイル） | （同一テストファイル） | 109.1 | object-design-admin-page-application.md MatchTableImportService |
-| 110 | MatchTableEditService | ⬜ todo | `src/application/admin/match-table-edit-service.ts` | `tests/application/admin/match-table-edit-service.integration.test.ts` | 34, 35, 93, 95, 98, 100 | object-design-admin-page-application.md MatchTableEditService |
-| 110.1 | └ renameSlot | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md MatchTableEditService |
-| 110.2 | └ openSlot | ⬜ todo | （同一ファイル） | （同一テストファイル） | 110.1 | object-design-admin-page-application.md MatchTableEditService |
-| 110.3 | └ assignRestPlayer | ⬜ todo | （同一ファイル） | （同一テストファイル） | 110.2 | object-design-admin-page-application.md MatchTableEditService |
-| 110.4 | └ restPlayersOf | ⬜ todo | （同一ファイル） | （同一テストファイル） | 110.3 | object-design-admin-page-application.md MatchTableEditService |
-| 111 | RoundSwitchService | ⬜ todo | `src/application/admin/round-switch-service.ts` | `tests/application/admin/round-switch-service.integration.test.ts` | 36, 93, 95, 98, 99 | object-design-admin-page-application.md RoundSwitchService |
-| 111.1 | └ next | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md RoundSwitchService |
-| 111.2 | └ previous | ⬜ todo | （同一ファイル） | （同一テストファイル） | 111.1 | object-design-admin-page-application.md RoundSwitchService |
-| 111.3 | └ jumpTo | ⬜ todo | （同一ファイル） | （同一テストファイル） | 111.2 | object-design-admin-page-application.md RoundSwitchService |
-| 112 | EventAdminService | ⬜ todo | `src/application/admin/event-admin-service.ts` | `tests/application/admin/event-admin-service.integration.test.ts` | 22, 25, 28, 34, 49, 63, 93, 95 | object-design-admin-page-application.md EventAdminService |
-| 112.1 | └ createEvent | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md EventAdminService |
-| 112.2 | └ setCurrentEvent | ⬜ todo | （同一ファイル） | （同一テストファイル） | 112.1 | object-design-admin-page-application.md EventAdminService |
-| 112.3 | └ saveSettings | ⬜ todo | （同一ファイル） | （同一テストファイル） | 112.2 | object-design-admin-page-application.md EventAdminService |
-| 112.4 | └ saveRoster | ⬜ todo | （同一ファイル） | （同一テストファイル） | 112.3 | object-design-admin-page-application.md EventAdminService |
-| 112.5 | └ previewSchedule | ⬜ todo | （同一ファイル） | （同一テストファイル） | 112.4 | object-design-admin-page-application.md EventAdminService |
-| 112.6 | └ listEvents | ⬜ todo | （同一ファイル） | （同一テストファイル） | 112.5 | object-design-admin-page-application.md EventAdminService |
-| 112.7 | └ loadForReview | ⬜ todo | （同一ファイル） | （同一テストファイル） | 112.6 | object-design-admin-page-application.md EventAdminService |
+| 102 | tests/fixtures/match-table-utf8.csv | ✅ done | `tests/fixtures/match-table-utf8.csv` | （なし） | 3, 4 | tech-references/csv-column-format.md |
+| 103 | tests/fixtures/match-table-sjis.csv | ✅ done | `tests/fixtures/match-table-sjis.csv` | （なし） | 3, 4 | tech-references/csv-column-format.md |
+| 104 | tests/fixtures/match-table.xlsx | ✅ done | `tests/fixtures/match-table.xlsx` | （なし） | 3, 4 | tech-references/csv-column-format.md |
+| 105 | tests/fixtures/match-table-invalid.csv | ✅ done | `tests/fixtures/match-table-invalid.csv` | （なし） | 3, 4 | usecases/usecase-UC-015.md |
+| 106 | ImportTextDecoder | ✅ done | `src/infrastructure/admin/import-text-decoder.ts` | `tests/infrastructure/admin/import-text-decoder.test.ts` | 102, 103 | object-design-admin-page-infrastructure.md |
+| 106.1 | └ decode | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
+| 107 | ImportHeaderResolver | ✅ done | `src/infrastructure/admin/import-header-resolver.ts` | `tests/infrastructure/admin/import-header-resolver.test.ts` | 3, 4 | object-design-admin-page-infrastructure.md |
+| 107.1 | └ resolve | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md |
+| 108 | SheetJsMatchTableFileParser | ✅ done | `src/infrastructure/admin/sheetjs-match-table-file-parser.ts` | `tests/infrastructure/admin/sheetjs-match-table-file-parser.browser.test.ts` | 7, 10, 88, 102, 103, 104, 105, 106, 107 | object-design-admin-page-infrastructure.md・dev-environment.md 5章 |
+| 108.1 | └ parse | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-infrastructure.md・dev-environment.md 5章 |
+| 109 | MatchTableImportService | ⏸ 保留 | `src/application/admin/match-table-import-service.ts` | `tests/application/admin/match-table-import-service.integration.test.ts` | 48, 50, 64, 93, 95, 98, 101, 108 | object-design-admin-page-application.md MatchTableImportService |
+| 109.1 | └ analyze | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md MatchTableImportService |
+| 109.2 | └ commit | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 109.1 | object-design-admin-page-application.md MatchTableImportService |
+| 110 | MatchTableEditService | ⏸ 保留 | `src/application/admin/match-table-edit-service.ts` | `tests/application/admin/match-table-edit-service.integration.test.ts` | 34, 35, 93, 95, 98, 100 | object-design-admin-page-application.md MatchTableEditService |
+| 110.1 | └ renameSlot | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md MatchTableEditService |
+| 110.2 | └ openSlot | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 110.1 | object-design-admin-page-application.md MatchTableEditService |
+| 110.3 | └ assignRestPlayer | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 110.2 | object-design-admin-page-application.md MatchTableEditService |
+| 110.4 | └ restPlayersOf | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 110.3 | object-design-admin-page-application.md MatchTableEditService |
+| 111 | RoundSwitchService | ⏸ 保留 | `src/application/admin/round-switch-service.ts` | `tests/application/admin/round-switch-service.integration.test.ts` | 36, 93, 95, 98, 99 | object-design-admin-page-application.md RoundSwitchService |
+| 111.1 | └ next | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md RoundSwitchService |
+| 111.2 | └ previous | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 111.1 | object-design-admin-page-application.md RoundSwitchService |
+| 111.3 | └ jumpTo | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 111.2 | object-design-admin-page-application.md RoundSwitchService |
+| 112 | EventAdminService | ⏸ 保留 | `src/application/admin/event-admin-service.ts` | `tests/application/admin/event-admin-service.integration.test.ts` | 22, 25, 28, 34, 49, 63, 93, 95 | object-design-admin-page-application.md EventAdminService |
+| 112.1 | └ createEvent | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 親の依存先 | object-design-admin-page-application.md EventAdminService |
+| 112.2 | └ setCurrentEvent | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 112.1 | object-design-admin-page-application.md EventAdminService |
+| 112.3 | └ saveSettings | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 112.2 | object-design-admin-page-application.md EventAdminService |
+| 112.4 | └ saveRoster | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 112.3 | object-design-admin-page-application.md EventAdminService |
+| 112.5 | └ previewSchedule | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 112.4 | object-design-admin-page-application.md EventAdminService |
+| 112.6 | └ listEvents | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 112.5 | object-design-admin-page-application.md EventAdminService |
+| 112.7 | └ loadForReview | ⏸ 保留 | （同一ファイル） | （同一テストファイル） | 112.6 | object-design-admin-page-application.md EventAdminService |
 
 ### ユーザー試験マイルストーン
 
@@ -1196,34 +1196,34 @@ graph TD
 
 | # | タスク | ステータス | 対象ファイル | テストファイル | 依存先 | 設計参照 |
 |---|--------|-----------|-------------|--------------|--------|---------|
-| 113 | src/presentation/styles/admin.css | ⬜ todo | `src/presentation/styles/admin.css` | （なし） | 75 | gui-design.md・mockups/admin.css |
-| 114 | h（安全な要素生成・運営側） | ⬜ todo | `src/presentation/admin/dom.ts` | `tests/presentation/admin/dom.browser.test.ts` | 3, 4 | function-spec-admin-page.md 11. h |
-| 115 | parseAdminHash | ⬜ todo | `src/presentation/admin/routing.ts` | `tests/presentation/admin/routing.test.ts` | 94 | function-spec-admin-page.md 2. parseAdminHash |
-| 116 | 利用者向けメッセージ変換 | ⬜ todo | `src/presentation/admin/messages.ts` | `tests/presentation/admin/messages.test.ts` | 13, 46, 89 | function-spec-admin-page.md 4〜6 |
-| 116.1 | └ messageOfOperationError | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | function-spec-admin-page.md 4〜6 |
-| 116.2 | └ messageOfIssue | ⬜ todo | （同一ファイル） | （同一テストファイル） | 116.1 | function-spec-admin-page.md 4〜6 |
-| 116.3 | └ messageOfImportIssue | ⬜ todo | （同一ファイル） | （同一テストファイル） | 116.2 | function-spec-admin-page.md 4〜6 |
-| 117 | describeLogin | ⬜ todo | `src/presentation/admin/login-state.ts` | `tests/presentation/admin/login-state.test.ts` | 94 | function-spec-admin-page.md 3. describeLogin |
-| 118 | 設定フォームの入力判定 | ⬜ todo | `src/presentation/admin/settings-form.ts` | `tests/presentation/admin/settings-form.test.ts` | 112 | function-spec-admin-page.md 7・8 |
-| 118.1 | └ isSettingsDirty | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | function-spec-admin-page.md 7・8 |
-| 118.2 | └ splitRosterText | ⬜ todo | （同一ファイル） | （同一テストファイル） | 118.1 | function-spec-admin-page.md 7・8 |
-| 119 | buildTemplateCsv | ⬜ todo | `src/presentation/admin/template-csv.ts` | `tests/presentation/admin/template-csv.test.ts` | 3, 4 | function-spec-admin-page.md 9. buildTemplateCsv |
-| 120 | buildPublicViewerUrl | ⬜ todo | `src/presentation/admin/share-url.ts` | `tests/presentation/admin/share-url.test.ts` | 3, 4 | function-spec-admin-page.md 10. buildPublicViewerUrl |
-| 121 | renderQrCode（qrcode 動的import） | ⬜ todo | `src/presentation/admin/render-qr-code.ts` | `tests/presentation/admin/render-qr-code.browser.test.ts` | 114 | function-spec-admin-page.md 22. renderQrCode |
-| 122 | ヘッダー・タブ・本文・トースト | ⬜ todo | `src/presentation/admin/render-admin-app.ts` | `tests/presentation/admin/render-admin-app.browser.test.ts` | 94, 98, 113, 114, 115 | function-spec-admin-page.md 12〜21 |
-| 122.1 | └ renderAdminApp | ⬜ todo | （同一ファイル） | （同一テストファイル） | 親の依存先 | function-spec-admin-page.md 12〜21 |
-| 122.2 | └ renderUndoToast | ⬜ todo | （同一ファイル） | （同一テストファイル） | 122.1 | function-spec-admin-page.md 12〜21 |
-| 123 | renderLogin（A-LOGIN） | ⬜ todo | `src/presentation/admin/render-login.ts` | `tests/presentation/admin/render-login.browser.test.ts` | 113, 114, 116, 117 | function-spec-admin-page.md 12〜21 |
-| 124 | renderProgress（A-PROGRESS） | ⬜ todo | `src/presentation/admin/render-progress.ts` | `tests/presentation/admin/render-progress.browser.test.ts` | 96, 111, 113, 114, 116 | function-spec-admin-page.md 12〜21 |
-| 125 | renderEdit（A-EDIT） | ⬜ todo | `src/presentation/admin/render-edit.ts` | `tests/presentation/admin/render-edit.browser.test.ts` | 96, 110, 113, 114, 116 | function-spec-admin-page.md 12〜21 |
-| 126 | renderImport（A-IMPORT） | ⬜ todo | `src/presentation/admin/render-import.ts` | `tests/presentation/admin/render-import.browser.test.ts` | 109, 113, 114, 116, 119 | function-spec-admin-page.md 12〜21 |
-| 127 | renderSettings（A-SETTINGS） | ⬜ todo | `src/presentation/admin/render-settings.ts` | `tests/presentation/admin/render-settings.browser.test.ts` | 112, 113, 114, 116, 118 | function-spec-admin-page.md 12〜21 |
-| 128 | renderShare（A-SHARE） | ⬜ todo | `src/presentation/admin/render-share.ts` | `tests/presentation/admin/render-share.browser.test.ts` | 113, 114, 120, 121 | function-spec-admin-page.md 12〜21 |
-| 129 | renderEvents（A-EVENTS） | ⬜ todo | `src/presentation/admin/render-events.ts` | `tests/presentation/admin/render-events.browser.test.ts` | 112, 113, 114, 116 | function-spec-admin-page.md 12〜21 |
-| 130 | renderDialog（DLG-1〜DLG-8） | ⬜ todo | `src/presentation/admin/render-dialog.ts` | `tests/presentation/admin/render-dialog.browser.test.ts` | 113, 114, 116 | function-spec-admin-page.md 12〜21 |
-| 131 | bindAdminHandlers | ⬜ todo | `src/presentation/admin/handlers.ts` | `tests/presentation/admin/handlers.browser.test.ts` | 94, 96, 98, 109, 110, 111, 112, 122, 123, 124, 125, 126, 127, 128, 129, 130 | function-spec-admin-page.md 23. bindAdminHandlers |
-| 132 | admin/index.html（運営エントリ） | ⬜ todo | `admin/index.html` | （なし） | 2 | program-structure.md 1章 |
-| 133 | main（運営ページ コンポジションルート） | ⬜ todo | `src/presentation/admin/main.ts` | （なし） | 6, 7, 10, 12, 60, 63, 64, 65, 92, 93, 108, 131, 132 | function-spec-admin-page.md 1. main |
+| 113 | src/presentation/styles/admin.css | ✅ done | `src/presentation/styles/admin.css` | （なし） | 75 | gui-design.md・mockups/admin.css |
+| 114 | h（安全な要素生成・運営側） | ✅ done | `src/presentation/admin/dom.ts` | `tests/presentation/admin/dom.browser.test.ts` | 3, 4 | function-spec-admin-page.md 11. h |
+| 115 | parseAdminHash | ✅ done | `src/presentation/admin/routing.ts` | `tests/presentation/admin/routing.test.ts` | 94 | function-spec-admin-page.md 2. parseAdminHash |
+| 116 | 利用者向けメッセージ変換 | ✅ done | `src/presentation/admin/messages.ts` | `tests/presentation/admin/messages.test.ts` | 13, 46, 89 | function-spec-admin-page.md 4〜6 |
+| 116.1 | └ messageOfOperationError | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | function-spec-admin-page.md 4〜6 |
+| 116.2 | └ messageOfIssue | ✅ done | （同一ファイル） | （同一テストファイル） | 116.1 | function-spec-admin-page.md 4〜6 |
+| 116.3 | └ messageOfImportIssue | ✅ done | （同一ファイル） | （同一テストファイル） | 116.2 | function-spec-admin-page.md 4〜6 |
+| 117 | describeLogin | ✅ done | `src/presentation/admin/login-state.ts` | `tests/presentation/admin/login-state.test.ts` | 94 | function-spec-admin-page.md 3. describeLogin |
+| 118 | 設定フォームの入力判定 | ✅ done | `src/presentation/admin/settings-form.ts` | `tests/presentation/admin/settings-form.test.ts` | 112 | function-spec-admin-page.md 7・8 |
+| 118.1 | └ isSettingsDirty | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | function-spec-admin-page.md 7・8 |
+| 118.2 | └ splitRosterText | ✅ done | （同一ファイル） | （同一テストファイル） | 118.1 | function-spec-admin-page.md 7・8 |
+| 119 | buildTemplateCsv | ✅ done | `src/presentation/admin/template-csv.ts` | `tests/presentation/admin/template-csv.test.ts` | 3, 4 | function-spec-admin-page.md 9. buildTemplateCsv |
+| 120 | buildPublicViewerUrl | ✅ done | `src/presentation/admin/share-url.ts` | `tests/presentation/admin/share-url.test.ts` | 3, 4 | function-spec-admin-page.md 10. buildPublicViewerUrl |
+| 121 | renderQrCode（qrcode 動的import） | ✅ done | `src/presentation/admin/render-qr-code.ts` | `tests/presentation/admin/render-qr-code.browser.test.ts` | 114 | function-spec-admin-page.md 22. renderQrCode |
+| 122 | ヘッダー・タブ・本文・トースト | ✅ done | `src/presentation/admin/render-admin-app.ts` | `tests/presentation/admin/render-admin-app.browser.test.ts` | 94, 98, 113, 114, 115 | function-spec-admin-page.md 12〜21 |
+| 122.1 | └ renderAdminApp | ✅ done | （同一ファイル） | （同一テストファイル） | 親の依存先 | function-spec-admin-page.md 12〜21 |
+| 122.2 | └ renderUndoToast | ✅ done | （同一ファイル） | （同一テストファイル） | 122.1 | function-spec-admin-page.md 12〜21 |
+| 123 | renderLogin（A-LOGIN） | ✅ done | `src/presentation/admin/render-login.ts` | `tests/presentation/admin/render-login.browser.test.ts` | 113, 114, 116, 117 | function-spec-admin-page.md 12〜21 |
+| 124 | renderProgress（A-PROGRESS） | ✅ done | `src/presentation/admin/render-progress.ts` | `tests/presentation/admin/render-progress.browser.test.ts` | 96, 111, 113, 114, 116 | function-spec-admin-page.md 12〜21 |
+| 125 | renderEdit（A-EDIT） | ✅ done | `src/presentation/admin/render-edit.ts` | `tests/presentation/admin/render-edit.browser.test.ts` | 96, 110, 113, 114, 116 | function-spec-admin-page.md 12〜21 |
+| 126 | renderImport（A-IMPORT） | ✅ done | `src/presentation/admin/render-import.ts` | `tests/presentation/admin/render-import.browser.test.ts` | 109, 113, 114, 116, 119 | function-spec-admin-page.md 12〜21 |
+| 127 | renderSettings（A-SETTINGS） | ✅ done | `src/presentation/admin/render-settings.ts` | `tests/presentation/admin/render-settings.browser.test.ts` | 112, 113, 114, 116, 118 | function-spec-admin-page.md 12〜21 |
+| 128 | renderShare（A-SHARE） | ✅ done | `src/presentation/admin/render-share.ts` | `tests/presentation/admin/render-share.browser.test.ts` | 113, 114, 120, 121 | function-spec-admin-page.md 12〜21 |
+| 129 | renderEvents（A-EVENTS） | ✅ done | `src/presentation/admin/render-events.ts` | `tests/presentation/admin/render-events.browser.test.ts` | 112, 113, 114, 116 | function-spec-admin-page.md 12〜21 |
+| 130 | renderDialog（DLG-1〜DLG-8） | ✅ done | `src/presentation/admin/render-dialog.ts` | `tests/presentation/admin/render-dialog.browser.test.ts` | 113, 114, 116 | function-spec-admin-page.md 12〜21 |
+| 131 | bindAdminHandlers | ⏸ 保留 | `src/presentation/admin/handlers.ts` | `tests/presentation/admin/handlers.browser.test.ts` | 94, 96, 98, 109, 110, 111, 112, 122, 123, 124, 125, 126, 127, 128, 129, 130 | function-spec-admin-page.md 23. bindAdminHandlers |
+| 132 | admin/index.html（運営エントリ） | ✅ done | `admin/index.html` | （なし） | 2 | program-structure.md 1章 |
+| 133 | main（運営ページ コンポジションルート） | ✅ done | `src/presentation/admin/main.ts` | （なし） | 6, 7, 10, 12, 60, 63, 64, 65, 92, 93, 108, 131, 132 | function-spec-admin-page.md 1. main |
 
 ### ユーザー試験マイルストーン
 
@@ -1271,9 +1271,9 @@ graph TD
 
 | # | タスク | ステータス | 対象ファイル | テストファイル | 依存先 | 設計参照 |
 |---|--------|-----------|-------------|--------------|--------|---------|
-| 134 | scripts/check-dist.mjs（配信物検査） | ⬜ todo | `scripts/check-dist.mjs` | （なし） | 2, 85, 133 | program-structure.md 9章 check-dist・infra-interface-design.md 2.7 |
-| 135 | .github/workflows/deploy.yml | ⬜ todo | `.github/workflows/deploy.yml` | （なし） | 3, 4, 134 | program-structure.md 9章 |
-| 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | ⬜ todo | `docs/operations-checklist.md` | （なし） | 85, 133 | user-requirements.md UR-028・system-requirements.md 5.2 |
+| 134 | scripts/check-dist.mjs（配信物検査） | ✅ done | `scripts/check-dist.mjs` | （なし） | 2, 85, 133 | program-structure.md 9章 check-dist・infra-interface-design.md 2.7 |
+| 135 | .github/workflows/deploy.yml | ✅ done | `.github/workflows/deploy.yml` | （なし） | 3, 4, 134 | program-structure.md 9章 |
+| 136 | docs/operations-checklist.md（前日確認・停止対策の運用手順） | ✅ done | `docs/operations-checklist.md` | （なし） | 85, 133 | user-requirements.md UR-028・system-requirements.md 5.2 |
 
 ### ユーザー試験マイルストーン
 
@@ -1352,3 +1352,6 @@ graph TD
 
 ## 実装中の状態メモ（2026-12-01）
 - ステータス `⏸ 保留`: 実装・テスト実装・設計準拠レビュー・コード品質レビューは完了しているが、DB接続を伴う試験（pgTAP・統合試験）の実行が社内プロキシのTLS不可により保留のタスク。pending-issues.md PENDING-001 の解消後に run_test を実行して ✅ done にする。後続タスクは、保留タスクの成果物（コード）を使って進めてよい（実行確認が済むまで実装WFの最終チェックには進めない）。
+- フェーズ6（タスク102〜112）完了（2026-12-03）: 102〜108 は ✅ done。109〜112 は実装・テスト実装・設計準拠レビュー・コード品質レビューは完了し、統合試験（*.integration.test.ts 計48件）の run_test のみ ⏸ 保留（PENDING-001）。DB・サーバー応答を要しない部分は実ブラウザ試験（*.browser.test.ts）で合格済み。SheetJsMatchTableFileParser の読込方式は運用ルール#9のとおり決定済み。次はフェーズ7（運営ページ プレゼンテーション）から再開。
+- フェーズ7（タスク113〜133）完了（2026-12-05）: 132・133 を含む20件が ✅ done、131（bindAdminHandlers）は run_test のみ ⏸ 保留（統合試験 handlers.integration.browser.test.ts 16件。PENDING-001）。運営ページの画面・操作は DB に接続しない範囲を実ブラウザ試験（unit 121件・browser 489件）で合格済み。ユーザー確認待ち: 運営ページの動作確認（manual-test-plan.md MT-017〜MT-019。マイルストーン M2b/M3/M4）。次はフェーズ8（公開・検査・運用）から再開。
+- フェーズ8（タスク134〜136）完了（2026-12-05）: check-dist（検出ロジック＋CLI＋単体試験21件）・deploy.yml（verify／browser-test／deploy、SHA固定、最小権限）・docs/operations-checklist.md を実装。**タスクリストの全フェーズ（0〜8）完了（DB/統合試験は保留、ユーザー確認待ち）。** 次は fs-impl-phase4 の後処理と fs-impl-phase5-final-check。実公開（main への --no-ff マージ）・GitHub 側の設定（Secrets・Pages Source）・Actions の実行確認はユーザーの作業（docs/operations-checklist.md 1章）。

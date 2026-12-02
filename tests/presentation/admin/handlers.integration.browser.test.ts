@@ -1,0 +1,336 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { AdminWorkspace } from '@/application/admin/admin-workspace';
+import { EventAdminService } from '@/application/admin/event-admin-service';
+import { MatchTableEditService } from '@/application/admin/match-table-edit-service';
+import { MatchTableImportService } from '@/application/admin/match-table-import-service';
+import { RoundSwitchService } from '@/application/admin/round-switch-service';
+import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
+import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
+import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
+import { DEFAULT_MAX_IMPORT_BYTES, loadSheetJsModule, SheetJsMatchTableFileParser } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
+import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
+import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
+import { SupabaseMatchTableRepository } from '@/infrastructure/supabase/supabase-match-table-repository';
+import { UndoRegistry } from '@/application/admin/undo/undo-registry';
+import { bindAdminHandlers, type Unbind } from '@/presentation/admin/handlers';
+import type { AdminServices } from '@/presentation/admin/handler-support';
+import { renderAdminApp } from '@/presentation/admin/render-admin-app';
+import { createAdminUiState, type AdminUiState } from '@/presentation/admin/ui-state';
+import { renderQrCode } from '@/presentation/admin/render-qr-code';
+import { buildTemplateCsv } from '@/presentation/admin/template-csv';
+import { createAdminStack } from '../../support/admin-integration';
+import { readBrowserIntegrationEnvironment } from '../../support/integration-environment-browser';
+import { createContext, seedEvent } from '../../support/integration-seed';
+import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-browser-dom';
+import { ref } from '../../support/domain-builders';
+import { sleep, waitUntil } from '../../support/wait-until';
+
+/**
+ * 運営ページの操作（ログイン・ラウンド切替と取り消し・名前編集・休憩者割当・取込と上書き・設定と名簿・イベント管理・未保存の確認）を、
+ * 試験用 Supabase（実サービス）と実ブラウザで確かめる統合試験（`npm run test:integration` でのみ実行）。
+ * `main.ts` と同じ組み立てを、描画先と接続先を試験用にして行う。
+ * 事前条件: 試験用DBにマイグレーション6本が適用済みで、試験用PINが登録済み（.env.test.local）。
+ * PINの誤入力は1回だけ行う（5回連続でロックされるため）。
+ */
+const environment = readBrowserIntegrationEnvironment();
+const context = createContext(environment);
+const WAIT_MS = 20_000;
+const unbinders: Unbind[] = [];
+let eventId = '';
+
+interface Mounted {
+  readonly root: HTMLElement;
+  readonly services: AdminServices;
+  readonly ui: AdminUiState;
+}
+
+function mountAdmin(): Mounted {
+  window.location.hash = '';
+  const stack = createAdminStack(context, () => new Date(), window.sessionStorage);
+  const translator = new SupabaseErrorTranslator();
+  const matchTableRepository = new SupabaseMatchTableRepository(context.client, new SnapshotMapper(), translator, { requestTimeoutMs: 15_000 });
+  const undo = new UndoRegistry();
+  const parser = new SheetJsMatchTableFileParser(
+    () => loadSheetJsModule(() => import('@vendor/sheetjs/xlsx.mini.min.js')),
+    new ImportTextDecoder(),
+    new ImportHeaderResolver(),
+    { maxBytes: DEFAULT_MAX_IMPORT_BYTES },
+    stack.logger,
+  );
+  const workspace = new AdminWorkspace(stack.repository, stack.notifier, stack.logger, { pollIntervalMs: 600_000 });
+  const services: AdminServices = {
+    session: stack.session,
+    workspace,
+    undo,
+    importService: new MatchTableImportService(parser, new MatchTableImportValidator(), matchTableRepository, stack.gateway, stack.executor, undo, stack.logger),
+    editService: new MatchTableEditService(stack.gateway, stack.executor, undo, stack.logger),
+    roundSwitch: new RoundSwitchService(stack.gateway, stack.executor, undo, stack.logger),
+    eventAdmin: new EventAdminService(stack.repository, stack.gateway, stack.executor, stack.logger),
+  };
+  const ui = createAdminUiState();
+  const root = mountAdminRoot();
+  unbinders.push(
+    bindAdminHandlers({
+      root,
+      services,
+      ui,
+      render: (route) =>
+        renderAdminApp(root, {
+          session: services.session.model(),
+          workspace: workspace.model(),
+          route,
+          now: new Date(),
+          pending: undo.pending(new Date()),
+          ui,
+          publicUrl: 'https://example.github.io/pickle_league_manager/',
+          previewSchedule: (draft, roundCount) => services.eventAdmin.previewSchedule(draft, roundCount),
+          drawQr: renderQrCode,
+        }),
+    }),
+  );
+  stack.session.restore();
+  workspace.start();
+  return { root, services, ui };
+}
+
+async function login(mounted: Mounted): Promise<void> {
+  await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
+  await userEvent.keyboard('{Enter}');
+  await waitUntil(() => mounted.root.querySelector('nav.tabbar') !== null, 'ログイン完了', WAIT_MS);
+  await waitUntil(() => mounted.services.workspace.model().snapshot !== null, 'スナップショットの取得', WAIT_MS);
+}
+
+const click = (root: HTMLElement, selector: string): Promise<void> => userEvent.click(pick(root, selector));
+const goto = async (root: HTMLElement, hash: string, selector: string): Promise<void> => {
+  window.location.hash = hash;
+  await waitUntil(() => root.querySelector(selector) !== null, `${hash} の表示`, WAIT_MS);
+};
+const currentRoundOf = (mounted: Mounted): number => mounted.services.workspace.model().snapshot?.event.currentRound.toInt() ?? -1;
+
+beforeAll(async () => {
+  eventId = await seedEvent(context, '統合試験 運営操作', true);
+  await context.seeder.setCurrentEvent(eventId);
+}, 60_000);
+
+afterEach(async () => {
+  for (const unbind of unbinders.splice(0)) {
+    unbind();
+  }
+  cleanupAdminDom();
+  await context.client.removeAllChannels();
+});
+
+afterAll(async () => {
+  await context.client.removeAllChannels();
+});
+
+describe('運営ページ（実Supabase）: ログイン', () => {
+  it('login_wrongPinOnce_showsRemainingAttemptsAndThenCorrectPinSucceeds', async () => {
+    const mounted = mountAdmin();
+    await userEvent.type(pick(mounted.root, '#pin-input'), 'wrong-pin-value');
+    await userEvent.keyboard('{Enter}');
+    await waitUntil(() => (mounted.root.querySelector('#login-message')?.textContent ?? '').includes('PINが正しくありません'), '誤PINの表示', WAIT_MS);
+    expect(pick(mounted.root, '#login-message').textContent).toMatch(/あと\d回で60秒間ロックされます/);
+    expect(mounted.root.querySelector('nav.tabbar')).toBeNull();
+    const input = pick<HTMLInputElement>(mounted.root, '#pin-input');
+    await userEvent.clear(input);
+    await login(mounted);
+    expect(window.sessionStorage.length).toBeGreaterThan(0);
+    expect(mounted.root.innerHTML).not.toContain(environment.adminPin);
+  });
+});
+
+describe('運営ページ（実Supabase）: 進行', () => {
+  it('nextRound_showsUndoToastAndUndoReturnsToPreviousRound', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    const before = currentRoundOf(mounted);
+    await click(mounted.root, '[data-action="next-round"]');
+    await waitUntil(() => currentRoundOf(mounted) === before + 1, 'ラウンドが進む', WAIT_MS);
+    expect(pick(mounted.root, 'output.big').textContent).toBe(`R${before + 1}`);
+    expect(pick(mounted.root, '.toast').textContent).toContain('ラウンド切替');
+    await click(mounted.root, '[data-action="undo"]');
+    await waitUntil(() => currentRoundOf(mounted) === before, 'ラウンドが戻る', WAIT_MS);
+    expect(mounted.root.querySelector('.toast')).toBeNull();
+  });
+
+  it('jumpRound_confirmDialogThenSwitches', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await click(mounted.root, '[data-action="jump-round"][data-round="3"]');
+    expect(pick(mounted.root, 'dialog').textContent).toContain('今ここをR3に切り替えます。全員の画面が変わります');
+    await click(mounted.root, '[data-action="dialog-confirm"]');
+    await waitUntil(() => currentRoundOf(mounted) === 3, 'R3への切替', WAIT_MS);
+    expect(mounted.root.querySelector('dialog')).toBeNull();
+  });
+
+  it('previousAtNotStarted_isDisabled', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await context.seeder.setCurrentRound(eventId, 0);
+    await waitUntil(() => currentRoundOf(mounted) === 0, '他端末の未開始への変更の反映', WAIT_MS * 2);
+    await waitUntil(() => pick<HTMLButtonElement>(mounted.root, '[data-action="previous-round"]').disabled, '前への無効化', WAIT_MS);
+    await context.seeder.setCurrentRound(eventId, 2);
+  });
+});
+
+describe('運営ページ（実Supabase）: 試合表の編集', () => {
+  it('renameSlot_savesNewNameAndWarnsWhenNotInRoster', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/edit', 'button.slot');
+    await click(mounted.root, '[data-action="slot-menu"][data-round="2"][data-court="A"][data-position="0"]');
+    await click(mounted.root, '[data-action="slot-rename"]');
+    await userEvent.clear(pick(mounted.root, '#dialog-input'));
+    await userEvent.type(pick(mounted.root, '#dialog-input'), '加藤');
+    expect(pick(mounted.root, '#dialog-warning').textContent).toBe('名簿にない名前です');
+    await userEvent.keyboard('{Enter}');
+    await waitUntil(() => mounted.services.workspace.model().snapshot?.matchTable?.slotAt(ref(2, 'A', 0)).name()?.value === '加藤', '名前の保存', WAIT_MS);
+    expect(pick(mounted.root, '.notice').textContent).toBe('名簿にない名前です');
+  });
+
+  it('openSlot_thenUndo_restoresName', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/edit', 'button.slot');
+    await click(mounted.root, '[data-action="slot-menu"][data-round="2"][data-court="A"][data-position="1"]');
+    await click(mounted.root, '[data-action="slot-open"]');
+    await waitUntil(() => mounted.root.querySelectorAll('button.slot.open').length === 2, 'OPEN化', WAIT_MS);
+    await click(mounted.root, '[data-action="undo"]');
+    await waitUntil(() => mounted.root.querySelectorAll('button.slot.open').length === 1, 'OPENの取り消し', WAIT_MS);
+  });
+
+  it('assignRestPlayer_fillsOpenSlotAndRemovesPlayerFromRestLine', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/edit', 'button.slot.open');
+    await click(mounted.root, 'button.slot.open');
+    await click(mounted.root, '[data-action="select-rest"]');
+    await click(mounted.root, '[data-action="dialog-confirm"]');
+    await waitUntil(() => mounted.root.querySelectorAll('button.slot.open').length === 0, '休憩者の割当', WAIT_MS);
+  });
+});
+
+describe('運営ページ（実Supabase）: 取込', () => {
+  it('importOverwrite_confirmsThenShowsDoneAndUndoRestoresPreviousTable', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/import', '[data-input="import-file"]');
+    const input = pick<HTMLInputElement>(mounted.root, '[data-input="import-file"]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([buildTemplateCsv()], '雛形.csv', { type: 'text/csv' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitUntil(() => mounted.root.querySelector('table.pv') !== null, '解析結果', WAIT_MS);
+    expect(pick(mounted.root, '[data-action="commit-import"]').textContent).toBe('上書きして取り込む');
+    await click(mounted.root, '[data-action="commit-import"]');
+    expect(pick(mounted.root, 'dialog').textContent).toContain('上書きされます');
+    await click(mounted.root, '[data-action="dialog-confirm"]');
+    await waitUntil(() => (mounted.root.textContent ?? '').includes('取り込みました（1ラウンド）。'), '取込完了', WAIT_MS);
+    await click(mounted.root, '[data-action="undo"]');
+    await waitUntil(() => (mounted.root.textContent ?? '').includes('元の試合表に戻しました'), '取込の取り消し', WAIT_MS);
+    expect(mounted.services.workspace.model().snapshot?.roundCount()).toBe(3);
+  });
+});
+
+describe('運営ページ（実Supabase）: 設定と名簿', () => {
+  it('saveSettings_updatesNameAndShowsSavedStatus', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/settings', '[data-input="eventName"]');
+    const input = pick<HTMLInputElement>(mounted.root, '[data-input="eventName"]');
+    await userEvent.clear(input);
+    await userEvent.type(input, '統合試験 運営操作（改）');
+    await userEvent.keyboard('{Enter}');
+    await waitUntil(() => (mounted.root.textContent ?? '').includes('保存しました'), '保存の完了表示', WAIT_MS);
+    expect(mounted.services.workspace.model().snapshot?.event.name.value).toBe('統合試験 運営操作（改）');
+  });
+
+  it('invalidMinutes_showsFieldErrorAndDisablesSave', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/settings', '[data-input="matchMinutes"]');
+    const input = pick<HTMLInputElement>(mounted.root, '[data-input="matchMinutes"]');
+    await userEvent.clear(input);
+    await userEvent.type(input, '99');
+    await userEvent.keyboard('{Enter}');
+    await waitUntil(() => (mounted.root.querySelector('#err-matchMinutes')?.textContent ?? '') !== '', '欄のエラー', WAIT_MS);
+    expect(pick(mounted.root, '#err-matchMinutes').textContent).toBe('1〜60分で入力してください');
+    expect(pick<HTMLButtonElement>(mounted.root, 'button[type="submit"]').disabled).toBe(true);
+  });
+
+  it('unsavedChanges_tabMoveAsksConfirmationAndStayKeepsInput', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/settings', '[data-input="eventName"]');
+    await userEvent.type(pick(mounted.root, '[data-input="eventName"]'), '追記');
+    window.location.hash = '#/edit';
+    await waitUntil(() => mounted.root.querySelector('dialog') !== null, '未保存の確認', WAIT_MS);
+    expect(pick(mounted.root, 'dialog').textContent).toContain('保存していない変更があります');
+    expect(window.location.hash).toBe('#/settings');
+    await click(mounted.root, '[data-action="dialog-cancel"]');
+    expect(pick<HTMLInputElement>(mounted.root, '[data-input="eventName"]').value).toContain('追記');
+  });
+
+  it('unsavedChanges_discardMovesToTheRequestedTab', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/settings', '[data-input="eventName"]');
+    await userEvent.type(pick(mounted.root, '[data-input="eventName"]'), '捨てる');
+    window.location.hash = '#/share';
+    await waitUntil(() => mounted.root.querySelector('dialog') !== null, '未保存の確認', WAIT_MS);
+    await click(mounted.root, '[data-action="dialog-confirm"]');
+    await waitUntil(() => mounted.root.querySelector('#public-url') !== null, '共有タブへの移動', WAIT_MS);
+    expect(window.location.hash).toBe('#/share');
+  });
+});
+
+describe('運営ページ（実Supabase）: イベント管理と共有', () => {
+  it('createEvent_opensSettingsTabForTheNewEvent', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/events', '[data-action="new-event"]');
+    await click(mounted.root, '[data-action="new-event"]');
+    await userEvent.type(pick(mounted.root, '#dialog-input'), `統合試験 新規 ${Date.now()}`);
+    await userEvent.keyboard('{Enter}');
+    await waitUntil(() => window.location.hash === '#/settings', '設定タブへの誘導', WAIT_MS);
+    await waitUntil(() => (mounted.services.workspace.model().snapshot?.event.name.value ?? '').startsWith('統合試験 新規'), '新イベントの読込', WAIT_MS);
+  });
+
+  it('makeCurrent_confirmsThenMovesDisplayedBadge', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    const other = await seedEvent(context, '統合試験 切替先', false);
+    await goto(mounted.root, '#/events', '[data-action="make-current"]');
+    await mounted.services.workspace.reload();
+    await waitUntil(() => mounted.root.querySelector(`[data-action="make-current"][data-event-id="${other}"]`) !== null, '一覧への反映', WAIT_MS);
+    await click(mounted.root, `[data-action="make-current"][data-event-id="${other}"]`);
+    expect(pick(mounted.root, 'dialog').textContent).toContain('参加者の画面が『統合試験 切替先』に切り替わります');
+    await click(mounted.root, '[data-action="dialog-confirm"]');
+    await waitUntil(() => mounted.services.workspace.model().currentEventId?.value === other, '現在イベントの切替', WAIT_MS);
+    await context.seeder.setCurrentEvent(eventId);
+  });
+
+  it('reviewEvent_showsReadOnlyRoundsAndCloses', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/events', '[data-action="review-event"]');
+    await click(mounted.root, `[data-action="review-event"][data-event-id="${eventId}"]`);
+    await waitUntil(() => mounted.root.querySelector('section.review') !== null, '閲覧の表示', WAIT_MS);
+    expect(mounted.root.querySelectorAll('section.review section.card').length).toBeGreaterThan(0);
+    await click(mounted.root, '[data-action="close-review"]');
+    expect(mounted.root.querySelector('section.review')).toBeNull();
+  });
+
+  it('share_drawsQrAndLogoutClearsPin', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/share', 'canvas.qr-canvas');
+    await sleep(300);
+    expect(pick<HTMLCanvasElement>(mounted.root, 'canvas.qr-canvas').hidden).toBe(false);
+    await click(mounted.root, '[data-action="logout"]');
+    expect(mounted.root.querySelector('form[data-form="login"]')).not.toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+  });
+});

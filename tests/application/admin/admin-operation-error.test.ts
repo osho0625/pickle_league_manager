@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { AdminOperationError, type AdminOperationErrorKind } from '@/application/admin/admin-operation-error';
+import { AdminOperationError, fromDataAccessError, fromDomainError, type AdminOperationErrorKind } from '@/application/admin/admin-operation-error';
+import { DataAccessError, type DataAccessErrorKind } from '@/domain/errors/data-access-error';
+import {
+  CourtInUseError,
+  DomainError,
+  DomainValidationError,
+  NotRestPlayerError,
+  RoundOutOfRangeError,
+  SlotNotFoundError,
+  SlotNotOpenError,
+} from '@/domain/errors/domain-errors';
+import { ref, name } from '../../support/domain-builders';
+import { CourtId } from '@/domain/schedule/court-id';
 
 const ALL_KINDS: readonly AdminOperationErrorKind[] = [
   'NotLoggedIn',
@@ -69,5 +81,66 @@ describe('AdminOperationError', () => {
   it('constructor_withCauseMentioningSecret_doesNotCopyCauseTextIntoMessage', () => {
     const error = new AdminOperationError('Unexpected', { cause: new Error('pin=sb_secret_abcdefghij') });
     expect(error.message).not.toContain('sb_secret_');
+  });
+});
+
+describe('fromDataAccessError', () => {
+  it.each<[DataAccessErrorKind, AdminOperationErrorKind]>([
+    ['Communication', 'Communication'],
+    ['Timeout', 'Communication'],
+    ['ServiceUnavailable', 'ServiceUnavailable'],
+    ['Unexpected', 'Unexpected'],
+  ])('fromDataAccessError_%s_mapsTo%s', (dataKind, expected) => {
+    const cause = new DataAccessError(dataKind, '読み取りに失敗');
+    const error = fromDataAccessError(cause);
+    expect(error).toBeInstanceOf(AdminOperationError);
+    expect(error.kind).toBe(expected);
+    expect(error.cause).toBe(cause);
+  });
+
+  it('fromDataAccessError_withNonDataAccessError_mapsToUnexpectedAndKeepsCause', () => {
+    const cause = new TypeError('想定外');
+    const error = fromDataAccessError(cause);
+    expect(error.kind).toBe('Unexpected');
+    expect(error.cause).toBe(cause);
+  });
+
+  it('fromDataAccessError_withNonErrorValue_mapsToUnexpected', () => {
+    expect(fromDataAccessError('文字列').kind).toBe('Unexpected');
+  });
+});
+
+describe('fromDomainError', () => {
+  it('fromDomainError_validationError_mapsToValidationWithIssues', () => {
+    const cause = new DomainValidationError([{ field: 'playerName', code: 'REQUIRED' }]);
+    const error = fromDomainError(cause);
+    expect(error.kind).toBe('Validation');
+    expect(error.code).toBe('VALIDATION');
+    expect(error.issues).toEqual([{ field: 'playerName', code: 'REQUIRED' }]);
+    expect(error.cause).toBe(cause);
+  });
+
+  it.each([
+    ['SlotNotFoundError', new SlotNotFoundError(ref(1, 'A', 0)), 'NOT_FOUND'],
+    ['SlotNotOpenError', new SlotNotOpenError(ref(1, 'A', 0)), 'SLOT_NOT_OPEN'],
+    ['NotRestPlayerError', new NotRestPlayerError(ref(1, 'A', 0), name('山田')), 'NOT_REST_PLAYER'],
+    ['CourtInUseError', new CourtInUseError(CourtId.of('C')), 'COURT_IN_USE'],
+    ['RoundOutOfRangeError', new RoundOutOfRangeError(4, 3), 'ROUND_OUT_OF_RANGE'],
+  ])('fromDomainError_%s_mapsToConflictWithSameCode', (_label, cause, code) => {
+    const error = fromDomainError(cause);
+    expect(error.kind).toBe('Conflict');
+    expect(error.code).toBe(code);
+    expect(error.cause).toBe(cause);
+  });
+
+  it('fromDomainError_unknownDomainErrorCode_mapsToUnexpected', () => {
+    expect(fromDomainError(new DomainError('constructor', '想定外のコード')).kind).toBe('Unexpected');
+  });
+
+  it('fromDomainError_nonDomainError_mapsToUnexpectedAndKeepsCause', () => {
+    const cause = new RangeError('想定外');
+    const error = fromDomainError(cause);
+    expect(error.kind).toBe('Unexpected');
+    expect(error.cause).toBe(cause);
   });
 });

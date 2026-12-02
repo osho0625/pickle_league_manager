@@ -1,0 +1,202 @@
+import { formatClock } from '@/shared/format-clock';
+import { h } from '@/presentation/admin/dom';
+
+/** ダイアログ（DLG-1〜DLG-8）の種別と、表示に必要な値。 */
+export type DialogProps =
+  | {
+      readonly kind: 'DLG-1';
+      readonly existing: { readonly roundCount: number; readonly updatedAt: Date | null };
+      readonly incomingRoundCount: number;
+      readonly busy: boolean;
+    }
+  | { readonly kind: 'DLG-2'; readonly target: number; readonly busy: boolean }
+  | { readonly kind: 'DLG-3'; readonly eventName: string; readonly busy: boolean }
+  | { readonly kind: 'DLG-4'; readonly slotLabel: string; readonly currentName: string; readonly busy: boolean }
+  | {
+      readonly kind: 'DLG-5';
+      readonly currentName: string;
+      readonly draft: string;
+      readonly rosterNames: readonly string[];
+      readonly warning: string | null;
+      readonly error: string | null;
+      readonly busy: boolean;
+    }
+  | { readonly kind: 'DLG-6'; readonly slotLabel: string; readonly candidates: readonly string[]; readonly selected: string | null; readonly busy: boolean }
+  | { readonly kind: 'DLG-7'; readonly draft: string; readonly error: string | null; readonly busy: boolean }
+  | { readonly kind: 'DLG-8' };
+
+/** ダイアログの ID（フォーカスの復元・テストで使う）。 */
+export const DIALOG_ID = 'admin-dialog';
+/** 入力ダイアログ（DLG-5・DLG-7）の入力欄の ID。 */
+export const DIALOG_INPUT_ID = 'dialog-input';
+/** 入力ダイアログのエラー表示の ID（入力のたびに画面を作り直さず、文言だけ差し替える）。 */
+export const DIALOG_ERROR_ID = 'dialog-error';
+/** DLG-5 の名簿外警告の ID。 */
+export const DIALOG_WARNING_ID = 'dialog-warning';
+
+const TITLE_ID = 'dialog-title';
+
+interface ButtonSpec {
+  readonly text: string;
+  readonly action: string;
+  readonly variant?: 'primary' | 'secondary' | 'danger';
+  readonly autofocus?: boolean;
+  readonly disabled?: boolean;
+  readonly type?: 'button' | 'submit';
+}
+
+function button(spec: ButtonSpec): HTMLButtonElement {
+  const variant = spec.variant ?? 'primary';
+  const element = h('button', {
+    class: variant === 'primary' ? 'btn' : `btn ${variant === 'danger' ? 'danger' : 'secondary'}`,
+    text: spec.text,
+    attrs: { type: spec.type ?? 'button', 'data-action': spec.action, ...(spec.autofocus === true ? { autofocus: '' } : {}) },
+  }) as HTMLButtonElement;
+  element.disabled = spec.disabled ?? false;
+  return element;
+}
+
+function frame(title: string, body: readonly Node[], actions: readonly HTMLElement[], wrapper: 'div' | 'form' = 'div'): HTMLDialogElement {
+  const content = h(wrapper, wrapper === 'form' ? { class: 'dialog-content', attrs: { 'data-form': 'dialog-input', novalidate: '' } } : { class: 'dialog-content' }, [
+    h('h2', { text: title, attrs: { id: TITLE_ID } }),
+    ...body,
+    h('div', { class: 'two dialog-actions' }, actions),
+  ]);
+  return h('dialog', { class: 'sheet', attrs: { id: DIALOG_ID, 'aria-labelledby': TITLE_ID } }, [content]) as HTMLDialogElement;
+}
+
+function cancel(text = 'キャンセル', autofocus = false): HTMLButtonElement {
+  return button({ text, action: 'dialog-cancel', variant: 'secondary', autofocus });
+}
+
+function overwriteDialog(props: Extract<DialogProps, { kind: 'DLG-1' }>): HTMLDialogElement {
+  const updated = props.existing.updatedAt === null ? '' : `（最終更新 ${formatClock(props.existing.updatedAt)}）`;
+  return frame(
+    '試合表を上書きします',
+    [
+      h('p', { class: 'warn', text: '画面上の修正（名前変更・OPEN・休憩者割当）は破棄されて上書きされます' }),
+      h('dl', { class: 'summary' }, [
+        h('dt', { text: '現在の試合表' }),
+        h('dd', { text: `${props.existing.roundCount}ラウンド${updated}` }),
+        h('dt', { text: '新しい試合表' }),
+        h('dd', { text: `${props.incomingRoundCount}ラウンド` }),
+      ]),
+    ],
+    [cancel('キャンセル', true), button({ text: '上書きする', action: 'dialog-confirm', variant: 'danger', disabled: props.busy })],
+  );
+}
+
+function jumpDialog(props: Extract<DialogProps, { kind: 'DLG-2' }>): HTMLDialogElement {
+  const label = props.target === 0 ? '未開始' : `R${props.target}`;
+  return frame(
+    'ラウンドを切り替えます',
+    [h('p', { text: `今ここを${label}に切り替えます。全員の画面が変わります` })],
+    [cancel('キャンセル', true), button({ text: '切り替える', action: 'dialog-confirm', disabled: props.busy })],
+  );
+}
+
+function currentEventDialog(props: Extract<DialogProps, { kind: 'DLG-3' }>): HTMLDialogElement {
+  return frame(
+    '表示するイベントを変更します',
+    [h('p', { text: `参加者の画面が『${props.eventName}』に切り替わります` })],
+    [cancel('キャンセル', true), button({ text: '切り替える', action: 'dialog-confirm', disabled: props.busy })],
+  );
+}
+
+function menuDialog(props: Extract<DialogProps, { kind: 'DLG-4' }>): HTMLDialogElement {
+  return frame(
+    props.slotLabel,
+    [h('p', { class: 'selected-name', text: props.currentName })],
+    [
+      button({ text: '名前を変更', action: 'slot-rename', disabled: props.busy }),
+      button({ text: '消してOPENにする', action: 'slot-open', variant: 'secondary', disabled: props.busy }),
+      cancel('閉じる'),
+    ],
+  );
+}
+
+function candidateButtons(names: readonly string[], action: string, selected: string | null): HTMLElement {
+  return h(
+    'ul',
+    { class: 'name-grid' },
+    names.map((name) =>
+      h('li', {}, [
+        h('button', {
+          class: 'name-button',
+          text: name,
+          attrs: { type: 'button', 'data-action': action, 'data-name': name, 'aria-pressed': String(name === selected) },
+        }),
+      ]),
+    ),
+  );
+}
+
+function inputField(label: string, draft: string, error: string | null): HTMLElement[] {
+  const input = h('input', {
+    attrs: { id: DIALOG_INPUT_ID, type: 'text', autocomplete: 'off', 'data-input': 'dialog-text', 'aria-describedby': DIALOG_ERROR_ID, 'aria-invalid': String(error !== null) },
+  }) as HTMLInputElement;
+  input.value = draft;
+  return [
+    h('label', { class: 'field-label', text: label, attrs: { for: DIALOG_INPUT_ID } }),
+    input,
+    h('p', { class: 'err small', text: error ?? '', attrs: { id: DIALOG_ERROR_ID, role: 'alert' } }),
+  ];
+}
+
+function renameDialog(props: Extract<DialogProps, { kind: 'DLG-5' }>): HTMLDialogElement {
+  const body: Node[] = [
+    h('p', { class: 'sub small', text: `現在の名前: ${props.currentName}` }),
+    ...inputField('新しい名前', props.draft, props.error),
+    h('p', { class: 'warn small', text: props.warning ?? '', attrs: { id: DIALOG_WARNING_ID, role: 'status' } }),
+    ...(props.rosterNames.length === 0 ? [] : [h('p', { class: 'sub small', text: '名簿から選ぶ' }), candidateButtons(props.rosterNames, 'pick-candidate', null)]),
+  ];
+  return frame('名前を変更', body, [cancel(), button({ text: '保存', action: 'dialog-confirm', type: 'submit', disabled: props.busy })], 'form');
+}
+
+function assignDialog(props: Extract<DialogProps, { kind: 'DLG-6' }>): HTMLDialogElement {
+  const body: Node[] =
+    props.candidates.length === 0
+      ? [h('p', { class: 'warn', text: '割り当て可能な休憩者がいません', attrs: { role: 'status' } })]
+      : [h('p', { class: 'sub small', text: 'このラウンドの休憩者から1名を選んでください' }), candidateButtons(props.candidates, 'select-rest', props.selected)];
+  return frame(`${props.slotLabel} に割り当てる`, body, [cancel(), button({ text: '割り当てる', action: 'dialog-confirm', disabled: props.busy || props.selected === null })]);
+}
+
+function createEventDialog(props: Extract<DialogProps, { kind: 'DLG-7' }>): HTMLDialogElement {
+  return frame('新規イベント', inputField('イベント名', props.draft, props.error), [cancel(), button({ text: '作成', action: 'dialog-confirm', type: 'submit', disabled: props.busy })], 'form');
+}
+
+function unsavedDialog(): HTMLDialogElement {
+  return frame(
+    '保存していない変更があります',
+    [h('p', { text: '移動すると、入力した内容は破棄されます' })],
+    [cancel('とどまる', true), button({ text: '破棄して移動', action: 'dialog-confirm', variant: 'danger' })],
+  );
+}
+
+/**
+ * 確認・入力ダイアログ（DLG-1〜DLG-8）を種別ごとに描く（gui-design.md 2.14）。
+ * 標準の `<dialog>` を返す。呼び出し側が `showModal()` で開く（フォーカスはダイアログ内に閉じ込められ、Escape は `cancel` イベントになる）。
+ * 危険操作（DLG-1・DLG-8）はキャンセル側を既定フォーカスにする。確定は `dialog-confirm`、取り消しは `dialog-cancel` の `data-action`。
+ * @param props 種別と表示に必要な値
+ * @returns ダイアログ要素（DOMへは挿入しない）
+ */
+export function renderDialog(props: DialogProps): HTMLDialogElement {
+  switch (props.kind) {
+    case 'DLG-1':
+      return overwriteDialog(props);
+    case 'DLG-2':
+      return jumpDialog(props);
+    case 'DLG-3':
+      return currentEventDialog(props);
+    case 'DLG-4':
+      return menuDialog(props);
+    case 'DLG-5':
+      return renameDialog(props);
+    case 'DLG-6':
+      return assignDialog(props);
+    case 'DLG-7':
+      return createEventDialog(props);
+    case 'DLG-8':
+      return unsavedDialog();
+  }
+}

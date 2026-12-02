@@ -1,0 +1,163 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { confirmDialog, dispatchAction } from '@/presentation/admin/handler-dispatch';
+import { newSettingsState } from '@/presentation/admin/handler-forms';
+import { openDialog } from '@/presentation/admin/handler-support';
+import { buildSnapshot } from '../../support/domain-builders';
+import { createHandlerKit } from '../../support/admin-handler-kit';
+import { disposeServiceKits } from '../../support/admin-service-kit';
+import { cleanupAdminDom } from '../../support/admin-browser-dom';
+
+afterEach(async () => {
+  cleanupAdminDom();
+  await disposeServiceKits();
+});
+
+function elementOf(dataset: Readonly<Record<string, string>>): HTMLElement {
+  const element = document.createElement('button');
+  for (const [key, value] of Object.entries(dataset)) {
+    element.dataset[key] = value;
+  }
+  document.body.append(element);
+  return element;
+}
+
+describe('confirmDialog', () => {
+  it('confirmDialog_noDialog_doesNothing', async () => {
+    const { ctx, renders, notices } = createHandlerKit('test/dispatch');
+    await confirmDialog(ctx);
+    expect(renders.count).toBe(0);
+    expect(notices).toEqual([]);
+  });
+
+  it('confirmDialog_menuDialogDlg4_doesNothing', async () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch');
+    ui.dialog = { kind: 'DLG-4', slotLabel: 'R1', currentName: '山田', busy: false };
+    await confirmDialog(ctx);
+    expect(ui.dialog).not.toBeNull();
+  });
+
+  it('confirmDialog_whileBusy_isIgnoredToPreventDoubleSubmit', async () => {
+    const { ctx, ui, hashes } = createHandlerKit('test/dispatch');
+    openDialog(ctx, { kind: 'DLG-8' }, { kind: 'unsaved', destination: '#/edit' }, '');
+    ui.busy = true;
+    await confirmDialog(ctx);
+    expect(ui.dialog).not.toBeNull();
+    expect(hashes).toEqual([]);
+  });
+
+  it('confirmDialog_dlg8_discardsSettingsDraftClosesAndMovesToDestination', async () => {
+    const { ctx, ui, hashes } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot() });
+    ui.settings = newSettingsState(buildSnapshot());
+    openDialog(ctx, { kind: 'DLG-8' }, { kind: 'unsaved', destination: '#/edit' }, '');
+    await confirmDialog(ctx);
+    expect(ui.settings).toBeNull();
+    expect(ui.dialog).toBeNull();
+    expect(hashes).toEqual(['#/edit']);
+  });
+
+  it('confirmDialog_dlg8WithoutContext_doesNotMove', async () => {
+    const { ctx, ui, hashes } = createHandlerKit('test/dispatch');
+    ui.dialog = { kind: 'DLG-8' };
+    await confirmDialog(ctx);
+    expect(hashes).toEqual([]);
+  });
+
+  it('confirmDialog_dlg3_delegatesToMakeCurrentAndClosesDialog', async () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch');
+    openDialog(ctx, { kind: 'DLG-3', eventName: 'x', busy: false }, { kind: 'make-current', eventId: '11111111-1111-4111-8111-111111111111', eventName: 'x' }, '');
+    await confirmDialog(ctx);
+    expect(ui.dialog).toBeNull();
+  });
+
+  it('confirmDialog_dlg2_delegatesToJumpAndClosesDialog', async () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot({ currentRound: 1 }) });
+    openDialog(ctx, { kind: 'DLG-2', target: 2, busy: false }, { kind: 'jump', target: 2 }, '');
+    await confirmDialog(ctx);
+    expect(ui.dialog).toBeNull();
+  });
+});
+
+describe('dispatchAction', () => {
+  it('dispatchAction_togglePin_flipsShowPinAndRerenders', () => {
+    const { ctx, ui, renders } = createHandlerKit('test/dispatch');
+    dispatchAction(ctx, elementOf({ action: 'toggle-pin' }), () => undefined);
+    expect(ui.showPin).toBe(true);
+    dispatchAction(ctx, elementOf({ action: 'toggle-pin' }), () => undefined);
+    expect(ui.showPin).toBe(false);
+    expect(renders.count).toBe(2);
+  });
+
+  it('dispatchAction_back_callsGoBackOnly', () => {
+    const { ctx, renders } = createHandlerKit('test/dispatch');
+    let backs = 0;
+    dispatchAction(ctx, elementOf({ action: 'back' }), () => {
+      backs += 1;
+    });
+    expect(backs).toBe(1);
+    expect(renders.count).toBe(0);
+  });
+
+  it('dispatchAction_closeReview_clearsReviewingAndRerenders', () => {
+    const { ctx, ui, renders } = createHandlerKit('test/dispatch');
+    ui.reviewing = buildSnapshot();
+    dispatchAction(ctx, elementOf({ action: 'close-review' }), () => undefined);
+    expect(ui.reviewing).toBeNull();
+    expect(renders.count).toBe(1);
+  });
+
+  it('dispatchAction_dialogCancel_closesDialog', () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch');
+    ui.dialog = { kind: 'DLG-8' };
+    dispatchAction(ctx, elementOf({ action: 'dialog-cancel' }), () => undefined);
+    expect(ui.dialog).toBeNull();
+  });
+
+  it.each(['unknown-action', '', 'DIALOG-CANCEL'])('dispatchAction_unknownAction_%j_isIgnored', (action) => {
+    const { ctx, renders, notices } = createHandlerKit('test/dispatch');
+    dispatchAction(ctx, elementOf({ action }), () => undefined);
+    expect(renders.count).toBe(0);
+    expect(notices).toEqual([]);
+  });
+
+  it('dispatchAction_elementWithoutAction_isIgnored', () => {
+    const { ctx, renders } = createHandlerKit('test/dispatch');
+    dispatchAction(ctx, elementOf({}), () => undefined);
+    expect(renders.count).toBe(0);
+  });
+
+  it('dispatchAction_jumpRoundAndSelectEditRound_routeToTheirHandlers', () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot({ currentRound: 1 }) });
+    dispatchAction(ctx, elementOf({ action: 'select-edit-round', round: '2' }), () => undefined);
+    expect(ui.editRound).toBe(2);
+    dispatchAction(ctx, elementOf({ action: 'jump-round', round: '3' }), () => undefined);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-2', target: 3 });
+  });
+
+  it('dispatchAction_slotMenuAndAssign_openSlotDialogs', () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    dispatchAction(ctx, elementOf({ action: 'slot-menu', round: '2', court: 'A', position: '0' }), () => undefined);
+    expect(ui.dialog?.kind).toBe('DLG-4');
+    dispatchAction(ctx, elementOf({ action: 'assign-slot', round: '2', court: 'B', position: '3' }), () => undefined);
+    expect(ui.dialog?.kind).toBe('DLG-6');
+  });
+
+  it('dispatchAction_newEventAndMakeCurrent_openTheirDialogs', () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch');
+    dispatchAction(ctx, elementOf({ action: 'new-event' }), () => undefined);
+    expect(ui.dialog?.kind).toBe('DLG-7');
+    dispatchAction(ctx, elementOf({ action: 'make-current', eventId: '11111111-1111-4111-8111-111111111111', eventName: '秋' }), () => undefined);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-3', eventName: '秋' });
+  });
+
+  it('dispatchAction_logout_clearsSession', () => {
+    const { ctx, services } = createHandlerKit('test/dispatch');
+    dispatchAction(ctx, elementOf({ action: 'logout' }), () => undefined);
+    expect(services.session.model().state).toBe('LoggedOut');
+  });
+
+  it('dispatchAction_commitImportWithoutPreview_doesNothing', () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot() });
+    dispatchAction(ctx, elementOf({ action: 'commit-import' }), () => undefined);
+    expect(ui.dialog).toBeNull();
+  });
+});

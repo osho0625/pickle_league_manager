@@ -1,0 +1,114 @@
+# CI/CD: 検査（秘密情報・静的解析・型・単体試験・ビルド・配信物検査・実ブラウザ試験）に合格したら GitHub Pages へ公開する。
+# 設計: program-structure.md 9章 / infra-interface-design.md 2.7 / dev-environment.md 7章。
+#
+# 方針
+# - 公開（deploy ジョブ）は main への push のときだけ。プルリクエストは検査だけ実行する。
+# - DB の資格情報（本番・試験用）は一切渡さない。渡すのは公開前提の VITE_SUPABASE_URL と
+#   VITE_SUPABASE_PUBLISHABLE_KEY のみ（ビルド手順だけ）。統合試験・DB 試験・マイグレーション適用は含めない。
+# - アクションは SHA で固定する（コメントのバージョンは人が読むための目印。更新時は SHA ごと差し替える）。
+# - 権限は既定で contents: read のみ。pages: write と id-token: write は deploy ジョブだけに付与する。
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: 検査とビルド
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks がプルリクエストのコミット一覧を読むために必要
+    steps:
+      - name: チェックアウト（秘密情報スキャン用に全履歴）
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 秘密情報スキャン（gitleaks）
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Node.js の準備
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存パッケージの導入
+        run: npm ci
+
+      - name: 静的解析（ESLint）
+        run: npm run lint
+
+      - name: 型検査
+        run: npm run typecheck
+
+      - name: 単体試験
+        run: npm test
+
+      - name: ビルド
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+
+      - name: 配信物検査（禁止パターン・バンドル分離）
+        run: npm run check:dist
+
+      - name: 公開用の成果物をアップロード
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+
+  browser-test:
+    name: 実ブラウザ試験
+    runs-on: ubuntu-24.04 # Google Chrome が標準で入っている（vitest.config.ts は channel: 'chrome' を使う）
+    timeout-minutes: 20
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node.js の準備
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存パッケージの導入
+        run: npm ci
+
+      - name: 実ブラウザ試験（ヘッドレス Chrome）
+        run: npm run test:browser
+
+  deploy:
+    name: GitHub Pages へ公開
+    needs: [verify, browser-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 公開
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

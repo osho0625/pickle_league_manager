@@ -65,3 +65,31 @@
   - ユーザー確認待ち: 閲覧ページの実機確認（testing/manual-test-plan.md の MT-005〜MT-012。タスクリストのマイルストーン M2a）。AIは実施していない。
   - 設計同期: function-spec-viewer-page.md に8件、program-structure.md に `*.integration.browser.test.ts` を追記（すべて軽微）。
   - git操作は未実施（指示により）。後処理（phase-report-check write・git-commit-workflow）はフェーズ5〜8完了後の本フェーズ終了時に実施する。
+- 2026-12-02 **タスクリストのフェーズ5（運営基盤: 認証・PIN付き実行・Undo・運営インフラ。タスク86〜101）完了（DB/統合試験は保留）。次はフェーズ6（運営ユースケースサービス。タスク102〜）から再開。** 実装WFのフェーズ4（実装実行）は、タスクリストのフェーズ6〜8が未着手のため未完了（状態: 作業中）。
+  - 再開時の照合: 前回中断（コミット 9dccb19 "wip"）時点で実装・試験・工程行（implement〜quality_review）は記録済みだったが、タスクリストのステータス（⬜ todo のまま）と親タスク完了チェック行が未記録だった。ファイルの存在・試験件数・skip/only/モック不使用を実物で確認し、親タスク完了チェック11件（90・91・92・93・94・95・96・98・99・100・101。いずれも漏れなし）を実施して工程チェック表に追加、タスクリストを更新した。
+  - 実装: src/application/admin（admin-operation-error・admin-session・admin-session-model・pin-format・authorized-command-executor・admin-workspace・admin-workspace-model・admin-workspace-fetch・ports3・undo4）、src/infrastructure/admin（admin-rpc-payload-serializer・admin-rpc-result-mapper・session-storage-admin-pin-store・supabase-admin-command-gateway）。親タスク16件中9件 ✅ done（86〜92・97・98）、7件 ⏸ 保留（93〜96・99〜101。統合試験の run_test のみ保留）。
+  - 検証: `npm run typecheck`・`npm run lint`・`npm test`（unit 50ファイル881件。うち管理系7ファイル92件）・`npm run test:browser`（17ファイル307件。うち管理系6ファイル123件）・`npm run build` がすべて終了コード0。
+  - 統合試験（作成・レビュー済み・実行保留）: 計64件（gateway 28・session 6・executor 6＋integration.browser 2・workspace 9・restore-round 5・restore-slot-name 4・restore-match-table 4）。pending-issues.md PENDING-001 の対象3に追記。
+  - 設計同期: object-design-admin-page-application.md（7件）・object-design-admin-page-infrastructure.md（5件）・program-structure.md（新規ファイル4件ほか）。すべて軽微。ユーザー事前承認指示により AI が安全側で判断。
+  - git操作は未実施（指示により）。
+- 2026-12-03 **タスクリストのフェーズ6（運営ユースケースサービス: 取込・編集・切替・イベント管理。タスク102〜112）完了（DB/統合試験は保留）。次はフェーズ7（運営ページ プレゼンテーション）から再開。** 実装WFのフェーズ4（実装実行）は、タスクリストのフェーズ7〜8が未着手のため未完了（状態: 作業中）。
+  - 実装: src/infrastructure/admin（import-text-decoder・import-header-resolver・sheetjs-match-table-file-parser）、src/application/admin（match-table-import-service・match-table-edit-service・round-switch-service・event-admin-service。admin-operation-error に fromDataAccessError・fromDomainError を追加）、tests/fixtures（UTF-8 CSV・Shift_JIS CSV・xlsx・不正CSV と生成スクリプト）。親タスク11件中 102〜108 の7件が ✅ done、109〜112 の4件が ⏸ 保留（統合試験の run_test のみ保留）。
+  - SheetJS 読込方式（運用ルール#9の決定）: vendor の xlsx.mini.min.js（UMD）を維持し、loadSheetJsModule（import() の戻り→default→globalThis.XLSX）で取得。実Chrome（Vitestブラウザ）と本番ビルド（遅延チャンク257,155バイト）の両方で動作確認。設計書は design-sync で反映済み。
+  - 検証: `npm run typecheck`・`npm run lint`・`npm test`（unit 54ファイル926件）・`npm run test:browser`（22ファイル418件）・`npm run build` がすべて終了コード0。
+  - 統合試験（作成・レビュー済み・実行保留）: 計48件（import 9・edit 14・round-switch 10・event-admin 15）。pending-issues.md PENDING-001 の対象3に追記。
+  - ユーザー確認待ち: 実際の Excel 保存ファイル（UTF-8 CSV・Shift_JIS CSV・xlsx）の取込（manual-test-plan.md MT-015。運営ページ=フェーズ7完成後）、フェーズ6の統合試験（MT-016）。
+  - 設計同期: object-design-admin-page-infrastructure.md（8件）・object-design-admin-page-application.md（9件）・program-structure.md 第13章（4件）。すべて軽微。ユーザー事前承認指示により AI が安全側で判断。
+  - git操作は未実施（指示により）。
+- 2026-12-05 **タスクリストのフェーズ7（運営ページ プレゼンテーション。タスク113〜133）完了（ユーザー確認待ち・DB/統合試験は保留）。次はフェーズ8（公開・検査・運用）から再開。** 実装WFのフェーズ4（実装実行）は、タスクリストのフェーズ8が未着手のため未完了（状態: 作業中）。
+  - 実装: src/presentation/admin（24ファイル。描画 renderAdminApp ほか7画面＋ダイアログ、ハンドラ handlers・handler-support・handler-actions・handler-forms・handler-dispatch、ui-state・focus-memory、純粋関数 routing・messages・login-state・settings-form・template-csv・share-url、dom、render-qr-code、main）、src/presentation/styles/admin.css、admin/index.html。親タスク21件中20件 ✅ done、131（bindAdminHandlers）は run_test のみ ⏸ 保留。
+  - 検証: `npm run typecheck`・`npm run lint`・`npm test`（unit 61ファイル1047件）・`npm run test:browser`（39ファイル907件）・`npm run build` がすべて終了コード0。運営ページの試験は unit 121件（7ファイル）・browser 489件（17ファイル）。
+  - ビルド成果物の確認: 閲覧ページの静的チャンク（main 23KB・共通 244KB）に運営コード・SheetJS・qrcode が含まれない。運営ページ admin-*.js 85KB、SheetJS（257KB）と qrcode（23KB）は動的 import の別チャンク。
+  - 統合試験（作成・レビュー済み・実行保留）: tests/presentation/admin/handlers.integration.browser.test.ts 16件。pending-issues.md PENDING-001 の対象3に追記。
+  - ユーザー確認待ち: 運営ページの動作確認（testing/manual-test-plan.md の MT-017〜MT-019、MT-014・MT-015。手順書 procedures/MT-017.md・MT-018.md）。AIは実施していない。
+  - 設計同期: function-spec-admin-page.md に12件、program-structure.md に新規6ファイル（ui-state・focus-memory・handler-support・handler-actions・handler-forms・handler-dispatch）を追記（すべて軽微）。ユーザー事前承認指示によりAIが安全側で判断。
+  - git操作は未実施（指示により）。後処理（phase-report-check write・git-commit-workflow）はフェーズ8完了後の本フェーズ終了時に実施する。- 2026-12-05 **タスクリストのフェーズ8（公開・検査・運用。タスク134〜136）完了。タスクリストの全フェーズ（0〜8）完了（DB/統合試験は保留、ユーザー確認待ち）。次は fs-impl-phase4 の後処理と fs-impl-phase5-final-check。**
+  - 実装: scripts/check-dist.mjs・scripts/lib/dist-check.mjs（+ .d.mts）、.github/workflows/deploy.yml、docs/operations-checklist.md。試験: tests/scripts/dist-check.test.ts・check-dist.test.ts（21件）。
+  - 検証: `npm run typecheck`・`npm run lint`・`npm test`（unit 63ファイル1068件）・`npm run test:browser`（39ファイル907件）・`npm run build`・`npm run check:dist` がすべて終了コード0。check:dist は実 dist で成功し、混入を入れた複製で失敗（陽性）。
+  - 設計同期: program-structure.md 9章・scripts 構成、infra-interface-design.md 2.7（禁止パターンを値の形で検出、実ブラウザ試験ジョブ追加）、doc-index.md に運用手順書を登録。すべて軽微。ユーザー事前承認指示によりAIが安全側で判断。
+  - ユーザー作業: GitHub Secrets・Pages Source・本番Supabase・PIN登録・マイグレーション適用（docs/operations-checklist.md 1章・8章）。Actions の実行確認はユーザーの push 後。
+  - git操作は未実施（指示により）。後処理（phase-report-check write・git-commit-workflow）は未実施。
