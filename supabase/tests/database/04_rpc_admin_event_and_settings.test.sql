@@ -5,8 +5,10 @@
 -- 観点: (a) 公開キー相当(anon)で書き込めない・RPC は呼べる (b) PINなし・誤PINで何も書き込まない
 --       (c) 正PINで成功し revision が+1 (e) 競合・検証失敗で何も変わらない。
 -- 試験用PINは pgTAP 内だけの仮の値。トランザクション内で設定し、最後に rollback される。
+-- 変更WF ui-roster-open-propagation（D-055）: マイグレーション8で admin_* が3本増えたため、権限・件数の確認を13関数に更新した。
+--   旧RPC admin_replace_roster は旧フロント互換として残す。動作は変わらず、保存すると欠席者の記録（absent_from_round）は消える。
 begin;
-select plan(135);
+select plan(148);
 set local timezone = 'UTC';
 
 -- 画面と同じ「状態の指紋」: 公開テーブル全行のハッシュ。失敗した呼び出しで何も変わらないことの確認に使う。
@@ -44,7 +46,10 @@ select ok(has_function_privilege(r, f, 'EXECUTE'), r || ' は ' || f || ' を実
                     'public.admin_replace_match_table(text, uuid, jsonb)',
                     'public.admin_rename_slot(text, uuid, int, text, int, text)',
                     'public.admin_open_slot(text, uuid, int, text, int)',
-                    'public.admin_assign_rest_player(text, uuid, int, text, int, text)']) as f
+                    'public.admin_assign_rest_player(text, uuid, int, text, int, text)',
+                    'public.admin_import_match_table(text, uuid, jsonb, jsonb)',
+                    'public.admin_open_slot_from_round(text, uuid, int, text, int)',
+                    'public.admin_restore_open_slots(text, uuid, text, jsonb, int)']) as f
  order by r, f;
 select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
                        where p.pronamespace = 'public'::regnamespace and a.grantee = 0),
@@ -53,7 +58,7 @@ select ok((select bool_and(prosecdef and proconfig = array['search_path=""'])
              from pg_proc where pronamespace = 'public'::regnamespace and proname like 'admin\_%'),
           'admin_* はすべて SECURITY DEFINER かつ search_path が空');
 select is((select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'admin\_%'),
-          10::bigint, 'admin_* は10関数');
+          13::bigint, 'admin_* は13関数（旧10本＋新3本）');
 
 -- anon（公開キー）から RPC を呼ぶと、PIN が正しければ書き込める。表への直接の書き込みは拒否される
 set local role anon;
@@ -219,6 +224,23 @@ select is((select revision from public.events where id = '00000000-0000-4000-800
 select is(public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1',
             array['中村', '山田', '鈴木'], array['佐藤', '高橋']), '{"ok": true}'::jsonb, '同じ内容の再送も成功（冕等）');
 select is((select count(*) from public.roster_members where event_id = '00000000-0000-4000-8000-0000000000e1'), 5::bigint, '再送で名簿が重複しない');
+-- 旧RPCの互換: 保存すると欠席者の記録（absent_from_round）は消える。検証失敗では残る
+update public.roster_members set absent_from_round = 2 where event_id = '00000000-0000-4000-8000-0000000000e1' and name = '山田';
+select is((select count(*) from public.roster_members where event_id = '00000000-0000-4000-8000-0000000000e1' and absent_from_round is not null), 1::bigint,
+          '旧RPC互換の前提: 欠席者が1名いる');
+select is(public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1',
+            array['中村', '山田', '鈴木'], array['佐藤', '高橋']), '{"ok": true}'::jsonb, '旧RPC互換: 欠席者がいる名簿でも同じ内容を保存できる');
+select is((select count(*) from public.roster_members where event_id = '00000000-0000-4000-8000-0000000000e1' and absent_from_round is not null), 0::bigint,
+          '旧RPC互換: 保存後は欠席者の記録（absent_from_round）が消える');
+update public.roster_members set absent_from_round = 2 where event_id = '00000000-0000-4000-8000-0000000000e1' and name = '山田';
+select is(public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1', array['山田', '山田'], array[]::text[])->>'code', 'VALIDATION',
+          '旧RPC互換: 検証に失敗する保存は VALIDATION');
+select is((select count(*) from public.roster_members where event_id = '00000000-0000-4000-8000-0000000000e1' and absent_from_round = 2 and name = '山田'), 1::bigint,
+          '旧RPC互換: 検証失敗では欠席者の記録が残る（何も変わらない）');
+select is(public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1',
+            array['中村', '山田', '鈴木'], array['佐藤', '高橋'])->>'ok', 'true', '旧RPC互換: 後始末として同じ内容を保存する');
+select is((select count(*) from public.roster_members where event_id = '00000000-0000-4000-8000-0000000000e1' and absent_from_round is not null), 0::bigint,
+          '旧RPC互換: 後始末の保存でも欠席者の記録は残らない');
 create temp table roster_ok as select pg_temp.state_hash() as h;
 select is(public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1', array['山田', '山田'], array[]::text[])->'issues',
           '[{"field": "roster", "code": "DUPLICATE", "params": {"name": "山田"}}]'::jsonb, '同じチーム内の重複: DUPLICATE');
