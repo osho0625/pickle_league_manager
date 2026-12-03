@@ -10,6 +10,7 @@
 - ドメイン層は他の層・DOM・supabase-js・ブラウザ保存領域・ライブラリに依存しない。標準のTypeScript/JavaScript（`Intl`・`String.prototype.normalize`・`Date`を含む）のみを使う。現在時刻・乱数は読まない（時刻が必要な場面は引数で受け取る）。
 - 全オブジェクトは不変。更新操作は新しいインスタンスを返す。これにより、Undo（切替・OPEN化・取込上書き）は「直前のインスタンスの保持」で実現できる（layered-architecture.md 共通設計原則）。
 - 更新操作の位置づけ（AI判断）: 本物のデータは常にSupabase側が正である。ドメインの更新操作（`Event.switchRound` 等）は、(a)ルール検証を保存前に1か所で行う、(b)検証済みの値をRPC引数へ渡す、(c)Undo用に直前の状態を保持する、ための純粋関数であり、更新結果をそのまま画面に出さない（保存後に再取得する）。`revision`・`updatedAt` はサーバーが採番し、ドメイン操作では変更しない。
+  - 変更WF 202612021415 の追記: 名簿は、運営が値を組み立てて保存するものではなく、取込時に DB が試合表から作る（クライアントの `RosterExtractor` は件数の事前検証と表示のみ）。OPEN の伝播は、`OpenPropagationPlan` が「どの枠が OPEN になるか」を計算して確認・表示・試験の期待値に使い、保存と結果の正は DB の RPC の戻り値とする。Undo は、(c)の「直前の状態の保持」に加え、OPEN 化ではサーバーが返した変更前の情報（変更した枠と欠席記録）を `restoreOpenSlots` へ渡して戻す。
 - 二重防御: 同じルールをSQL側（RPC）でも検証する（UC-033）。ルールの定義は本書とinfra-interface-design.md（phase9）で一致させる。
 
 ### 設計時の考慮事項（拡張性・再利用性の引き継ぎ）
@@ -32,7 +33,7 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 | イベント名（EventName） | 1〜40文字 | A-EVENTSの一覧・ヘッダーで折返し可能な長さ |
 | 禁止文字（全名称共通） | 制御文字・書式文字・行/段落区切り（Unicode一般カテゴリ Cc/Cf/Zl/Zp）、`<`、`>` | HTMLタグ混入の入口を塞ぐ（描画側でもエスケープする二重防御。UC-033） |
 | 参加者名の追加禁止 | 区切り文字 `・` `/` `,` `、`（NFKC後。`／` `，` は `/` `,` に正規化される）、予約語 `OPEN`（大文字小文字・全角半角を区別しない） | 取込CSVのペアセルの区切り・OPEN表記と衝突し、取込と編集で名前が往復できなくなるため |
-| 名簿 | 1チーム50名まで。名簿全体で名前は重複不可（チームをまたいでも不可）。空の名簿は許可（未登録として扱う） | 名前での選択・照合が名前の一意性に依存するため |
+| 名簿 | **全体で100名まで**（チームの区別なし。変更WF 202612021415）。名前は重複不可。空の名簿は許可（未登録として扱う）。欠席者は名簿の一員で、欠席の開始ラウンドは 1〜30 | 名前での選択・照合が名前の一意性に依存するため。上限100名は、1つの試合表に登場する出場者の想定（40名程度）の約2.5倍で、保存区画（`team=1` 先頭50名・`team=2` 51人目以降）の合計と一致する |
 | ラウンド | 1〜30（最大30ラウンド）、1から欠番なく連続 | 想定14ラウンドの約2倍。取込ミスの検出基準 |
 | コート | A〜F（`CourtId`）。同一ラウンド内で重複不可 | UR-019 |
 | 試合の長さ | 1〜60分の整数 | gui-design.md 2.11 |
@@ -92,20 +93,22 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 | `SlotPosition` | 1試合内の枠の位置 | `of(n: 0\|1\|2\|3)`、`PAIR1_FIRST=0`/`PAIR1_SECOND=1`/`PAIR2_FIRST=2`/`PAIR2_SECOND=3`、`pairIndex(): 1 \| 2`、`partner(): SlotPosition`（同じペアのもう一方） | 0〜3 |
 | `SlotRef` | 枠の特定（ラウンド・コート・位置） | `of(round: RoundNumber, court: CourtId, position: SlotPosition)`、各プロパティ、`equals` | 3要素とも必須 |
 | `Pair` | 2枠からなるペア | `of(first: Slot, second: Slot)`、`slots(): [Slot, Slot]`、`names(): PlayerName[]`（名前ありのみ）、`isFullyOpen(): boolean`、`withSlot(index: 0\|1, slot: Slot): Pair` | 常に2枠。ペアセルが `OPEN` の取込は2枠ともOPEN（phase5申し送り2）。片方だけOPENも許容（申し送り3） |
-| `Roster` | 名簿（2チーム分） | `parse(team1Lines: string[], team2Lines: string[]): Result<Roster, ValidationIssue[]>`（空行は無視。各行をPlayerNameとして検証。重複・50名超を検出）、`of(team1: PlayerName[], team2: PlayerName[])`、`EMPTY`、`team1`、`team2`、`allNames(): PlayerName[]`（team1→team2の順）、`contains(name): boolean`、`teamOf(name): 1 \| 2 \| null`、`isEmpty()`、`size()` | 名前は名簿全体で一意、1チーム50名まで |
+| `Roster` | 名簿（チームを分けない1つの一覧）と、欠席者の記録（変更WF 202612021415） | `of(members: PlayerName[], absent: AbsentEntry[] = []): Roster`（検証済みの値から。`DomainValidationError`〔`field: 'members' | 'absent'`〕: 重複・100名超過・欠席者が members に無い）、`fromStoredTeams(team1, team2, absent = [])`（旧形〔チーム別〕の保存値から。team1 の後ろに team2 をつなげる。get_snapshot の旧形互換と既存イベント用）、`EMPTY`、`MAX_MEMBERS = 100`（公開定数）、`members`、`absent`、`allNames()`（全員。欠席者を含む。保存順）、`contains(name)`、`activeAt(round): PlayerName[]`（そのラウンドで欠席でない人。名簿順）、`isAbsentAt(name, round): boolean`、`absentFromRoundOf(name): RoundNumber \| null`、`isEmpty()`、`size()`。`parse`・`teamOf`・`team1`・`team2` は削除 | 名前は一意、全体100名以内。欠席者の名前は members に含まれ重複しない。欠席開始ラウンドは 1〜30 |
+| `AbsentEntry` | 欠席者1人分の記録（変更WF 202612021415。名前と、そのラウンド以降は欠席という開始ラウンド） | `of(name: PlayerName, fromRound: RoundNumber)`、`isAbsentAt(round): boolean`（`round.value >= fromRound.value`）、`equals`、`name`、`fromRound` | 不変。保存は roster_members.absent_from_round（infra-interface-design.md） |
 | `RawMatchRow` | 取込ファイル1行の未検証データ（パーサーの出力） | `rowNumber: number`（ファイル内の行番号。ヘッダー行を1とする）、`round: string`、`court: string`、`pair1: string`、`pair2: string` | 検証前の文字列のみを持つ。検証は `MatchTableImportValidator` が行う |
 
 ## 結果の値オブジェクト（問い合わせの戻り値）
 
 | クラス | 役割 | 構成 |
 |---|---|---|
-| `ParticipantRound` | 1人の参加者の1ラウンド分の予定（NextMatchResult の部品） | `round: RoundNumber`、`startTime: TimeOfDay`、`kind: 'Match' \| 'Rest'`、（`Match`のとき）`court: CourtId`、`partner: Slot`（OPENなら「OPEN」）、`opponents: [Slot, Slot]` |
+| `ParticipantRound` | 1人の参加者の1ラウンド分の予定（NextMatchResult の部品） | `round: RoundNumber`、`startTime: TimeOfDay`、`kind: 'Match' \| 'Rest' \| 'Absent'`（Absent は変更WF 202612021415 D-080 で追加。欠席のラウンド。Rest と同じ形）、（`Match`のとき）`court: CourtId`、`partner: Slot`（OPENなら「OPEN」）、`opponents: [Slot, Slot]` |
 | `NextMatchResult` | 次の試合・休憩の判定結果（UC-001・002・004、gui-design.md 2.2の判定表） | `status: 'NotInTable' \| 'Waiting' \| 'Playing' \| 'Resting' \| 'Finished'`、`current: ParticipantRound \| null`（`Playing`/`Resting` のとき現在ラウンドの予定）、`next: ParticipantRound \| null`（次に出場するラウンド。無ければnull）、`upcoming: ParticipantRound[]`（「この後の予定」。現在ラウンド以降を時刻順。未開始は全ラウンド） |
 | `RoundOverview` | 1ラウンド分の全コート表示用データ（V-ALL・過去イベント閲覧・A-PROGRESS/A-EDITの表示。UC-005・027） | `round: RoundNumber`、`startTime: TimeOfDay`、`isCurrent: boolean`、`matches: MatchOverview[]`（`court`、`pair1: [Slot, Slot]`、`pair2: [Slot, Slot]`）、`restPlayers: PlayerName[]` |
 | `ImportIssue` | 取込検証の指摘1件 | `rowNumber: number \| null`、`column: 'ラウンド' \| 'コート' \| 'ペア1' \| 'ペア2' \| null`、`code`（下表）、`params?` |
-| `MatchTableImportReport` | 取込検証結果（UC-015） | `errors: ImportIssue[]`、`warnings: ImportIssue[]`、`summary: {rowCount, roundCount, usedCourtCount}`、`matchTable: MatchTable \| null`（エラーが0件のときのみ生成）、`canImport(): boolean`（errors が0件かつ matchTable あり） |
+| `MatchTableImportReport` | 取込検証結果（UC-015） | `errors: ImportIssue[]`、`warnings: ImportIssue[]`、`summary: {rowCount, roundCount, usedCourtCount, rosterCount}`（rosterCount は出場者の人数。数えられないときは 0）、`matchTable: MatchTable \| null`（エラーが0件のときのみ生成）、`canImport(): boolean`（errors が0件かつ matchTable あり） |
 | `EventSummary` | イベント一覧の1行（A-EVENTS） | `id`、`name`、`updatedAt: Date`、`matchTableUpdatedAt: Date \| null`、`roundCount: number`、`isCurrent: boolean` |
-| `EventSnapshot` | 同一時点で整合して読み取ったイベント＋試合表（読み取りの単位） | `event: Event`、`matchTable: MatchTable \| null`（試合表が未取込ならnull）、`roundCount(): number`（試合表なしは0）、`schedule(): RoundSchedule`、`restPlayersOf(round)`（`matchTable` が無ければ `roster` 全員） |
+| `EventSnapshot` | 同一時点で整合して読み取ったイベント＋試合表（読み取りの単位） | `event: Event`、`matchTable: MatchTable \| null`（試合表が未取込ならnull）、`roundCount(): number`（試合表なしは0）、`schedule(): RoundSchedule`、`restPlayersOf(round)`（`matchTable` が無ければ `roster.activeAt(round)`、あれば `matchTable.restPlayersOf(round, roster)`。欠席者は除かれる） |
+| `OpenPropagationPlan` | OPEN の伝播の計画（変更WF 202612021415。保存の前に「OPEN になる枠の一覧」を計算する値。保存の正は DB の新RPCの結果） | `of(table: MatchTable, origin: SlotRef): OpenPropagationPlan`（起点の枠が無ければ `SlotNotFoundError`）、`originalName: PlayerName \| null`（起点が OPEN なら null＝変更なしの計画）、`slots: SlotRef[]`（OPEN になる枠。ラウンド・コート・位置の昇順。起点を含む）、`absentFromRound: RoundNumber \| null`（表示用の目安。確定値は RPC の結果＝すでに欠席記録があれば小さい方）、`isNoChange()`、`slotCount()`、`roundsAffected()` | 起点のラウンド以降で、起点と同じ名前が入っている枠をすべて含める。別の名前に置き換え済みの枠・すでに OPEN の枠・起点より前のラウンドは含めない。休憩で出ていないラウンドは何も含めず、エラーにしない |
 
 `ImportIssue.code` の一覧:
 
@@ -124,9 +127,8 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 | エラー | `COURT_DUPLICATE` | 同一ラウンドで同じコートが複数行ある |
 | エラー | `PAIR_NOT_TWO_NAMES` | ペアセルを区切って2名（または `OPEN`）にならない |
 | エラー | `NAME_INVALID` | 名前が制約違反（長さ・禁止文字・予約語）。`params.reason`（`TOO_LONG`/`INVALID_CHAR`/`REQUIRED`） |
-| 警告（取込可） | `NAME_NOT_IN_ROSTER` | 名簿に無い名前（名簿が登録済みのときのみ）。UR-012・企画書A6 |
+| エラー | `ROSTER_TOO_LARGE` | 出場者（名簿に入る人）が上限（100名）を超える（変更WF 202612021415 で追加）。`params: { count, max }`、`rowNumber`・`column` は null |
 | 警告 | `NAME_DUPLICATE_IN_ROUND` | 同一ラウンドに同じ名前が複数ある |
-| 警告 | `ROSTER_EMPTY_SKIPPED` | 名簿が未登録のため名前の照合を行わない（A-IMPORTに案内を表示。システムが1回だけ付与） |
 
 ## エンティティ
 
@@ -183,13 +185,12 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 | `matchesOf` | `(round: RoundNumber)` | `Match[]` | そのラウンドの試合（コート順） | なし | なし |
 | `highestUsedCourt` | `()` | `CourtId \| null` | 使用中の最大コート（`Event.changeSettings` に渡す） | なし | なし |
 | `participantsOf` | `(round: RoundNumber)` | `PlayerName[]` | そのラウンドの出場者（名前あり枠。OPENに割り当てた名前を含む。重複除去） | なし | なし |
-| `restPlayersOf` | `(round: RoundNumber, roster: Roster)` | `PlayerName[]` | 休憩者＝名簿の全員−そのラウンドの出場者。名簿順（UR-011）。保存しない算出値 | なし | なし |
+| `restPlayersOf` | `(round: RoundNumber, roster: Roster)` | `PlayerName[]` | 休憩者＝名簿のそのラウンドの欠席でない人（`roster.activeAt(round)`）−そのラウンドの出場者。名簿順（UR-011。欠席者は除く）。保存しない算出値 | なし | なし |
 | `appears` | `(name: PlayerName)` | `boolean` | 試合表のいずれかの枠に名前があるか（UR-003） | なし | なし |
 | `slotAt` | `(ref: SlotRef)` | `Slot` | 枠を返す | なし | `SlotNotFoundError` |
 | `renameSlot` | `(ref: SlotRef, name: PlayerName)` | `MatchTable` | 枠の名前を変更（名前ありでもOPENでも可。UC-022）。名簿外の名前は呼び出し側で警告（ここでは拒否しない） | なし | `SlotNotFoundError` |
 | `openSlot` | `(ref: SlotRef)` | `MatchTable` | 枠をOPENにする（UC-020）。すでにOPENなら同じ内容を返す（冪等） | なし | `SlotNotFoundError` |
-| `assignRestPlayer` | `(ref: SlotRef, name: PlayerName, roster: Roster)` | `MatchTable` | OPEN枠に休憩者を割り当てる（UC-021）。割当後はそのラウンドの出場者として扱われる | なし | `SlotNotFoundError`、`SlotNotOpenError`、`NotRestPlayerError` |
-| `namesNotIn` | `(roster: Roster)` | `PlayerName[]` | 試合表に登場するが名簿に無い名前（名簿が空なら空配列）。A-SETTINGSの警告用 | なし | なし |
+| `assignRestPlayer` | `(ref: SlotRef, name: PlayerName, roster: Roster)` | `MatchTable` | OPEN枠に休憩者を割り当てる（UC-021）。割当後はそのラウンドの出場者として扱われる。欠席者は休憩者から除かれるため、割り当てようとすると `NotRestPlayerError` | なし | `SlotNotFoundError`、`SlotNotOpenError`、`NotRestPlayerError` |
 
 - 不変条件: ラウンドは1から欠番なく連続、同一ラウンドでコートは重複しない、`SlotRef` は存在する枠のみ。
 - 設計判断（AI判断）: 同名の重複出場は拒否しない（警告のみ。「共通の制約値」参照）。理由: 当日の運営が一時的に重複させる場合に保存を止めない。休憩者は集合演算のため重複があっても破綻しない。
@@ -199,8 +200,9 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 
 | 集約 | ルート | 内部オブジェクト | 参照方式 | 整合性の単位（1トランザクション＝1RPC） |
 |---|---|---|---|---|
-| イベント集約 | `Event` | `EventSettings`・`Roster`・`CurrentRound`・`TeamNames`・`EventName`（値オブジェクト） | `EventId` | 設定保存・名簿保存・現在ラウンド切替・イベント名/チーム名変更 |
-| 試合表集約 | `MatchTable` | `Match`・`Pair`・`Slot` | `eventId: EventId`（Eventをオブジェクトで持たない） | 取込置換・1枠の変更（名前変更/OPEN化/休憩者割当） |
+| イベント集約 | `Event` | `EventSettings`・`Roster`（欠席者の記録を含む）・`CurrentRound`・`TeamNames`・`EventName`（値オブジェクト） | `EventId` | 設定保存・現在ラウンド切替・イベント名/チーム名変更（名簿保存は変更WF 202612021415 で削除。名簿は値オブジェクトとして保持するが、運営が単独で保存する操作は無い） |
+| 試合表集約 | `MatchTable` | `Match`・`Pair`・`Slot` | `eventId: EventId`（Eventをオブジェクトで持たない） | 取込置換・1枠の変更（名前変更/休憩者割当）・OPEN化（起点以降の同名の枠をまとめて変更） |
+| 集約をまたぐ操作 | — | — | — | **取込**（試合表の置換＋名簿・欠席者の再作成）と **OPEN の伝播**（試合表の枠の変更＋欠席者の記録）は `MatchTable` と `Event`（名簿）をまたぐ。1つの RPC（admin_import_match_table・admin_open_slot_from_round・admin_restore_open_slots）が1トランザクションで行い、整合性（途中までの反映を見せない）は DB が担う。ドメイン側にサガ・ドメインイベントは導入しない（変更WF 202612021415） |
 
 - 1集約あたりのエンティティ数: Event は内部エンティティなし。MatchTable は最大 30ラウンド×6コート=180 の `Match`（目安の3〜5個を超えるが、1試合表が1回の置換・全件表示の単位であり、分割すると取込の原子性（UC-035）を保てないため意図的に1集約とする。AI判断）。
 - 集約をまたぐルール（現在ラウンドは試合表のラウンド数以下／コート数は使用中コート以上）は、アプリケーション層が `MatchTable.roundCount()`・`highestUsedCourt()` を引数としてEvent側の操作に渡して検証し、サーバー側RPCも同じ条件を再検証する（トランザクション整合）。ドメインイベント・サガは導入しない（YAGNI）。
@@ -228,6 +230,7 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 | n≥1 かつ !play(n) かつ以降の出場なし | `Finished`（「今日の試合は終了しました」） | ラウンドnの休憩 | null | nから最終まで |
 
 - 備考（AI判断）: 名簿に居るが試合表のどこにも出ない人は `NotInTable` とする（gui-design.md 2.2「試合表のどこにも名前なし→警告」に厳密に従う。「休憩のみ」を別扱いしない）。
+- 欠席者の扱い（変更WF 202612021415 D-080）: 1ラウンド分の予定（`participantRound`）は、そのラウンドの出場者なら `Match`（欠席の記録があっても出場している以上は `Match`）、出場者でなく `snapshot.event.roster.isAbsentAt(name, round)` が真なら `Absent`、それ以外は `Rest`。判定（status）の分岐は変えない。試合表のどこにも名前が無い人（全ラウンド欠席を含む）は `NotInTable`。欠席開始以降に出場が無ければ `Finished`（未開始なら `Waiting`）。現在ラウンドが欠席で後のラウンドに出場があれば `Resting`（current は `Absent`）。`upcoming` には欠席のラウンドを `Absent` として含める。欠席の記録が無い人の結果は従来と同じ。
 - テスト観点: 5状態×未開始/途中/最終ラウンド、OPEN割当後の出場扱い、パートナーOPEN表示を、実CSV由来の試合表で検証する。
 
 ### `RoundOverviewBuilder`
@@ -249,17 +252,25 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `validate` | `(eventId: EventId, rows: RawMatchRow[], settings: EventSettings, roster: Roster)` | `MatchTableImportReport` | 下記の手順で全行を検証し、検出した全指摘を1回で返す（最初の1件で止めない） | なし | なし（不正データは例外ではなくレポートで返す） |
+| `validate` | `(eventId: EventId, rows: RawMatchRow[], settings: EventSettings)`（名簿の引数は変更WF 202612021415 で削除） | `MatchTableImportReport` | 下記の手順で全行を検証し、検出した全指摘を1回で返す（最初の1件で止めない） | なし | なし（不正データは例外ではなくレポートで返す） |
 
 検証手順:
 1. 0行なら `EMPTY_FILE`。
 2. 各行: ラウンドをNFKC正規化して1以上の整数か（`ROUND_INVALID`）、30以下か（`ROUND_TOO_LARGE`）。コートを `CourtId.parse`（`COURT_INVALID`）し、`settings.courtCount` 以内か（`COURT_OVER_LIMIT`）。
 3. ペアセル: NFKC正規化し、区切り文字（`・` `/` `,` `、`）で分割して空要素を除く。トークンが `OPEN`（大文字小文字・全角半角を区別しない）のみなら2枠OPEN。2トークンなら各トークンが `OPEN` ならOPEN枠、そうでなければ `PlayerName.parse`（`NAME_INVALID`）。1トークンまたは3トークン以上は `PAIR_NOT_TWO_NAMES`。
 4. 同一ラウンド・同一コートの重複行を `COURT_DUPLICATE`。ラウンド1〜最大ラウンドに試合が無いラウンドを `ROUND_MISSING`。
-5. 名簿が空でない場合のみ、名簿に無い名前を `NAME_NOT_IN_ROSTER`（警告。名前ごとに1件。行番号は最初の出現行）。名簿が空なら `ROSTER_EMPTY_SKIPPED`（警告）を1件。
-6. 同一ラウンドの同名重複を `NAME_DUPLICATE_IN_ROUND`（警告）。
+5. 同一ラウンドの同名重複を `NAME_DUPLICATE_IN_ROUND`（警告）。（名簿照合 `NAME_NOT_IN_ROSTER`・`ROSTER_EMPTY_SKIPPED` は変更WF 202612021415 で削除。名簿は同じ試合表から作るため取込時に起こらない）
+6. 完全に解析できた全行（`isComplete`）から `Match` を作り、`RosterExtractor.extract` の件数が `Roster.MAX_MEMBERS`（100）を超えるとき、エラー `ROSTER_TOO_LARGE`（`rowNumber: null`・`column: null`・`params: { count, max }`）を1件追加する（他のエラーがあっても行う。このとき `matchTable` は null）。`summary.rosterCount` に人数を設定する（解析できた行が無ければ 0）。
 7. エラーが0件なら `MatchTable.create` で生成して `matchTable` に設定する。
-- テスト観点: gui-design.md の例文（「3行目: コート番号が不正です」）に対応するエラーの行番号・列名、区切り文字5種、`OPEN` の表記揺れ（`open`・`ＯＰＥＮ`）、名簿未登録時の挙動を、実際のExcel由来のCSV行で検証する。
+- 依存: `RosterExtractor`（コンストラクタ引数。既定値 `new RosterExtractor()` あり。既存の `new MatchTableImportValidator()` の呼び出しはそのまま動く）。
+- テスト観点: gui-design.md の例文（「3行目: コート番号が不正です」）に対応するエラーの行番号・列名、区切り文字5種、`OPEN` の表記揺れ（`open`・`ＯＰＥＮ`）、100名ちょうど/101名、名簿照合の警告が出ないこと、エラーがあっても上限判定が働くこと、`rosterCount` を、実際のExcel由来のCSV行で検証する。
+
+### `RosterExtractor`（変更WF 202612021415 で新規）
+
+- 役割: 試合表の試合から、出場者の名前の一覧（名簿の元）を作る。状態を持たない。依存: なし。
+- `extract(matches: readonly Match[]): PlayerName[]`: 試合を、ラウンド昇順→コート昇順に整列（入力が順不同でも同じ結果）し、各試合の枠を ペア1の1人目→ペア1の2人目→ペア2の1人目→ペア2の2人目の順に走査する。OPEN を除き、名前（`PlayerName.key`＝正規化済みの値の完全一致）が同じものは最初の1回だけを残す。人数の上限は検証しない（呼び出し側が `Roster.MAX_MEMBERS` と比べる）。
+- 使い方: ①取込検証（`MatchTableImportValidator`）が上限超過を検出する。②取込プレビューの「出場者◯名」。③保存の正は DB の新RPC（`admin_import_match_table`）で、同じ規則（同じ並び・完全一致の重複排除）で名簿を作り、結果が一致することを統合試験で確認する。
+- 独立クラスにする理由: 取込検証が `MatchTable` を作る前（エラーのある行を含む段階）の `Match[]` に対しても上限を判定する必要があるため。
 
 ## リポジトリインターフェース（ポート）
 
@@ -327,3 +338,4 @@ ubiquitous-language.md の用語・型名を本書のクラス名・メソッド
 | 13 | `PlayerName` の名前の正規化 | タブ・改行は空白として扱われ、連続空白と一緒に半角空白1つに畳まれる（禁止文字として拒否しない）。それ以外の制御文字・書式文字は拒否 | 「NFKC→前後空白除去→連続空白を畳む」を先に行う設計の帰結。名前の実害がないため許容 |
 | 14 | `MatchTableImportValidator` の集計 | `summary.usedCourtCount` は使われているコートの種類数。ラウンド・コートが不正な行は `roundCount` に含めない | `usedCourtCount` の定義が設計に無かったため |
 | 15 | `match-table-import-validator.ts` の長さ | 約250行（目安200行超）。列ごとの検証が同一パターンで並ぶためファイルは分割せず、program-structure.md のファイル構成を維持する | 分割はファイル構成の変更を伴うため |
+| 16 | `Roster`・`AbsentEntry`・`RosterExtractor`・`OpenPropagationPlan` ほか（変更WF 202612021415 の設計同期） | 名簿をチーム別から1つの一覧＋欠席者へ。`Roster.parse`・`teamOf`・`team1`・`team2`・`MatchTable.namesNotIn` を削除。`ParticipantRound` に `Absent` を追加（D-080）。`MatchTableImportValidator.validate` から名簿の引数を削除し、`ROSTER_TOO_LARGE` を追加。詳細・before/after は changes/202612021415-ui-roster-open-propagation/delta-object-design.md・delta-design-roster-domain.md | 名簿の自動作成（REQ-C-004）・OPEN の伝播（REQ-C-005）・欠席者の表示（D-080） |

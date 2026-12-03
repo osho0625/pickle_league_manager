@@ -90,10 +90,11 @@
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
 | `buildHome` | `(snapshot: EventSnapshot, selected: PlayerName \| null)` | `HomeView` | ヘッダー情報（`teamLabel`＝`TeamNames.label()`、現在ラウンドとその開始時刻、`matchTableUpdatedAt`）と、選択状態を返す。選択なし→`{kind:'NoSelection'}`。選択あり→`{kind:'Selected', name, result: NextMatchResult}`（`finder.find`）。試合表なし→`hasMatchTable=false` | なし | なし |
-| `buildAll` | `(snapshot: EventSnapshot)` | `AllView` | ヘッダー情報と `rounds: RoundOverview[]`（`overviewBuilder.build`）。試合表なしなら `rounds=[]`・`hasMatchTable=false`（「試合表はまだ登録されていません」） | なし | なし |
-| `buildPicker` | `(snapshot: EventSnapshot, selected: PlayerName \| null)` | `PickerView` | チームごとの名前一覧 `{teamName, names: {name, isSelected}[]}[]`。名簿が空なら `rosterEmpty=true`（「名簿が登録されていません」） | なし | なし |
+| `buildAll` | `(snapshot: EventSnapshot)` | `AllView` | ヘッダー情報と `rounds: RoundOverview[]`（`overviewBuilder.build`）に加えて `courtCount: snapshot.event.settings.courtCount`（行列表の見出しの列数。試合表が未登録のときも設定の値のまま詰める。変更WF 202612021415）。試合表なしなら `rounds=[]・hasMatchTable=false`（「試合表はまだ登録されていません」） | なし | なし |
+| `buildPicker` | `(snapshot: EventSnapshot, selected: PlayerName \| null)` | `PickerView` | 名簿の全員（`roster.allNames()`。保存順＝試合表への初出順。欠席者を含む）を1つの一覧 `PickerName[]`（`{name: PlayerName; isSelected: boolean}`）にする。チームごとの塊は無い（変更WF 202612021415）。名簿が空なら `rosterEmpty=true`（「名簿が登録されていません」） | なし | なし |
 
 - `HomeView`・`AllView`・`PickerView` は読み取り専用の値（インターフェース）。`currentRound` の表示は `{kind:'NotStarted'} \| {kind:'Round', round, startTime}`。
+- `PickerView = { names: PickerName[]; rosterEmpty: boolean }`（変更WF 202612021415。旧 `{ teams: PickerTeam[]; rosterEmpty }` の `PickerTeam` は削除）。`buildHome` はコード変更なし（欠席者を選ぶと `result.upcoming` に `ParticipantRound.Absent` が入る。判定結果を素通しする。D-080）。
 - 純粋（状態を持たない）。同じ入力に常に同じ出力。
 - テスタビリティ: ドメインの実データ（実CSV行から作った試合表）を入力にして検証でき、モック不要。
 

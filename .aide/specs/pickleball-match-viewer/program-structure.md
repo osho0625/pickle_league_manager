@@ -65,9 +65,12 @@ pickle_league_manager/
 │   │   │   ├── slot-ref.ts            SlotRef
 │   │   │   ├── pair.ts                Pair
 │   │   │   ├── match.ts               Match
-│   │   │   └── match-table.ts         MatchTable（集約ルート）
+│   │   │   ├── match-table.ts         MatchTable（集約ルート）
+│   │   │   └── open-propagation-plan.ts  OpenPropagationPlan（OPEN 伝播の計画。変更WF 202612021415）
 │   │   ├── event/
-│   │   │   ├── roster.ts              Roster
+│   │   │   ├── roster.ts              Roster（1つの一覧＋欠席者の記録）
+│   │   │   ├── absent-entry.ts        AbsentEntry（欠席者。変更WF 202612021415）
+│   │   │   ├── roster-extractor.ts    RosterExtractor（試合から出場者の名前の一覧を作る。同）
 │   │   │   ├── event.ts               Event（集約ルート）
 │   │   │   ├── event-snapshot.ts      EventSnapshot
 │   │   │   └── event-summary.ts       EventSummary
@@ -132,10 +135,10 @@ pickle_league_manager/
 │   │       │   ├── undoable-operation.ts        UndoableOperation
 │   │       │   ├── undo-registry.ts             UndoRegistry
 │   │       │   ├── restore-round-operation.ts   RestoreRoundOperation
-│   │       │   ├── restore-slot-name-operation.ts  RestoreSlotNameOperation
+│   │       │   ├── restore-open-slots-operation.ts RestoreOpenSlotsOperation（旧 restore-slot-name-operation.ts を置換。変更WF 202612021415）
 │   │       │   └── restore-match-table-operation.ts RestoreMatchTableOperation
 │   │       └── ports/
-│   │           ├── admin-command-gateway.ts     AdminCommandGateway / GatewayResult / GatewayFailure / GatewayErrorCode / ReplaceMatchTableOutcome
+│   │           ├── admin-command-gateway.ts     AdminCommandGateway / GatewayResult / GatewayFailure / GatewayErrorCode / ImportMatchTableOutcome / OpenFromRoundOutcome / RestoreOpenSlotsOutcome
 │   │           ├── admin-pin-store.ts           AdminPinStore
 │   │           └── match-table-file-parser.ts   MatchTableFileParser / ImportFileInput / ParseOutcome / DetectedEncoding
 │   └── presentation/
@@ -151,6 +154,7 @@ pickle_league_manager/
 │       │   ├── render-app.ts                    fn renderApp / renderStaleBanner / renderConfigError
 │       │   ├── render-home.ts                   fn renderHome（V-HOME）
 │       │   ├── render-all.ts                    fn renderAll（V-ALL）
+│       │   ├── render-all-table.ts              fn renderAllTable（V-ALL の行列表。変更WF 202612021415）
 │       │   ├── render-picker.ts                 fn renderPickerSheet（V-PICK）
 │       │   ├── render-state.ts                  fn renderStateScreen（V-STATE）
 │       │   └── handlers.ts                      fn bindHandlers / scrollToCurrentRound
@@ -159,7 +163,7 @@ pickle_league_manager/
 │           ├── routing.ts                       fn parseAdminHash
 │           ├── messages.ts                      fn messageOfOperationError / messageOfIssue / messageOfImportIssue
 │           ├── login-state.ts                   fn describeLogin
-│           ├── settings-form.ts                 fn isSettingsDirty / splitRosterText
+│           ├── settings-form.ts                 fn isSettingsDirty
 │           ├── template-csv.ts                  fn buildTemplateCsv
 │           ├── share-url.ts                     fn buildPublicViewerUrl
 │           ├── dom.ts                           fn h
@@ -181,13 +185,15 @@ pickle_league_manager/
 │       └── VERSION                    取得元URLとバージョンの記録
 ├── supabase/                          Supabase CLI規約の構成（Viteのビルド対象外）
 │   ├── config.toml                    公開スキーマは public のみ
-│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記6つを順に作成
+│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記8つを順に作成
 │   │   ├── <timestamp>_create_tables.sql
 │   │   ├── <timestamp>_rls_and_grants.sql
 │   │   ├── <timestamp>_private_pin_functions.sql
 │   │   ├── <timestamp>_rpc_read.sql
 │   │   ├── <timestamp>_rpc_admin.sql
-│   │   └── <timestamp>_realtime_publication.sql
+│   │   ├── <timestamp>_realtime_publication.sql
+│   │   ├── <timestamp>_roster_absent_column.sql           （7番目。変更WF 202612021415。実ファイル 20261202100000_…）
+│   │   └── <timestamp>_rpc_import_and_open_propagation.sql（8番目。同。実ファイル 20261202100100_…）
 │   └── tests/
 │       └── database/                  pgTAP（`npm run test:db`、またはローカル Supabase 上の `supabase test db`）。許可と拒否の両方を検証
 │           ├── 01_rls_and_grants.test.sql
@@ -195,10 +201,12 @@ pickle_league_manager/
 │           ├── 03_rpc_read.test.sql
 │           ├── 04_rpc_admin_event_and_settings.test.sql
 │           ├── 05_rpc_admin_match_table.test.sql
-│           └── 06_atomicity_and_idempotency.test.sql
+│           ├── 06_atomicity_and_idempotency.test.sql
+│           └── 07_rpc_roster_import_and_open_propagation.test.sql（変更WF 202612021415。01・03・04・05・06 も更新）
 ├── tests/                             Vitest（構成は src/ と同じ。第6章）
 ├── scripts/
 │   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離）
+│   ├── smoke-prod-rpc.mjs             本番の動作確認（試験用イベントで新RPCを1回ずつ実行。環境変数 SUPABASE_URL・SUPABASE_PUBLISHABLE_KEY・ADMIN_PIN を使い、PIN・キーを出力に残さない。CI では実行しない。変更WF 202612021415）
 │   ├── run-db-tests.mjs               pgTAP をローカルDB（`supabase start`）で実行して TAP を判定（`npm run test:db`。接続先は `SUPABASE_TEST_DB_URL`）
 │   ├── verify-db-concurrency.mjs      2接続による PIN 検証・枠割当の同時実行確認（`npm run verify:db-concurrency`）
 │   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option・dist-check〔+ `.d.mts` 型宣言〕。単体試験は `tests/scripts/`。`dist-check.test.ts`＝検出関数、`check-dist.test.ts`＝一時フォルダの疑似 dist に対する実行〔設計同期: 実装WFフェーズ8〕）
@@ -225,7 +233,7 @@ pickle_league_manager/
 | `src/domain/` | ドメイン層（shared-logic）。集約 `Event`・`MatchTable`、値オブジェクト、ドメインサービス、リポジトリ等のポート | object-design-shared-logic-domain.md |
 | `src/domain/errors/`・`common/` | ドメイン例外・`Result`・`ValidationIssue`・名称共通の文字ルール | 同上 |
 | `src/domain/names/`・`schedule/` | 名称系・時刻/ラウンド/コート系の値オブジェクト | 同上 |
-| `src/domain/match-table/`・`event/` | 試合表集約（`Match`・`Pair`・`Slot` 等）とイベント集約（`Event`・`Roster` 等）、読み取り単位 `EventSnapshot` | 同上 |
+| `src/domain/match-table/`・`event/` | 試合表集約（`Match`・`Pair`・`Slot` 等）とイベント集約（`Event`・`Roster` 等）、読み取り単位 `EventSnapshot`。変更WF 202612021415 で、欠席者（`AbsentEntry`）、出場者の一覧を作るサービス（`RosterExtractor`）、OPEN 伝播の計画（`OpenPropagationPlan`）を追加 | 同上 |
 | `src/domain/query/`・`match-table-import/` | 問い合わせの戻り値と判定サービス／取込検証（`RawMatchRow`・`ImportIssue`・検証サービス） | 同上 |
 | `src/domain/ports/` | ドメインが定義するポート（`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`） | 同上 |
 | `src/infrastructure/supabase/` | 共通インフラ。公開キーでの読み取り・Realtime購読・DB行→ドメイン変換・エラー分類 | object-design-shared-logic-infrastructure.md |
@@ -234,7 +242,7 @@ pickle_league_manager/
 | `src/application/viewer/` | 閲覧ページのアプリケーション層（同期状態機械・表示データの組み立て・選択名の保持）とポート | object-design-viewer-page-application.md |
 | `src/application/admin/` | 運営ページのアプリケーション層（認証・PIN付き実行・編集対象の同期・取込・編集・切替・イベント管理・Undo）とポート | object-design-admin-page-application.md |
 | `src/application/*/ports/` | その層が定義するポート（インフラ層が実装する） | 同上 |
-| `src/application/admin/undo/` | `UndoableOperation` とその3実装・`UndoRegistry`（Commandパターン） | 同上 |
+| `src/application/admin/undo/` | `UndoableOperation` とその3実装（`RestoreRoundOperation`・`RestoreOpenSlotsOperation`・`RestoreMatchTableOperation`）・`UndoRegistry`（Commandパターン。実装数は変わらず3つ） | 同上 |
 | `src/presentation/viewer/` | 閲覧ページのプレゼンテーション層（関数群）。画面の描画・ハッシュルーティング・イベント処理・`main` | function-spec-viewer-page.md |
 | `src/presentation/admin/` | 運営ページのプレゼンテーション層（関数群） | function-spec-admin-page.md |
 | `src/presentation/styles/` | 両ページのCSS（共通の `base.css` と固有CSS） | gui-design.md 共通UIルール |
@@ -242,7 +250,7 @@ pickle_league_manager/
 | `vendor/sheetjs/` | vendoring したSheetJS（運営ページのみ動的import）。リポジトリに含める | dev-environment.md 5章 |
 | `supabase/` | DBの定義（マイグレーションSQL）とpgTAPテスト。Viteのビルド対象外 | infra-interface-design.md 2.3・function-spec-supabase-schema-and-rpc.md |
 | `tests/` | Vitestのテスト（`src/` と同じ構造）、実データの試験用ファイル | 第6章 |
-| `scripts/` | CIから呼ぶ検査スクリプトと、試験用DBの試験・確認スクリプト | infra-interface-design.md 2.7 |
+| `scripts/` | CIから呼ぶ検査スクリプトと、試験用DBの試験・確認スクリプト。変更WF 202612021415 で本番の動作確認スクリプト（`smoke-prod-rpc.mjs`。運営者が手元で1回実行する）を追加 | infra-interface-design.md 2.7 |
 | `mockups/` | 設計確認用の静的HTMLモック（本番コードと分離） | 第8章 |
 | `.github/workflows/` | CI/CD（GitHub Actions） | 第9章 |
 
@@ -285,20 +293,23 @@ pickle_league_manager/
 | `match-table/slot-ref.ts` | `SlotRef` | 枠の特定（ラウンド・コート・位置） |
 | `match-table/pair.ts` | `Pair` | 2枠からなるペア |
 | `match-table/match.ts` | `Match` | 1ラウンド・1コートの試合（エンティティ） |
-| `match-table/match-table.ts` | `MatchTable` | 試合表集約（枠編集・休憩者算出） |
-| `event/roster.ts` | `Roster` | 名簿（2チーム分） |
+| `match-table/match-table.ts` | `MatchTable` | 試合表集約（枠編集・休憩者算出。休憩者は欠席者を除く） |
+| `match-table/open-propagation-plan.ts` | `OpenPropagationPlan` | OPEN になる枠の計画（変更WF 202612021415 で新規） |
+| `event/roster.ts` | `Roster` | 名簿（1つの一覧と欠席者の記録。上限100名） |
+| `event/absent-entry.ts` | `AbsentEntry` | 欠席者（名前と開始ラウンド。新規） |
+| `event/roster-extractor.ts` | `RosterExtractor` | 試合から出場者の名前の一覧（名簿の元）を作る（新規） |
 | `event/event.ts` | `Event` | イベント集約（設定・名簿・現在ラウンド） |
 | `event/event-snapshot.ts` | `EventSnapshot` | 同一時点で整合して読み取った イベント＋試合表 |
 | `event/event-summary.ts` | `EventSummary` | イベント一覧の1行 |
-| `query/participant-round.ts` | `ParticipantRound` | 1人の1ラウンド分の予定 |
+| `query/participant-round.ts` | `ParticipantRound` | 1人の1ラウンド分の予定（試合・休憩・欠席の3種。欠席は D-080 で追加） |
 | `query/next-match-result.ts` | `NextMatchResult` | 次の試合・休憩の判定結果 |
 | `query/round-overview.ts` | `RoundOverview`・`MatchOverview` | 1ラウンド分の全コート表示用データ |
 | `query/next-match-finder.ts` | `NextMatchFinder` | 次の試合・休憩・終了・未登録の判定サービス |
 | `query/round-overview-builder.ts` | `RoundOverviewBuilder` | 全ラウンド・全コートの表示用データの組み立て |
 | `match-table-import/raw-match-row.ts` | `RawMatchRow` | 取込ファイル1行の未検証データ |
-| `match-table-import/import-issue.ts` | `ImportIssue`・`ImportIssueCode` | 取込検証の指摘1件 |
+| `match-table-import/import-issue.ts` | `ImportIssue`・`ImportIssueCode` | 取込検証の指摘1件（種類のうち名簿の2種の警告を削除、`ROSTER_TOO_LARGE` を追加） |
 | `match-table-import/match-table-import-report.ts` | `MatchTableImportReport` | 取込検証結果（エラー・警告・サマリ・試合表） |
-| `match-table-import/match-table-import-validator.ts` | `MatchTableImportValidator` | 取込行の検証と `MatchTable` 生成 |
+| `match-table-import/match-table-import-validator.ts` | `MatchTableImportValidator` | 取込行の検証と `MatchTable` 生成（名簿の上限超過の検出を含む。名簿照合はしない） |
 | `ports/event-repository.ts` | `EventRepository` | イベントの整合した読み取りの契約 |
 | `ports/match-table-repository.ts` | `MatchTableRepository` | 試合表のみの読み取りの契約 |
 | `ports/event-change-notifier.ts` | `EventChangeNotifier`・`EventChangeListener`・`ChangeSignal`・`ConnectionState`・`Unsubscribe` | 変更通知・接続状態の契約 |
@@ -317,7 +328,7 @@ pickle_league_manager/
 | `supabase/read-query.ts` | （関数）`executeReadQuery`、型 `QueryResponse` | 読み取りを `AbortSignal.timeout` 付きで1回だけ実行し、失敗を `SupabaseErrorTranslator` で `DataAccessError` にそろえる。`SupabaseEventRepository`・`SupabaseMatchTableRepository` が共用（実装WFで追加。重複排除） |
 | `viewer/local-storage-name-store.ts` | `LocalStorageNameStore` | 選択名を端末内に保持。使えないときは未選択 |
 | `viewer/browser-visibility-notifier.ts` | `BrowserVisibilityNotifier` | 画面復帰（visibilitychange）の通知 |
-| `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | PIN付きRPC10種の呼び出しと結果変換 |
+| `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | PIN付きRPC10種（既存7種＋新3種）の呼び出しと結果変換。旧RPC 3種〔名簿置換・試合表置換・1枠のOPEN化〕は呼ばない |
 | `admin/admin-rpc-payload-serializer.ts` | `AdminRpcPayloadSerializer` | ドメイン→RPC引数JSON（純粋） |
 | `admin/admin-rpc-result-mapper.ts` | `AdminRpcResultMapper` | RPC戻り→`GatewayResult`（純粋） |
 | `admin/session-storage-admin-pin-store.ts` | `SessionStorageAdminPinStore` | PINをタブ内のみに保持 |
@@ -330,7 +341,7 @@ pickle_league_manager/
 | ファイル | クラス／型 | 役割 |
 |---|---|---|
 | `viewer/viewer-sync-service.ts` | `ViewerSyncService`・`SyncStatus`・`SyncModel`・`SyncConfig`・`FailureReason` | 取得・購読・同期状態の状態機械（Loading/Live/Polling/Stale/Failed）。小さな型は同ファイル |
-| `viewer/viewer-home-query.ts` | `ViewerHomeQuery`・`HomeView`・`AllView`・`PickerView` | スナップショットと選択名から表示用データを組み立てる（純粋。取得は行わない） |
+| `viewer/viewer-home-query.ts` | `ViewerHomeQuery`・`HomeView`・`AllView`・`PickerView`・`PickerName` | スナップショットと選択名から表示用データを組み立てる（純粋。取得は行わない）。`PickerView` は1つの一覧、`AllView` は `courtCount` を持つ |
 | `viewer/participant-selection.ts` | `ParticipantSelection` | 選択名の保持（メモリ＋端末内） |
 | `viewer/ports/visibility-notifier.ts` | `VisibilityNotifier` | 画面復帰通知の契約 |
 | `viewer/ports/participant-name-store.ts` | `ParticipantNameStore` | 選択名の端末内保持の契約 |
@@ -342,22 +353,22 @@ pickle_league_manager/
 | `admin/admin-workspace.ts` | `AdminWorkspace` | 編集対象イベントの保持と他端末変更の反映 |
 | `admin/admin-workspace-model.ts` | `WorkspaceModel`・`WorkspaceStatus`・`WorkspaceError`・`WorkspaceConfig`・`DEFAULT_WORKSPACE_CONFIG`・`WorkspaceListener`・`idleWorkspaceModel` | 編集対象の状態の型と初期値（実装WFで追加。`*-model.ts` への分離は本書第3章の方針どおり） |
 | `admin/admin-workspace-fetch.ts` | （関数）`fetchWorkspaceData`・`modelChangeOf`・`FetchOutcome` | 編集対象とイベント一覧の取得、取得結果から状態変更への変換（純粋）。直列化・購読は `AdminWorkspace` が持つ（実装WFで追加） |
-| `admin/match-table-import-service.ts` | `MatchTableImportService`・`ImportPreview`・`ImportCommitResult` | 解析→検証→保存と上書き前試合表の保持 |
-| `admin/match-table-edit-service.ts` | `MatchTableEditService`・`EditOutcome` | 枠の名前変更・OPEN化・休憩者割当 |
+| `admin/match-table-import-service.ts` | `MatchTableImportService`・`ImportPreview`・`ImportCommitResult` | 解析→検証→保存と、上書き前の試合表・名簿・欠席者の保持（commit 直前に再取得して Undo に渡す。`ImportCommitResult` に `rosterCount`） |
+| `admin/match-table-edit-service.ts` | `MatchTableEditService`・`EditOutcome` | 枠の名前変更・OPEN化（以降のラウンドへ伝播。`EditOutcome.openedSlotCount`）・休憩者割当 |
 | `admin/round-switch-service.ts` | `RoundSwitchService`・`SwitchOutcome` | 現在ラウンドの切替 |
-| `admin/event-admin-service.ts` | `EventAdminService`・`SettingsDraft` | イベント作成・現在イベント選択・設定/名簿保存・一覧・過去イベント表示 |
+| `admin/event-admin-service.ts` | `EventAdminService`・`SettingsDraft` | イベント作成・現在イベント選択・設定保存・一覧・過去イベント表示（名簿保存は変更WF 202612021415 で削除） |
 | `admin/undo/undoable-operation.ts` | `UndoableOperation` | 取り消し可能な操作の契約（Command） |
 | `admin/undo/undo-registry.ts` | `UndoRegistry` | 直前1操作の保持と実行 |
 | `admin/undo/restore-round-operation.ts` | `RestoreRoundOperation` | 切替前ラウンドへ戻す |
-| `admin/undo/restore-slot-name-operation.ts` | `RestoreSlotNameOperation` | OPEN化前の名前へ戻す |
-| `admin/undo/restore-match-table-operation.ts` | `RestoreMatchTableOperation` | 上書き前の試合表へ戻す |
-| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayFailure`・`GatewayErrorCode`・`ReplaceMatchTableOutcome` | PIN付き書き込み10操作の契約（`GatewayFailure`＝失敗側の型、`ReplaceMatchTableOutcome`＝試合表置換の成功値。実装WFで追加） |
+| `admin/undo/restore-open-slots-operation.ts` | `RestoreOpenSlotsOperation` | OPEN 伝播の取り消し（枠と欠席者の記録を戻す。旧 `RestoreSlotNameOperation` を置換） |
+| `admin/undo/restore-match-table-operation.ts` | `RestoreMatchTableOperation` | 上書き前の試合表と、上書き前の名簿・欠席者の記録へ戻す |
+| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayFailure`・`GatewayErrorCode`・`ImportMatchTableOutcome`・`OpenFromRoundOutcome`・`RestoreOpenSlotsOutcome` | PIN付き書き込み10操作の契約（`GatewayFailure`＝失敗側の型。3操作〔`replaceRoster`・`replaceMatchTable`・`openSlot`〕を `importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` に入れ替え） |
 | `admin/ports/admin-pin-store.ts` | `AdminPinStore` | PINのタブ内保持の契約 |
 | `admin/ports/match-table-file-parser.ts` | `MatchTableFileParser`・`ImportFileInput`・`ParseOutcome`・`DetectedEncoding` | ファイル解析の契約（`DetectedEncoding`＝検出した形式・文字コード。実装WFで追加） |
 
 ### 3.5 presentation（function-spec-viewer-page.md／function-spec-admin-page.md）
 
-関数名・数は関数件一覧（viewer 17件・admin 23件）と一致する。
+関数名・数は関数件一覧（viewer 18件・admin 22件。変更WF 202612021415: viewer は `renderAllTable` を追加、admin は `splitRosterText` を削除）と一致する。**ソースでの数え直し（変更WF 202612021415 の最終確認）**: 本表の関数は、`main`（`main.ts`。export なし）を含めて viewer 18件・admin 22件で、すべてソースに存在する（viewer は `src/presentation/viewer/` の export 関数17件＋`main`、admin は本表の22件）。これとは別に、本書の「実装WFでの設計同期（フェーズ7: 運営ページ プレゼンテーション）」の節の追加ファイル（`handler-*.ts`・`ui-state.ts`・`focus-memory.ts`）と `settings-form.ts` の `settingsValuesOf`・`render-admin-app.ts` の `renderAdminConfigError`・`render-progress.ts` の `pairElement`・`renderOverviewBody` などの補助関数があり、`src/presentation/admin/` の export 関数は `main` を除いて合計75件（viewer は17件）である。補助関数は関数仕様書の「関数件一覧」の件数に含めない。
 
 | ファイル | 関数 | 役割 |
 |---|---|---|
@@ -367,7 +378,8 @@ pickle_league_manager/
 | `viewer/dom.ts` | `h` | `textContent` で安全に要素を作る（`innerHTML` 禁止） |
 | `viewer/render-app.ts` | `renderApp`・`renderStaleBanner`・`renderConfigError` | 画面全体・警告バナー・設定エラーの描画 |
 | `viewer/render-home.ts` | `renderHome` | V-HOME |
-| `viewer/render-all.ts` | `renderAll` | V-ALL |
+| `viewer/render-all.ts` | `renderAll` | V-ALL（行列表を `renderAllTable` で描画し、移動ボタンを付ける。ラッパー `.all-view`） |
+| `viewer/render-all-table.ts` | `renderAllTable` | V-ALL の行列表（領域・見出し行・固定列・休憩列）の描画（変更WF 202612021415 で新規） |
 | `viewer/render-picker.ts` | `renderPickerSheet` | V-PICK |
 | `viewer/render-state.ts` | `renderStateScreen` | V-STATE |
 | `viewer/handlers.ts` | `bindHandlers`・`scrollToCurrentRound` | 操作ハンドラ登録と自動スクロール |
@@ -375,7 +387,7 @@ pickle_league_manager/
 | `admin/routing.ts` | `parseAdminHash` | ハッシュと認証状態から画面を決める |
 | `admin/messages.ts` | `messageOfOperationError`・`messageOfIssue`・`messageOfImportIssue` | 利用者向けの日本語メッセージへの変換 |
 | `admin/login-state.ts` | `describeLogin` | A-LOGINの表示状態の決定 |
-| `admin/settings-form.ts` | `isSettingsDirty`・`splitRosterText` | A-SETTINGSの入力判定・名簿の行分割 |
+| `admin/settings-form.ts` | `isSettingsDirty` | A-SETTINGSの入力判定（名簿の比較と `splitRosterText` は変更WF 202612021415 で削除） |
 | `admin/template-csv.ts` | `buildTemplateCsv` | 取込雛形CSVの生成 |
 | `admin/share-url.ts` | `buildPublicViewerUrl` | 閲覧ページの固定URL組み立て |
 | `admin/dom.ts` | `h` | `viewer/dom.ts` と同じ役割の小関数。ページ間のimport禁止のため意図的に重複して置く（AI判断。function-specが両方に `h` を定義している） |
@@ -510,6 +522,7 @@ tests/
 | ルール | 内容 |
 |---|---|
 | 対応 | `tests/<パス>/<対象ファイル名>.<種別>.ts` は `src/<パス>/<対象ファイル名>.ts` と **1対1**。複数クラスをまとめたファイルはテストを1ファイルにまとめる |
+| 例外（変更WF 202612021415） | 「`tests/` は `src/` と1対1」の例外: ①`tests/presentation/styles/contrast.test.ts`（対応する `src/` のファイルは無い。`src/presentation/styles/*.css` の配色変数の値を読み、WCAG のコントラスト比を検査する。種別 `*.test.ts`）、②「今ここ」の文字が全画面に無いことの試験（`tests/presentation/` 配下の `*.browser.test.ts`。複数の描画関数を横断して走査するため特定の `src/` ファイルに1対1で対応しない） |
 | テストを置かないファイル | 型・ポートだけのファイル（`ports/*.ts`、`result.ts`、`validation-issue.ts`、`participant-round.ts` 等）、`*.d.ts`、`main.ts`（組み立てのみ。ビルドと実機確認で検証） |
 | 種別 | `*.test.ts`：Nodeで実行する単体テスト。`*.integration.test.ts`：試験用Supabaseを呼ぶ（開発者の手元のみ。CIでは実行しない）。`*.browser.test.ts`：実ブラウザ（ヘッドレス）で実行する。`*.integration.browser.test.ts`：実ブラウザで試験用Supabaseを呼ぶ統合試験（ブラウザ専用の実装を使うクラス用。開発者の手元のみ。`npm run test:integration` に含め、`npm run test:browser` には含めない。設計同期: 実装WFフェーズ4） |
 | ダミー禁止 | スタブ・モック・ダミー実装を `src/`・`tests/` を問わず置かない（layered-architecture.md 外部連携の試験方針）。実サービス試験が不可能な場合の例外はユーザー承認と記録が前提（現時点で承認はない） |
@@ -542,6 +555,10 @@ tests/
 | `SUPABASE_TEST_URL` | ローカルSupabaseのAPI URL（`supabase status`。`*.integration.test.ts` 用。本番・停止中の試験用クラウドプロジェクトは指定しない） | **開発者の手元の `.env.test.local` のみ**。CI・リポジトリに置かない | なし |
 | `SUPABASE_TEST_PUBLISHABLE_KEY` | ローカルSupabaseの公開キー（`supabase status`） | 同上 | なし |
 | `SUPABASE_TEST_ADMIN_PIN` | ローカルDBだけに設定した試験用PIN（本番PINとは別の値） | 同上 | なし |
+| `SUPABASE_URL` | 本番のAPI URL（`scripts/smoke-prod-rpc.mjs` 用。変更WF 202612021415） | **本番向け。手元で実行するときだけ、その場の環境変数に与える。リポジトリ・Actions Secrets・ファイル（`.env*` を含む）には置かない** | なし（足りなければ変数名だけを示して終了） |
+| `SUPABASE_PUBLISHABLE_KEY` | 本番の公開キー（同スクリプト用） | 同上 | なし（同上） |
+| `ADMIN_PIN` | 本番の運営PIN（同スクリプト用） | 同上（絶対にリポジトリ・Actions Secrets・ファイルに置かない） | なし（同上） |
+- `SUPABASE_TEST_*` は統合試験の変数の規則として残る（本番・停止中の試験用クラウドプロジェクトを指定しない）。`smoke-prod-rpc.mjs` の変数とは別。
 
 - **絶対にリポジトリ・Actions Secretsに置かないもの**: secretキー（`sb_secret_...`）、`service_role` キー、DB接続文字列、運営PIN（本番・試験用ともに平文・ハッシュ）、PIN設定SQL（UR-022、infra-interface-design.md 2.7）。
 - `VITE_` で始まる変数はビルド成果物に埋め込まれる（公開される）。秘密を `VITE_` 変数に入れてはならない。
@@ -582,6 +599,8 @@ tests/
 | 4 | `rpc_read` | 読み取りRPCと実行権限 | `public.get_snapshot`（5） |
 | 5 | `rpc_admin` | 運営RPC10種と実行権限 | `admin_verify_pin`・`admin_create_event`・`admin_set_current_event`・`admin_update_event_settings`・`admin_replace_roster`・`admin_set_current_round`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`・`admin_assign_rest_player`（6〜15） |
 | 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加 | — |
+| 7 | `roster_absent_column` | `roster_members.absent_from_round` 列の追加（NULL 可・CHECK 1〜30）と、`get_snapshot` の再定義（`roster.members`・`roster.absent` の追加）。実ファイル `20261202100000_roster_absent_column.sql`（変更WF 202612021415） | `public.get_snapshot`（5。**再定義**。番号は変わらない） |
+| 8 | `rpc_import_and_open_propagation` | 補助関数（`private`）・新RPC3本・`admin_assign_rest_player` の再定義・実行権限。実ファイル `20261202100100_rpc_import_and_open_propagation.sql` | `private.match_table_issues`（16）・`private.roster_names_of_matches`（17）・`public.admin_import_match_table`（18）・`public.admin_open_slot_from_round`（19）・`public.admin_restore_open_slots`（20）。`public.admin_assign_rest_player`（15）は**再定義**（番号は変わらない） |
 
 - PINを設定するSQL（`select private.set_admin_pin('...')`）はマイグレーション・テスト・スクリプトを問わずリポジトリに含めない（UC-039）。pgTAPテストの試験用PINはテスト内で作り、ロールバックする。
 - 適用順序は「DB（試験環境→本番）を先に適用し、その後にフロントを `main` へマージ」（infra-interface-design.md 2.3）。
@@ -592,10 +611,10 @@ tests/
 
 | # | プログラム成果物 | 確定構成（layered-architecture.md） | クラス化部分の配置 | 関数部分の配置 |
 |---|---|---|---|---|
-| 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（17関数・9ファイル）、`index.html` |
-| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型とUndo）、`src/infrastructure/admin/`（7クラス） | `src/presentation/admin/`（23関数・18ファイル）、`admin/index.html` |
+| 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（18関数・10ファイル。`main.ts` を除く。変更WF 202612021415 で `render-all-table.ts` を追加）、`index.html` |
+| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型とUndo）、`src/infrastructure/admin/`（7クラス） | `src/presentation/admin/`（22関数・24ファイル。`main.ts` を除く。実数は `main.ts` を含めて25ファイル。変更WF 202612021415 で `splitRosterText` を削除し、実数に揃えた）、`admin/index.html` |
 | 3 | shared-logic | 混合 | `src/domain/`（ドメイン層全体、ポート3種を含む）、`src/infrastructure/supabase/`（6クラス） | `src/shared/`（6関数・5ファイル） |
-| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（6ファイル）、`supabase/tests/database/`（6ファイル）、`supabase/config.toml` |
+| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（8ファイル）、`supabase/tests/database/`（7ファイル）、`supabase/config.toml` |
 
 この表の「クラス化部分」「関数部分」は、program-design-index.md の「関連設計書」表と一致する。
 
@@ -649,5 +668,15 @@ tests/
 | `admin/handler-forms.ts` | 取込（解析・確定・雛形）・設定（入力状態・保存） | 入力欄を持つ画面の操作 |
 | `admin/handler-dispatch.ts` | `dispatchAction`（`data-action` の振り分け）・`confirmDialog`（ダイアログ確定の振り分け） | `handlers.ts` を、リスナー登録・タイマー・ハッシュ移動の確認だけに保つ |
 
-- `presentation/admin/` は 24 ファイル（`main.ts` を除く関数・型のファイル）になる。
+- `presentation/admin/` は 24 ファイル（`main.ts` を除く関数・型のファイル。`main.ts` を含めると 25 ファイル。実数で確認済み・変更WF 202612021415）になる。
 - ビルド成果物の確認（2026-12-05）: 閲覧ページの静的チャンク（`main-*.js` 23KB・共通 `format-clock-*.js` 244KB）に、運営側コード・SheetJS・qrcode は含まれない。運営ページは `admin-*.js` 85KB、SheetJS（`xlsx.mini.min-*.js` 257KB）と qrcode（`browser-*.js` 23KB）は動的 import の別チャンク。
+## 実装WFでの設計同期（変更WF 202612021415: 名簿の自動作成・OPEN の伝播）
+
+差分設計（changes/202612021415-ui-roster-open-propagation/delta-program-structure.md）の内容を本書へ反映した。import ルール（5章）・ファイル命名規則（4章）・CI（9章）は変更しない。
+
+| # | 内容 |
+|---|---|
+| 1 | 追加ファイル: `src/domain/event/absent-entry.ts`・`roster-extractor.ts`、`src/domain/match-table/open-propagation-plan.ts`、`src/application/admin/undo/restore-open-slots-operation.ts`、`src/presentation/viewer/render-all-table.ts`、`supabase/migrations/20261202100000_roster_absent_column.sql`・`20261202100100_rpc_import_and_open_propagation.sql`、`supabase/tests/database/07_rpc_roster_import_and_open_propagation.test.sql`、`scripts/smoke-prod-rpc.mjs`、新規の試験（`tests/domain/event/absent-entry.test.ts`・`roster-extractor.test.ts`、`tests/domain/match-table/open-propagation-plan.test.ts`、`tests/presentation/viewer/render-all-table.browser.test.ts`、`tests/presentation/styles/contrast.test.ts`、`tests/scripts/smoke-prod-rpc.test.ts` ほか）。削除: `src/application/admin/undo/restore-slot-name-operation.ts`（`RestoreOpenSlotsOperation` に置換）、`splitRosterText`（`settings-form.ts`） |
+| 2 | 10章のマイグレーションは8本（7・8を追加）、pgTAP は7ファイル。関数一覧は 15 → 20（番号 16〜20 を追加。function-spec-supabase-schema-and-rpc.md） |
+| 3 | 件数の更新: 11.1 の viewer-page は 18関数・10ファイル、admin-page は 22関数・24ファイル（`main.ts` を除く。実数は `main.ts` を含めて25ファイルで、従来の「18ファイル／24ファイル」の食い違いを実数に揃えた）、supabase は migrations 8・tests 7 |
+| 4 | 環境変数（7.2）に `scripts/smoke-prod-rpc.mjs` 用の `SUPABASE_URL`・`SUPABASE_PUBLISHABLE_KEY`・`ADMIN_PIN` を追加（その場の環境変数のみ。リポジトリ・Actions Secrets・ファイルに置かない）。`scripts/smoke-prod-rpc.mjs` は `npm run lint`（`eslint .`）の対象で、実装WFで通ることを確認した |

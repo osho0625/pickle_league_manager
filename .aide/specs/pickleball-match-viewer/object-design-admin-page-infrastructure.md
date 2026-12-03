@@ -28,7 +28,7 @@
 
 - 役割: `AdminCommandGateway` の具象。各メソッドは `client.rpc('<関数名>', <引数>)` を1回呼ぶ。RPCの引数・戻り値・エラーコードの契約は infra-interface-design.md 1章に定義する。
 - 呼び出し規約: すべてのRPCは先頭引数に `p_pin` を取る。サービス層から渡された `pin` を引数に入れる以外にPINを扱わない。タイムアウトは `AbortSignal.timeout(requestTimeoutMs)`（既定15000ms。bcrypt検証を含むため読み取りより長く設定。AI判断）。
-- メソッドとRPCの対応（全10メソッド。引数・戻りの詳細は infra-interface-design.md 1.2）:
+- メソッドとRPCの対応（全10メソッド。変更WF 202612021415で3メソッドを入れ替え。引数・戻りの詳細は infra-interface-design.md 1.2）。DB には `admin_*` の RPC が13種ある（旧3種〔`admin_replace_roster`・`admin_replace_match_table`・`admin_open_slot`〕は旧フロント互換のため DB に残るが、新しいフロントのゲートウェイは呼ばない）。ゲートウェイのメソッドは10、呼ぶ RPC は10種:
 
 | メソッド | 呼び出すRPC | 渡す引数（ドメイン→JSON） | 結果の変換 |
 |---|---|---|---|
@@ -36,11 +36,11 @@
 | `createEvent(pin, eventId, name)` | `admin_create_event` | `p_event_id`、`p_name` | `ok` |
 | `setCurrentEvent(pin, eventId)` | `admin_set_current_event` | `p_event_id` | `ok` |
 | `updateEventSettings(pin, event)` | `admin_update_event_settings` | `p_event_id`、`p_name`、`p_team1_name`、`p_team2_name`、`p_start_time`（`HH:MM`）、`p_match_minutes`、`p_court_count` | `ok` |
-| `replaceRoster(pin, eventId, roster)` | `admin_replace_roster` | `p_event_id`、`p_team1`（名前配列）、`p_team2` | `ok` |
 | `setCurrentRound(pin, eventId, round)` | `admin_set_current_round` | `p_event_id`、`p_round`（0=未開始） | `ok` |
-| `replaceMatchTable(pin, eventId, table)` | `admin_replace_match_table` | `p_event_id`、`p_matches`（`serializer.matches(table)`） | `{ roundCount, currentRoundReset }` |
+| `importMatchTable(pin, eventId, table, roster)` | `admin_import_match_table` | `p_event_id`、`p_matches`（`serializer.matches(table)`）、`p_roster`（`roster === null` なら**引数のキーを送らない**〔省略。DB の既定値 NULL が使われる〕、指定があれば `serializer.roster(roster)` ＝ `{ members, absent: [{ name, from_round }] }``） | `{ roundCount, currentRoundReset, rosterCount }` |
 | `renameSlot(pin, eventId, ref, name)` | `admin_rename_slot` | `p_event_id`、`p_round`、`p_court`、`p_position`、`p_name` | `ok` |
-| `openSlot(pin, eventId, ref)` | `admin_open_slot` | `p_event_id`、`p_round`、`p_court`、`p_position` | `ok` |
+| `openSlotFromRound(pin, eventId, ref)` | `admin_open_slot_from_round` | `p_event_id`、`p_round`、`p_court`、`p_position` | `{ name, slots, previousAbsentFromRound }` |
+| `restoreOpenSlots(pin, eventId, name, slots, previousAbsentFromRound)` | `admin_restore_open_slots` | `p_event_id`、`p_name`、`p_slots`（`[{ round, court, position }]`）、`p_previous_absent_from_round`（整数または null）` | `{ restoredCount, skippedCount }` |
 | `assignRestPlayer(pin, eventId, ref, name)` | `admin_assign_rest_player` | 同上＋`p_name` | `ok` |
 
 - 処理の共通手順: (1)引数を `serializer` で変換→(2)`client.rpc(...)` 実行→(3)`error` あり（HTTP/通信）なら `translator.translate` の `DataAccessError.kind` を `COMMUNICATION`（Communication）・`TIMEOUT`（Timeout）・`SERVICE_UNAVAILABLE`（ServiceUnavailable）・`UNEXPECTED`（その他）の `GatewayResult` に変換→(4)`error` なしなら `resultMapper.toResult(data)`。想定外の例外も捕捉して `UNEXPECTED`。
@@ -51,7 +51,7 @@
 | メソッド | 引数 | 戻り値 | 処理 |
 |---|---|---|---|
 | `matches` | `(table: MatchTable)` | `{round: number; court: string; slots: (string \| null)[]}[]` | 各 `Match` を `{round: 数値, court: 'A'〜'F', slots: [pair1の2枠, pair2の2枠]}` に変換。OPEN枠は `null`。ラウンド・コート順 |
-| `roster` | `(roster: Roster)` | `{team1: string[]; team2: string[]}` | 名前配列（名簿順） |
+| `roster` | `(roster: Roster)` | `{members: string[]; absent: {name: string; from_round: number}[]}` | 名簿（保存順）と欠席者（名前と開始ラウンド）。`admin_import_match_table` の `p_roster` 用（変更WF 202612021415。旧 `{team1, team2}` を置換。`AbsentPayload { name; from_round }` の型も公開） |
 | `event` | `(event: Event)` | 設定保存RPC用のフラットな引数 | `startTime` は `HH:MM` 形式 |
 
 - 逆方向（DB→ドメイン）は共通インフラ層 `SnapshotMapper`。この2つのJSON形式は infra-interface-design.md 2.5・4.2 で同一に定義し、往復で同じ試合表になることを試験する（Undoの復元がここに依存する）。
@@ -151,3 +151,7 @@
 | 6 | `ImportTextDecoder`・`ImportHeaderResolver` の型 | `decode` の戻り型を `DecodedText`（`{text, encoding: TextEncodingName}`）、`resolve` の戻り型を `HeaderResolution`（成功時 `index: ColumnIndex`、失敗時 `missing: ImportColumn[]`）として export。ヘッダーの正規化は NFKC・全空白（全角含む）・BOM（U+FEFF）の除去 | 型名の付与。先頭セルにBOMが残る場合（xlsx・BOM重複）の取りこぼし防止 |
 | 7 | ログ | 解析成功は INFO（文字コード・データ行数のみ。ファイル名・内容は出さない）、SheetJSの読込失敗・解析例外は ERROR（`cause` 付き・ファイル名なし）。サイズ超過・形式不正・列欠落・文字化け疑いは利用者操作で起きる想定内のためログに出さない（指摘で返す） | 設計「ERRORログ（ファイル名は出さない）」の範囲の具体化。error-handling-review 5.1（二重計上回避） |
 | 8 | 試験 | `ImportTextDecoder`・`ImportHeaderResolver` は Node の単体試験（実バイト列の実ファイルを使用）。`SheetJsMatchTableFileParser` は実ブラウザ試験（`*.browser.test.ts`）で、実SheetJS・実ファイル（`tests/fixtures` の UTF-8 CSV（BOM付き・CRLF）・Shift_JIS CSV（Windows-31J・CRLF）・xlsx・内容不正CSV。生成スクリプト `tests/fixtures/generate-match-table-fixtures.mjs`）を使う。Node の統合試験は `type: module` のため `import` では UMD の公開APIを得られず、`tests/support/load-sheetjs-for-node.ts`（vendor を `vm` で評価）で実物のライブラリを使う。実際の Excel 保存ファイルでの確認は動作確認試験書 MT-015（ユーザー確認） | モック禁止（layered-architecture.md）。実Excel保存ファイルは AI では作れないため、Excel 保存相当のバイト列で代替し、実物の確認をユーザー項目にした |
+
+## 実装WFでの設計同期（変更WF 202612021415: 名簿の自動作成・OPEN の伝播）
+
+`SupabaseAdminCommandGateway` の `replaceRoster`・`replaceMatchTable`・`openSlot` を `importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` に入れ替えた（上の「メソッドとRPCの対応」表）。`AdminRpcPayloadSerializer.roster` の戻りは `{members, absent}`。戻りの読み取り（`pickImportOutcome`・`pickOpenOutcome`・`pickRestoreOutcome`）はゲートウェイファイル内の非公開関数にした。`p_roster` の「キーを送らない」ことは、実ブラウザ試験で実の `fetch` を包んで送信本文を観測して確かめた（差し替えではない）。成功の戻りの形式の読み取りは統合試験（保留。PENDING-001）でだけ確かめられる。詳細: changes/202612021415-ui-roster-open-propagation/delta-design-application-infra.md 変更対象2。

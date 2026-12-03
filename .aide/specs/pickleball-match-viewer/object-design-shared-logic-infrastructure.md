@@ -83,6 +83,7 @@
 | `toSummaries` | `(rows: unknown, currentEventId: string \| null)` | `EventSummary[]` | 一覧行を変換し、現在イベントに `isCurrent=true` | 同上 |
 
 - 変換ルール（DB→ドメイン。逆方向は admin 側ゲートウェイが担う）: `start_time`（`HH:MM:SS`）→`TimeOfDay.parse`、`updated_at`・`matches_updated_at`（ISO8601）→`Date`、`slots`（長さ4の配列。null=OPEN）→`Slot`4つ→`Pair`2つ→`Match`、`current_round`（整数）→`CurrentRound.of(n, round_count)`。詳細な対応表は infra-interface-design.md 4.2。
+- `toRoster`（非公開。変更WF 202612021415）: `roster.members`（文字列配列）と `roster.absent`（`{name, from_round}` の配列。無ければ空）があれば `Roster.of(members, absent)`（`AbsentEntry.of(PlayerName.of(name), RoundNumber.of(from_round))`）。`members` が無い旧形のときは `Roster.fromStoredTeams(team1, team2)`（欠席者なし。チームの区別は捨てる）。型不正・欠席者が members に無い・`from_round` が 1〜30 の整数でない場合は `DataAccessError(Unexpected)`。`api_version` は 1 のまま。
 
 ### `SupabaseErrorTranslator`（純粋）
 
@@ -131,3 +132,4 @@
 | 4 | `SupabaseErrorTranslator.translate` | 失敗の原因として、Error のほか `message`・`code`・`hint`・`status` を持つオブジェクト（PostgREST の失敗）を受ける。`PGRST000`・`PGRST001`・`PGRST002` も `ServiceUnavailable`。タイムアウト判定は `AbortError`/`TimeoutError` の名前、`AbortError:` で始まるメッセージ、「aborted」を含むヒントのいずれか | postgrest-js は失敗を例外ではなくエラー値（`message: "AbortError: ..."`、status 0）で返すため |
 | 5 | `SupabaseEventChangeNotifier.start` | 購読は同時に1つ。再度 `start` すると前の購読を解除する。解除後の `connectionState()` は `Disconnected`。通知の内容が読めない場合は警告ログを出して無視する | 設計は単一購読を前提としつつ明記が無かったため |
 | 6 | `SnapshotMapper` | `api_version` が1以外なら `DataAccessError(Unexpected)`。`start_time` は `HH:MM` も許容（ドメインの `TimeOfDay.parse` の仕様） | infra-interface-design.md 2.5 の互換規定に従う |
+| 7 | `SnapshotMapper.toRoster`（変更WF 202612021415） | 新形（`members`・`absent`）と旧形（`team1`・`team2`）の両方を読む（上の変換ルール）。詳細: delta-design-application-infra.md 変更対象3 | 名簿を1つの一覧＋欠席者へ変更したため。旧形のままの DB・試験用データも読める（互換） |

@@ -11,8 +11,8 @@
 | # | プログラム成果物名 | 確定構成 | クラス化部分（責務/コンポーネント単位） | 関数部分（責務/コンポーネント単位） | 判定理由（2観点） | 対応設計書 |
 |---|---|---|---|---|---|---|
 | 1 | viewer-page | 混合構成 | アプリケーション層: ViewerSyncService（データ同期の状態機械 Loading/Live/Polling/Stale/Failed。購読・タイマー・再試行を保持し、現在イベントの取得も担う〔phase8で確定。下記「層内の詳細化の記録」参照〕）、ViewerHomeQuery（取得済みスナップショットと選択名からの次の試合・休憩・全体表示データの組み立て。取得は行わない純粋な問い合わせ）、ParticipantSelection（選択名の保持〔メモリ＋端末内〕）。インフラ層: LocalStorageNameStore（選択名の端末内保持）、BrowserVisibilityNotifier（画面復帰通知） | プレゼンテーション層: 画面描画（V-HOME/V-ALL/V-PICK/V-STATE）、ハッシュルーティング、ボトムシート開閉・タブ切替のイベントハンドラ、起動処理（コンポジションルート main） | (1) 仕様拡張: 同期方式（Realtime／ポーリング間隔／画面復帰）の追加・調整が起こり得て、状態ごとに振る舞いが異なる。(2) GoF: State パターン（同期状態）、Observer（変更通知）が自然に当てはまる。画面描画は入力から出力を決める手続きで、クラス化の利点が小さい | クラス化部分: object-design-viewer-page-application.md / object-design-viewer-page-infrastructure.md ／ 関数部分: function-spec-viewer-page.md |
-| 2 | admin-page | 混合構成 | アプリケーション層: AdminSession（認証状態 LoggedOut/Verifying/LoggedIn/Locked とPIN形式検証）、MatchTableImportService（解析→検証→保存の取込手順。上書き前の試合表の保持）、MatchTableEditService（枠の名前変更・OPEN化・休憩者割当）、RoundSwitchService（現在ラウンド切替）、UndoRegistry（直前操作の取り消し。ラウンド切替・OPEN化・取込上書きが対象）、EventAdminService（イベント作成・現在イベント選択・設定/名簿保存）。phase8で層内の詳細化として AuthorizedCommandExecutor（PIN付与とエラー分類）、AdminWorkspace（編集対象イベントの保持と他端末変更の反映 UC-034）、AdminOperationError（層内共通の例外）を追加。インフラ層: SupabaseAdminCommandGateway（PIN付きRPC）、SessionStorageAdminPinStore、SheetJsMatchTableFileParser | プレゼンテーション層: 運営画面の描画（A-LOGIN〜A-EVENTS、DLG群）、タブ切替・ダイアログ制御、QR描画の呼び出し、雛形CSV生成、起動処理（コンポジションルート main） | (1) 仕様拡張: Undo対象操作が増え得る（UC-016・019・020）、取込形式（CSV/xlsx）の追加・差し替えが起こり得る。(2) GoF: Command（Undo）、Strategy／Adapter（ファイル解析の差し替え）、State（認証状態）が当てはまる。画面は関数で十分 | クラス化部分: object-design-admin-page-application.md / object-design-admin-page-infrastructure.md ／ 関数部分: function-spec-admin-page.md |
-| 3 | shared-logic | 混合構成（暫定方針の関数構成から変更） | ドメイン層: Event（集約ルート）、MatchTable（集約ルート）、Match、EventSettings・Roster・RoundSchedule・CurrentRound・Slot・Pair・PlayerName・CourtId・NextMatchResult 等の値オブジェクト、NextMatchFinder・RoundOverviewBuilder・MatchTableImportValidator（ドメインサービス）、EventSnapshot（値オブジェクト。EventRepository の戻り値）、EventRepository・MatchTableRepository・EventChangeNotifier（インターフェース）。インフラ層: SupabaseEventRepository、SupabaseMatchTableRepository、SupabaseEventChangeNotifier（Realtime購読）、SupabaseClientFactory | 共通の純粋関数: 時刻の書式化（HH:MM）、ログ書式の整形と出力（system-requirements.md 7章）、環境変数からの接続設定読み出し | (1) 仕様拡張: 休憩者・OPEN・次の試合などの振る舞いを、2つのSPAと将来の過去イベント閲覧で再利用する。ルールは企画者の判断で変更され得る。(2) GoF: ファクトリ（値オブジェクト生成）やイミュータブル更新が当てはまる程度で、パターン適用の余地は小さい。ただしDDD採用のため、振る舞いをデータ型と分離すると貧血モデルとなるので、ドメインの振る舞いはオブジェクト自身が持つ（クラス化）。暫定の関数構成から変更するが、純粋関数としてモックなしでテストできる性質は維持する | クラス化部分: object-design-shared-logic-domain.md / object-design-shared-logic-infrastructure.md ／ 関数部分: function-spec-shared-logic.md |
+| 2 | admin-page | 混合構成 | アプリケーション層: AdminSession（認証状態 LoggedOut/Verifying/LoggedIn/Locked とPIN形式検証）、MatchTableImportService（解析→検証→保存の取込手順。上書き前の試合表・名簿・欠席者の保持）、MatchTableEditService（枠の名前変更・OPEN化〔起点以降の同名の枠へ伝播〕・休憩者割当）、RoundSwitchService（現在ラウンド切替）、UndoRegistry（直前操作の取り消し。ラウンド切替・OPEN化〔伝播分をまとめて戻す〕・取込上書き〔名簿も戻す〕が対象）、EventAdminService（イベント作成・現在イベント選択・設定保存。名簿の保存は変更WF 202612021415 で廃止）。phase8で層内の詳細化として AuthorizedCommandExecutor（PIN付与とエラー分類）、AdminWorkspace（編集対象イベントの保持と他端末変更の反映 UC-034）、AdminOperationError（層内共通の例外）を追加。インフラ層: SupabaseAdminCommandGateway（PIN付きRPC）、SessionStorageAdminPinStore、SheetJsMatchTableFileParser | プレゼンテーション層: 運営画面の描画（A-LOGIN〜A-EVENTS、DLG群）、タブ切替・ダイアログ制御、QR描画の呼び出し、雛形CSV生成、起動処理（コンポジションルート main） | (1) 仕様拡張: Undo対象操作が増え得る（UC-016・019・020）、取込形式（CSV/xlsx）の追加・差し替えが起こり得る。(2) GoF: Command（Undo）、Strategy／Adapter（ファイル解析の差し替え）、State（認証状態）が当てはまる。画面は関数で十分 | クラス化部分: object-design-admin-page-application.md / object-design-admin-page-infrastructure.md ／ 関数部分: function-spec-admin-page.md |
+| 3 | shared-logic | 混合構成（暫定方針の関数構成から変更） | ドメイン層: Event（集約ルート）、MatchTable（集約ルート）、Match、EventSettings・Roster・RoundSchedule・CurrentRound・Slot・Pair・PlayerName・CourtId・NextMatchResult・AbsentEntry（欠席者）・OpenPropagationPlan（OPEN の伝播の計画）等の値オブジェクト、NextMatchFinder・RoundOverviewBuilder・MatchTableImportValidator・RosterExtractor（出場者の一覧を作る。AbsentEntry・OpenPropagationPlan・RosterExtractor は変更WF 202612021415 で追加）（ドメインサービス）、EventSnapshot（値オブジェクト。EventRepository の戻り値）、EventRepository・MatchTableRepository・EventChangeNotifier（インターフェース）。インフラ層: SupabaseEventRepository、SupabaseMatchTableRepository、SupabaseEventChangeNotifier（Realtime購読）、SupabaseClientFactory | 共通の純粋関数: 時刻の書式化（HH:MM）、ログ書式の整形と出力（system-requirements.md 7章）、環境変数からの接続設定読み出し | (1) 仕様拡張: 休憩者・OPEN・次の試合などの振る舞いを、2つのSPAと将来の過去イベント閲覧で再利用する。ルールは企画者の判断で変更され得る。(2) GoF: ファクトリ（値オブジェクト生成）やイミュータブル更新が当てはまる程度で、パターン適用の余地は小さい。ただしDDD採用のため、振る舞いをデータ型と分離すると貧血モデルとなるので、ドメインの振る舞いはオブジェクト自身が持つ（クラス化）。暫定の関数構成から変更するが、純粋関数としてモックなしでテストできる性質は維持する | クラス化部分: object-design-shared-logic-domain.md / object-design-shared-logic-infrastructure.md ／ 関数部分: function-spec-shared-logic.md |
 | 4 | supabase-schema-and-rpc | 関数構成 | なし（クラス化部分なし） | テーブル定義・RLSポリシー・SECURITY DEFINER RPC関数・PIN検証とロック・マイグレーションSQLの全体 | (1) 仕様拡張: SQL/PL/pgSQLの宣言的定義であり、拡張はマイグレーションの追加で行う。(2) GoF: オブジェクト指向の適用対象外で、パターン適用の余地はない | 関数部分: function-spec-supabase-schema-and-rpc.md |
 
 - 混合構成は「クラス化部分あり かつ 関数部分あり」で双方の内訳を記載した。
@@ -23,7 +23,7 @@
 #### 分析観点
 | # | 観点 | 分析結果 |
 |---|---|---|
-| 1 | ドメインルール・振る舞いの有無 | あり。(a) 休憩者＝名簿−そのラウンドの出場者、OPENに割り当てた名前は出場者扱い（match-time-calculation.md）。(b) 試合時刻＝開始時刻＋(n−1)×1試合の長さ。(c) 次の試合・休憩・今日は終了・欠席の判定（gui-design.md 2.2の判定表）。(d) 取込検証（列欠け・コート超過・名簿に無い名前＝警告のみ）。(e) 枠の状態遷移（Named⇄Open）と、ラウンド・コートの整合（ラウンド番号が1から連続、同一ラウンドでコートが重複しない）。(f) 現在ラウンド（未開始と1〜N）。 |
+| 1 | ドメインルール・振る舞いの有無 | あり。(a) 休憩者＝名簿−そのラウンドの出場者−そのラウンド以降は欠席の人（欠席者）、OPENに割り当てた名前は出場者扱い（match-time-calculation.md）。(b) 試合時刻＝開始時刻＋(n−1)×1試合の長さ。(c) 次の試合・休憩・今日は終了・欠席の判定（gui-design.md 2.2の判定表）。(d) 取込検証（列欠け・コート超過・名簿の上限超過）。(e) 枠の状態遷移（Named⇄Open。OPEN化は起点以降の同名の枠へ伝播）と、ラウンド・コートの整合（ラウンド番号が1から連続、同一ラウンドでコートが重複しない）。(f) 現在ラウンド（未開始と1〜N）。 |
 | 2 | ルール変更の主体 | 自チーム（企画者・運営者本人）が判断して変更できる。ルールの源は外部ライブラリではない。SheetJS・qrcode・Supabaseは手段であり、ルールそのものではない。PIN検証・ロック・RLSはサーバー側（supabase-schema-and-rpc）の責務であり、フロントのドメインには含めない。 |
 | 3 | 変更の可能性 | 低〜中。確定事項（1ラウンド=1試合固定、コートA〜F）が多く、変更は限定的。ただし当日の組み換え仕様（OPEN・割当・Undo）や過去イベント閲覧（Could）は拡張され得る。 |
 #### 結論
@@ -93,12 +93,12 @@ DDD採用（軽量な戦術パターンのみ。ドメイン層に限定）
 ```
 ### 各レイヤーの責務定義
 #### ドメイン層
-- 責務: 試合表・イベント・名簿に関するルールと不変条件を持ち、状態変更の操作（枠のOPEN化・名前変更・休憩者割当・ラウンド切替・設定変更）と問い合わせ（休憩者・ラウンドの時刻・次の試合の判定）を提供する。
+- 責務: 試合表・イベント・名簿に関するルールと不変条件を持ち、状態変更の操作（枠のOPEN化・名前変更・休憩者割当・ラウンド切替・設定変更）と問い合わせ（休憩者・ラウンドの時刻・次の試合の判定）を提供する。OPEN 化は、そのラウンド以降の同名の枠へ伝播する計画（`OpenPropagationPlan`）を計算する。名簿は出場者の一覧と欠席者の記録を持つ（変更WF 202612021415）。
 - 配置するコンポーネント:
   - 集約ルート: `Event`（イベントの識別・設定・名簿・現在ラウンド・チーム名）、`MatchTable`（イベントIDで参照する試合表。Matchの集合）
   - エンティティ: `Match`（ラウンド・コート・2組のペアを持つ。MatchTableの内部）
-  - 値オブジェクト: `EventId`、`TimeOfDay`、`EventSettings`、`Roster`、`RoundSchedule`、`CurrentRound`、`Slot`（名前あり/OPEN）、`Pair`、`PlayerName`、`CourtId`、`NextMatchResult`、`MatchTableImportReport`（検証結果）
-  - ドメインサービス: `NextMatchFinder`、`MatchTableImportValidator`
+  - 値オブジェクト: `EventId`、`TimeOfDay`、`EventSettings`、`Roster`、`AbsentEntry`、`OpenPropagationPlan`、`RoundSchedule`、`CurrentRound`、`Slot`（名前あり/OPEN）、`Pair`、`PlayerName`、`CourtId`、`NextMatchResult`、`MatchTableImportReport`（検証結果）
+  - ドメインサービス: `NextMatchFinder`、`MatchTableImportValidator`、`RosterExtractor`
   - ポート（インターフェース）: `EventRepository`、`MatchTableRepository`、`EventChangeNotifier`（イベントの変更＝revision変化と接続状態の通知。閲覧・運営の両SPAで共有するためドメイン層に定義する）
 #### インフラ層（共通）
 - 責務: ドメイン層が定義したリポジトリIFを、Supabaseの公開キー（SELECTのみ）で実装する。DB行とドメインオブジェクトの変換はここで行う（ORM型・DB列名をドメインに持ち込まない）。
@@ -223,7 +223,7 @@ DDD採用（軽量な戦術パターンのみ。ドメイン層に限定）
   - `MatchTableImportService`: ファイル解析→ドメインでの検証→保存（上書き時は上書き前の試合表を保持し、Undoで復元 UC-016）
   - `MatchTableEditService`: 枠の名前変更・OPEN化・休憩者割当（UC-020〜022）。ドメインの `MatchTable` の操作結果を保存する
   - `RoundSwitchService`: 現在ラウンドの前後切替・直接切替（UC-017・018）
-  - `EventAdminService`: イベント作成・現在イベント選択・設定と名簿の保存（UC-023〜026）
+  - `EventAdminService`: イベント作成・現在イベント選択・設定の保存（UC-023・025・026。UC-024 の名簿保存は変更WF 202612021415 で廃止）
   - `UndoRegistry`: 直前の取り消し可能な操作（ラウンド切替5秒・OPEN化5秒・取込上書き10秒）の保持と実行。サーバーに履歴は持たない
 - 配置するコンポーネント: 上記6クラスと、ポート `AdminCommandGateway`、`AdminPinStore`、`MatchTableFileParser`（他端末の変更通知はドメイン層の `EventChangeNotifier` を利用 UC-034）
 #### インフラ層（運営固有）
@@ -286,3 +286,4 @@ DDD採用（軽量な戦術パターンのみ。ドメイン層に限定）
 
 - 上記はいずれも「確定構成（混合構成／関数構成）」「ポートの定義場所と実装場所」「レイヤー間の依存ルール」を変更しない。
 - ファイル配置は program-structure.md（phase10）で確定した。
+> 変更WF 202612021415（名簿の自動作成・OPEN の伝播）: 上記の確定構成・依存ルール・ポートは変更しない。ドメイン層に値オブジェクト `AbsentEntry`・`OpenPropagationPlan`、ドメインサービス `RosterExtractor` を追加し、アプリケーション層（admin）に `RestoreOpenSlotsOperation` を追加した（`RestoreSlotNameOperation` は削除）。DDD採用判断・アーキテクチャパターン・テスト用ダミー方針は変更なし。
