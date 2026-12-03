@@ -1,3 +1,4 @@
+import { AbsentEntry } from '@/domain/event/absent-entry';
 import { Event } from '@/domain/event/event';
 import { EventSnapshot } from '@/domain/event/event-snapshot';
 import type { EventSummary } from '@/domain/event/event-summary';
@@ -80,12 +81,29 @@ function toMatchTableOf(eventId: EventId, matchesValue: unknown): MatchTable | n
   return matches.length === 0 ? null : MatchTable.create(eventId, matches);
 }
 
-/** `roster` から名簿を作る。 */
+/** `absent` の1要素（`{name, from_round}`）を欠席者にする。 */
+function toAbsentEntry(value: unknown, index: number): AbsentEntry {
+  const path = `roster.absent[${index}]`;
+  const record = asRecord(value, path);
+  return AbsentEntry.of(
+    PlayerName.of(asString(record['name'], `${path}.name`)),
+    RoundNumber.of(asInteger(record['from_round'], `${path}.from_round`)),
+  );
+}
+
+/**
+ * `roster` から名簿を作る。`members`（全員。保存順）があれば `absent` とともに読み、
+ * 無ければ旧形（`team1`・`team2`）を1つの一覧にして欠席者なしで読む。
+ */
 function toRoster(value: unknown): Roster {
   const roster = asRecord(value, 'roster');
   const namesOf = (key: string): PlayerName[] =>
     asArray(roster[key], `roster.${key}`).map((name, index) => PlayerName.of(asString(name, `roster.${key}[${index}]`)));
-  return Roster.of(namesOf('team1'), namesOf('team2'));
+  if (roster['members'] === undefined) {
+    return Roster.fromStoredTeams(namesOf('team1'), namesOf('team2'));
+  }
+  const absent = roster['absent'] === undefined ? [] : asArray(roster['absent'], 'roster.absent').map(toAbsentEntry);
+  return Roster.of(namesOf('members'), absent);
 }
 
 /** `event` から時刻設定を作る。`start_time` は `HH:MM:SS`。 */

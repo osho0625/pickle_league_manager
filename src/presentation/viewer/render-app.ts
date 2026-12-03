@@ -32,10 +32,10 @@ const SYNC_LABELS: Partial<Record<SyncStatus, string>> = {
   Stale: '▲更新できません',
 };
 
-/** 「今ここ: R3　19:41」の文字列。 */
-function nowText(currentRound: CurrentRoundView): string {
+/** バナーの子要素。隠した「現在ラウンド 」に続けて、見える部分「R3　19:41」または「未開始」を並べる。 */
+function nowContent(currentRound: CurrentRoundView): Node[] {
   const detail = currentRound.kind === 'NotStarted' ? M.notStarted : `R${currentRound.round.value}　${currentRound.startTime.format()}`;
-  return `${M.nowLabel}: ${detail}`;
+  return [h('span', { class: 'visually-hidden', text: M.nowBannerLabel }), document.createTextNode(detail)];
 }
 
 function headerElement(info: HeaderInfo, status: SyncStatus): HTMLElement {
@@ -47,7 +47,7 @@ function headerElement(info: HeaderInfo, status: SyncStatus): HTMLElement {
   const indicator = h('span', { class: 'sync-indicator', text: SYNC_LABELS[status] ?? '' });
   return h('header', { class: 'viewer-header' }, [
     h('div', { class: 'viewer-teams' }, [teams, indicator]),
-    h('span', { class: 'now-banner', text: nowText(info.currentRound) }),
+    h('span', { class: 'now-banner' }, nowContent(info.currentRound)),
   ]);
 }
 
@@ -96,6 +96,15 @@ function buildScreen(model: SyncModel, deps: RenderDeps): HTMLElement[] {
   return contentScreen(model.snapshot, model, deps);
 }
 
+/** 通常の画面なら画面の種類（ルート）を root.dataset.view に記録し、ローディング・失敗画面では解除する（V-ALL だけの高さの指定に使う）。 */
+function markScreenKind(root: HTMLElement, model: SyncModel, route: ViewerRoute): void {
+  if (model.status === 'Failed' || model.status === 'Loading' || model.snapshot === null) {
+    delete root.dataset['view'];
+    return;
+  }
+  root.dataset['view'] = route;
+}
+
 /** 描画前に開いていたシートと、フォーカスしていた要素の ID を覚えておく。 */
 function captureFocus(root: HTMLElement): { focusId: string; pickerWasOpen: boolean } {
   const active = document.activeElement;
@@ -122,6 +131,7 @@ export function renderApp(root: HTMLElement, model: SyncModel, deps: RenderDeps)
   const scrollY = window.scrollY;
   try {
     root.replaceChildren(...buildScreen(model, deps));
+    markScreenKind(root, model, deps.route);
     if (deps.pickerOpen && model.snapshot !== null && model.status !== 'Failed') {
       const dialog = renderPickerSheet(deps.query.buildPicker(model.snapshot, deps.selection.current()));
       root.append(dialog);
@@ -130,6 +140,7 @@ export function renderApp(root: HTMLElement, model: SyncModel, deps: RenderDeps)
   } catch (cause) {
     logger.error('画面の描画に失敗しました', cause);
     root.replaceChildren(renderStateScreen('FetchFailed'));
+    delete root.dataset['view'];
     return;
   }
   restoreFocus(root, previous, deps.pickerOpen);

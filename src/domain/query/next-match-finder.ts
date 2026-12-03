@@ -64,13 +64,14 @@ export class NextMatchFinder {
     return { status: next === null ? 'Finished' : 'Resting', current, next, upcoming };
   }
 
-  /** 1ラウンド分の予定（出場なら試合の詳細、そうでなければ休憩）を組み立てる。 */
+  /** 1ラウンド分の予定（出場なら試合の詳細、欠席の記録があれば欠席、そうでなければ休憩）を組み立てる。 */
   private participantRound(snapshot: EventSnapshot, name: PlayerName, round: number, plays: boolean): ParticipantRound {
     const roundNumber = RoundNumber.of(round);
     const startTime = snapshot.schedule().startTimeOf(roundNumber);
     const found = plays ? locate(snapshot.matchTable?.matchesOf(roundNumber) ?? [], name) : undefined;
     if (found === undefined) {
-      return { kind: 'Rest', round: roundNumber, startTime };
+      const absent = !plays && snapshot.event.roster.isAbsentAt(name, roundNumber);
+      return { kind: absent ? 'Absent' : 'Rest', round: roundNumber, startTime };
     }
     const { match, position } = found;
     const otherPair = position.pairIndex() === 1 ? match.pair2 : match.pair1;

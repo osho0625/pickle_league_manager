@@ -50,12 +50,12 @@ const MILLISECONDS_PER_SECOND = 1000;
 
 function headerStatusText(snapshot: EventSnapshot | null): string {
   if (snapshot === null) {
-    return '今ここ: --';
+    return '現在ラウンド: --';
   }
   const round = snapshot.event.currentRound;
   const roundText = round.isNotStarted() ? '未開始' : `R${round.toInt()} ${snapshot.schedule().startTimeOf(RoundNumber.of(round.toInt())).format()}`;
   const updated = snapshot.event.matchTableUpdatedAt === null ? '試合表なし' : `試合表更新 ${formatClock(snapshot.event.matchTableUpdatedAt)}`;
-  return `今ここ: ${roundText} ・ ${updated}`;
+  return `現在ラウンド: ${roundText} ・ ${updated}`;
 }
 
 function header(ctx: AdminRenderContext): HTMLElement {
@@ -136,7 +136,7 @@ function snapshotBody(ctx: AdminRenderContext, snapshot: EventSnapshot): HTMLEle
       return renderEdit({ snapshot, selectedRound: selected, overview, busyRef: ui.busyRef, statusText: ui.editStatusText });
     }
     case 'import':
-      return renderImport({ preview: ui.importPreview, state: ui.importState, snapshot, resultRoundCount: ui.importResultRounds });
+      return renderImport({ preview: ui.importPreview, state: ui.importState, snapshot, result: ui.importResult });
     case 'settings': {
       if (ui.settings === null) {
         return loadingScreen();
@@ -148,7 +148,6 @@ function snapshotBody(ctx: AdminRenderContext, snapshot: EventSnapshot): HTMLEle
         issues: ui.settings.issues,
         preview,
         remoteChanged,
-        rosterWarning: ui.settings.rosterWarning,
         busy: ui.busy,
         statusText: ui.settings.statusText,
       });

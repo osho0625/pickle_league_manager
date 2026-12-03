@@ -1,4 +1,5 @@
 import { fromDomainError } from '@/application/admin/admin-operation-error';
+import type { EditWarning } from '@/application/admin/match-table-edit-service';
 import { EventId } from '@/domain/names/event-id';
 import { PlayerName } from '@/domain/names/player-name';
 import { RoundNumber } from '@/domain/schedule/round-number';
@@ -22,7 +23,14 @@ import { DIALOG_ERROR_ID, DIALOG_INPUT_ID, DIALOG_WARNING_ID } from '@/presentat
 
 const logger = createLogger('presentation/admin-actions');
 const NOT_IN_ROSTER_TEXT = '名簿にない名前です';
+const ABSENT_TEXT = 'この人は欠席として記録されています';
 const DUPLICATE_TEXT = '同じラウンドに同じ名前があります';
+const UNDO_SKIPPED_TEXT = '元に戻しました。一部の枠は他の操作で変わっていたため戻しませんでした';
+const EDIT_WARNING_TEXT: Readonly<Record<EditWarning, string>> = {
+  NOT_IN_ROSTER: NOT_IN_ROSTER_TEXT,
+  ABSENT_PLAYER: ABSENT_TEXT,
+  DUPLICATE_IN_ROUND: DUPLICATE_TEXT,
+};
 const UNDO_LABEL_IMPORT = '試合表の取込';
 
 /** ログイン操作（Enter または「ログイン」）。結果は認証状態の変化で画面に反映される。 */
@@ -103,14 +111,19 @@ export function openSlotDialog(ctx: ActionContext, element: HTMLElement): void {
   openDialog(ctx, { kind: 'DLG-4', slotLabel, currentName: name.value, busy: false }, { kind: 'slot', ref }, key);
 }
 
-/** 名前の入力から、名簿にない名前かを調べて警告文を返す（名簿が空なら照合しない）。 */
+/** 名前の入力から、名簿にない名前・その枠のラウンドで欠席として記録されている名前かを調べて警告文を返す（名簿が空なら照合しない）。 */
 export function rosterWarningOf(ctx: ActionContext, draft: string): string {
   const snapshot = ctx.snapshot();
   const parsed = PlayerName.parse(draft);
   if (snapshot === null || !parsed.ok || snapshot.event.roster.isEmpty()) {
     return '';
   }
-  return snapshot.event.roster.contains(parsed.value) ? '' : NOT_IN_ROSTER_TEXT;
+  const { roster } = snapshot.event;
+  if (!roster.contains(parsed.value)) {
+    return NOT_IN_ROSTER_TEXT;
+  }
+  const { dialogContext } = ctx.ui;
+  return dialogContext?.kind === 'slot' && roster.isAbsentAt(parsed.value, dialogContext.ref.round) ? ABSENT_TEXT : '';
 }
 
 /** DLG-4 の「名前を変更」。DLG-5（名前変更入力）へ進む。 */
@@ -124,7 +137,7 @@ export function openRenameDialog(ctx: ActionContext): void {
     kind: 'DLG-5',
     currentName: dialog.currentName,
     draft: dialog.currentName,
-    rosterNames: snapshot.event.roster.allNames().map((name) => name.value),
+    rosterNames: snapshot.event.roster.activeAt(dialogContext.ref.round).map((name) => name.value),
     warning: null,
     error: null,
     busy: false,
@@ -132,16 +145,26 @@ export function openRenameDialog(ctx: ActionContext): void {
   ctx.rerender();
 }
 
-/** DLG-4 の「消してOPENにする」。確認なしで保存し、取り消しトーストを出す。 */
+/**
+ * DLG-4 の「消してOPENにする」。確認なしで保存し、取り消しトーストを出す。
+ * 以降のラウンドの同じ名前も OPEN になったときは、件数を通知欄に出す（すでに OPEN の枠では何も出さない）。
+ */
 export async function openSlot(ctx: ActionContext): Promise<void> {
-  const { dialogContext } = ctx.ui;
+  const { dialog, dialogContext } = ctx.ui;
   const snapshot = requireSnapshot(ctx);
   if (dialogContext?.kind !== 'slot' || snapshot === null) {
     return;
   }
   const { ref } = dialogContext;
+  const openedName = dialog?.kind === 'DLG-4' ? dialog.currentName : null;
   closeDialog(ctx);
-  await withBusy(ctx, ref, () => ctx.services.editService.openSlot(snapshot, ref));
+  const onUndoSkipped = (): void => {
+    ctx.ui.undoSkipped = true;
+  };
+  const result = await withBusy(ctx, ref, () => ctx.services.editService.openSlot(snapshot, ref, onUndoSkipped));
+  if (result.ok && result.value.openedSlotCount > 0 && openedName !== null) {
+    ctx.notify({ text: `R${ref.round.value}以降の${openedName}の枠を${result.value.openedSlotCount}件OPENにしました`, kind: 'ok' });
+  }
 }
 
 /** DLG-5（名前変更）の保存。 */
@@ -160,7 +183,7 @@ export async function renameSlot(ctx: ActionContext): Promise<void> {
   closeDialog(ctx);
   const [warning] = result.value.warnings;
   if (warning !== undefined) {
-    ctx.notify({ text: warning === 'NOT_IN_ROSTER' ? NOT_IN_ROSTER_TEXT : DUPLICATE_TEXT, kind: 'info' });
+    ctx.notify({ text: EDIT_WARNING_TEXT[warning], kind: 'info' });
   }
 }
 
@@ -295,6 +318,7 @@ export async function reviewEvent(ctx: ActionContext, element: HTMLElement): Pro
 export async function undoLast(ctx: ActionContext): Promise<void> {
   const { undo } = ctx.services;
   const label = undo.pending(ctx.now())?.label ?? null;
+  ctx.ui.undoSkipped = false;
   const result = await attempt(ctx, () => undo.undoLast(ctx.now()));
   if (!result.ok) {
     ctx.rerender();
@@ -306,7 +330,12 @@ export async function undoLast(ctx: ActionContext): Promise<void> {
       ctx.ui.importState = 'undone';
       ctx.ui.importPreview = null;
     }
-    ctx.notify({ text: label === UNDO_LABEL_IMPORT ? '元の試合表に戻しました' : '元に戻しました', kind: 'ok' });
+    if (ctx.ui.undoSkipped) {
+      ctx.notify({ text: UNDO_SKIPPED_TEXT, kind: 'info' });
+      ctx.ui.undoSkipped = false;
+    } else {
+      ctx.notify({ text: label === UNDO_LABEL_IMPORT ? '元の試合表に戻しました' : '元に戻しました', kind: 'ok' });
+    }
   } else if (result.value === 'Expired') {
     ctx.notify({ text: '元に戻せる時間が過ぎました', kind: 'info' });
   }

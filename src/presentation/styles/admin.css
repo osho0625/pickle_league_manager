@@ -89,13 +89,19 @@
 }
 .notice.ok {
   border-color: var(--ok);
+  background: var(--ok-surface);
   color: var(--ok);
 }
 .notice.error {
   border-color: var(--err);
+  background: var(--err-surface);
   color: var(--err);
 }
+.notice.error::before {
+  content: '✕ ';
+}
 .notice.info {
+  background: var(--info-surface);
   color: var(--info);
 }
 .card {
@@ -443,7 +449,7 @@ table.pv td {
   padding: 12px;
   border: 2px solid var(--info);
   border-radius: 12px;
-  background: #0c2a3a;
+  background: var(--info-surface);
 }
 .toast {
   position: fixed;
@@ -485,7 +491,7 @@ table.pv td {
   color: var(--text);
 }
 .sheet::backdrop {
-  background: rgb(0 0 0 / 70%);
+  background: rgb(17 24 39 / 55%);
 }
 .selected-name {
   margin: 0 0 12px;

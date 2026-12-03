@@ -5,11 +5,9 @@ import type { ValidationIssue } from '@/domain/common/validation-issue';
 import type { Event } from '@/domain/event/event';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import type { EventSummary } from '@/domain/event/event-summary';
-import { Roster } from '@/domain/event/roster';
 import { CourtInUseError } from '@/domain/errors/domain-errors';
 import type { EventId } from '@/domain/names/event-id';
 import { EventName } from '@/domain/names/event-name';
-import type { PlayerName } from '@/domain/names/player-name';
 import { TeamName } from '@/domain/names/team-name';
 import { TeamNames } from '@/domain/names/team-names';
 import type { EventRepository } from '@/domain/ports/event-repository';
@@ -29,17 +27,6 @@ export interface SettingsDraft {
   readonly courtCount: string;
 }
 
-/** 名簿画面の入力（チームごとの1行1名のテキスト行）。 */
-export interface RosterDraft {
-  readonly team1Lines: readonly string[];
-  readonly team2Lines: readonly string[];
-}
-
-/** 名簿保存の結果。保存後の名簿に無い、試合表上の名前（警告表示用）。 */
-export interface SaveRosterOutcome {
-  readonly missingFromRoster: readonly PlayerName[];
-}
-
 /** 時刻プレビューの結果。入力が不正なら欄ごとの指摘。 */
 export type SchedulePreview = { readonly times: readonly string[] } | { readonly issues: readonly ValidationIssue[] };
 
@@ -54,7 +41,7 @@ function withField(issue: ValidationIssue, field: string): ValidationIssue {
   return { ...issue, field };
 }
 
-/** イベント作成・現在イベント選択・設定/名簿保存・一覧・過去イベント閲覧（UC-023〜027）。書き込みは1操作=1RPC。 */
+/** イベント作成・現在イベント選択・設定保存・一覧・過去イベント閲覧（UC-023〜027）。書き込みは1操作=1RPC。 */
 export class EventAdminService {
   /**
    * @param eventRepository イベントの読み取り
@@ -128,25 +115,6 @@ export class EventAdminService {
     const updated = this.changeEvent(snapshot, name.value, TeamNames.of(team1.value, team2.value), settings.value);
     await this.executor.run((pin) => this.gateway.updateEventSettings(pin, updated));
     this.logger.info('イベントの設定を保存しました');
-  }
-
-  /**
-   * 名簿（1行1名）を検証して保存する。保存後の名簿に無い試合表の名前は `missingFromRoster` で返す（警告表示用。保存は成功する。UC-024 AF-1）。
-   * @param snapshot 編集対象イベントの現在のスナップショット
-   * @param draft 名簿画面の入力
-   * @throws {AdminOperationError} 名前の不正・重複・人数超過（Validation）、保存失敗
-   */
-  async saveRoster(snapshot: EventSnapshot, draft: RosterDraft): Promise<SaveRosterOutcome> {
-    const parsed = Roster.parse(draft.team1Lines, draft.team2Lines);
-    if (!parsed.ok) {
-      throw new AdminOperationError('Validation', { issues: parsed.error, code: 'VALIDATION' });
-    }
-    const roster = parsed.value;
-    const eventId = snapshot.event.id;
-    await this.executor.run((pin) => this.gateway.replaceRoster(pin, eventId, roster));
-    const missingFromRoster = snapshot.matchTable?.namesNotIn(roster) ?? [];
-    this.logger.info(`名簿を保存しました（試合表にあって名簿にない名前${missingFromRoster.length}件）`);
-    return { missingFromRoster };
   }
 
   /**

@@ -1,117 +1,85 @@
-import type { Result } from '@/domain/common/result';
 import type { ValidationIssue } from '@/domain/common/validation-issue';
+import type { AbsentEntry } from '@/domain/event/absent-entry';
 import { DomainValidationError } from '@/domain/errors/domain-errors';
-import { PlayerName } from '@/domain/names/player-name';
+import type { PlayerName } from '@/domain/names/player-name';
+import type { RoundNumber } from '@/domain/schedule/round-number';
 
-const MAX_PLAYERS_PER_TEAM = 50;
+const MAX_MEMBERS = 100;
 
-/** 名簿の1行（チーム・元の行番号・名前）。 */
-interface RosterEntry {
-  readonly team: 1 | 2;
-  readonly line: number;
-  readonly name: PlayerName;
-}
-
-/** 名簿全体（チームをまたいで）の重複と、1チーム50名の上限を検出する。 */
-function findIssues(entries: readonly RosterEntry[]): ValidationIssue[] {
+/** 名前の重複（正規化後の値の一致）を、後から現れたものについて検出する。 */
+function findDuplicateIssues(field: 'members' | 'absent', names: readonly PlayerName[]): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const seen = new Set<string>();
-  const countOfTeam = { 1: 0, 2: 0 };
-  for (const entry of entries) {
-    const field = `team${entry.team}`;
-    countOfTeam[entry.team] += 1;
-    if (countOfTeam[entry.team] === MAX_PLAYERS_PER_TEAM + 1) {
-      issues.push({ field, code: 'TOO_LONG', params: { max: MAX_PLAYERS_PER_TEAM, line: entry.line } });
+  for (const name of names) {
+    if (seen.has(name.key)) {
+      issues.push({ field, code: 'DUPLICATE', params: { name: name.value } });
     }
-    if (seen.has(entry.name.key)) {
-      issues.push({ field, code: 'DUPLICATE', params: { line: entry.line, name: entry.name.value } });
-    }
-    seen.add(entry.name.key);
+    seen.add(name.key);
   }
   return issues;
 }
 
-/** 名簿（2チーム分）。名前は名簿全体で一意、1チーム50名まで。 */
+/** 名簿の不変条件（一意・100名以内・欠席者は名簿の一員で重複なし）の違反を集める。 */
+function findIssues(members: readonly PlayerName[], absent: readonly AbsentEntry[]): ValidationIssue[] {
+  const issues = findDuplicateIssues('members', members);
+  if (members.length > MAX_MEMBERS) {
+    issues.push({ field: 'members', code: 'TOO_LONG', params: { max: MAX_MEMBERS } });
+  }
+  issues.push(...findDuplicateIssues('absent', absent.map((entry) => entry.name)));
+  for (const entry of absent) {
+    if (!members.some((member) => member.equals(entry.name))) {
+      issues.push({ field: 'absent', code: 'INVALID_FORMAT', params: { name: entry.name.value } });
+    }
+  }
+  return issues;
+}
+
+/** 名簿（チームの区別がない1つの一覧）と、欠席者（名前と開始ラウンド）。名前は一意、全体で100名まで。 */
 export class Roster {
+  /** 名簿の人数の上限。 */
+  static readonly MAX_MEMBERS = MAX_MEMBERS;
+
   /** 空の名簿（未登録として扱う）。 */
   static readonly EMPTY = new Roster([], []);
 
   private constructor(
-    readonly team1: readonly PlayerName[],
-    readonly team2: readonly PlayerName[],
+    /** 名簿の全員（保存順。欠席者を含む）。 */
+    readonly members: readonly PlayerName[],
+    /** 欠席者（名簿の順に整列）。 */
+    readonly absent: readonly AbsentEntry[],
   ) {}
 
   /**
-   * 1行1名のテキスト行から名簿を作る。空行は無視し、各行を PlayerName として検証する。
-   * @param team1Lines チーム1の各行
-   * @param team2Lines チーム2の各行
-   * @returns 成功なら Roster、失敗なら全指摘（行番号は1始まりで `params.line` に入る）
+   * 検証済みの名前の並びから生成する。欠席者は名簿の順に整列して保持する。
+   * @param members 名簿の全員（保存順）
+   * @param absent 欠席者（省略時は欠席者なし）
+   * @throws {DomainValidationError} 名前の重複、101名以上、欠席者が名簿に無い・重複のとき
    */
-  static parse(team1Lines: readonly string[], team2Lines: readonly string[]): Result<Roster, ValidationIssue[]> {
-    const issues: ValidationIssue[] = [];
-    const entries: RosterEntry[] = [];
-    const collect = (team: 1 | 2, lines: readonly string[]): void => {
-      lines.forEach((text, lineIndex) => {
-        if (text.trim() === '') {
-          return;
-        }
-        const line = lineIndex + 1;
-        const parsed = PlayerName.parse(text);
-        if (parsed.ok) {
-          entries.push({ team, line, name: parsed.value });
-        } else {
-          issues.push({ ...parsed.error, field: `team${team}`, params: { ...parsed.error.params, line } });
-        }
-      });
-    };
-    collect(1, team1Lines);
-    collect(2, team2Lines);
-    issues.push(...findIssues(entries));
-    if (issues.length > 0) {
-      return { ok: false, error: issues };
-    }
-    return { ok: true, value: Roster.fromEntries(entries) };
-  }
-
-  /**
-   * 検証済みの名前の並びから生成する。
-   * @throws {DomainValidationError} 名前の重複、または1チーム50名超のとき
-   */
-  static of(team1: readonly PlayerName[], team2: readonly PlayerName[]): Roster {
-    const entries: RosterEntry[] = [
-      ...team1.map((name, index): RosterEntry => ({ team: 1, line: index + 1, name })),
-      ...team2.map((name, index): RosterEntry => ({ team: 2, line: index + 1, name })),
-    ];
-    const issues = findIssues(entries);
+  static of(members: readonly PlayerName[], absent: readonly AbsentEntry[] = []): Roster {
+    const issues = findIssues(members, absent);
     if (issues.length > 0) {
       throw new DomainValidationError(issues);
     }
-    return new Roster([...team1], [...team2]);
+    const order = (entry: AbsentEntry): number => members.findIndex((member) => member.equals(entry.name));
+    return new Roster([...members], [...absent].sort((a, b) => order(a) - order(b)));
   }
 
-  private static fromEntries(entries: readonly RosterEntry[]): Roster {
-    return new Roster(
-      entries.filter((entry) => entry.team === 1).map((entry) => entry.name),
-      entries.filter((entry) => entry.team === 2).map((entry) => entry.name),
-    );
+  /**
+   * 保存済みの旧形（チーム別）を、チーム1の後ろにチーム2をつなげた1つの一覧にして生成する。チームの区別は捨てる。
+   * @throws {DomainValidationError} `Roster.of` と同じ条件
+   */
+  static fromStoredTeams(team1: readonly PlayerName[], team2: readonly PlayerName[], absent: readonly AbsentEntry[] = []): Roster {
+    return Roster.of([...team1, ...team2], absent);
   }
 
-  /** 全員の名前（チーム1→チーム2の順）。 */
+  /** 全員の名前（保存順。欠席者を含む）。 */
   allNames(): PlayerName[] {
-    return [...this.team1, ...this.team2];
+    return [...this.members];
   }
 
   /** 名簿に含まれるか。 */
   contains(name: PlayerName): boolean {
-    return this.teamOf(name) !== null;
-  }
-
-  /** 所属チーム。名簿に無ければ null。 */
-  teamOf(name: PlayerName): 1 | 2 | null {
-    if (this.team1.some((member) => member.equals(name))) {
-      return 1;
-    }
-    return this.team2.some((member) => member.equals(name)) ? 2 : null;
+    return this.members.some((member) => member.equals(name));
   }
 
   /** 名簿が空か。 */
@@ -119,8 +87,23 @@ export class Roster {
     return this.size() === 0;
   }
 
-  /** 名簿の人数。 */
+  /** 名簿の人数（欠席者を含む）。 */
   size(): number {
-    return this.team1.length + this.team2.length;
+    return this.members.length;
+  }
+
+  /** 指定のラウンドで欠席していない人（名簿順）。休憩者・割当候補の元になる。 */
+  activeAt(round: RoundNumber): PlayerName[] {
+    return this.members.filter((name) => !this.isAbsentAt(name, round));
+  }
+
+  /** 指定のラウンドで欠席か。名簿に無い名前は偽。 */
+  isAbsentAt(name: PlayerName, round: RoundNumber): boolean {
+    return this.absent.some((entry) => entry.name.equals(name) && entry.isAbsentAt(round));
+  }
+
+  /** 欠席の開始ラウンド。欠席でなければ null。 */
+  absentFromRoundOf(name: PlayerName): RoundNumber | null {
+    return this.absent.find((entry) => entry.name.equals(name))?.fromRound ?? null;
   }
 }

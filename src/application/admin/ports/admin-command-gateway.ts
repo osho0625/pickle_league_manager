@@ -7,6 +7,7 @@ import type { EventId } from '@/domain/names/event-id';
 import type { EventName } from '@/domain/names/event-name';
 import type { PlayerName } from '@/domain/names/player-name';
 import type { CurrentRound } from '@/domain/schedule/current-round';
+import type { RoundNumber } from '@/domain/schedule/round-number';
 
 /** ゲートウェイが返す失敗コード（RPCの戻りコード・通信失敗の分類。infra-interface-design.md 1.3）。 */
 export type GatewayErrorCode =
@@ -39,11 +40,30 @@ export interface GatewayFailure {
 /** ゲートウェイの戻り値。例外を送出せず、成功も失敗もこの型で返す。 */
 export type GatewayResult<T> = { readonly ok: true; readonly value: T } | GatewayFailure;
 
-/** 試合表置換の結果。 */
-export interface ReplaceMatchTableOutcome {
+/** 試合表の取込（試合表と名簿の置換）の結果。 */
+export interface ImportMatchTableOutcome {
   readonly roundCount: number;
   /** 置換により現在ラウンドが新しいラウンド数を超えたため、未開始へ戻した。 */
   readonly currentRoundReset: boolean;
+  /** 取込後の名簿の人数。 */
+  readonly rosterCount: number;
+}
+
+/** OPEN 化（起点ラウンド以降の同名の枠）の結果。変更なしのとき `name` は null、`slots` は空。 */
+export interface OpenFromRoundOutcome {
+  readonly name: PlayerName | null;
+  /** OPEN にした枠。 */
+  readonly slots: readonly SlotRef[];
+  /** OPEN 化の前の欠席の開始ラウンド。欠席でなければ null。 */
+  readonly previousAbsentFromRound: RoundNumber | null;
+}
+
+/** OPEN 化の取り消しの結果。 */
+export interface RestoreOpenSlotsOutcome {
+  /** 名前を戻した枠の数。 */
+  readonly restoredCount: number;
+  /** すでに別の名前に変わっていたため戻さなかった枠の数。 */
+  readonly skippedCount: number;
 }
 
 /**
@@ -64,20 +84,31 @@ export interface AdminCommandGateway {
   /** `event` の名前・チーム名・設定を保存する（検証済みの値を渡す）。 */
   updateEventSettings(pin: string, event: Event): Promise<GatewayResult<void>>;
 
-  /** 名簿を置き換える。 */
-  replaceRoster(pin: string, eventId: EventId, roster: Roster): Promise<GatewayResult<void>>;
-
   /** 現在ラウンドを設定する（未開始は 0）。 */
   setCurrentRound(pin: string, eventId: EventId, round: CurrentRound): Promise<GatewayResult<void>>;
 
-  /** 試合表を置き換える（原子的・冪等）。 */
-  replaceMatchTable(pin: string, eventId: EventId, table: MatchTable): Promise<GatewayResult<ReplaceMatchTableOutcome>>;
+  /**
+   * 試合表を取り込む（原子的・冪等）。`roster` が null なら試合表の出場者から名簿を作り、指定があればその名簿・欠席者で復元する。
+   */
+  importMatchTable(pin: string, eventId: EventId, table: MatchTable, roster: Roster | null): Promise<GatewayResult<ImportMatchTableOutcome>>;
 
   /** 枠の名前を変更する。 */
   renameSlot(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>>;
 
-  /** 枠をOPENにする。 */
-  openSlot(pin: string, eventId: EventId, ref: SlotRef): Promise<GatewayResult<void>>;
+  /**
+   * 起点の枠の名前を、そのラウンド以降のすべての同名の枠でOPENにし、欠席者を記録する。
+   * 起点がすでにOPENなら変更なしで成功する。
+   */
+  openSlotFromRound(pin: string, eventId: EventId, ref: SlotRef): Promise<GatewayResult<OpenFromRoundOutcome>>;
+
+  /** `openSlotFromRound` の結果を元に戻す。すでに別の名前に変わっていた枠は戻さず、件数に数える。 */
+  restoreOpenSlots(
+    pin: string,
+    eventId: EventId,
+    name: PlayerName,
+    slots: readonly SlotRef[],
+    previousAbsentFromRound: RoundNumber | null,
+  ): Promise<GatewayResult<RestoreOpenSlotsOutcome>>;
 
   /** OPEN枠に休憩者を割り当てる。 */
   assignRestPlayer(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>>;

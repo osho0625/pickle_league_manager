@@ -27,9 +27,9 @@ export class EventSnapshot {
     return RoundSchedule.of(this.event.settings);
   }
 
-  /** そのラウンドの休憩者。試合表が無ければ名簿の全員。 */
+  /** そのラウンドの休憩者（欠席者を除く）。試合表が無ければ、そのラウンドで欠席でない名簿の全員。 */
   restPlayersOf(round: RoundNumber): PlayerName[] {
     const roster = this.event.roster;
-    return this.matchTable === null ? roster.allNames() : this.matchTable.restPlayersOf(round, roster);
+    return this.matchTable === null ? roster.activeAt(round) : this.matchTable.restPlayersOf(round, roster);
   }
 }

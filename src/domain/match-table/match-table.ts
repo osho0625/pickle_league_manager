@@ -97,10 +97,10 @@ export class MatchTable {
     return uniqueNames(this.matchesOf(round).flatMap((match) => match.participants()));
   }
 
-  /** 休憩者＝名簿の全員−そのラウンドの出場者（名簿順）。保存しない算出値。 */
+  /** 休憩者＝そのラウンドで欠席でない名簿の全員−そのラウンドの出場者（名簿順）。保存しない算出値。 */
   restPlayersOf(round: RoundNumber, roster: Roster): PlayerName[] {
     const playing = this.participantsOf(round);
-    return roster.allNames().filter((name) => !playing.some((player) => player.equals(name)));
+    return roster.activeAt(round).filter((name) => !playing.some((player) => player.equals(name)));
   }
 
   /** 試合表のいずれかの枠に名前があるか。 */
@@ -136,7 +136,7 @@ export class MatchTable {
    * OPEN枠に休憩者を割り当てる。割当後はそのラウンドの出場者として扱われる。
    * @throws {SlotNotFoundError} 該当する枠が無いとき
    * @throws {SlotNotOpenError} 枠がOPENでないとき
-   * @throws {NotRestPlayerError} 名前がそのラウンドの休憩者でないとき
+   * @throws {NotRestPlayerError} 名前がそのラウンドの休憩者でないとき（そのラウンドで欠席の人を含む）
    */
   assignRestPlayer(ref: SlotRef, name: PlayerName, roster: Roster): MatchTable {
     if (!this.slotAt(ref).isOpen()) {
@@ -146,15 +146,6 @@ export class MatchTable {
       throw new NotRestPlayerError(ref, name);
     }
     return this.replaceSlot(ref, Slot.named(name));
-  }
-
-  /** 試合表に登場するが名簿に無い名前（登場順・重複除去）。名簿が空なら空配列。 */
-  namesNotIn(roster: Roster): PlayerName[] {
-    if (roster.isEmpty()) {
-      return [];
-    }
-    const appearing = uniqueNames(this.matches.flatMap((match) => match.participants()));
-    return appearing.filter((name) => !roster.contains(name));
   }
 
   private findMatch(ref: SlotRef): Match {
