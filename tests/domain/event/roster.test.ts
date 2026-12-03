@@ -1,116 +1,138 @@
 import { describe, expect, it } from 'vitest';
+import { AbsentEntry } from '@/domain/event/absent-entry';
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import { Roster } from '@/domain/event/roster';
 import { PlayerName } from '@/domain/names/player-name';
-import { buildRoster, name } from '../../support/domain-builders';
+import { RoundNumber } from '@/domain/schedule/round-number';
 
-function fail(result: ReturnType<typeof Roster.parse>) {
-  if (result.ok) {
-    throw new Error('成功してしまいました');
+const names = (...texts: string[]): PlayerName[] => texts.map((text) => PlayerName.of(text));
+const round = (n: number): RoundNumber => RoundNumber.of(n);
+const absent = (text: string, from: number): AbsentEntry => AbsentEntry.of(PlayerName.of(text), round(from));
+const numbered = (count: number): PlayerName[] => Array.from({ length: count }, (_, i) => PlayerName.of(`選手${i}`));
+
+function issuesOf(action: () => unknown) {
+  try {
+    action();
+  } catch (error) {
+    if (error instanceof DomainValidationError) {
+      return error.issues;
+    }
+    throw error;
   }
-  return result.error;
+  throw new Error('例外が発生しませんでした');
 }
 
-describe('Roster.parse', () => {
-  it('parse_withNamesInBothTeams_keepsOrderPerTeam', () => {
-    const result = Roster.parse(['山田', '佐藤'], ['田中']);
-    expect(result.ok && result.value.team1.map((n) => n.value)).toEqual(['山田', '佐藤']);
-    expect(result.ok && result.value.team2.map((n) => n.value)).toEqual(['田中']);
+describe('Roster.of', () => {
+  it('of_withUniqueNames_keepsMembersInGivenOrder', () => {
+    const roster = Roster.of(names('山田', '佐藤', '田中'));
+    expect(roster.members.map((n) => n.value)).toEqual(['山田', '佐藤', '田中']);
+    expect(roster.absent).toEqual([]);
   });
 
-  it('parse_withBlankLines_ignoresThem', () => {
-    const result = Roster.parse(['山田', '', '  ', '佐藤'], ['', '田中']);
-    expect(result.ok && result.value.size()).toBe(3);
+  it('of_withNoMembers_returnsEmptyRoster', () => {
+    expect(Roster.of([]).isEmpty()).toBe(true);
   });
 
-  it('parse_withNormalizableNames_storesNormalizedValues', () => {
-    const result = Roster.parse(['　Ｔａｒｏ　'], []);
-    expect(result.ok && result.value.team1[0]?.value).toBe('Taro');
+  it('of_withSingleMember_succeeds', () => {
+    expect(Roster.of(names('山田')).size()).toBe(1);
   });
 
-  it('parse_withEmptyInputs_returnsEmptyRoster', () => {
-    const result = Roster.parse([], ['', ' ']);
-    expect(result.ok && result.value.isEmpty()).toBe(true);
+  it('of_withOneHundredMembers_succeeds', () => {
+    expect(Roster.of(numbered(100)).size()).toBe(100);
   });
 
-  it('parse_withDuplicateInSameTeam_returnsDuplicateIssueWithLineNumber', () => {
-    expect(fail(Roster.parse(['山田', '佐藤', '山田'], []))).toEqual([
-      { field: 'team1', code: 'DUPLICATE', params: { line: 3, name: '山田' } },
+  it('of_withOneHundredAndOneMembers_throwsTooLargeIssue', () => {
+    expect(issuesOf(() => Roster.of(numbered(101)))).toEqual([{ field: 'members', code: 'TOO_LONG', params: { max: 100 } }]);
+  });
+
+  it('of_withDuplicateMembers_throwsDuplicateIssueWithName', () => {
+    expect(issuesOf(() => Roster.of(names('山田', '佐藤', '山田')))).toEqual([
+      { field: 'members', code: 'DUPLICATE', params: { name: '山田' } },
     ]);
   });
 
-  it('parse_withDuplicateAcrossTeams_returnsDuplicateIssueOnLaterTeam', () => {
-    expect(fail(Roster.parse(['山田'], ['佐藤', 'ヤマダ', '山田']))).toEqual([
-      { field: 'team2', code: 'DUPLICATE', params: { line: 3, name: '山田' } },
+  it('of_withNormalizedDuplicate_detectsDuplicate', () => {
+    expect(issuesOf(() => Roster.of(names('ＡＢ', 'AB'))).map((issue) => issue.code)).toEqual(['DUPLICATE']);
+  });
+
+  it('of_withAbsentNotInMembers_throwsInvalidFormatIssue', () => {
+    expect(issuesOf(() => Roster.of(names('山田'), [absent('佐藤', 2)]))).toEqual([
+      { field: 'absent', code: 'INVALID_FORMAT', params: { name: '佐藤' } },
     ]);
   });
 
-  it('parse_withNormalizedDuplicate_detectsDuplicate', () => {
-    expect(fail(Roster.parse(['ＡＢ'], ['AB'])).map((issue) => issue.code)).toEqual(['DUPLICATE']);
-  });
-
-  it('parse_withInvalidName_returnsPlayerNameIssueWithTeamAndLine', () => {
-    expect(fail(Roster.parse(['山田', '佐藤・鈴木'], ['OPEN']))).toEqual([
-      { field: 'team1', code: 'INVALID_CHAR', params: { line: 2 } },
-      { field: 'team2', code: 'RESERVED_WORD', params: { line: 1 } },
+  it('of_withDuplicateAbsentName_throwsDuplicateIssue', () => {
+    expect(issuesOf(() => Roster.of(names('山田'), [absent('山田', 2), absent('山田', 3)]))).toEqual([
+      { field: 'absent', code: 'DUPLICATE', params: { name: '山田' } },
     ]);
   });
 
-  it('parse_withTooLongName_keepsTooLongParamsAndAddsLine', () => {
-    expect(fail(Roster.parse(['あ'.repeat(21)], []))).toEqual([
-      { field: 'team1', code: 'TOO_LONG', params: { max: 20, actual: 21, line: 1 } },
-    ]);
+  it('of_withSeveralProblems_returnsAllIssuesAtOnce', () => {
+    const issues = issuesOf(() => Roster.of([...names('山田', '山田'), ...numbered(100)], [absent('佐藤', 1)]));
+    expect(issues.map((issue) => `${issue.field}:${issue.code}`)).toEqual(['members:DUPLICATE', 'members:TOO_LONG', 'absent:INVALID_FORMAT']);
   });
 
-  it('parse_withFiftyPlayersInTeam_succeeds', () => {
-    const lines = Array.from({ length: 50 }, (_, i) => `選手${i}`);
-    expect(Roster.parse(lines, []).ok).toBe(true);
+  it('of_withAbsentGivenOutOfOrder_sortsAbsentByMemberOrder', () => {
+    const roster = Roster.of(names('山田', '佐藤', '田中'), [absent('田中', 4), absent('山田', 2)]);
+    expect(roster.absent.map((entry) => entry.name.value)).toEqual(['山田', '田中']);
   });
 
-  it('parse_withFiftyOnePlayersInTeam_returnsTooLongOnFiftyFirstLine', () => {
-    const lines = Array.from({ length: 51 }, (_, i) => `選手${i}`);
-    expect(fail(Roster.parse([], lines))).toEqual([{ field: 'team2', code: 'TOO_LONG', params: { max: 50, line: 51 } }]);
-  });
-
-  it('parse_withSeveralProblems_returnsAllIssuesAtOnce', () => {
-    const issues = fail(Roster.parse(['山田', '山田', 'a<b'], ['山田']));
-    expect(issues.map((issue) => `${issue.field}:${issue.code}`)).toEqual(['team1:INVALID_CHAR', 'team1:DUPLICATE', 'team2:DUPLICATE']);
+  it('of_withAbsentOmitted_hasNoAbsentEntries', () => {
+    expect(Roster.of(names('山田')).absent).toHaveLength(0);
   });
 });
 
-describe('Roster.of', () => {
-  it('of_withUniqueNames_keepsBothTeams', () => {
-    const roster = buildRoster(['山田'], ['田中', '伊藤']);
-    expect(roster.team1).toHaveLength(1);
-    expect(roster.team2).toHaveLength(2);
+describe('Roster.MAX_MEMBERS / EMPTY', () => {
+  it('maxMembers_always_is100', () => {
+    expect(Roster.MAX_MEMBERS).toBe(100);
   });
 
-  it('of_withDuplicateAcrossTeams_throwsDomainValidationError', () => {
-    expect(() => buildRoster(['山田'], ['山田'])).toThrow(DomainValidationError);
+  it('empty_always_hasNoMembersAndNoAbsent', () => {
+    expect(Roster.EMPTY.members).toEqual([]);
+    expect(Roster.EMPTY.absent).toEqual([]);
+    expect(Roster.EMPTY.isEmpty()).toBe(true);
+  });
+});
+
+describe('Roster.fromStoredTeams', () => {
+  it('fromStoredTeams_withTwoTeams_putsTeamTwoAfterTeamOne', () => {
+    const roster = Roster.fromStoredTeams(names('山田', '佐藤'), names('田中', '伊藤'));
+    expect(roster.members.map((n) => n.value)).toEqual(['山田', '佐藤', '田中', '伊藤']);
   });
 
-  it('of_withFiftyOnePlayers_throwsDomainValidationError', () => {
-    const names = Array.from({ length: 51 }, (_, i) => PlayerName.of(`選手${i}`));
-    expect(() => Roster.of(names, [])).toThrow(DomainValidationError);
+  it('fromStoredTeams_withSameNameInBothTeams_throwsDuplicateIssue', () => {
+    expect(issuesOf(() => Roster.fromStoredTeams(names('山田'), names('山田'))).map((issue) => issue.code)).toEqual(['DUPLICATE']);
+  });
+
+  it('fromStoredTeams_withEmptyTeams_returnsEmptyRoster', () => {
+    expect(Roster.fromStoredTeams([], []).isEmpty()).toBe(true);
+  });
+
+  it('fromStoredTeams_withAbsent_keepsAbsentEntries', () => {
+    const roster = Roster.fromStoredTeams(names('山田'), names('田中'), [absent('田中', 3)]);
+    expect(roster.absentFromRoundOf(PlayerName.of('田中'))?.value).toBe(3);
+  });
+
+  it('fromStoredTeams_withFiftyAndFiftyOne_throwsTooLargeIssue', () => {
+    const all = numbered(101);
+    expect(issuesOf(() => Roster.fromStoredTeams(all.slice(0, 50), all.slice(50))).map((issue) => issue.code)).toEqual(['TOO_LONG']);
   });
 });
 
 describe('Roster accessors', () => {
-  const roster = buildRoster(['山田', '佐藤'], ['田中']);
+  const roster = Roster.of(names('山田', '佐藤', '田中'), [absent('佐藤', 3)]);
 
-  it('allNames_withTwoTeams_returnsTeamOneThenTeamTwo', () => {
+  it('allNames_withAbsentMember_returnsEveryoneInStoredOrder', () => {
     expect(roster.allNames().map((n) => n.value)).toEqual(['山田', '佐藤', '田中']);
   });
 
   it('contains_withMemberAndNonMember_returnsTrueAndFalse', () => {
-    expect(roster.contains(name('田中'))).toBe(true);
-    expect(roster.contains(name('鈴木'))).toBe(false);
+    expect(roster.contains(PlayerName.of('田中'))).toBe(true);
+    expect(roster.contains(PlayerName.of('鈴木'))).toBe(false);
   });
 
-  it('teamOf_withMembersAndNonMember_returnsTeamNumberOrNull', () => {
-    expect(roster.teamOf(name('山田'))).toBe(1);
-    expect(roster.teamOf(name('田中'))).toBe(2);
-    expect(roster.teamOf(name('鈴木'))).toBeNull();
+  it('contains_withAbsentMember_returnsTrue', () => {
+    expect(roster.contains(PlayerName.of('佐藤'))).toBe(true);
   });
 
   it('isEmpty_withEmptyAndNonEmpty_returnsBooleans', () => {
@@ -118,8 +140,45 @@ describe('Roster accessors', () => {
     expect(roster.isEmpty()).toBe(false);
   });
 
-  it('size_withMembers_returnsTotalCount', () => {
+  it('size_withMembers_countsAbsentToo', () => {
     expect(roster.size()).toBe(3);
     expect(Roster.EMPTY.size()).toBe(0);
+  });
+});
+
+describe('Roster.activeAt / isAbsentAt / absentFromRoundOf', () => {
+  const roster = Roster.of(names('山田', '佐藤', '田中'), [absent('佐藤', 3)]);
+  const sato = PlayerName.of('佐藤');
+
+  it('isAbsentAt_withRoundBeforeStart_returnsFalse', () => {
+    expect(roster.isAbsentAt(sato, round(2))).toBe(false);
+  });
+
+  it('isAbsentAt_withStartRoundAndLater_returnsTrue', () => {
+    expect(roster.isAbsentAt(sato, round(3))).toBe(true);
+    expect(roster.isAbsentAt(sato, round(30))).toBe(true);
+  });
+
+  it('isAbsentAt_withPresentOrUnknownName_returnsFalse', () => {
+    expect(roster.isAbsentAt(PlayerName.of('山田'), round(30))).toBe(false);
+    expect(roster.isAbsentAt(PlayerName.of('鈴木'), round(30))).toBe(false);
+  });
+
+  it('activeAt_withRoundBeforeStart_includesAbsentMemberInRosterOrder', () => {
+    expect(roster.activeAt(round(2)).map((n) => n.value)).toEqual(['山田', '佐藤', '田中']);
+  });
+
+  it('activeAt_withStartRound_excludesAbsentMember', () => {
+    expect(roster.activeAt(round(3)).map((n) => n.value)).toEqual(['山田', '田中']);
+  });
+
+  it('activeAt_withNoAbsent_returnsAllMembers', () => {
+    expect(Roster.of(names('山田', '田中')).activeAt(round(30)).map((n) => n.value)).toEqual(['山田', '田中']);
+  });
+
+  it('absentFromRoundOf_withAbsentAndPresentAndUnknown_returnsRoundOrNull', () => {
+    expect(roster.absentFromRoundOf(sato)?.value).toBe(3);
+    expect(roster.absentFromRoundOf(PlayerName.of('山田'))).toBeNull();
+    expect(roster.absentFromRoundOf(PlayerName.of('鈴木'))).toBeNull();
   });
 });

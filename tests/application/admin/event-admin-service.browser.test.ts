@@ -122,34 +122,6 @@ describe('EventAdminService.saveSettings', () => {
   }, 30_000);
 });
 
-describe('EventAdminService.saveRoster', () => {
-  it('saveRoster_duplicateNameAcrossTeams_throwsValidationWithoutRpc', async () => {
-    const kit = createServiceKit('test/event-admin');
-    const error = await errorOf(newService(kit).saveRoster(buildSnapshot(), { team1Lines: ['山田', '佐藤'], team2Lines: ['田中', '山田'] }));
-    expect(error.kind).toBe('Validation');
-    expect(error.issues?.[0]).toMatchObject({ field: 'team2', code: 'DUPLICATE' });
-    expect(kit.sink.includes('[ERROR]')).toBe(false);
-  });
-
-  it('saveRoster_invalidNameLine_reportsLineNumber', async () => {
-    const kit = createServiceKit('test/event-admin');
-    const error = await errorOf(newService(kit).saveRoster(buildSnapshot(), { team1Lines: ['山田', 'OPEN'], team2Lines: [] }));
-    expect(error.issues?.[0]).toMatchObject({ field: 'team1', code: 'RESERVED_WORD', params: { line: 2 } });
-  });
-
-  it('saveRoster_validRoster_reachesGatewayAndFailsWithCommunication', async () => {
-    const kit = createServiceKit('test/event-admin');
-    const error = await errorOf(newService(kit).saveRoster(buildSnapshot(), { team1Lines: ['山田', '', '佐藤'], team2Lines: ['田中'] }));
-    expect(error.kind).toBe('Communication');
-  }, 30_000);
-
-  it('saveRoster_whenLoggedOut_throwsNotLoggedIn', async () => {
-    const kit = createServiceKit('test/event-admin', false);
-    const error = await errorOf(newService(kit).saveRoster(buildSnapshot(), { team1Lines: ['山田'], team2Lines: ['田中'] }));
-    expect(error.kind).toBe('NotLoggedIn');
-  });
-});
-
 describe('EventAdminService.previewSchedule', () => {
   it('previewSchedule_defaultSettingsAndShortTable_returnsAtLeastThreeRounds', () => {
     const kit = createServiceKit('test/event-admin');

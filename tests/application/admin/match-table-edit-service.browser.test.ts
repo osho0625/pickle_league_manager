@@ -81,7 +81,7 @@ describe('MatchTableEditService.openSlot', () => {
   it('openSlot_alreadyOpenSlot_doesNothingWithoutRpcAndWithoutUndo', async () => {
     const kit = createServiceKit('test/edit-service');
     const outcome = await newService(kit).openSlot(buildSnapshot(), ref(2, 'B', 3));
-    expect(outcome).toEqual({ warnings: [], undoAvailable: false });
+    expect(outcome).toEqual({ warnings: [], undoAvailable: false, openedSlotCount: 0 });
     expect(rpcWasAttempted(kit)).toBe(false);
     expect(kit.undo.pending(NOW)).toBeNull();
   });
@@ -153,13 +153,24 @@ describe('MatchTableEditService.restPlayersOf', () => {
 
   it('restPlayersOf_everyoneIsPlaying_returnsEmptyArray', () => {
     const kit = createServiceKit('test/edit-service');
-    const roster = buildRoster(['山田', '佐藤', '鈴木', '高橋'], ['田中', '伊藤', '渡辺', '中村']);
+    const roster = buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村']);
     expect(newService(kit).restPlayersOf(buildSnapshot({ roster }), RoundNumber.of(1))).toEqual([]);
   });
 
   it('restPlayersOf_withoutMatchTable_returnsWholeRoster', () => {
     const kit = createServiceKit('test/edit-service');
     expect(newService(kit).restPlayersOf(buildSnapshot({ specs: null }), RoundNumber.of(1))).toHaveLength(9);
+  });
+
+  it.each([
+    [1, ['中村', '小林']],
+    [2, ['佐藤', '高橋', '伊藤', '中村']],
+    [3, ['鈴木', '高橋', '田中', '渡辺']],
+  ])('restPlayersOf_absentFromRound2_round%d_excludesAbsentPlayerFromThatRound', (round, expected) => {
+    const kit = createServiceKit('test/edit-service');
+    const roster = buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'], [['小林', 2]]);
+    const snapshot = buildSnapshot({ roster, specs: [[1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']], [1, 'B', ['田中', '伊藤'], ['渡辺', 'OPEN']], [2, 'A', ['山田', '鈴木'], ['田中', '渡辺']], [3, 'A', ['山田', '伊藤'], ['佐藤', '中村']]] });
+    expect(newService(kit).restPlayersOf(snapshot, RoundNumber.of(round)).map((player) => player.value)).toEqual(expected);
   });
 
   it('restPlayersOf_emptyRosterAndNoTable_returnsEmptyArray', () => {

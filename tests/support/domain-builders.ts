@@ -1,3 +1,4 @@
+import { AbsentEntry } from '@/domain/event/absent-entry';
 import { Event, type EventProps } from '@/domain/event/event';
 import { EventSnapshot } from '@/domain/event/event-snapshot';
 import { Roster } from '@/domain/event/roster';
@@ -36,11 +37,11 @@ export const SAMPLE_SPECS: readonly MatchSpec[] = [
   [3, 'B', ['鈴木', '田中'], ['高橋', '渡辺']],
 ];
 
-/** 標準の名簿。小林は試合表に登場しない。 */
-export const SAMPLE_ROSTER_LINES: readonly [readonly string[], readonly string[]] = [
-  ['山田', '佐藤', '鈴木', '高橋'],
-  ['田中', '伊藤', '渡辺', '中村', '小林'],
-];
+/** 標準の名簿（保存順）。小林は試合表に登場しない。 */
+export const SAMPLE_ROSTER_NAMES: readonly string[] = ['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'];
+
+/** 欠席者の指定: [名前, 欠席が始まるラウンド]。 */
+export type AbsentSpec = readonly [name: string, fromRound: number];
 
 export function name(raw: string): PlayerName {
   return PlayerName.of(raw);
@@ -50,12 +51,16 @@ export function slotOf(text: string): Slot {
   return PlayerName.isOpenToken(text) ? Slot.open() : Slot.named(PlayerName.of(text));
 }
 
-export function buildRoster(team1: readonly string[], team2: readonly string[]): Roster {
-  return Roster.of(team1.map((raw) => PlayerName.of(raw)), team2.map((raw) => PlayerName.of(raw)));
+/** 名簿（1つの一覧）と欠席者（省略可）から `Roster` を組み立てる。 */
+export function buildRoster(members: readonly string[], absent: readonly AbsentSpec[] = []): Roster {
+  return Roster.of(
+    members.map((raw) => PlayerName.of(raw)),
+    absent.map(([raw, fromRound]) => AbsentEntry.of(PlayerName.of(raw), RoundNumber.of(fromRound))),
+  );
 }
 
 export function sampleRoster(): Roster {
-  return buildRoster(SAMPLE_ROSTER_LINES[0], SAMPLE_ROSTER_LINES[1]);
+  return buildRoster(SAMPLE_ROSTER_NAMES);
 }
 
 export function buildMatch(spec: MatchSpec): Match {

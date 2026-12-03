@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
+import { EventSnapshot } from '@/domain/event/event-snapshot';
 import { Roster } from '@/domain/event/roster';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
-import { buildSnapshot, name } from '../../support/domain-builders';
+import { EventSettings } from '@/domain/schedule/event-settings';
+import { TimeOfDay } from '@/domain/schedule/time-of-day';
+import {
+  buildEvent,
+  buildMatchTable,
+  buildRoster,
+  buildSnapshot,
+  name,
+  SAMPLE_ROSTER_NAMES,
+  type AbsentSpec,
+  type MatchSpec,
+} from '../../support/domain-builders';
 
 const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
 
@@ -86,6 +98,22 @@ describe('ViewerHomeQuery.buildAll', () => {
     expect(view.hasMatchTable).toBe(false);
   });
 
+  it('buildAll_withDefaultSettings_returnsSettingsCourtCount', () => {
+    const snapshot = buildSnapshot({ currentRound: 1 });
+    expect(query.buildAll(snapshot).courtCount).toBe(snapshot.event.settings.courtCount);
+  });
+
+  it('buildAll_withSixCourtsSetting_returnsSixEvenIfOnlyTwoCourtsAreUsed', () => {
+    const event = buildEvent({ settings: EventSettings.of(TimeOfDay.of(19, 25), 8, 6) });
+    const view = query.buildAll(EventSnapshot.of(event, buildMatchTable()));
+    expect(view.courtCount).toBe(6);
+  });
+
+  it('buildAll_withoutMatchTable_returnsSettingsCourtCount', () => {
+    const event = buildEvent({ settings: EventSettings.of(TimeOfDay.of(19, 25), 8, 4) });
+    expect(query.buildAll(EventSnapshot.of(event, null)).courtCount).toBe(4);
+  });
+
   it('buildAll_whenNotStarted_marksNoRoundAsCurrent', () => {
     const view = query.buildAll(buildSnapshot({ currentRound: 0 }));
     expect(view.rounds.some((round) => round.isCurrent)).toBe(false);
@@ -94,33 +122,67 @@ describe('ViewerHomeQuery.buildAll', () => {
 });
 
 describe('ViewerHomeQuery.buildPicker', () => {
-  it('buildPicker_withRoster_returnsNamesGroupedByTeamInRosterOrder', () => {
+  it('buildPicker_withRoster_returnsOneListInRosterOrder', () => {
     const view = query.buildPicker(buildSnapshot(), null);
     expect(view.rosterEmpty).toBe(false);
-    expect(view.teams.map((team) => team.teamName)).toEqual(['赤', '白']);
-    expect(view.teams[0]?.names.map((entry) => entry.name.value)).toEqual(['山田', '佐藤', '鈴木', '高橋']);
-    expect(view.teams[1]?.names.map((entry) => entry.name.value)).toEqual(['田中', '伊藤', '渡辺', '中村', '小林']);
+    expect(view.names.map((entry) => entry.name.value)).toEqual(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林']);
+  });
+
+  it('buildPicker_withAbsentPlayer_stillListsTheAbsentPlayer', () => {
+    const roster = buildRoster(['山田', '佐藤', '小林'], [['小林', 2]]);
+    const view = query.buildPicker(buildSnapshot({ roster }), null);
+    expect(view.names.map((entry) => entry.name.value)).toEqual(['山田', '佐藤', '小林']);
   });
 
   it('buildPicker_withSelectedName_marksOnlyThatNameSelected', () => {
     const view = query.buildPicker(buildSnapshot(), name('伊藤'));
-    const selectedNames = view.teams.flatMap((team) => team.names).filter((entry) => entry.isSelected);
-    expect(selectedNames.map((entry) => entry.name.value)).toEqual(['伊藤']);
+    expect(view.names.filter((entry) => entry.isSelected).map((entry) => entry.name.value)).toEqual(['伊藤']);
   });
 
   it('buildPicker_withoutSelection_marksNothingSelected', () => {
     const view = query.buildPicker(buildSnapshot(), null);
-    expect(view.teams.flatMap((team) => team.names).some((entry) => entry.isSelected)).toBe(false);
+    expect(view.names.some((entry) => entry.isSelected)).toBe(false);
   });
 
   it('buildPicker_withSelectedNameNotInRoster_marksNothingSelected', () => {
     const view = query.buildPicker(buildSnapshot(), name('存在しない人'));
-    expect(view.teams.flatMap((team) => team.names).some((entry) => entry.isSelected)).toBe(false);
+    expect(view.names.some((entry) => entry.isSelected)).toBe(false);
   });
 
-  it('buildPicker_withEmptyRoster_returnsRosterEmpty', () => {
+  it('buildPicker_withEmptyRoster_returnsRosterEmptyAndNoNames', () => {
     const view = query.buildPicker(buildSnapshot({ roster: Roster.EMPTY, specs: null }), null);
     expect(view.rosterEmpty).toBe(true);
-    expect(view.teams.every((team) => team.names.length === 0)).toBe(true);
+    expect(view.names).toEqual([]);
+  });
+});
+
+describe('ViewerHomeQuery.buildHome: 欠席者', () => {
+  const specs: readonly MatchSpec[] = [
+    [1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']],
+    [2, 'A', ['山田', '鈴木'], ['田中', '高橋']],
+    [3, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+    [4, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+  ];
+  const snapshotWith = (absent: readonly AbsentSpec[]): EventSnapshot =>
+    buildSnapshot({ specs, currentRound: 3, roster: buildRoster(SAMPLE_ROSTER_NAMES, absent) });
+
+  it('buildHome_withAbsentPlayerSelected_passesAbsentRoundsThroughInUpcoming', () => {
+    const view = query.buildHome(snapshotWith([['田中', 3]]), name('田中'));
+    expect(view.selection.kind).toBe('Selected');
+    if (view.selection.kind === 'Selected') {
+      expect(view.selection.result.status).toBe('Finished');
+      expect(view.selection.result.upcoming.map((entry) => `${entry.round.value}:${entry.kind}`)).toEqual(['3:Absent', '4:Absent']);
+    }
+  });
+
+  it('buildHome_withAbsentPlayerSelected_returnsSameResultAsFinder', () => {
+    const snapshot = snapshotWith([['田中', 3]]);
+    const view = query.buildHome(snapshot, name('田中'));
+    expect(view.selection.kind === 'Selected' && view.selection.result).toEqual(new NextMatchFinder().find(snapshot, name('田中')));
+  });
+
+  it('buildHome_withoutAbsentRecord_returnsRestRounds', () => {
+    const view = query.buildHome(snapshotWith([]), name('田中'));
+    expect(view.selection.kind === 'Selected' && view.selection.result.upcoming.map((entry) => entry.kind)).toEqual(['Rest', 'Rest']);
   });
 });

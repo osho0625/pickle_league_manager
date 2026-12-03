@@ -71,7 +71,7 @@ describe('renderEdit: コートカードと枠', () => {
     expect(open[0]?.textContent).toBe('OPEN ＋割当');
     expect(open[0]?.dataset['action']).toBe('assign-slot');
     expect([open[0]?.dataset['court'], open[0]?.dataset['position']]).toEqual(['B', '3']);
-    expect(getComputedStyle(open[0] as HTMLElement).borderTopColor).toBe('rgb(255, 176, 32)');
+    expect(getComputedStyle(open[0] as HTMLElement).borderTopColor).toBe('rgb(138, 75, 0)');
   });
 
   it('renderEdit_slotButtons_haveAccessibleLabelsAndTapSize', () => {

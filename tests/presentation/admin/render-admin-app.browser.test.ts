@@ -7,7 +7,6 @@ import { renderAdminApp, renderAdminConfigError, renderUndoToast, type AdminRend
 import { createAdminUiState } from '@/presentation/admin/ui-state';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { settingsValuesOf } from '@/presentation/admin/settings-form';
-import { newSettingsState } from '@/presentation/admin/handler-forms';
 import type { AdminRoute } from '@/presentation/admin/routing';
 import { buildSnapshot, EVENT_ID } from '../../support/domain-builders';
 import { createServiceKit, disposeServiceKits } from '../../support/admin-service-kit';
@@ -98,24 +97,24 @@ describe('renderAdminApp: ヘッダー・ステータス行・タブバー', () 
     expect(link.textContent).toBe('交流戦 ▼');
     expect(link.getAttribute('href')).toBe('#/events');
     expect(pick(root, '[data-action="logout"]').textContent).toBe('ログアウト');
-    expect(pick(root, '.status-row').textContent).toBe('今ここ: R2 19:33 ・ 試合表更新 19:05');
+    expect(pick(root, '.status-row').textContent).toBe('現在ラウンド: R2 19:33 ・ 試合表更新 19:05');
     expect(pick(root, '.status-row').getAttribute('role')).toBe('status');
   });
 
   it('renderAdminApp_notStarted_showsNotStartedInStatusRow', () => {
     const root = draw({ workspace: workspaceOf({ snapshot: buildSnapshot({ currentRound: 0 }) }) });
-    expect(pick(root, '.status-row').textContent).toContain('今ここ: 未開始');
+    expect(pick(root, '.status-row').textContent).toContain('現在ラウンド: 未開始');
   });
 
   it('renderAdminApp_withoutMatchTable_saysNoTableInStatusRow', () => {
     const root = draw({ workspace: workspaceOf({ snapshot: buildSnapshot({ specs: null }) }) });
-    expect(pick(root, '.status-row').textContent).toBe('今ここ: 未開始 ・ 試合表なし');
+    expect(pick(root, '.status-row').textContent).toBe('現在ラウンド: 未開始 ・ 試合表なし');
   });
 
   it('renderAdminApp_noSnapshot_showsPlaceholderEventName', () => {
     const root = draw({ workspace: workspaceOf({ snapshot: null, status: 'Loading' }) });
     expect(pick(root, 'header a.event-button').textContent).toBe('イベント未選択 ▼');
-    expect(pick(root, '.status-row').textContent).toBe('今ここ: --');
+    expect(pick(root, '.status-row').textContent).toBe('現在ラウンド: --');
   });
 
   it.each([
@@ -156,7 +155,8 @@ describe('renderAdminApp: ヘッダー・ステータス行・タブバー', () 
 
 function settingsUi(): ReturnType<typeof createAdminUiState> {
   const ui = createAdminUiState();
-  ui.settings = newSettingsState(buildSnapshot({ currentRound: 2 }));
+  const { event } = buildSnapshot({ currentRound: 2 });
+  ui.settings = { eventId: event.id.value, baseRevision: event.revision, values: settingsValuesOf(event), issues: {}, statusText: '' };
   return ui;
 }
 
@@ -190,6 +190,25 @@ describe('renderAdminApp: 各画面への振り分け', () => {
 
   it('renderAdminApp_importRoute_rendersImport', () => {
     expect(draw({ route: 'import' }).querySelector('[data-input="import-file"]')).not.toBeNull();
+  });
+
+  it('renderAdminApp_importRouteDone_passesImportResultToImportScreen', () => {
+    const ui = createAdminUiState();
+    ui.importState = 'done';
+    ui.importResult = { rounds: 7, rosterCount: 41 };
+    expect(pick(draw({ route: 'import', ui }), '.done-box .ok').textContent).toContain('取り込みました（7ラウンド・出場者 41名）');
+  });
+
+  it('renderAdminApp_importRouteDoneWithoutResult_showsZeroCounts', () => {
+    const ui = createAdminUiState();
+    ui.importState = 'done';
+    expect(pick(draw({ route: 'import', ui }), '.done-box .ok').textContent).toContain('取り込みました（0ラウンド・出場者 0名）');
+  });
+
+  it('renderAdminApp_settingsRoute_hasNoRosterInput', () => {
+    const root = draw({ route: 'settings', ui: settingsUi() });
+    expect(root.querySelector('[data-input="team1Roster"]')).toBeNull();
+    expect(root.querySelector('[data-input="team2Roster"]')).toBeNull();
   });
 
   it('renderAdminApp_settingsRoute_rendersSettingsWithPreview', () => {

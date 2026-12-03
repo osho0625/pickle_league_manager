@@ -81,13 +81,49 @@ describe('AdminRpcPayloadSerializer.matches', () => {
 });
 
 describe('AdminRpcPayloadSerializer.roster', () => {
-  it('roster_withTwoTeams_returnsNamesInRosterOrder', () => {
-    const roster = buildRoster(['山田', '佐藤'], ['田中', '伊藤', '渡辺']);
-    expect(serializer.roster(roster)).toEqual({ team1: ['山田', '佐藤'], team2: ['田中', '伊藤', '渡辺'] });
+  it('roster_withMembersAndNoAbsent_returnsNamesInStoredOrderAndEmptyAbsent', () => {
+    const roster = buildRoster(['山田', '佐藤', '田中', '伊藤', '渡辺']);
+    expect(serializer.roster(roster)).toEqual({ members: ['山田', '佐藤', '田中', '伊藤', '渡辺'], absent: [] });
+  });
+
+  it('roster_withAbsentEntries_returnsNameAndFromRoundInStoredOrder', () => {
+    const roster = buildRoster(['山田', '佐藤', '田中'], [['田中', 3], ['山田', 1]]);
+    const payload = serializer.roster(roster);
+    expect(payload.members).toEqual(['山田', '佐藤', '田中']);
+    expect(payload.absent).toEqual([
+      { name: '山田', from_round: 1 },
+      { name: '田中', from_round: 3 },
+    ]);
   });
 
   it('roster_withEmptyRoster_returnsEmptyArrays', () => {
-    expect(serializer.roster(Roster.EMPTY)).toEqual({ team1: [], team2: [] });
+    expect(serializer.roster(Roster.EMPTY)).toEqual({ members: [], absent: [] });
+  });
+
+  it('roster_roundTripThroughSnapshotMapper_restoresSameMembersAndAbsent', () => {
+    const original = buildRoster(['山田', '佐藤', '田中'], [['佐藤', 2]]);
+    const json = {
+      api_version: 1,
+      event: {
+        id: EVENT_ID.value,
+        name: '交流戦',
+        team1_name: '赤',
+        team2_name: '白',
+        start_time: '19:25:00',
+        match_minutes: 8,
+        court_count: 2,
+        current_round: 0,
+        round_count: 0,
+        revision: 1,
+        updated_at: '2026-12-02T00:00:00+00:00',
+        matches_updated_at: null,
+      },
+      roster: serializer.roster(original),
+      matches: [],
+    };
+    const restored = new SnapshotMapper().toSnapshot(json)!.event.roster;
+    expect(restored.members.map((name) => name.value)).toEqual(['山田', '佐藤', '田中']);
+    expect(restored.absent.map((entry) => `${entry.name.value}:${entry.fromRound.value}`)).toEqual(['佐藤:2']);
   });
 });
 

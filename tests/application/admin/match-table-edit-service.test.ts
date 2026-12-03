@@ -51,8 +51,35 @@ describe('findRenameWarnings', () => {
     expect(findRenameWarnings(table, Roster.EMPTY, slotRef, parsed)).toEqual([]);
   });
 
+  it('findRenameWarnings_absentPlayerAtThatRound_returnsAbsentPlayer', () => {
+    const { table, slotRef, parsed } = renamed(3, 'A', 0, '小林');
+    const roster = buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'], [['小林', 3]]);
+    expect(findRenameWarnings(table, roster, slotRef, parsed)).toEqual(['ABSENT_PLAYER']);
+  });
+
+  it.each([
+    [2, 3, ['ABSENT_PLAYER']],
+    [3, 3, ['ABSENT_PLAYER']],
+    [3, 2, []],
+  ])('findRenameWarnings_absentFromRound%dAndRenameAtRound%d_returnsExpected', (fromRound, renameRound, expected) => {
+    const { table, slotRef, parsed } = renamed(renameRound, 'A', 0, '小林');
+    const roster = buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'], [['小林', fromRound]]);
+    expect(findRenameWarnings(table, roster, slotRef, parsed)).toEqual(expected);
+  });
+
+  it('findRenameWarnings_absentAndDuplicatedInSameRound_returnsAbsentThenDuplicate', () => {
+    const { table, slotRef, parsed } = renamed(1, 'A', 0, '田中');
+    const roster = buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村'], [['田中', 1]]);
+    expect(findRenameWarnings(table, roster, slotRef, parsed)).toEqual(['ABSENT_PLAYER', 'DUPLICATE_IN_ROUND']);
+  });
+
+  it('findRenameWarnings_notInRosterNameWithAbsentRecordsOfOthers_returnsOnlyNotInRoster', () => {
+    const { table, slotRef, parsed } = renamed(3, 'A', 0, '新人');
+    const roster = buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村'], [['田中', 1]]);
+    expect(findRenameWarnings(table, roster, slotRef, parsed)).toEqual(['NOT_IN_ROSTER']);
+  });
   it('findRenameWarnings_renamingToSameNameAsBefore_returnsNoWarnings', () => {
     const { table, slotRef, parsed } = renamed(3, 'A', 0, '山田');
-    expect(findRenameWarnings(table, buildRoster(['山田', '佐藤', '鈴木', '高橋'], ['田中', '伊藤', '渡辺', '中村']), slotRef, parsed)).toEqual([]);
+    expect(findRenameWarnings(table, buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村']), slotRef, parsed)).toEqual([]);
   });
 });

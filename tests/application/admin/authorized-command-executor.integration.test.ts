@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AdminOperationError } from '@/application/admin/admin-operation-error';
+import { RosterExtractor } from '@/domain/event/roster-extractor';
 import { EventId } from '@/domain/names/event-id';
 import { CurrentRound } from '@/domain/schedule/current-round';
 import { createAdminStack, loginForTest } from '../../support/admin-integration';
@@ -33,13 +34,14 @@ describe('AuthorizedCommandExecutor.run（試験用Supabase）', () => {
     expect((await stack.repository.loadById(eventId))!.event.currentRound.toInt()).toBe(3);
   }, 60_000);
 
-  it('run_withReplaceMatchTable_returnsOutcomeValue', async () => {
+  it('run_withImportMatchTable_returnsOutcomeValue', async () => {
     const stack = createAdminStack(context);
     await loginForTest(stack, PIN);
     const eventId = EventId.of(await seedEvent(context, '統合試験 実行器2', true));
     const table = (await stack.repository.loadById(eventId))!.matchTable!;
-    const outcome = await stack.executor.run((pin) => stack.gateway.replaceMatchTable(pin, eventId, table));
-    expect(outcome).toEqual({ roundCount: 3, currentRoundReset: false });
+    const outcome = await stack.executor.run((pin) => stack.gateway.importMatchTable(pin, eventId, table, null));
+    const rosterCount = new RosterExtractor().extract(table.matches).length;
+    expect(outcome).toEqual({ roundCount: 3, currentRoundReset: false, rosterCount });
   }, 60_000);
 
   it('run_withoutLogin_throwsNotLoggedInBeforeAnyRpc', async () => {

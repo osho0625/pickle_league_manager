@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EventSnapshot } from '@/domain/event/event-snapshot';
 import { RoundNumber } from '@/domain/schedule/round-number';
-import { buildEvent, buildMatchTable, buildSnapshot, sampleRoster } from '../../support/domain-builders';
+import { buildEvent, buildMatchTable, buildRoster, buildSnapshot, sampleRoster } from '../../support/domain-builders';
 
 const round = (n: number): RoundNumber => RoundNumber.of(n);
 
@@ -34,6 +34,26 @@ describe('EventSnapshot.schedule', () => {
     const schedule = buildSnapshot().schedule();
     expect(schedule.startTimeOf(round(1)).format()).toBe('19:25');
     expect(schedule.startTimeOf(round(2)).format()).toBe('19:33');
+  });
+});
+
+describe('EventSnapshot.restPlayersOf: 欠席者', () => {
+  const members = ['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'];
+
+  it('restPlayersOf_withTableAndAbsentFromRound2_excludesAbsentFromRound2OnlyAfterStart', () => {
+    const snapshot = buildSnapshot({ roster: buildRoster(members, [['小林', 2]]) });
+    expect(snapshot.restPlayersOf(round(1)).map((n) => n.value)).toEqual(['小林']);
+    expect(snapshot.restPlayersOf(round(2)).map((n) => n.value)).toEqual(['中村']);
+  });
+
+  it('restPlayersOf_withoutTableAndAbsent_returnsActiveMembersAtThatRound', () => {
+    const snapshot = buildSnapshot({ specs: null, roster: buildRoster(members, [['小林', 3]]) });
+    expect(snapshot.restPlayersOf(round(2)).map((n) => n.value)).toEqual(members);
+    expect(snapshot.restPlayersOf(round(3)).map((n) => n.value)).toEqual(members.filter((n) => n !== '小林'));
+  });
+
+  it('restPlayersOf_withoutAbsent_matchesLegacyResult', () => {
+    expect(buildSnapshot({ roster: buildRoster(members) }).restPlayersOf(round(2)).map((n) => n.value)).toEqual(['中村', '小林']);
   });
 });
 

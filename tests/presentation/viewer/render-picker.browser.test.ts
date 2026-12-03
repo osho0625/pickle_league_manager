@@ -5,7 +5,7 @@ import { Roster } from '@/domain/event/roster';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { renderPickerSheet } from '@/presentation/viewer/render-picker';
-import { buildSnapshot, name } from '../../support/domain-builders';
+import { buildRoster, buildSnapshot, name } from '../../support/domain-builders';
 import { cleanupDom, heightOf, mountRoot, must } from '../../support/browser-dom';
 
 afterEach(cleanupDom);
@@ -37,13 +37,21 @@ describe('renderPickerSheet: 構成', () => {
     expect(heightOf(close)).toBeGreaterThanOrEqual(48);
   });
 
-  it('renderPickerSheet_groupsNamesByTeamWithTeamNameHeadings', () => {
+  it('renderPickerSheet_withRoster_rendersAllNamesInOneGridWithoutTeamHeadings', () => {
     const { dialog } = draw();
-    const headings = [...dialog.querySelectorAll('h3')];
-    expect(headings.map((heading) => heading.textContent)).toEqual(['赤', '白']);
-    expect(headings.map((heading) => heading.classList.contains('team1'))).toEqual([true, false]);
+    expect(dialog.querySelectorAll('h3')).toHaveLength(0);
+    expect(dialog.querySelector('.team-heading')).toBeNull();
     const lists = [...dialog.querySelectorAll('ul.name-grid')];
-    expect(lists.map((list) => list.querySelectorAll('button').length)).toEqual([4, 5]);
+    expect(lists).toHaveLength(1);
+    expect(lists[0]!.querySelectorAll('button')).toHaveLength(9);
+  });
+
+  it('renderPickerSheet_withAbsentMember_stillListsTheAbsentName', () => {
+    const roster = buildRoster(['山田', '佐藤', '鈴木'], [['佐藤', 2]]);
+    const root = mountRoot();
+    const dialog = renderPickerSheet(query.buildPicker(buildSnapshot({ roster }), null)) as HTMLDialogElement;
+    root.append(dialog);
+    expect(buttons(dialog).map((button) => button.dataset['name'])).toEqual(['山田', '佐藤', '鈴木']);
   });
 
   it('renderPickerSheet_nameButtons_carryNameAndActionAndUniqueIds', () => {
@@ -116,10 +124,9 @@ describe('renderPickerSheet: 名簿が空・ダイアログの動作', () => {
     const snapshot = buildSnapshot({ specs: null });
     const root = mountRoot();
     const view = query.buildPicker(snapshot, null);
-    const dialog = renderPickerSheet({ ...view, teams: [{ teamName: '&lt;b&gt;赤', names: [{ name: name('&lt;svg onload=1&gt;'), isSelected: false }] }, view.teams[1]!] });
+    const dialog = renderPickerSheet({ ...view, names: [{ name: name('&lt;svg onload=1&gt;'), isSelected: false }] });
     root.append(dialog);
     expect(dialog.querySelector('svg')).toBeNull();
-    expect(dialog.querySelector('h3')?.textContent).toBe('&lt;b&gt;赤');
     expect(buttons(dialog)[0]?.textContent).toBe('&lt;svg onload=1&gt;');
   });
 });

@@ -15,7 +15,7 @@ import { LocalStorageNameStore } from '@/infrastructure/viewer/local-storage-nam
 import { bindHandlers, scrollToCurrentRound, type ViewerUiState } from '@/presentation/viewer/handlers';
 import { renderApp } from '@/presentation/viewer/render-app';
 import { createLogger } from '@/shared/logger';
-import { buildSnapshot } from '../../support/domain-builders';
+import { buildSnapshot, SAMPLE_SPECS, type MatchSpec } from '../../support/domain-builders';
 import { cleanupDom, mountRoot, must } from '../../support/browser-dom';
 import { sleep, waitUntil } from '../../support/wait-until';
 
@@ -29,7 +29,6 @@ const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilde
 const services: ViewerSyncService[] = [];
 const clients: ReturnType<typeof SupabaseClientFactory.create>[] = [];
 const unbinders: (() => void)[] = [];
-const SPACER_PX = 3_000;
 
 afterEach(async () => {
   unbinders.splice(0).forEach((unbind) => unbind());
@@ -50,7 +49,16 @@ function createService(): ViewerSyncService {
 }
 
 function newUi(overrides: Partial<ViewerUiState> = {}): ViewerUiState {
-  return { pickerOpen: false, saveFailed: false, loadingSlow: false, userScrolled: false, firstRender: true, lastCurrentRound: null, ...overrides };
+  return {
+    pickerOpen: false,
+    saveFailed: false,
+    loadingSlow: false,
+    userScrolled: false,
+    firstRender: true,
+    lastCurrentRound: null,
+    allScroll: { top: 0, left: 0 },
+    ...overrides,
+  };
 }
 
 interface Setup {
@@ -76,11 +84,17 @@ function setup(options: { ui?: Partial<ViewerUiState>; rerender?: () => void } =
   return { root, service, ui, renders };
 }
 
-/** 現在ラウンドのカードの手前に高い空白を置いた V-ALL を描く（スクロールが必要な状況にする）。 */
-function drawTallAll(root: HTMLElement, currentRound: number): void {
+/** 標準の3ラウンドの試合表を、`rounds` ラウンドまで繰り返した試合の指定（領域がスクロールできる高さにする）。 */
+function manyRoundSpecs(rounds: number): MatchSpec[] {
+  const cycles = Math.ceil(rounds / 3);
+  return Array.from({ length: cycles }, (_, cycle) => SAMPLE_SPECS.map(([round, court, pair1, pair2]): MatchSpec => [cycle * 3 + round, court, pair1, pair2])).flat();
+}
+
+/** ラウンド数の多い V-ALL を描く（表の領域が縦にも横にもスクロールできる状況にする）。 */
+function drawTallAll(root: HTMLElement, currentRound: number, rounds = 30): HTMLElement {
   const model: SyncModel = {
     status: 'Live',
-    snapshot: buildSnapshot({ currentRound }),
+    snapshot: buildSnapshot({ currentRound, specs: manyRoundSpecs(rounds) }),
     lastFetchedAt: new Date(),
     failure: null,
     consecutiveFailures: 0,
@@ -88,42 +102,59 @@ function drawTallAll(root: HTMLElement, currentRound: number): void {
   };
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
   renderApp(root, model, { query, selection, route: 'all', pickerOpen: false, saveFailed: false, loadingSlow: false });
-  const main = must(root, '#viewer-main');
-  const makeSpacer = (): HTMLElement => {
-    const spacer = document.createElement('div');
-    spacer.style.height = `${SPACER_PX}px`;
-    return spacer;
-  };
-  // 前後に空白を置き、最後のラウンドのカードも画面上部までスクロールできるようにする。
-  main.prepend(makeSpacer());
-  main.append(makeSpacer());
+  return must(root, '[data-scroll-region]');
+}
+
+/** 見出し行（領域の上端に固定される部分）の高さ。 */
+function headHeight(region: HTMLElement): number {
+  return must(region, 'thead').getBoundingClientRect().height;
+}
+
+/** 行の上端が、見出し行の直下からどれだけずれているか（0 なら見出し行の直下に合っている）。 */
+function offsetBelowHeader(region: HTMLElement, row: HTMLElement): number {
+  return row.getBoundingClientRect().top - region.getBoundingClientRect().top - headHeight(region);
 }
 
 describe('scrollToCurrentRound', () => {
-  it('scrollToCurrentRound_withCurrentRound_bringsItsCardIntoView', () => {
+  it('scrollToCurrentRound_withCurrentRound_alignsItsRowJustBelowTheStickyHeader', () => {
     const root = mountRoot();
-    drawTallAll(root, 3);
-    window.scrollTo(0, 0);
+    const region = drawTallAll(root, 20);
+    expect(region.scrollTop).toBe(0);
     scrollToCurrentRound(root, false);
-    const top = must(root, '[data-current="true"]').getBoundingClientRect().top;
-    expect(window.scrollY).toBeGreaterThan(0);
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(window.innerHeight / 2);
+    expect(region.scrollTop).toBeGreaterThan(0);
+    expect(Math.abs(offsetBelowHeader(region, must(region, '[data-current="true"]')))).toBeLessThanOrEqual(1);
   });
 
-  it('scrollToCurrentRound_whenNotStarted_scrollsToFirstRoundCard', () => {
+  it('scrollToCurrentRound_whenNotStarted_scrollsRegionBackToFirstRound', () => {
     const root = mountRoot();
-    drawTallAll(root, 0);
-    window.scrollTo(0, 0);
+    const region = drawTallAll(root, 0);
     expect(root.querySelector('[data-current="true"]')).toBeNull();
+    region.scrollTop = 600;
     scrollToCurrentRound(root, false);
-    const top = must(root, '[data-round="1"]').getBoundingClientRect().top;
-    expect(window.scrollY).toBeGreaterThan(0);
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(window.innerHeight / 2);
+    expect(region.scrollTop).toBe(0);
+    expect(Math.abs(offsetBelowHeader(region, must(region, '[data-round="1"]')))).toBeLessThanOrEqual(1);
   });
 
-  it('scrollToCurrentRound_withoutCards_doesNothing', () => {
+  it('scrollToCurrentRound_keepsTheHorizontalPositionOfTheRegion', () => {
+    const root = mountRoot();
+    const region = drawTallAll(root, 20);
+    expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
+    region.scrollLeft = 40;
+    const left = region.scrollLeft;
+    expect(left).toBeGreaterThan(0);
+    scrollToCurrentRound(root, false);
+    expect(region.scrollLeft).toBe(left);
+  });
+
+  it('scrollToCurrentRound_scrollsOnlyTheRegionAndNeverThePage', () => {
+    const root = mountRoot();
+    drawTallAll(root, 20);
+    scrollToCurrentRound(root, false);
+    expect(window.scrollY).toBe(0);
+    expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(window.innerHeight);
+  });
+
+  it('scrollToCurrentRound_withoutRegion_doesNothing', () => {
     const root = mountRoot();
     expect(() => scrollToCurrentRound(root, true)).not.toThrow();
     expect(window.scrollY).toBe(0);
@@ -290,8 +321,17 @@ describe('bindHandlers: Escape・スクロール・タブ切替', () => {
     expect(ui.userScrolled).toBe(true);
   });
 
+  it('bindHandlers_wheelInsideRegion_bubblesToWindowAndMarksUserScrolled', () => {
+    const { root, ui } = setup({ rerender: () => undefined });
+    const region = drawTallAll(root, 20);
+    region.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 }));
+    expect(ui.userScrolled).toBe(true);
+  });
+
   it.each([
     ['ArrowDown', true],
+    ['ArrowLeft', true],
+    ['ArrowRight', true],
     ['PageUp', true],
     ['End', true],
     [' ', true],
@@ -304,34 +344,109 @@ describe('bindHandlers: Escape・スクロール・タブ切替', () => {
   });
 
   it('bindHandlers_onHashChange_resetsScrollStateAndRerenders', async () => {
-    const { ui, renders } = setup({ ui: { firstRender: false, userScrolled: true } });
+    const { ui, renders } = setup({ ui: { firstRender: false, userScrolled: true, allScroll: { top: 300, left: 40 } } });
     const before = renders.count;
     window.location.hash = '#/all';
     await waitUntil(() => ui.firstRender, 'hashchange の処理');
     expect(ui.userScrolled).toBe(false);
+    expect(ui.allScroll).toEqual({ top: 0, left: 0 });
     expect(renders.count).toBe(before + 1);
   });
 });
 
-describe('bindHandlers: 「今ここへ移動」ボタン', () => {
-  it('bindHandlers_whenCurrentCardIsOffScreen_showsMoveButtonAndHidesItWhenVisible', () => {
+describe('bindHandlers: 表の領域のスクロール位置', () => {
+  it('bindHandlers_regionScroll_recordsPositionWithoutMarkingUserScrolled', () => {
+    const { root, ui } = setup({ rerender: () => undefined });
+    const region = drawTallAll(root, 20);
+    region.scrollTop = 300;
+    region.scrollLeft = 30;
+    region.dispatchEvent(new Event('scroll'));
+    expect(ui.allScroll).toEqual({ top: region.scrollTop, left: region.scrollLeft });
+    expect(ui.allScroll.top).toBeGreaterThan(0);
+    expect(ui.userScrolled).toBe(false);
+  });
+
+  it('bindHandlers_autoScroll_doesNotMarkUserScrolled', async () => {
+    const { root, ui } = setup({ rerender: () => undefined });
+    // 直前の試験の後片付け（hash を空に戻す）による hashchange が、この試験の登録後に届くことがある。先に流しておく。
+    await sleep(100);
+    const region = drawTallAll(root, 20);
+    scrollToCurrentRound(root, false);
+    await waitUntil(() => ui.allScroll.top === region.scrollTop && region.scrollTop > 0, '領域のスクロール通知（実際の scroll イベント）');
+    expect(ui.userScrolled).toBe(false);
+  });
+
+  it('bindHandlers_scrollOfOtherElement_doesNotChangeRecordedPosition', () => {
+    const { root, ui } = setup({ rerender: () => undefined });
+    drawTallAll(root, 20);
+    const other = document.createElement('div');
+    other.style.cssText = 'height:50px;overflow:auto';
+    const filler = document.createElement('div');
+    filler.style.height = '500px';
+    other.append(filler);
+    root.append(other);
+    other.scrollTop = 100;
+    other.dispatchEvent(new Event('scroll'));
+    expect(ui.allScroll).toEqual({ top: 0, left: 0 });
+  });
+
+  it('bindHandlers_rerender_restoresRegionPositionVerticallyAndHorizontally', () => {
+    const rerender = (): void => {
+      drawTallAll(must(document.body, '#app'), 20);
+    };
+    const { root, ui } = setup({ rerender, ui: { firstRender: false, allScroll: { top: 400, left: 30 } } });
+    drawTallAll(root, 20);
+    root.append(document.createElement('button'));
+    const button = must<HTMLElement>(root, 'button');
+    button.dataset['action'] = 'open-picker';
+    button.click();
+    const region = must(root, '[data-scroll-region]');
+    expect(region.scrollTop).toBe(400);
+    expect(region.scrollLeft).toBe(30);
+    expect(ui.pickerOpen).toBe(true);
+  });
+
+  it('bindHandlers_rerender_whenFirstRender_doesNotRestoreOldPosition', () => {
+    const rerender = (): void => {
+      drawTallAll(must(document.body, '#app'), 20);
+    };
+    const { root } = setup({ rerender, ui: { firstRender: true, allScroll: { top: 400, left: 30 } } });
+    drawTallAll(root, 20);
+    root.append(document.createElement('button'));
+    const button = must<HTMLElement>(root, 'button');
+    button.dataset['action'] = 'open-picker';
+    button.click();
+    expect(must(root, '[data-scroll-region]').scrollTop).toBe(0);
+  });
+});
+
+describe('bindHandlers: 「現在ラウンドへ移動」ボタン', () => {
+  it('bindHandlers_whenCurrentRowIsOutsideRegion_showsMoveButtonAndHidesItWhenVisible', () => {
     const { root } = setup({ rerender: () => undefined });
-    drawTallAll(root, 3);
-    window.scrollTo(0, 0);
+    const region = drawTallAll(root, 20);
     const button = must<HTMLButtonElement>(root, '[data-action="scroll-current"]');
-    window.dispatchEvent(new Event('scroll'));
+    region.dispatchEvent(new Event('scroll'));
     expect(button.hidden).toBe(false);
     scrollToCurrentRound(root, false);
-    window.dispatchEvent(new Event('scroll'));
+    region.dispatchEvent(new Event('scroll'));
     expect(button.hidden).toBe(true);
   });
 
-  it('bindHandlers_clickMoveButton_scrollsToCurrentRound', async () => {
+  it('bindHandlers_whenCurrentRowIsAboveVisibleRange_alsoShowsMoveButton', () => {
     const { root } = setup({ rerender: () => undefined });
-    drawTallAll(root, 3);
-    window.scrollTo(0, 0);
+    const region = drawTallAll(root, 2);
+    const button = must<HTMLButtonElement>(root, '[data-action="scroll-current"]');
+    region.scrollTop = region.scrollHeight;
+    region.dispatchEvent(new Event('scroll'));
+    expect(button.hidden).toBe(false);
+  });
+
+  it('bindHandlers_clickMoveButton_scrollsRegionToCurrentRound', async () => {
+    const { root } = setup({ rerender: () => undefined });
+    const region = drawTallAll(root, 20);
     must<HTMLButtonElement>(root, '[data-action="scroll-current"]').click();
-    await waitUntil(() => must(root, '[data-current="true"]').getBoundingClientRect().top < window.innerHeight / 2, '現在ラウンドへのスクロール', 5_000);
-    expect(window.scrollY).toBeGreaterThan(0);
+    await waitUntil(() => Math.abs(offsetBelowHeader(region, must(region, '[data-current="true"]'))) <= 1, '現在ラウンドへのスクロール', 5_000);
+    expect(region.scrollTop).toBeGreaterThan(0);
+    expect(window.scrollY).toBe(0);
   });
 });

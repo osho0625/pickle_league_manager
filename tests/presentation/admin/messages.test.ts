@@ -86,8 +86,50 @@ describe('messageOfIssue', () => {
     expect(messageOfIssue(issue('startTime', code, params), '開始時刻')).toBe(expected);
   });
 
-  it('messageOfIssue_withLineParam_prefixesLineNumber', () => {
-    expect(messageOfIssue(issue('team1', 'DUPLICATE', { line: 3, name: '山田' }), 'チーム1の名簿')).toBe('3行目: 同じ名前が重複しています');
+  it('messageOfIssue_withLineParam_ignoresLineNumber', () => {
+    expect(messageOfIssue(issue('startTime', 'DUPLICATE', { line: 3 }), '開始時刻')).toBe('同じ名前が重複しています');
+  });
+
+  it.each([
+    ['eventName', 'REQUIRED', '入力してください'],
+    ['team1Name', 'TOO_LONG', '20文字以内で入力してください'],
+    ['playerName', 'INVALID_CHAR', '使用できない文字が含まれています'],
+    ['name', 'RESERVED_WORD', 'OPEN は名前に使えません'],
+  ] as const)('messageOfIssue_existingField%s_keepsCodeBasedMessage', (field, code, expected) => {
+    const params = code === 'TOO_LONG' ? { max: 20 } : undefined;
+    expect(messageOfIssue(issue(field, code, params), '欄')).toBe(expected);
+  });
+
+  it('messageOfIssue_rosterTooLongWithCount_returnsRosterLimitMessageWithCount', () => {
+    expect(messageOfIssue(issue('roster', 'TOO_LONG', { max: 100, count: 101 }), '名簿')).toBe(
+      '名簿の上限（100名）を超えています（出場者 101名）。試合表の名前を見直してください',
+    );
+  });
+
+  it('messageOfIssue_rosterTooLongWithoutCount_returnsRosterLimitMessageWithoutCount', () => {
+    expect(messageOfIssue(issue('roster', 'TOO_LONG', { max: 100 }), '名簿')).toBe(
+      '名簿の上限（100名）を超えています（出場者が100名を超えています）。試合表の名前を見直してください',
+    );
+  });
+
+  it('messageOfIssue_rosterTooLong_isSameTextAsImportRosterTooLarge', () => {
+    const fromServer = messageOfIssue(issue('roster', 'TOO_LONG', { count: 120 }), '名簿');
+    const fromImport = messageOfImportIssue({ rowNumber: null, column: null, code: 'ROSTER_TOO_LARGE', params: { count: 120, max: 100 } });
+    expect(fromServer).toBe(fromImport);
+  });
+
+  it.each([
+    ['roster', 'DUPLICATE'],
+    ['roster', 'INVALID_FORMAT'],
+    ['slots', 'INVALID_FORMAT'],
+    ['slots', 'OUT_OF_RANGE'],
+    ['previousAbsentFromRound', 'OUT_OF_RANGE'],
+    ['unknownField', 'REQUIRED'],
+  ] as const)('messageOfIssue_field%s_code%s_returnsGenericMessageWithoutInternalNames', (field, code) => {
+    const message = messageOfIssue(issue(field, code, { max: 30 }), '欄');
+    expect(message).toBe('入力内容に誤りがあります（再読み込みしてやり直してください）');
+    expect(message).not.toContain(field);
+    expect(message).not.toContain(code);
   });
 });
 
@@ -107,10 +149,13 @@ describe('messageOfImportIssue', () => {
       importIssue('ENCODING_SUSPECT'),
       '文字化けの疑いがあります。ファイルをUTF-8またはExcelのCSVで保存し直してください',
     ],
-    [importIssue('NAME_NOT_IN_ROSTER', 7, { name: '山田' }), '7行目: 山田 は名簿にありません'],
     [
-      importIssue('ROSTER_EMPTY_SKIPPED'),
-      '名簿が未登録のため、名前の照合は行いません。設定タブで名簿を登録できます',
+      importIssue('ROSTER_TOO_LARGE', null, { count: 101, max: 100 }),
+      '名簿の上限（100名）を超えています（出場者 101名）。試合表の名前を見直してください',
+    ],
+    [
+      importIssue('ROSTER_TOO_LARGE'),
+      '名簿の上限（100名）を超えています（出場者が100名を超えています）。試合表の名前を見直してください',
     ],
   ])('messageOfImportIssue_documentedCase_%#', (issue, expected) => {
     expect(messageOfImportIssue(issue)).toBe(expected);
@@ -130,9 +175,8 @@ describe('messageOfImportIssue', () => {
     'COURT_DUPLICATE',
     'PAIR_NOT_TWO_NAMES',
     'NAME_INVALID',
-    'NAME_NOT_IN_ROSTER',
+    'ROSTER_TOO_LARGE',
     'NAME_DUPLICATE_IN_ROUND',
-    'ROSTER_EMPTY_SKIPPED',
   ] as const)('messageOfImportIssue_%s_returnsNonEmptyJapaneseMessageWithoutCode', (code) => {
     const message = messageOfImportIssue(importIssue(code, 2, { column: 'ペア1', round: 1, name: '田中', courtCount: 4 }));
     expect(message.length).toBeGreaterThan(0);

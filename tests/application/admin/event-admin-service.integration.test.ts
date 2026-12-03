@@ -111,40 +111,6 @@ describe('EventAdminService.saveSettings（試験用Supabase）', () => {
   }, 60_000);
 });
 
-describe('EventAdminService.saveRoster（試験用Supabase）', () => {
-  it('saveRoster_validRoster_replacesRosterAndReportsNamesMissingFromIt', async () => {
-    const scene = await prepare();
-    const id = EventId.of(await seedEvent(context, '統合試験 名簿', true));
-    const outcome = await scene.service.saveRoster(await reload(scene, id), { team1Lines: ['佐藤', '鈴木', '高橋'], team2Lines: ['田中', '伊藤', '渡辺', '中村', '小林'] });
-    expect(outcome.missingFromRoster.map((player) => player.value)).toEqual(['山田']);
-    const { event } = await reload(scene, id);
-    expect(event.roster.team1.map((player) => player.value)).toEqual(['佐藤', '鈴木', '高橋']);
-    expect(event.roster.size()).toBe(8);
-  }, 60_000);
-
-  it('saveRoster_everyTableNameIncluded_reportsNothingMissing', async () => {
-    const scene = await prepare();
-    const id = EventId.of(await seedEvent(context, '統合試験 名簿全員', true));
-    const outcome = await scene.service.saveRoster(await reload(scene, id), { team1Lines: ['山田', '佐藤', '鈴木', '高橋'], team2Lines: ['田中', '伊藤', '渡辺', '中村'] });
-    expect(outcome.missingFromRoster).toEqual([]);
-  }, 60_000);
-
-  it('saveRoster_emptyRoster_isSavedAndReportsNothingMissing', async () => {
-    const scene = await prepare();
-    const id = EventId.of(await seedEvent(context, '統合試験 名簿空', true));
-    const outcome = await scene.service.saveRoster(await reload(scene, id), { team1Lines: [], team2Lines: [] });
-    expect(outcome.missingFromRoster).toEqual([]);
-    expect((await reload(scene, id)).event.roster.isEmpty()).toBe(true);
-  }, 60_000);
-
-  it('saveRoster_duplicateNames_isRejectedAndKeepsRoster', async () => {
-    const scene = await prepare();
-    const id = EventId.of(await seedEvent(context, '統合試験 名簿重複', true));
-    await expect(scene.service.saveRoster(await reload(scene, id), { team1Lines: ['山田'], team2Lines: ['山田'] })).rejects.toMatchObject({ kind: 'Validation' });
-    expect((await reload(scene, id)).event.roster.size()).toBe(9);
-  }, 60_000);
-});
-
 describe('EventAdminService.listEvents / loadForReview（試験用Supabase）', () => {
   it('listEvents_afterSeeding_includesEventWithRoundCountAndUpdateTimes', async () => {
     const { service } = await prepare();

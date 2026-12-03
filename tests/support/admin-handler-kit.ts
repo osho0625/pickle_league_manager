@@ -48,7 +48,7 @@ export function createHandlerKit(
     session: kit.session,
     workspace: new AdminWorkspace(kit.repository, kit.notifier, kit.logger, {}, now),
     undo: kit.undo,
-    importService: new MatchTableImportService(parser, new MatchTableImportValidator(), kit.matchTableRepository, kit.gateway, kit.executor, kit.undo, kit.logger, now),
+    importService: new MatchTableImportService(parser, new MatchTableImportValidator(), kit.repository, kit.gateway, kit.executor, kit.undo, kit.logger, now),
     editService: new MatchTableEditService(kit.gateway, kit.executor, kit.undo, kit.logger, now),
     roundSwitch: new RoundSwitchService(kit.gateway, kit.executor, kit.undo, kit.logger, now),
     eventAdmin: new EventAdminService(kit.repository, kit.gateway, kit.executor, kit.logger),

@@ -247,20 +247,37 @@ describe('MatchTable.assignRestPlayer', () => {
   });
 });
 
-describe('MatchTable.namesNotIn', () => {
+describe('MatchTable: 欠席者の扱い', () => {
   const table = buildMatchTable();
+  // 小林は R2 から欠席。R1 では休憩者、R2 以降は休憩者に含まれない。
+  const roster = buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'], [['小林', 2]]);
 
-  it('namesNotIn_withFullRoster_returnsEmpty', () => {
-    expect(table.namesNotIn(sampleRoster())).toEqual([]);
+  it('restPlayersOf_withAbsentPlayerBeforeStartRound_includesAbsentPlayer', () => {
+    expect(values(table.restPlayersOf(round(1), roster))).toEqual(['小林']);
   });
 
-  it('namesNotIn_withRosterMissingTwoPlayers_returnsThemInFirstAppearanceOrderWithoutDuplicates', () => {
-    const roster = buildRoster(['山田', '佐藤', '鈴木'], ['田中', '伊藤', '中村']);
-    expect(values(table.namesNotIn(roster))).toEqual(['高橋', '渡辺']);
+  it('restPlayersOf_withAbsentPlayerAtStartRound_excludesAbsentPlayer', () => {
+    expect(values(table.restPlayersOf(round(2), roster))).toEqual(['中村']);
   });
 
-  it('namesNotIn_withEmptyRoster_returnsEmpty', () => {
-    expect(table.namesNotIn(Roster.EMPTY)).toEqual([]);
+  it('restPlayersOf_withAbsentPlayerAfterStartRound_excludesAbsentPlayer', () => {
+    expect(values(table.restPlayersOf(round(3), roster))).toEqual([]);
   });
 
+  it('assignRestPlayer_withAbsentPlayerAtStartRound_throwsNotRestPlayer', () => {
+    expect(() => table.assignRestPlayer(ref(2, 'B', 3), name('小林'), roster)).toThrow(NotRestPlayerError);
+  });
+
+  it('assignRestPlayer_withPlayerAbsentFromLaterRound_succeedsBeforeStartRound', () => {
+    const laterAbsent = buildRoster(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'], [['小林', 3]]);
+    expect(table.assignRestPlayer(ref(2, 'B', 3), name('小林'), laterAbsent).slotAt(ref(2, 'B', 3)).name()?.value).toBe('小林');
+  });
+
+  it('assignRestPlayer_withRestPlayerNotAbsent_stillSucceedsWhenOtherPlayerIsAbsent', () => {
+    expect(table.assignRestPlayer(ref(2, 'B', 3), name('中村'), roster).slotAt(ref(2, 'B', 3)).name()?.value).toBe('中村');
+  });
+
+  it('matchTable_afterNamesNotInRemoval_hasNoNamesNotInMethod', () => {
+    expect('namesNotIn' in table).toBe(false);
+  });
 });

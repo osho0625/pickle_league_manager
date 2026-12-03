@@ -4,6 +4,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 interface Envelope {
   readonly ok: boolean;
   readonly code?: string;
+  readonly roster_count?: number;
+}
+/** 取込（新RPC）で名簿を指定するときの形（取込の Undo の復元と同じ。欠席者は名前と開始ラウンド）。 */
+export interface ImportRosterSpec {
+  readonly members: readonly string[];
+  readonly absent: readonly { readonly name: string; readonly from_round: number }[];
 }
 
 /** 統合試験で試験用DBへ試験用データを入れる（運営RPCを公開キー＋試験用PINで直接呼ぶ。本番では使わない）。 */
@@ -65,6 +71,26 @@ export class IntegrationSeeder {
     await this.call('admin_replace_match_table', { p_event_id: eventId, p_matches: matches });
   }
 
+  /**
+   * 試合表を新RPC `admin_import_match_table` で取り込む。名簿を指定しなければ、試合表の登場順で名簿が作られる（欠席者なし）。
+   * 旧RPC（`replaceRoster`・`replaceMatchTable`）は残る限りそのまま使える。
+   * @returns DB が保存した名簿の人数（`roster_count`）
+   */
+  async importMatchTable(
+    eventId: string,
+    matches: readonly { round: number; court: string; slots: readonly (string | null)[] }[],
+    roster?: ImportRosterSpec,
+  ): Promise<number> {
+    const args: Record<string, unknown> = { p_event_id: eventId, p_matches: matches };
+    if (roster !== undefined) {
+      args['p_roster'] = roster;
+    }
+    const envelope = await this.call('admin_import_match_table', args);
+    if (envelope.roster_count === undefined) {
+      throw new Error('試験データの準備に失敗しました: admin_import_match_table (roster_count がありません)');
+    }
+    return envelope.roster_count;
+  }
   /** 現在ラウンドを設定する。 */
   async setCurrentRound(eventId: string, round: number): Promise<void> {
     await this.call('admin_set_current_round', { p_event_id: eventId, p_round: round });

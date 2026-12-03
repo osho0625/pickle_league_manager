@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DataAccessError } from '@/domain/errors/data-access-error';
 import { EventId } from '@/domain/names/event-id';
+import { PlayerName } from '@/domain/names/player-name';
 import { CourtId } from '@/domain/schedule/court-id';
 import { RoundNumber } from '@/domain/schedule/round-number';
 import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
@@ -44,9 +45,21 @@ const INVALID_SNAPSHOT_MUTATIONS: ReadonlyArray<readonly [string, Mutation<Json>
     ['event.team1_name（空）', (j: Json) => void (j['event'].team1_name = '')],
     ['event欠落', (j: Json) => delete j['event']],
     ['roster欠落', (j: Json) => delete j['roster']],
-    ['roster.team1（配列でない）', (j: Json) => void (j['roster'].team1 = 'x')],
-    ['roster.team2に数値', (j: Json) => void (j['roster'].team2 = [1])],
-    ['roster重複', (j: Json) => void (j['roster'].team1 = ['山田', '山田'])],
+    ['roster.members（配列でない）', (j: Json) => void (j['roster'].members = 'x')],
+    ['roster.membersに数値', (j: Json) => void (j['roster'].members = [1])],
+    ['roster.members重複', (j: Json) => void (j['roster'].members = ['山田', '山田'])],
+    ['roster.absent（配列でない）', (j: Json) => void (j['roster'].absent = 'x')],
+    ['roster.absent[0]（null）', (j: Json) => void (j['roster'].absent = [null])],
+    ['roster.absentの名前がmembersに無い', (j: Json) => void (j['roster'].absent = [{ name: '存在しない', from_round: 2 }])],
+    ['roster.absentの名前が重複', (j: Json) => void (j['roster'].absent = [{ name: '山田', from_round: 2 }, { name: '山田', from_round: 3 }])],
+    ['roster.absent.from_round（0）', (j: Json) => void (j['roster'].absent = [{ name: '山田', from_round: 0 }])],
+    ['roster.absent.from_round（31）', (j: Json) => void (j['roster'].absent = [{ name: '山田', from_round: 31 }])],
+    ['roster.absent.from_round（小数）', (j: Json) => void (j['roster'].absent = [{ name: '山田', from_round: 1.5 }])],
+    ['roster.absent.from_round（文字列）', (j: Json) => void (j['roster'].absent = [{ name: '山田', from_round: '2' }])],
+    ['roster.absent.name（数値）', (j: Json) => void (j['roster'].absent = [{ name: 1, from_round: 2 }])],
+    ['旧形 roster.team1（配列でない）', (j: Json) => void (delete j['roster'].members, delete j['roster'].absent, j['roster'].team1 = 'x')],
+    ['旧形 roster.team2に数値', (j: Json) => void (delete j['roster'].members, delete j['roster'].absent, j['roster'].team2 = [1])],
+    ['旧形 roster重複', (j: Json) => void (delete j['roster'].members, delete j['roster'].absent, j['roster'].team1 = ['山田', '山田'])],
     ['matches（配列でない）', (j: Json) => void (j['matches'] = {})],
     ['matches[0].slots（長さ3）', (j: Json) => void (j['matches'][0].slots = ['a', 'b', 'c'])],
     ['matches[0].slots（長さ5）', (j: Json) => void (j['matches'][0].slots = ['a', 'b', 'c', 'd', 'e'])],
@@ -78,10 +91,43 @@ describe('SnapshotMapper.toSnapshot', () => {
     expect(event.matchTableUpdatedAt?.toISOString()).toBe('2026-11-30T10:12:00.000Z');
   });
 
-  it('toSnapshot_withContractFixture_keepsRosterOrder', () => {
+  it('toSnapshot_withMembersAndAbsent_keepsRosterOrderAndAbsentEntries', () => {
     const roster = mapper.toSnapshot(fixture())!.event.roster;
-    expect(roster.team1.map((p) => p.value)).toEqual(['山田', '佐藤', '鈴木', '高橋']);
-    expect(roster.team2.map((p) => p.value)).toEqual(['田中', '伊藤', '渡辺', '中村', '小林']);
+    expect(roster.members.map((p) => p.value)).toEqual(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林']);
+    expect(roster.absent.map((entry) => [entry.name.value, entry.fromRound.value])).toEqual([['小林', 3]]);
+  });
+
+  it('toSnapshot_withMembersAndNoAbsentKey_mapsToRosterWithoutAbsent', () => {
+    const json = fixture();
+    delete json['roster'].absent;
+    const roster = mapper.toSnapshot(json)!.event.roster;
+    expect(roster.size()).toBe(9);
+    expect(roster.absent).toHaveLength(0);
+  });
+
+  it('toSnapshot_withMembersAndLegacyTeams_prefersMembers', () => {
+    const json = fixture();
+    json['roster'].team1 = ['旧甲'];
+    json['roster'].team2 = ['旧乙'];
+    expect(mapper.toSnapshot(json)!.event.roster.contains(PlayerName.of('山田'))).toBe(true);
+    expect(mapper.toSnapshot(json)!.event.roster.contains(PlayerName.of('旧甲'))).toBe(false);
+  });
+
+  it('toSnapshot_withLegacyTeam1Team2Only_mapsToOneListWithoutAbsent', () => {
+    const json = fixture();
+    delete json['roster'].members;
+    delete json['roster'].absent;
+    const roster = mapper.toSnapshot(json)!.event.roster;
+    expect(roster.members.map((p) => p.value)).toEqual(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林']);
+    expect(roster.absent).toHaveLength(0);
+  });
+
+  it('toSnapshot_withAbsentFromRoundBoundaries_acceptsRound1AndRound30', () => {
+    const json = fixture();
+    json['roster'].absent = [{ name: '山田', from_round: 1 }, { name: '小林', from_round: 30 }];
+    const roster = mapper.toSnapshot(json)!.event.roster;
+    expect(roster.absentFromRoundOf(PlayerName.of('山田'))?.value).toBe(1);
+    expect(roster.absentFromRoundOf(PlayerName.of('小林'))?.value).toBe(30);
   });
 
   it('toSnapshot_withContractFixture_buildsMatchTable', () => {

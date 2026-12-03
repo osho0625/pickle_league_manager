@@ -90,14 +90,22 @@ describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
     expect(must(header, '.team2').textContent).toBe('白');
     expect(header.textContent).toContain(' VS ');
     expect(must(header, '.sync-indicator').textContent).toBe('●リアルタイム');
-    expect(must(header, '.now-banner').textContent).toMatch(/^今ここ: R1　\d{2}:\d{2}$/);
+    const banner = must(header, '.now-banner');
+    expect(banner.textContent).toMatch(/^現在ラウンド R1　\d{2}:\d{2}$/);
+    expect(must(banner, '.visually-hidden').textContent).toBe('現在ラウンド ');
+    expect(banner.getAttribute('aria-label')).toBeNull();
+    expect(banner.getAttribute('title')).toBeNull();
+    expect(banner.textContent).not.toContain('今ここ');
     expect(must(root, '.selected-name').textContent).toContain('山田 さん');
     expect(must(root, 'footer').textContent).toMatch(/^試合表更新 \d{2}:\d{2} ／ 確認 10:06:07$/);
   });
 
   it('renderApp_whenRoundNotStarted_showsNotStartedInBanner', () => {
     const root = draw(modelOf({ snapshot: buildSnapshot({ currentRound: 0 }) }));
-    expect(must(root, '.now-banner').textContent).toBe('今ここ: 未開始');
+    const banner = must(root, '.now-banner');
+    expect(banner.textContent).toBe('現在ラウンド 未開始');
+    expect(must(banner, '.visually-hidden').textContent).toBe('現在ラウンド ');
+    expect(banner.lastChild?.textContent).toBe('未開始');
   });
 
   it('renderApp_tabs_areTablistWithSelectedTabMatchingRoute', () => {
@@ -118,9 +126,9 @@ describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
     [...root.querySelectorAll('[role="tab"]')].forEach((tab) => expect(tab.getBoundingClientRect().height).toBeGreaterThanOrEqual(48));
   });
 
-  it('renderApp_whenRouteIsAll_showsRoundCardsInsteadOfHome', () => {
+  it('renderApp_whenRouteIsAll_showsRoundRowsOfTableInsteadOfHome', () => {
     const root = draw(modelOf(), depsOf({ route: 'all' }));
-    expect(root.querySelectorAll('[data-round]')).toHaveLength(3);
+    expect(root.querySelectorAll('tbody > tr[data-round]')).toHaveLength(3);
     expect(must(root, '[data-current="true"]').dataset['round']).toBe('1');
     expect(root.querySelector('.selected-name')).toBeNull();
   });
@@ -154,6 +162,35 @@ describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
   });
 });
 
+describe('renderApp: 画面の種類の目印（root.dataset.view）', () => {
+  it.each([
+    ['home', 'home'],
+    ['all', 'all'],
+  ] as const)('renderApp_whenRouteIs%s_setsDataViewToRoute', (route, expected) => {
+    const root = draw(modelOf(), depsOf({ route }));
+    expect(root.dataset['view']).toBe(expected);
+  });
+
+  it('renderApp_whenLoading_removesDataView', () => {
+    const root = draw(modelOf(), depsOf({ route: 'all' }));
+    expect(root.dataset['view']).toBe('all');
+    renderApp(root, modelOf({ status: 'Loading', snapshot: null, lastFetchedAt: null }), depsOf({ route: 'all' }));
+    expect(root.dataset['view']).toBeUndefined();
+  });
+
+  it('renderApp_whenFailed_removesDataView', () => {
+    const root = draw(modelOf(), depsOf({ route: 'all' }));
+    renderApp(root, modelOf({ status: 'Failed', snapshot: null, failure: 'FetchFailed' }), depsOf({ route: 'all' }));
+    expect(root.dataset['view']).toBeUndefined();
+  });
+
+  it('renderApp_whenRenderingThrows_removesDataView', () => {
+    const detached = document.createElement('div');
+    detached.dataset['view'] = 'all';
+    renderApp(detached, modelOf(), depsOf({ pickerOpen: true }));
+    expect(detached.dataset['view']).toBeUndefined();
+  });
+});
 describe('renderApp: 名前選択シート・フォーカス・代替表示', () => {
   it('renderApp_whenPickerOpen_showsModalDialogWithNames', () => {
     const root = draw(modelOf(), depsOf({ pickerOpen: true }));
@@ -190,6 +227,9 @@ describe('renderApp: 名前選択シート・フォーカス・代替表示', ()
   it('renderApp_whenRerendered_keepsScrollPosition', () => {
     const deps = depsOf({ route: 'all' });
     const root = draw(modelOf(), deps);
+    const spacer = document.createElement('div');
+    spacer.style.height = '3000px';
+    document.body.append(spacer);
     window.scrollTo(0, 120);
     expect(window.scrollY).toBeGreaterThan(0);
     const before = window.scrollY;

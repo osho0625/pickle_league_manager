@@ -30,7 +30,7 @@ import { openDialog } from '@/presentation/admin/handler-support';
 import { renderDialog } from '@/presentation/admin/render-dialog';
 import { renderShare } from '@/presentation/admin/render-share';
 import { ADMIN_PIN_STORAGE_KEY } from '@/infrastructure/admin/session-storage-admin-pin-store';
-import { buildSnapshot, EVENT_ID, ref } from '../../support/domain-builders';
+import { buildRoster, buildSnapshot, EVENT_ID, ref, SAMPLE_ROSTER_NAMES } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot } from '../../support/admin-browser-dom';
@@ -41,6 +41,12 @@ afterEach(async () => {
 });
 
 const COMMUNICATION_TEXT = '保存できませんでした（通信エラー）。もう一度お試しください';
+const ABSENT_TEXT = 'この人は欠席として記録されています';
+
+/** 名簿に欠席者（名前と開始ラウンド）を入れた、現在ラウンド2のスナップショット。 */
+function snapshotWithAbsent(...absent: readonly [name: string, fromRound: number][]): ReturnType<typeof buildSnapshot> {
+  return buildSnapshot({ currentRound: 2, roster: buildRoster(SAMPLE_ROSTER_NAMES, absent) });
+}
 
 function button(dataset: Readonly<Record<string, string | undefined>>): HTMLElement {
   const element = document.createElement('button');
@@ -235,6 +241,12 @@ describe('openSlotDialog', () => {
     expect(ui.dialog).toEqual({ kind: 'DLG-6', slotLabel: 'R2 コートB ペア2', candidates: ['中村', '小林'], selected: null, busy: false });
   });
 
+  it('openSlotDialog_openSlotWithAbsentRestPlayer_excludesAbsentFromCandidates', () => {
+    const { ctx, ui } = createHandlerKit('test/actions', { snapshot: snapshotWithAbsent(['中村', 2]) });
+    openSlotDialog(ctx, button({ action: 'assign-slot', round: '2', court: 'B', position: '3' }));
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-6', candidates: ['小林'] });
+  });
+
   it('openSlotDialog_invalidAttributes_doesNothing', () => {
     const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
     openSlotDialog(ctx, slotButton('2', 'Z', '0'));
@@ -269,6 +281,22 @@ describe('名前変更（DLG-4 → DLG-5）', () => {
     expect(ui.dialog?.kind === 'DLG-5' ? ui.dialog.rosterNames : []).toHaveLength(9);
   });
 
+  it('openRenameDialog_withAbsentMember_excludesThemFromCandidatesOfThatRound', () => {
+    const kit = createHandlerKit('test/actions', { snapshot: snapshotWithAbsent(['田中', 2]) });
+    openSlotDialog(kit.ctx, slotButton('2', 'A', '0'));
+    openRenameDialog(kit.ctx);
+    const names = kit.ui.dialog?.kind === 'DLG-5' ? kit.ui.dialog.rosterNames : [];
+    expect(names).toHaveLength(8);
+    expect(names).not.toContain('田中');
+  });
+
+  it('openRenameDialog_absentFromLaterRound_stillListsThemForEarlierRound', () => {
+    const kit = createHandlerKit('test/actions', { snapshot: snapshotWithAbsent(['田中', 3]) });
+    openSlotDialog(kit.ctx, slotButton('2', 'A', '0'));
+    openRenameDialog(kit.ctx);
+    expect(kit.ui.dialog?.kind === 'DLG-5' ? kit.ui.dialog.rosterNames : []).toContain('田中');
+  });
+
   it('openRenameDialog_withoutMenuDialog_doesNothing', () => {
     const { ctx, ui } = createHandlerKit('test/actions', { snapshot: buildSnapshot() });
     openRenameDialog(ctx);
@@ -281,6 +309,24 @@ describe('名前変更（DLG-4 → DLG-5）', () => {
 
   it.each(['山田', ' 山田 ', '山田\u3000'])('rosterWarningOf_rosterName_%j_isEmpty', (draft) => {
     expect(rosterWarningOf(openNamed().ctx, draft)).toBe('');
+  });
+
+  it('rosterWarningOf_nameAbsentAtThatRound_warnsAbsent', () => {
+    const kit = createHandlerKit('test/actions', { snapshot: snapshotWithAbsent(['田中', 2]) });
+    openSlotDialog(kit.ctx, slotButton('2', 'A', '0'));
+    expect(rosterWarningOf(kit.ctx, '田中')).toBe(ABSENT_TEXT);
+    expect(rosterWarningOf(kit.ctx, '山田')).toBe('');
+  });
+
+  it('rosterWarningOf_nameAbsentFromLaterRound_isEmptyAtEarlierRound', () => {
+    const kit = createHandlerKit('test/actions', { snapshot: snapshotWithAbsent(['田中', 3]) });
+    openSlotDialog(kit.ctx, slotButton('2', 'A', '0'));
+    expect(rosterWarningOf(kit.ctx, '田中')).toBe('');
+  });
+
+  it('rosterWarningOf_withoutSlotContext_doesNotWarnAbsent', () => {
+    const { ctx } = createHandlerKit('test/actions', { snapshot: snapshotWithAbsent(['田中', 1]) });
+    expect(rosterWarningOf(ctx, '田中')).toBe('');
   });
 
   it.each(['', 'OPEN', '名前は二十文字を超えてはいけないので長い長い長い長い長い名前'])('rosterWarningOf_invalidName_%j_isEmptyBecauseValidationReportsIt', (draft) => {
@@ -303,6 +349,16 @@ describe('名前変更（DLG-4 → DLG-5）', () => {
     changeDialogText(ctx, '佐藤');
     expect(document.getElementById('dialog-warning')?.textContent).toBe('');
     expect(renders.count).toBe(before);
+  });
+
+  it('changeDialogText_absentName_showsAbsentWarningInPlace', () => {
+    const kit = createHandlerKit('test/actions', { snapshot: snapshotWithAbsent(['田中', 2]) });
+    openSlotDialog(kit.ctx, slotButton('2', 'A', '0'));
+    openRenameDialog(kit.ctx);
+    showDialogOnScreen(kit.ui);
+    changeDialogText(kit.ctx, '田中');
+    expect(kit.ui.dialog).toMatchObject({ draft: '田中', warning: ABSENT_TEXT });
+    expect(document.getElementById('dialog-warning')?.textContent).toBe(ABSENT_TEXT);
   });
 
   it('changeDialogText_clearsShownError', () => {
@@ -371,6 +427,14 @@ describe('openSlot（消してOPENにする）', () => {
     expect(ui.dialog).toBeNull();
     expect(notices).toEqual([{ text: COMMUNICATION_TEXT, kind: 'error' }]);
     expect(ui.busyRef).toBeNull();
+  });
+
+  it('openSlot_serverUnreachable_doesNotAnnounceOpenedCountOrRaiseUndoSkippedFlag', async () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 2 }) });
+    openSlotDialog(ctx, slotButton('2', 'A', '0'));
+    await openSlot(ctx);
+    expect(notices.some((notice) => notice?.kind === 'ok')).toBe(false);
+    expect(ui.undoSkipped).toBe(false);
   });
 
   it('openSlot_alreadyOpenSlotInSnapshot_sendsNothing', async () => {
@@ -531,6 +595,14 @@ describe('undoLast', () => {
     await undoLast(ctx);
     expect(notices).toEqual([]);
     expect(renders.count).toBe(1);
+  });
+
+  it('undoLast_staleUndoSkippedFlag_isResetBeforeUndoAndNeverShownWithoutSkippedSlots', async () => {
+    const { ctx, ui, notices } = createHandlerKit('test/actions');
+    ui.undoSkipped = true;
+    await undoLast(ctx);
+    expect(ui.undoSkipped).toBe(false);
+    expect(notices).toEqual([]);
   });
 
   it('undoLast_whenServerUnreachable_notifiesErrorAndKeepsOperationForRetry', async () => {

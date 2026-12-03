@@ -67,16 +67,23 @@ describe('Event.rename / changeTeamNames / replaceRoster', () => {
   });
 
   it('replaceRoster_withNewRoster_replacesRosterAndIsMemberReflectsIt', () => {
-    const base = buildEvent({ roster: buildRoster(['山田'], []) });
-    const replaced = base.replaceRoster(buildRoster([], ['佐藤']));
+    const base = buildEvent({ roster: buildRoster(['山田']) });
+    const replaced = base.replaceRoster(buildRoster(['佐藤']));
     expect(replaced.roster.size()).toBe(1);
     expect(replaced.isRosterMember(name('山田'))).toBe(false);
     expect(replaced.isRosterMember(name('佐藤'))).toBe(true);
     expect(base.isRosterMember(name('山田'))).toBe(true);
   });
 
+  it('replaceRoster_withAbsentEntries_keepsThemAndTreatsAbsentMembersAsRosterMembers', () => {
+    const replaced = buildEvent().replaceRoster(buildRoster(['山田', '佐藤'], [['佐藤', 2]]));
+    expect(replaced.roster.size()).toBe(2);
+    expect(replaced.roster.absent).toHaveLength(1);
+    expect(replaced.isRosterMember(name('佐藤'))).toBe(true);
+  });
+
   it('replaceRoster_withEmptyRoster_isAllowed', () => {
-    expect(buildEvent({ roster: buildRoster(['山田'], []) }).replaceRoster(Roster.EMPTY).roster.isEmpty()).toBe(true);
+    expect(buildEvent({ roster: buildRoster(['山田']) }).replaceRoster(Roster.EMPTY).roster.isEmpty()).toBe(true);
   });
 });
 
