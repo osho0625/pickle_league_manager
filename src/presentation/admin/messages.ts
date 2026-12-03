@@ -1,5 +1,6 @@
 import type { AdminOperationError } from '@/application/admin/admin-operation-error';
 import type { ValidationIssue } from '@/domain/common/validation-issue';
+import { Roster } from '@/domain/event/roster';
 import type { ImportIssue } from '@/domain/match-table-import/import-issue';
 
 /** 操作エラーのあと、画面が取る行動。 */
@@ -69,6 +70,32 @@ function rangeMessage(issue: ValidationIssue): string {
   return min === null ? '範囲内で入力してください' : `${min}${unit}以上で入力してください`;
 }
 
+/** クライアントが組み立てた内部の値の誤り（名簿・枠の形式など）と、未知の欄に使う汎用文言。 */
+const GENERIC_INPUT_ERROR = '入力内容に誤りがあります（再読み込みしてやり直してください）';
+
+/** 指摘の `code` だけで文言を選ぶ欄（運営が入力する欄と、サーバーが同じ名前で返す欄）。これ以外の欄は汎用文言にする。 */
+const CODE_MESSAGE_FIELDS: ReadonlySet<string> = new Set([
+  'eventName',
+  'teamName',
+  'team1Name',
+  'team2Name',
+  'playerName',
+  'name',
+  'startTime',
+  'matchMinutes',
+  'courtCount',
+  'currentRound',
+]);
+
+/**
+ * 名簿が上限を超えたときの文言。取込前の検証（`ROSTER_TOO_LARGE`）とサーバーの拒否で同じ文言にする。
+ * @param count 出場者の人数。分からなければ null
+ */
+function rosterTooLargeMessage(count: number | null): string {
+  const detail = count === null ? `出場者が${Roster.MAX_MEMBERS}名を超えています` : `出場者 ${count}名`;
+  return `名簿の上限（${Roster.MAX_MEMBERS}名）を超えています（${detail}）。試合表の名前を見直してください`;
+}
+
 function baseIssueMessage(issue: ValidationIssue, fieldLabel: string): string {
   switch (issue.code) {
     case 'OUT_OF_RANGE':
@@ -89,16 +116,22 @@ function baseIssueMessage(issue: ValidationIssue, fieldLabel: string): string {
 }
 
 /**
- * `ValidationIssue` を欄ごとのエラー文言にする（UC-033）。名簿のように行番号（`params.line`）があれば「N行目: 」を付ける。
+ * `ValidationIssue` を欄ごとのエラー文言にする（UC-033）。
  * 使用中コート数を下回るコート数の指摘（`courtCount` の `OUT_OF_RANGE` で下限が2以上）は専用の文言にする。
+ * `roster` の `TOO_LONG` は取込前の検証と同じ「名簿の上限」の文言にする。
+ * `roster` のその他の指摘・`slots`・`previousAbsentFromRound`・未知の欄は、内部の項目名を出さず汎用文言にする。
  * @param issue 検証の指摘
  * @param fieldLabel 欄の表示名（形式エラーの文言に使う）
  * @returns 欄の直下に出す文言
  */
 export function messageOfIssue(issue: ValidationIssue, fieldLabel: string): string {
-  const line = numberParam(issue, 'line');
-  const prefix = line === null ? '' : `${line}行目: `;
-  return `${prefix}${baseIssueMessage(issue, fieldLabel)}`;
+  if (issue.field === 'roster' && issue.code === 'TOO_LONG') {
+    return rosterTooLargeMessage(numberParam(issue, 'count'));
+  }
+  if (!CODE_MESSAGE_FIELDS.has(issue.field)) {
+    return GENERIC_INPUT_ERROR;
+  }
+  return baseIssueMessage(issue, fieldLabel);
 }
 
 function textParam(issue: ImportIssue, key: string): string {
@@ -134,12 +167,12 @@ function importIssueBody(issue: ImportIssue): string {
       return 'ペアは2名の名前（「・」区切り）で入力してください';
     case 'NAME_INVALID':
       return '名前に使用できない文字が含まれています';
-    case 'NAME_NOT_IN_ROSTER':
-      return `${textParam(issue, 'name')} は名簿にありません`;
+    case 'ROSTER_TOO_LARGE': {
+      const count = issue.params?.count;
+      return rosterTooLargeMessage(typeof count === 'number' ? count : null);
+    }
     case 'NAME_DUPLICATE_IN_ROUND':
       return `${textParam(issue, 'name')} が同じラウンド（R${textParam(issue, 'round')}）に重複しています`;
-    case 'ROSTER_EMPTY_SKIPPED':
-      return '名簿が未登録のため、名前の照合は行いません。設定タブで名簿を登録できます';
   }
 }
 

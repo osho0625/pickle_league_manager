@@ -1,4 +1,4 @@
-import type { ParticipantSelection } from '@/application/viewer/participant-selection';
+﻿import type { ParticipantSelection } from '@/application/viewer/participant-selection';
 import type { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import type { ViewerSyncService } from '@/application/viewer/viewer-sync-service';
 import { PlayerName } from '@/domain/names/player-name';
@@ -17,6 +17,8 @@ export interface ViewerUiState {
   firstRender: boolean;
   /** 前回の描画時の現在ラウンド（変化の検知用）。 */
   lastCurrentRound: number | null;
+  /** V-ALL の表の領域のスクロール位置（再描画で領域が作り直されても、読んでいる位置を保つために使う）。 */
+  allScroll: { top: number; left: number };
 }
 
 /** `bindHandlers` に渡す部品。 */
@@ -36,38 +38,66 @@ export type Unbind = () => void;
 const logger = createLogger('presentation/viewer-handlers');
 const LOADING_SLOW_MS = 2_000;
 const CURRENT_ROUND_SELECTOR = '[data-current="true"]';
-const SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' ']);
+const SCROLL_REGION_SELECTOR = '[data-scroll-region]';
+const SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End', ' ']);
+
+/** 表の見出し行の高さ（領域の上端に固定されて、行を隠す部分）。見出し行が無ければ 0。 */
+function headerHeight(region: HTMLElement): number {
+  return region.querySelector<HTMLElement>('thead')?.offsetHeight ?? 0;
+}
 
 /**
- * 現在ラウンドのカードまでスクロールする（未開始なら先頭のラウンド）。
+ * 現在ラウンドの行までスクロールする（未開始なら先頭のラウンド）。スクロールするのは表の領域だけで、ページは動かさない。
+ * 行は固定の見出し行の直下に合わせ、横の位置は今の位置のまま保つ。
  * `prefers-reduced-motion` が有効なら、滑らかな移動を使わず即時に移動する。
  * @param root 描画先（`#app`）
  * @param smooth 滑らかに移動するか
  */
 export function scrollToCurrentRound(root: HTMLElement, smooth: boolean): void {
-  const target = root.querySelector<HTMLElement>(CURRENT_ROUND_SELECTOR) ?? root.querySelector<HTMLElement>('[data-round]');
-  if (target === null) {
+  const region = root.querySelector<HTMLElement>(SCROLL_REGION_SELECTOR);
+  if (region === null) {
+    return;
+  }
+  const row = region.querySelector<HTMLElement>(CURRENT_ROUND_SELECTOR) ?? region.querySelector<HTMLElement>('[data-round]');
+  if (row === null) {
     return;
   }
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  target.scrollIntoView({ block: 'start', behavior: smooth && !reduced ? 'smooth' : 'auto' });
+  const top = row.getBoundingClientRect().top - region.getBoundingClientRect().top + region.scrollTop - headerHeight(region);
+  region.scrollTo({ top, left: region.scrollLeft, behavior: smooth && !reduced ? 'smooth' : 'auto' });
 }
 
-/** 現在ラウンドのカードが画面外のときだけ「今ここへ移動」ボタンを出す。 */
+/** 現在ラウンドの行が領域の見える範囲（見出し行の下〜領域の下端）の外にあるときだけ「現在ラウンドへ移動」ボタンを出す。 */
 function updateMoveButton(root: HTMLElement): void {
   const button = root.querySelector<HTMLElement>('[data-action="scroll-current"]');
-  const card = root.querySelector<HTMLElement>(CURRENT_ROUND_SELECTOR);
-  if (button === null || card === null) {
+  const region = root.querySelector<HTMLElement>(SCROLL_REGION_SELECTOR);
+  if (button === null || region === null) {
     return;
   }
-  const rect = card.getBoundingClientRect();
-  button.hidden = !(rect.bottom <= 0 || rect.top >= window.innerHeight);
+  const row = region.querySelector<HTMLElement>(CURRENT_ROUND_SELECTOR);
+  if (row === null) {
+    return;
+  }
+  const regionTop = region.getBoundingClientRect().top;
+  const visibleTop = regionTop + headerHeight(region);
+  const visibleBottom = regionTop + region.clientHeight;
+  const rect = row.getBoundingClientRect();
+  button.hidden = !(rect.bottom <= visibleTop || rect.top >= visibleBottom);
+}
+
+/** 再描画で作り直された領域を、覚えておいたスクロール位置へ戻す。 */
+function restoreRegionScroll(root: HTMLElement, position: { top: number; left: number }): void {
+  const region = root.querySelector<HTMLElement>(SCROLL_REGION_SELECTOR);
+  if (region !== null) {
+    region.scrollTop = position.top;
+    region.scrollLeft = position.left;
+  }
 }
 
 /** 名簿にある名前か。画面の属性が書き換えられても、名簿にない名前は選べないようにする。 */
 function isRosterName(ctx: HandlerContext, name: PlayerName): boolean {
   const snapshot = ctx.syncService.model().snapshot;
-  return snapshot !== null && ctx.query.buildPicker(snapshot, null).teams.some((team) => team.names.some((entry) => entry.name.equals(name)));
+  return snapshot !== null && ctx.query.buildPicker(snapshot, null).names.some((entry) => entry.name.equals(name));
 }
 
 /** 名前ボタンの操作。名簿の名前なら選択して端末内に保存し、シートを閉じる。 */
@@ -81,7 +111,7 @@ function pickName(ctx: HandlerContext, rawName: string): void {
 }
 
 /**
- * 各操作（名前を選ぶ・名前を変更・再読み込み・今ここへ移動・閉じる・Escape・手動スクロール・タブ切替）のハンドラを登録し、
+ * 各操作（名前を選ぶ・名前を変更・再読み込み・現在ラウンドへ移動・閉じる・Escape・手動スクロール・タブ切替）のハンドラを登録し、
  * 同期状態が変わるたびに描き直す。クリックは `data-action` 属性で委譲する。ハンドラ内の例外はログに残し、画面を止めない。
  * @param ctx 描画先・同期サービス・選択・描き直し関数・画面の状態
  * @returns 登録を解除する関数
@@ -131,6 +161,9 @@ export function bindHandlers(ctx: HandlerContext): Unbind {
     guard(() => {
       syncLoadingTimer();
       ctx.rerender();
+      if (!ui.firstRender) {
+        restoreRegionScroll(root, ui.allScroll);
+      }
       applyAutoScroll();
       updateMoveButton(root);
     });
@@ -181,10 +214,23 @@ export function bindHandlers(ctx: HandlerContext): Unbind {
       ui.userScrolled = true;
     }
   };
-  const onScroll = (): void => updateMoveButton(root);
+  /**
+   * 表の領域のスクロールを受ける。`scroll` はバブルしないため、window でキャプチャして受ける。
+   * 領域以外（名前選択シートなど）のスクロールでは、位置の記録もボタンの更新もしない。
+   * ここでは `userScrolled` を立てない（自動スクロールも `scroll` を起こすため、手動の判定は wheel・touchmove・keydown だけで行う）。
+   */
+  const onRegionScroll = (event: Event): void => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.matches(SCROLL_REGION_SELECTOR) || !root.contains(target)) {
+      return;
+    }
+    ui.allScroll = { top: target.scrollTop, left: target.scrollLeft };
+    updateMoveButton(root);
+  };
   const onHashChange = (): void => {
     ui.firstRender = true;
     ui.userScrolled = false;
+    ui.allScroll = { top: 0, left: 0 };
     refresh();
   };
 
@@ -193,7 +239,7 @@ export function bindHandlers(ctx: HandlerContext): Unbind {
   window.addEventListener('wheel', onUserScroll, { passive: true });
   window.addEventListener('touchmove', onUserScroll, { passive: true });
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('scroll', onRegionScroll, { capture: true, passive: true });
   window.addEventListener('hashchange', onHashChange);
   const unsubscribe = ctx.syncService.subscribe(() => refresh());
 
@@ -207,7 +253,7 @@ export function bindHandlers(ctx: HandlerContext): Unbind {
     window.removeEventListener('wheel', onUserScroll);
     window.removeEventListener('touchmove', onUserScroll);
     window.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('scroll', onRegionScroll, { capture: true });
     window.removeEventListener('hashchange', onHashChange);
   };
 }

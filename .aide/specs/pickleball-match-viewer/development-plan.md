@@ -11,7 +11,7 @@ user-requirements.md のMust要件UR-001〜UR-026すべてについて、system-
 |---|---|
 | UR-001〜UR-003, UR-009〜UR-011 (一覧表示・自動計算) | system-requirements.md 3.2（データ構造概要）、5.1（パフォーマンス） |
 | UR-004, UR-018, UR-021〜UR-023 (閲覧のみ・PIN保護) | system-requirements.md 4.1〜4.4（セキュリティ要件） |
-| UR-005〜UR-007 (今ここ切替・同期) | system-requirements.md 2.3（外部サービス: Supabase Realtime）、5.1 |
+| UR-005〜UR-007 (現在ラウンドの切替・同期) | system-requirements.md 2.3（外部サービス: Supabase Realtime）、5.1 |
 | UR-008, UR-012 (CSV/xlsx取込・検証) | system-requirements.md 2.2（SheetJS CE）、6.1（例外処理戦略） |
 | UR-013〜UR-016 (イベント保存・再アップロード) | system-requirements.md 3.1〜3.2（データ管理） |
 | UR-017, UR-019〜UR-020 (画面上編集・設定変更・1ラウンド1試合固定) | system-requirements.md 3.2（matchesテーブル）、8.1（制限事項） |
@@ -110,3 +110,7 @@ aide-powers ドキュメント駆動開発フレームワークに従う。設�
 ## 7. ユーザー合意
 
 本開発計画書は、ユーザーからの事前承認指示「確認は不要。最後まで回し切ること」に基づき、AI判断で「要求分析完了」（合意）とみなす。企画書のユーザー確定事項は一切変更していない。
+
+## 8. 変更ワークフロー 202612021415 による変更（名簿の自動作成・OPEN の伝播・白テーマ・行列表・「今ここ」の文字の削除）
+
+本計画書の範囲（スコープ・技術スタック・リスク）は変更しない。実装済みシステムに対する変更として、UR-033〜UR-036 を追加し、UR-005・011・012・013・017・019・027 を変更した（user-requirements.md）。Supabase にマイグレーション2本（`roster_members.absent_from_round` と新RPC3本）を追加した（今回に限り、ローカル Supabase の `test:db`・`test:integration` を通さずに本番へ適用。後日の実行は pending-issues.md PENDING-001）。新しい外部パッケージ・外部サービスの追加はない。

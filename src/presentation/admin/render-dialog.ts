@@ -43,14 +43,24 @@ interface ButtonSpec {
   readonly autofocus?: boolean;
   readonly disabled?: boolean;
   readonly type?: 'button' | 'submit';
+  /** ボタンの補足説明の要素 ID（`aria-describedby`）。 */
+  readonly describedBy?: string;
 }
+
+/** DLG-4 の「消してOPENにする」の補足説明の ID。 */
+const OPEN_NOTE_ID = 'dlg4-open-note';
 
 function button(spec: ButtonSpec): HTMLButtonElement {
   const variant = spec.variant ?? 'primary';
   const element = h('button', {
     class: variant === 'primary' ? 'btn' : `btn ${variant === 'danger' ? 'danger' : 'secondary'}`,
     text: spec.text,
-    attrs: { type: spec.type ?? 'button', 'data-action': spec.action, ...(spec.autofocus === true ? { autofocus: '' } : {}) },
+    attrs: {
+      type: spec.type ?? 'button',
+      'data-action': spec.action,
+      ...(spec.autofocus === true ? { autofocus: '' } : {}),
+      ...(spec.describedBy === undefined ? {} : { 'aria-describedby': spec.describedBy }),
+    },
   }) as HTMLButtonElement;
   element.disabled = spec.disabled ?? false;
   return element;
@@ -74,7 +84,7 @@ function overwriteDialog(props: Extract<DialogProps, { kind: 'DLG-1' }>): HTMLDi
   return frame(
     '試合表を上書きします',
     [
-      h('p', { class: 'warn', text: '画面上の修正（名前変更・OPEN・休憩者割当）は破棄されて上書きされます' }),
+      h('p', { class: 'warn', text: '画面上の修正（名前変更・OPEN・休憩者割当・欠席者の記録）は破棄されて上書きされます' }),
       h('dl', { class: 'summary' }, [
         h('dt', { text: '現在の試合表' }),
         h('dd', { text: `${props.existing.roundCount}ラウンド${updated}` }),
@@ -90,7 +100,7 @@ function jumpDialog(props: Extract<DialogProps, { kind: 'DLG-2' }>): HTMLDialogE
   const label = props.target === 0 ? '未開始' : `R${props.target}`;
   return frame(
     'ラウンドを切り替えます',
-    [h('p', { text: `今ここを${label}に切り替えます。全員の画面が変わります` })],
+    [h('p', { text: `現在ラウンドを${label}に切り替えます。全員の画面が変わります` })],
     [cancel('キャンセル', true), button({ text: '切り替える', action: 'dialog-confirm', disabled: props.busy })],
   );
 }
@@ -106,10 +116,13 @@ function currentEventDialog(props: Extract<DialogProps, { kind: 'DLG-3' }>): HTM
 function menuDialog(props: Extract<DialogProps, { kind: 'DLG-4' }>): HTMLDialogElement {
   return frame(
     props.slotLabel,
-    [h('p', { class: 'selected-name', text: props.currentName })],
+    [
+      h('p', { class: 'selected-name', text: props.currentName }),
+      h('p', { class: 'sub small', text: '以降のラウンドの同じ名前も OPEN になります', attrs: { id: OPEN_NOTE_ID } }),
+    ],
     [
       button({ text: '名前を変更', action: 'slot-rename', disabled: props.busy }),
-      button({ text: '消してOPENにする', action: 'slot-open', variant: 'secondary', disabled: props.busy }),
+      button({ text: '消してOPENにする', action: 'slot-open', variant: 'secondary', disabled: props.busy, describedBy: OPEN_NOTE_ID }),
       cancel('閉じる'),
     ],
   );

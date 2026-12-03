@@ -43,6 +43,7 @@ function matchBody(lines: MatchLines): Node[] {
   return [head, detailLine(M.partner, nameNodes(lines.partner)), detailLine(M.opponents, nameNodes(lines.opponents))];
 }
 
+/** バッジ。休憩と欠席は同じ見た目（`rest`）で文字だけ変える。 */
 function badge(kind: 'now' | 'rest', text: string): HTMLElement {
   return h('span', { class: `badge ${kind}`, text });
 }
@@ -67,6 +68,8 @@ function resultCards(description: NextMatchDescription): HTMLElement[] {
     cards.push(card(M.nowMatch, matchBody(lines), { accent: true, badge: badge('now', M.nowLabel) }));
   } else if (kind === 'rest' && lines !== null) {
     cards.push(card(M.restNow, matchBody(lines), { badge: badge('rest', M.restBadge) }));
+  } else if (kind === 'absent' && lines !== null) {
+    cards.push(card(M.absentNow, matchBody(lines), { badge: badge('rest', M.absentBadge) }));
   } else if (kind === 'finished') {
     cards.push(h('p', { class: 'card', text: M.finished, attrs: { role: 'status' } }));
   } else if (kind === 'notInTable') {
@@ -82,6 +85,8 @@ function upcomingItem(line: UpcomingLine): HTMLElement {
   const item = h('li', { text: line.label });
   if (line.kind === 'Rest') {
     item.append(document.createTextNode(' '), badge('rest', M.restBadge));
+  } else if (line.kind === 'Absent') {
+    item.append(document.createTextNode(' '), badge('rest', M.absentBadge));
   }
   return item;
 }

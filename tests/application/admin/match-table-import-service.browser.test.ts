@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AdminOperationError } from '@/application/admin/admin-operation-error';
 import { MatchTableImportService, type ImportPreview } from '@/application/admin/match-table-import-service';
 import { EventSnapshot } from '@/domain/event/event-snapshot';
-import { Roster } from '@/domain/event/roster';
 import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
 import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
@@ -18,7 +17,7 @@ import sjisCsvUrl from '../../fixtures/match-table-sjis.csv?url';
 import utf8CsvUrl from '../../fixtures/match-table-utf8.csv?url';
 import xlsxUrl from '../../fixtures/match-table.xlsx?url';
 import { createServiceKit, disposeServiceKits, type ServiceKit } from '../../support/admin-service-kit';
-import { buildEvent, buildSnapshot, buildRoster } from '../../support/domain-builders';
+import { buildEvent, buildRoster, buildSnapshot } from '../../support/domain-builders';
 
 /**
  * 取込サービスの、サーバーの応答を要しない部分を実ブラウザで確かめる。
@@ -40,7 +39,7 @@ function newService(kit: ServiceKit): MatchTableImportService {
   return new MatchTableImportService(
     parser,
     new MatchTableImportValidator(),
-    kit.matchTableRepository,
+    kit.repository,
     kit.gateway,
     kit.executor,
     kit.undo,
@@ -74,7 +73,7 @@ describe('MatchTableImportService.analyze', () => {
     expect(preview.existing).toBeNull();
     expect(preview.report.errors).toEqual([]);
     expect(preview.report.warnings).toEqual([]);
-    expect(preview.report.summary).toEqual({ rowCount: 6, roundCount: 3, usedCourtCount: 2 });
+    expect(preview.report.summary).toEqual({ rowCount: 6, roundCount: 3, usedCourtCount: 2, rosterCount: 8 });
     expect(preview.report.matchTable?.roundCount()).toBe(3);
     expect(preview.fileName).toBe(fileName);
   });
@@ -105,20 +104,32 @@ describe('MatchTableImportService.analyze', () => {
     expect(preview.canCommit).toBe(true);
   });
 
-  it('analyze_namesNotInRoster_returnsWarningsAndStaysCommittable', async () => {
+  it('analyze_whenEventRosterDiffersFromFile_doesNotCompareAndHasNoRosterWarnings', async () => {
     const kit = createServiceKit('test/import-service');
-    const snapshot = buildSnapshot({ specs: null, roster: buildRoster(['山田', '佐藤'], ['田中']) });
+    const snapshot = buildSnapshot({ specs: null, roster: buildRoster(['山田', '佐藤', '田中'], [['田中', 2]]) });
     const preview = await newService(kit).analyze({ fileName: 'a.csv', bytes: await fixtureBytes(utf8CsvUrl) }, snapshot);
     expect(preview.canCommit).toBe(true);
-    expect(codesOf(preview.report.warnings)).toContain('NAME_NOT_IN_ROSTER');
+    expect(preview.report.warnings).toEqual([]);
+    expect(preview.report.summary.rosterCount).toBe(8);
   });
 
-  it('analyze_emptyRoster_warnsThatRosterCheckWasSkipped', async () => {
+  it.each([
+    ['100名ちょうど', 100, true],
+    ['101名', 101, false],
+  ])('analyze_%sOfPlayers_decidesRosterLimit', async (_label, playerCount, expectedCommit) => {
     const kit = createServiceKit('test/import-service');
-    const snapshot = buildSnapshot({ specs: null, roster: Roster.EMPTY });
-    const preview = await newService(kit).analyze({ fileName: 'a.csv', bytes: await fixtureBytes(utf8CsvUrl) }, snapshot);
-    expect(codesOf(preview.report.warnings)).toEqual(['ROSTER_EMPTY_SKIPPED']);
-    expect(preview.canCommit).toBe(true);
+    const slots = Array.from({ length: Math.ceil(playerCount / 4) * 4 }, (_unused, index) =>
+      index < playerCount ? `選手${String(index + 1).padStart(3, '0')}` : 'OPEN',
+    );
+    const lines = Array.from(
+      { length: slots.length / 4 },
+      (_unused, round) => `${round + 1},A,${slots[round * 4]}・${slots[round * 4 + 1]},${slots[round * 4 + 2]}・${slots[round * 4 + 3]}`,
+    );
+    const csv = ['ラウンド,コート,ペア1,ペア2', ...lines].join('\n');
+    const preview = await newService(kit).analyze({ fileName: 'a.csv', bytes: textBytes(csv) }, buildSnapshot({ specs: null }));
+    expect(preview.report.summary.rosterCount).toBe(playerCount);
+    expect(preview.canCommit).toBe(expectedCommit);
+    expect(codesOf(preview.report.errors).includes('ROSTER_TOO_LARGE')).toBe(!expectedCommit);
   });
 
   it('analyze_invalidContentCsv_returnsAllErrorsAndCannotCommit', async () => {
@@ -144,7 +155,7 @@ describe('MatchTableImportService.analyze', () => {
     const preview = await newService(kit).analyze({ fileName: 'a.csv', bytes: textBytes('ラウンド,ペア1\n1,山田・佐藤\n') }, buildSnapshot({ specs: null }));
     expect(preview.canCommit).toBe(false);
     expect(codesOf(preview.report.errors)).toEqual(['MISSING_COLUMN', 'MISSING_COLUMN']);
-    expect(preview.report.summary).toEqual({ rowCount: 0, roundCount: 0, usedCourtCount: 0 });
+    expect(preview.report.summary).toEqual({ rowCount: 0, roundCount: 0, usedCourtCount: 0, rosterCount: 0 });
     expect(preview.report.matchTable).toBeNull();
   });
 

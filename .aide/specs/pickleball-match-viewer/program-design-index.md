@@ -12,18 +12,20 @@
 | テスタビリティ確保の方針 | ドメイン層は外部依存のない純粋ロジック（モック・ダミー不要）。アプリケーション層は判断・状態遷移を外部アクセスから分離し、時刻・タイマー間隔を引数／設定値で渡す。外部連携（Supabase・SheetJS・ブラウザ保存領域）は試験用Supabase環境・実ライブラリ・実ブラウザで実サービス試験する（スタブ・ダミー実装は設計に含めない。ユーザー承認によるダミー許可の事実は無い） |
 | 依存性逆転の適用範囲 | ドメイン層のポート3種（`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`）、viewerのポート2種（`VisibilityNotifier`・`ParticipantNameStore`）、adminのポート3種（`AdminCommandGateway`・`AdminPinStore`・`MatchTableFileParser`）。QR描画はUI専用のためポートを設けない（YAGNI） |
 | フェーズ8で決定した主な事項（phase7申し送り） | 名前・チーム名・イベント名の最大文字数と許可文字（ドメイン設計書「共通の制約値」）／現在ラウンドの未開始（`CurrentRound`＝0）／編集は枠単位（`SlotRef`）、ペアセル `OPEN` は2枠OPEN／localStorage不可時はそのタブ内のみ選択保持／A-EDIT編集中の他端末変更はダイアログを保持し競合はエラーコードで検知（`AdminWorkspace`）／過去イベント閲覧は運営ページ内（A-EVENTS）の読み取り専用表示／取込上書きUndoは上書き前の試合表を保持して同じ置換RPCで復元 |
+| 変更WF 202612021415 の反映 | 名簿の自動作成（`RosterExtractor`・`Roster` を1つの一覧＋欠席者へ・`AbsentEntry`）／OPEN の伝播（`OpenPropagationPlan`・`MatchTableEditService.openSlot`・`RestoreOpenSlotsOperation`）／ゲートウェイ3操作の入れ替え（`importMatchTable`・`openSlotFromRound`・`restoreOpenSlots`）／新RPC3本（`admin_import_match_table`・`admin_open_slot_from_round`・`admin_restore_open_slots`）と `get_snapshot` の `roster.members`・`roster.absent`／V-ALL の行列表（`renderAllTable`）／欠席者の本人画面表示（`ParticipantRound.Absent`）。クラス数は、ドメインに値オブジェクト `AbsentEntry`・`OpenPropagationPlan` とサービス `RosterExtractor` を追加し、`RestoreSlotNameOperation` を `RestoreOpenSlotsOperation` に置換した（Undo 実装は3つのまま）。設計モデルの確定（混合・混合・混合・関数）・DDD採用・依存方向は変更なし |
 
 ## クラス一覧
 
 | クラス名 | 所属成果物・レイヤー | 役割（1行） | 主な依存先 |
 |---|---|---|---|
-| `Event` | shared-logic / ドメイン（集約ルート） | イベントの識別・設定・名簿・現在ラウンドと変更ルール | 値オブジェクト群 |
+| `Event` | shared-logic / ドメイン（集約ルート） | イベントの識別・設定・名簿（欠席者の記録を含む）・現在ラウンドと変更ルール | 値オブジェクト群 |
 | `MatchTable` | shared-logic / ドメイン（集約ルート） | 試合の集合。枠編集・休憩者算出 | `Match`・`Roster` |
 | `Match` | shared-logic / ドメイン（エンティティ） | 1ラウンド・1コートの試合 | `Pair`・`Slot` |
-| 値オブジェクト群（`EventId`・`PlayerName`・`TeamName(s)`・`EventName`・`TimeOfDay`・`EventSettings`・`RoundNumber`・`CurrentRound`・`CourtId`・`RoundSchedule`・`Slot`・`SlotPosition`・`SlotRef`・`Pair`・`Roster`・`RawMatchRow` 等） | shared-logic / ドメイン | 入力の検証と値の意味を持つ不変オブジェクト | なし |
+| 値オブジェクト群（`EventId`・`PlayerName`・`TeamName(s)`・`EventName`・`TimeOfDay`・`EventSettings`・`RoundNumber`・`CurrentRound`・`CourtId`・`RoundSchedule`・`Slot`・`SlotPosition`・`SlotRef`・`Pair`・`Roster`・`AbsentEntry`・`OpenPropagationPlan`・`RawMatchRow` 等） | shared-logic / ドメイン | 入力の検証と値の意味を持つ不変オブジェクト | なし |
 | `NextMatchFinder` | shared-logic / ドメイン（サービス） | 次の試合・休憩の判定 | `EventSnapshot` |
 | `RoundOverviewBuilder` | shared-logic / ドメイン（サービス） | 全コート表示用データの組み立て | `EventSnapshot` |
 | `MatchTableImportValidator` | shared-logic / ドメイン（サービス） | 取込行の検証とMatchTable生成 | `MatchTable`・`Roster` |
+| `RosterExtractor` | shared-logic / ドメイン（サービス） | 試合から出場者の名前の一覧（名簿の元）を作る（変更WF 202612021415 で新規） | `Match` |
 | `EventRepository`・`MatchTableRepository`・`EventChangeNotifier` | shared-logic / ドメイン（ポート） | 整合した読み取り・変更通知の契約 | ドメイン型のみ |
 | `SupabaseEventRepository`・`SupabaseMatchTableRepository` | shared-logic / インフラ（共通） | ポートのSupabase実装（`get_snapshot` RPC） | `SnapshotMapper`・`SupabaseErrorTranslator` |
 | `SupabaseEventChangeNotifier` | shared-logic / インフラ（共通） | Realtime購読をChangeSignalへ変換 | supabase-js |
@@ -92,7 +94,7 @@ graph TB
 ```
 
 - 依存方向は常に上位（プレゼンテーション→アプリケーション→ドメイン）。インフラは上位層のポートを実装する（依存性逆転。点線）。ドメイン層は他のどの層にも依存しない。
-- 集約境界: `Event`（設定・名簿・現在ラウンド）と `MatchTable`（試合の集合）。集約間は `EventId` で参照する。
+- 集約境界: `Event`（設定・名簿〔欠席者の記録を含む〕・現在ラウンド）と `MatchTable`（試合の集合）。集約間は `EventId` で参照する。
 
 ## 関連設計書
 

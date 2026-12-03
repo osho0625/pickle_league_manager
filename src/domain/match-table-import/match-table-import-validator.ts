@@ -1,5 +1,6 @@
 import { normalizeText } from '@/domain/common/text-rules';
-import type { Roster } from '@/domain/event/roster';
+import { Roster } from '@/domain/event/roster';
+import { RosterExtractor } from '@/domain/event/roster-extractor';
 import type { ImportColumn, ImportIssue } from '@/domain/match-table-import/import-issue';
 import { MatchTableImportReport } from '@/domain/match-table-import/match-table-import-report';
 import type { ImportSummary } from '@/domain/match-table-import/match-table-import-report';
@@ -164,22 +165,9 @@ function checkRoundsAndCourts(parsed: readonly ParsedRow[], errors: ImportIssue[
   }
 }
 
-/** 名簿との照合と、同一ラウンドの同名重複を警告にする。 */
-function collectWarnings(parsed: readonly ParsedRow[], roster: Roster): ImportIssue[] {
+/** 同一ラウンドの同名重複を警告にする。 */
+function collectWarnings(parsed: readonly ParsedRow[]): ImportIssue[] {
   const warnings: ImportIssue[] = [];
-  if (roster.isEmpty()) {
-    addIssue(warnings, null, null, 'ROSTER_EMPTY_SKIPPED');
-  } else {
-    const reported = new Set<string>();
-    for (const row of parsed) {
-      for (const { name, column } of namesOfRow(row)) {
-        if (!roster.contains(name) && !reported.has(name.key)) {
-          reported.add(name.key);
-          addIssue(warnings, row.rowNumber, column, 'NAME_NOT_IN_ROSTER', { name: name.value });
-        }
-      }
-    }
-  }
   const counts = new Map<string, number>();
   for (const row of parsed) {
     if (row.round === null) {
@@ -210,42 +198,47 @@ function isComplete(row: ParsedRow): row is CompleteRow {
 }
 
 /** 解析できた行からサマリを作る。 */
-function summarize(rowCount: number, parsed: readonly ParsedRow[]): ImportSummary {
+function summarize(rowCount: number, parsed: readonly ParsedRow[], rosterCount: number): ImportSummary {
   const rounds = parsed.flatMap((row) => (row.round === null ? [] : [row.round.value]));
   const courts = new Set(parsed.flatMap((row) => (row.court === null ? [] : [row.court.letter])));
-  return { rowCount, roundCount: Math.max(0, ...rounds), usedCourtCount: courts.size };
+  return { rowCount, roundCount: Math.max(0, ...rounds), usedCourtCount: courts.size, rosterCount };
 }
 
 /** 取込ファイルの行を検証して試合表を生成するドメインサービス（状態を持たない）。 */
 export class MatchTableImportValidator {
+  constructor(private readonly rosterExtractor: RosterExtractor = new RosterExtractor()) {}
+
   /**
    * 取込行を検証し、検出した全指摘を1回で返す（最初の1件で止めない）。不正データは例外ではなくレポートで返す。
+   * 名簿は試合表から自動で作るため、名簿との照合は行わない。出場者が上限（100名）を超えるときはエラーにする。
    * @param eventId 取込先イベント
    * @param rows パーサーが出力した未検証の行
    * @param settings イベントの試合設定（コート数の上限判定）
-   * @param roster 名簿（空なら名前の照合を行わない）
-   * @returns エラー・警告・サマリと、エラーが無いときのみ試合表
+   * @returns エラー・警告・サマリ（出場者数を含む）と、エラーが無いときのみ試合表
    */
-  validate(eventId: EventId, rows: readonly RawMatchRow[], settings: EventSettings, roster: Roster): MatchTableImportReport {
+  validate(eventId: EventId, rows: readonly RawMatchRow[], settings: EventSettings): MatchTableImportReport {
     if (rows.length === 0) {
       return MatchTableImportReport.of({
         errors: [{ rowNumber: null, column: null, code: 'EMPTY_FILE' }],
         warnings: [],
-        summary: { rowCount: 0, roundCount: 0, usedCourtCount: 0 },
+        summary: { rowCount: 0, roundCount: 0, usedCourtCount: 0, rosterCount: 0 },
         matchTable: null,
       });
     }
     const errors: ImportIssue[] = [];
     const parsed = rows.map((row) => parseRow(row, settings, errors));
     checkRoundsAndCourts(parsed, errors);
-    const warnings = collectWarnings(parsed, roster);
-    const matchTable =
-      errors.length === 0
-        ? MatchTable.create(
-            eventId,
-            parsed.filter(isComplete).map((row) => Match.of(row.round, row.court, row.pair1, row.pair2)),
-          )
-        : null;
-    return MatchTableImportReport.of({ errors, warnings, summary: summarize(rows.length, parsed), matchTable });
+    const matches = parsed.filter(isComplete).map((row) => Match.of(row.round, row.court, row.pair1, row.pair2));
+    const rosterCount = this.rosterExtractor.extract(matches).length;
+    if (rosterCount > Roster.MAX_MEMBERS) {
+      addIssue(errors, null, null, 'ROSTER_TOO_LARGE', { count: rosterCount, max: Roster.MAX_MEMBERS });
+    }
+    const matchTable = errors.length === 0 ? MatchTable.create(eventId, matches) : null;
+    return MatchTableImportReport.of({
+      errors,
+      warnings: collectWarnings(parsed),
+      summary: summarize(rows.length, parsed, rosterCount),
+      matchTable,
+    });
   }
 }

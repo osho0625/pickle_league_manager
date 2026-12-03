@@ -120,7 +120,7 @@ DB試験（`npm run test:db`）と統合試験（`npm run test:integration`）�
 ### 10.3 手順（試験を実行する PC で）
 
 1. `npx supabase start` でローカルの Supabase を起動する（初回はイメージの取得に時間がかかる）。
-2. `npx supabase db reset` で `supabase/migrations/` の6本を適用してDBを作り直す。試験の前に毎回実行してよい（PIN も消える）。
+2. `npx supabase db reset` で `supabase/migrations/` の全件（8本。変更WF 202612021415 で `20261202100000`・`20261202100100` の2本を追加した）を適用してDBを作り直す。試験の前に毎回実行してよい（PIN も消える）。
 3. `npx supabase status` を実行し、次を控える（ファイルやチャットに貼らない）。
    - DB URL（`postgresql://postgres:postgres@127.0.0.1:54322/postgres` の形。TLS 不要）
    - API URL（`http://127.0.0.1:54321` の形）と公開キー（`sb_publishable_...`。表示名は Publishable key）

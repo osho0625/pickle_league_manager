@@ -14,10 +14,9 @@ export type ImportIssueCode =
   | 'COURT_DUPLICATE'
   | 'PAIR_NOT_TWO_NAMES'
   | 'NAME_INVALID'
+  | 'ROSTER_TOO_LARGE'
   // 警告（取込可）
-  | 'NAME_NOT_IN_ROSTER'
-  | 'NAME_DUPLICATE_IN_ROUND'
-  | 'ROSTER_EMPTY_SKIPPED';
+  | 'NAME_DUPLICATE_IN_ROUND';
 
 /** 指摘のあった列名（取込ファイルの見出し）。 */
 export type ImportColumn = 'ラウンド' | 'コート' | 'ペア1' | 'ペア2';

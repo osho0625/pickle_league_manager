@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GatewayResult } from '@/application/admin/ports/admin-command-gateway';
-import { Roster } from '@/domain/event/roster';
+import { RosterExtractor } from '@/domain/event/roster-extractor';
 import { EventId } from '@/domain/names/event-id';
 import { EventName } from '@/domain/names/event-name';
 import { EventSettings } from '@/domain/schedule/event-settings';
@@ -10,13 +10,13 @@ import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payl
 import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
 import { SupabaseAdminCommandGateway } from '@/infrastructure/admin/supabase-admin-command-gateway';
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
-import { buildEvent, buildMatchTable, buildRoster, name, ref, SAMPLE_SPECS } from '../../support/domain-builders';
+import { buildEvent, buildMatchTable, buildRoster, name, ref, SAMPLE_SPECS, type MatchSpec } from '../../support/domain-builders';
 import { createAdminStack } from '../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
 
 /**
- * 運営ゲートウェイの10メソッドを、試験用 Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
- * 事前条件: 試験用DBにマイグレーション6本が適用済みで、試験用PINが登録済み（testing/test-db-pin-registration.md）。
+ * 運営ゲートウェイの10メソッド（取込・OPEN化・取り消しを含む）を、試験用 Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
+ * 事前条件: 試験用DBにマイグレーション8本が適用済みで、試験用PINが登録済み（testing/test-db-pin-registration.md）。
  * 失敗ロックを起こす試験は admin-session.integration.test.ts にあり、ここでは誤PINを1回だけ使う（直後の成功で回数は戻る）。
  */
 const context = createIntegrationContext();
@@ -125,60 +125,94 @@ describe('SupabaseAdminCommandGateway（試験用Supabase）', () => {
     });
   });
 
-  describe('replaceRoster', () => {
-    it('replaceRoster_withTwoTeams_replacesRosterInOrder', async () => {
-      expectOk(await gateway.replaceRoster(PIN, id, buildRoster(['一郎', '二郎'], ['三郎'])));
-      const roster = (await reload()).event.roster;
-      expect(roster.team1.map((player) => player.value)).toEqual(['一郎', '二郎']);
-      expect(roster.team2.map((player) => player.value)).toEqual(['三郎']);
+  describe('importMatchTable', () => {
+    const NINE = ['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'];
+
+    it('importMatchTable_withSampleTableAndNullRoster_createsRosterFromTableInAppearanceOrder', async () => {
+      const table = buildMatchTable(SAMPLE_SPECS, id);
+      const outcome = expectOk(await gateway.importMatchTable(PIN, id, table, null));
+      expect(outcome).toEqual({ roundCount: 3, currentRoundReset: false, rosterCount: 8 });
+      const snapshot = await reload();
+      expect(snapshot.matchTable!.slotAt(ref(2, 'B', 3)).isOpen()).toBe(true);
+      expect(snapshot.matchTable!.slotAt(ref(1, 'A', 0)).name()?.value).toBe('山田');
+      const members = snapshot.event.roster.members.map((player) => player.value);
+      expect(members).toEqual(new RosterExtractor().extract(table.matches).map((player) => player.value));
+      expect(members).toEqual(['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村']);
+      expect(snapshot.event.roster.absent).toHaveLength(0);
     });
 
-    it('replaceRoster_withEmptyRoster_clearsRoster', async () => {
-      expectOk(await gateway.replaceRoster(PIN, id, Roster.EMPTY));
-      expect((await reload()).event.roster.isEmpty()).toBe(true);
+    it('importMatchTable_sameTableTwice_isIdempotent', async () => {
+      const table = buildMatchTable(SAMPLE_SPECS, id);
+      expectOk(await gateway.importMatchTable(PIN, id, table, null));
+      expect(expectOk(await gateway.importMatchTable(PIN, id, table, null))).toEqual({ roundCount: 3, currentRoundReset: false, rosterCount: 8 });
+      expect((await reload()).event.roster.size()).toBe(8);
     });
 
-    it('replaceRoster_sameContentTwice_isIdempotent', async () => {
-      const roster = buildRoster(['山田', '佐藤'], ['田中']);
-      expectOk(await gateway.replaceRoster(PIN, id, roster));
-      expectOk(await gateway.replaceRoster(PIN, id, roster));
-      expect((await reload()).event.roster.size()).toBe(3);
-    });
-  });
-
-  describe('replaceMatchTable', () => {
-    it('replaceMatchTable_withSampleTable_returnsRoundCountAndKeepsOpenSlot', async () => {
-      const outcome = expectOk(await gateway.replaceMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id)));
-      expect(outcome).toEqual({ roundCount: 3, currentRoundReset: false });
-      const table = (await reload()).matchTable!;
-      expect(table.slotAt(ref(2, 'B', 3)).isOpen()).toBe(true);
-      expect(table.slotAt(ref(1, 'A', 0)).name()?.value).toBe('山田');
-    });
-
-    it('replaceMatchTable_withFewerRoundsThanCurrentRound_resetsCurrentRound', async () => {
+    it('importMatchTable_withFewerRoundsThanCurrentRound_resetsCurrentRound', async () => {
       expectOk(await gateway.setCurrentRound(PIN, id, CurrentRound.of(3, 3)));
       const shorter = buildMatchTable(SAMPLE_SPECS.slice(0, 2), id);
-      const outcome = expectOk(await gateway.replaceMatchTable(PIN, id, shorter));
-      expect(outcome).toEqual({ roundCount: 1, currentRoundReset: true });
+      const outcome = expectOk(await gateway.importMatchTable(PIN, id, shorter, null));
+      expect(outcome).toEqual({ roundCount: 1, currentRoundReset: true, rosterCount: 8 });
       expect((await reload()).event.currentRound.isNotStarted()).toBe(true);
-      expectOk(await gateway.replaceMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id)));
+      expectOk(await gateway.importMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id), null));
     });
 
-    it('replaceMatchTable_serializedThenLoaded_roundTripsSameTable', async () => {
+    it('importMatchTable_serializedThenLoaded_roundTripsSameTable', async () => {
       const serializer = new AdminRpcPayloadSerializer();
       const original = buildMatchTable(SAMPLE_SPECS, id);
-      expectOk(await gateway.replaceMatchTable(PIN, id, original));
+      expectOk(await gateway.importMatchTable(PIN, id, original, null));
       expect(serializer.matches((await reload()).matchTable!)).toEqual(serializer.matches(original));
     });
 
-    it('replaceMatchTable_withCourtBeyondEventCourtCount_returnsValidation', async () => {
+    it('importMatchTable_withRosterAndAbsent_restoresThatRosterInsteadOfCreatingOne', async () => {
+      const table = buildMatchTable(SAMPLE_SPECS, id);
+      const roster = buildRoster(NINE, [['小林', 2]]);
+      expect(expectOk(await gateway.importMatchTable(PIN, id, table, roster)).rosterCount).toBe(9);
+      const saved = (await reload()).event.roster;
+      expect(saved.members.map((player) => player.value)).toEqual(NINE);
+      expect(saved.absentFromRoundOf(name('小林'))?.value).toBe(2);
+      expectOk(await gateway.importMatchTable(PIN, id, table, null));
+      expect((await reload()).event.roster.absent).toHaveLength(0);
+    });
+
+    it.each([
+      ['100名ちょうど', 100, true],
+      ['101名', 101, false],
+    ])('importMatchTable_%sOfPlayers_acceptsOrRejectsWithRosterTooLong', async (_label, playerCount, accepted) => {
+      const before = (await reload()).matchTable!.roundCount();
+      const slots = Array.from({ length: Math.ceil(playerCount / 4) * 4 }, (_unused, index) => (index < playerCount ? `選手${String(index + 1).padStart(3, '0')}` : 'OPEN'));
+      const specs: MatchSpec[] = Array.from({ length: slots.length / 4 }, (_unused, round) => [round + 1, 'A', [slots[round * 4]!, slots[round * 4 + 1]!], [slots[round * 4 + 2]!, slots[round * 4 + 3]!]]);
+      const result = await gateway.importMatchTable(PIN, id, buildMatchTable(specs, id), null);
+      if (accepted) {
+        expect(expectOk(result).rosterCount).toBe(100);
+        expectOk(await gateway.importMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id), null));
+        return;
+      }
+      expect(result).toMatchObject({ ok: false, code: 'VALIDATION' });
+      expect(JSON.stringify((result as { issues?: unknown }).issues)).toContain('roster');
+      expect((await reload()).matchTable!.roundCount()).toBe(before);
+    });
+
+    it('importMatchTable_withCourtBeyondEventCourtCount_returnsValidationAndKeepsTable', async () => {
       const settingsEvent = (await reload()).event;
       expectOk(await gateway.updateEventSettings(PIN, settingsEvent.changeSettings(EventSettings.of(TimeOfDay.of(19, 25), 8, 2), null)));
-      const result = await gateway.replaceMatchTable(PIN, id, buildMatchTable([[1, 'F', ['a', 'b'], ['c', 'd']]], id));
+      const result = await gateway.importMatchTable(PIN, id, buildMatchTable([[1, 'F', ['a', 'b'], ['c', 'd']]], id), null);
       expect(result).toMatchObject({ ok: false, code: 'VALIDATION' });
+      expect((await reload()).matchTable!.roundCount()).toBe(3);
+    });
+
+    it('importMatchTable_withWrongPin_returnsPinInvalidAndChangesNothing', async () => {
+      const result = await gateway.importMatchTable(WRONG_PIN, id, buildMatchTable([[1, 'A', ['x', 'y'], ['z', 'w']]], id), null);
+      expect(result).toMatchObject({ ok: false, code: 'PIN_INVALID' });
+      expect((await reload()).matchTable!.roundCount()).toBe(3);
+      expectOk(await gateway.verifyPin(PIN));
+    });
+
+    it('importMatchTable_withUnknownEvent_returnsNotFound', async () => {
+      const unknownId = EventId.of(crypto.randomUUID());
+      expect(await gateway.importMatchTable(PIN, unknownId, buildMatchTable(SAMPLE_SPECS, unknownId), null)).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     });
   });
-
   describe('setCurrentRound', () => {
     it('setCurrentRound_withinRange_setsRound', async () => {
       expectOk(await gateway.setCurrentRound(PIN, id, CurrentRound.of(2, 3)));
@@ -196,41 +230,144 @@ describe('SupabaseAdminCommandGateway（試験用Supabase）', () => {
     });
   });
 
-  describe('renameSlot / openSlot / assignRestPlayer', () => {
-    it('renameSlot_onNamedSlot_changesName', async () => {
+  describe('renameSlot', () => {
+    it('renameSlot_onNamedSlot_changesOnlyThatSlot', async () => {
+      expectOk(await gateway.importMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id), null));
       expectOk(await gateway.renameSlot(PIN, id, ref(1, 'A', 0), name('変更後')));
-      expect((await reload()).matchTable!.slotAt(ref(1, 'A', 0)).name()?.value).toBe('変更後');
+      const table = (await reload()).matchTable!;
+      expect(table.slotAt(ref(1, 'A', 0)).name()?.value).toBe('変更後');
+      expect(table.slotAt(ref(2, 'A', 0)).name()?.value).toBe('山田');
     });
 
     it('renameSlot_onUnknownSlot_returnsNotFound', async () => {
       expect(await gateway.renameSlot(PIN, id, ref(9, 'A', 0), name('誰か'))).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     });
+  });
 
-    it('openSlot_onNamedSlot_makesItOpenAndIsIdempotent', async () => {
-      expectOk(await gateway.openSlot(PIN, id, ref(1, 'B', 1)));
-      expectOk(await gateway.openSlot(PIN, id, ref(1, 'B', 1)));
-      expect((await reload()).matchTable!.slotAt(ref(1, 'B', 1)).isOpen()).toBe(true);
+  describe('openSlotFromRound / restoreOpenSlots', () => {
+    const ORIGIN = ref(2, 'A', 0);
+    const LATER = ref(3, 'A', 0);
+
+    async function freshTable(): Promise<void> {
+      expectOk(await gateway.importMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id), null));
+    }
+
+    it('openSlotFromRound_onNamedSlot_opensSameNameFromThatRoundOnAndRecordsAbsence', async () => {
+      await freshTable();
+      const outcome = expectOk(await gateway.openSlotFromRound(PIN, id, ORIGIN));
+      expect(outcome.name?.value).toBe('山田');
+      expect(outcome.slots.map((slot) => `${slot.round.value}${slot.court.letter}${slot.position.index}`)).toEqual(['2A0', '3A0']);
+      expect(outcome.previousAbsentFromRound).toBeNull();
+      const snapshot = await reload();
+      expect(snapshot.matchTable!.slotAt(ref(1, 'A', 0)).name()?.value).toBe('山田');
+      expect(snapshot.matchTable!.slotAt(ORIGIN).isOpen()).toBe(true);
+      expect(snapshot.matchTable!.slotAt(LATER).isOpen()).toBe(true);
+      expect(snapshot.event.roster.absentFromRoundOf(name('山田'))?.value).toBe(2);
     });
 
+    it('openSlotFromRound_onAlreadyOpenSlot_returnsNoChangeAndKeepsRevision', async () => {
+      await freshTable();
+      const before = (await reload()).event.revision;
+      const outcome = expectOk(await gateway.openSlotFromRound(PIN, id, ref(2, 'B', 3)));
+      expect(outcome.name).toBeNull();
+      expect(outcome.slots).toEqual([]);
+      expect(outcome.previousAbsentFromRound).toBeNull();
+      expect((await reload()).event.revision).toBe(before);
+    });
+
+    it('openSlotFromRound_calledTwiceOnSameOrigin_secondCallIsNoChange', async () => {
+      await freshTable();
+      expectOk(await gateway.openSlotFromRound(PIN, id, ORIGIN));
+      expect(expectOk(await gateway.openSlotFromRound(PIN, id, ORIGIN)).name).toBeNull();
+    });
+
+    it('openSlotFromRound_afterOpeningLaterRound_keepsTheEarlierAbsentRoundAndReportsPrevious', async () => {
+      await freshTable();
+      expectOk(await gateway.openSlotFromRound(PIN, id, LATER));
+      expect((await reload()).event.roster.absentFromRoundOf(name('山田'))?.value).toBe(3);
+      const outcome = expectOk(await gateway.openSlotFromRound(PIN, id, ORIGIN));
+      expect(outcome.previousAbsentFromRound?.value).toBe(3);
+      expect((await reload()).event.roster.absentFromRoundOf(name('山田'))?.value).toBe(2);
+    });
+
+    it('openSlotFromRound_onUnknownSlot_returnsNotFound', async () => {
+      expect(await gateway.openSlotFromRound(PIN, id, ref(9, 'A', 0))).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    });
+
+    it('restoreOpenSlots_afterOpening_restoresNamesAndAbsentRecord', async () => {
+      await freshTable();
+      const opened = expectOk(await gateway.openSlotFromRound(PIN, id, ORIGIN));
+      const restored = expectOk(await gateway.restoreOpenSlots(PIN, id, opened.name!, opened.slots, opened.previousAbsentFromRound));
+      expect(restored).toEqual({ restoredCount: 2, skippedCount: 0 });
+      const snapshot = await reload();
+      expect(snapshot.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
+      expect(snapshot.matchTable!.slotAt(LATER).name()?.value).toBe('山田');
+      expect(snapshot.event.roster.absentFromRoundOf(name('山田'))).toBeNull();
+    });
+
+    it('restoreOpenSlots_whenOneSlotWasFilledByOtherName_skipsItAndRestoresTheRest', async () => {
+      await freshTable();
+      const opened = expectOk(await gateway.openSlotFromRound(PIN, id, ORIGIN));
+      expectOk(await gateway.renameSlot(PIN, id, LATER, name('別の人')));
+      const restored = expectOk(await gateway.restoreOpenSlots(PIN, id, opened.name!, opened.slots, opened.previousAbsentFromRound));
+      expect(restored).toEqual({ restoredCount: 1, skippedCount: 1 });
+      const table = (await reload()).matchTable!;
+      expect(table.slotAt(ORIGIN).name()?.value).toBe('山田');
+      expect(table.slotAt(LATER).name()?.value).toBe('別の人');
+    });
+
+    it('restoreOpenSlots_calledTwice_isIdempotent', async () => {
+      await freshTable();
+      const opened = expectOk(await gateway.openSlotFromRound(PIN, id, ORIGIN));
+      expectOk(await gateway.restoreOpenSlots(PIN, id, opened.name!, opened.slots, opened.previousAbsentFromRound));
+      expect(expectOk(await gateway.restoreOpenSlots(PIN, id, opened.name!, opened.slots, opened.previousAbsentFromRound))).toEqual({ restoredCount: 2, skippedCount: 0 });
+    });
+
+    it('restoreOpenSlots_withWrongPin_returnsPinInvalidAndChangesNothing', async () => {
+      await freshTable();
+      const opened = expectOk(await gateway.openSlotFromRound(PIN, id, ORIGIN));
+      expect(await gateway.restoreOpenSlots(WRONG_PIN, id, opened.name!, opened.slots, null)).toMatchObject({ ok: false, code: 'PIN_INVALID' });
+      expect((await reload()).matchTable!.slotAt(ORIGIN).isOpen()).toBe(true);
+      expectOk(await gateway.verifyPin(PIN));
+    });
+  });
+
+  describe('assignRestPlayer', () => {
+    const RESTING_NINE = ['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'];
+
+    async function tableWithKobayashiOnRoster(): Promise<void> {
+      expectOk(await gateway.importMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id), buildRoster(RESTING_NINE)));
+    }
+
     it('assignRestPlayer_toOpenSlotWithRestPlayer_fillsSlot', async () => {
-      expectOk(await gateway.replaceRoster(PIN, id, buildRoster(['山田', '佐藤', '鈴木', '高橋'], ['田中', '伊藤', '渡辺', '中村', '小林'])));
-      expectOk(await gateway.replaceMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id)));
+      await tableWithKobayashiOnRoster();
       expectOk(await gateway.assignRestPlayer(PIN, id, ref(2, 'B', 3), name('小林')));
       expect((await reload()).matchTable!.slotAt(ref(2, 'B', 3)).name()?.value).toBe('小林');
     });
 
     it('assignRestPlayer_toFilledSlot_returnsSlotNotOpen', async () => {
-      const result = await gateway.assignRestPlayer(PIN, id, ref(2, 'B', 3), name('小林'));
-      expect(result).toMatchObject({ ok: false, code: 'SLOT_NOT_OPEN' });
+      await tableWithKobayashiOnRoster();
+      expectOk(await gateway.assignRestPlayer(PIN, id, ref(2, 'B', 3), name('小林')));
+      expect(await gateway.assignRestPlayer(PIN, id, ref(2, 'B', 3), name('小林'))).toMatchObject({ ok: false, code: 'SLOT_NOT_OPEN' });
     });
 
     it('assignRestPlayer_withPlayerAlreadyPlayingInRound_returnsNotRestPlayer', async () => {
-      expectOk(await gateway.openSlot(PIN, id, ref(2, 'B', 3)));
-      const result = await gateway.assignRestPlayer(PIN, id, ref(2, 'B', 3), name('山田'));
-      expect(result).toMatchObject({ ok: false, code: 'NOT_REST_PLAYER' });
+      await tableWithKobayashiOnRoster();
+      expect(await gateway.assignRestPlayer(PIN, id, ref(2, 'B', 3), name('山田'))).toMatchObject({ ok: false, code: 'NOT_REST_PLAYER' });
+    });
+
+    it('assignRestPlayer_withAbsentPlayer_returnsNotRestPlayerAndKeepsSlotOpen', async () => {
+      expectOk(await gateway.importMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id), buildRoster(RESTING_NINE, [['小林', 2]])));
+      expect(await gateway.assignRestPlayer(PIN, id, ref(2, 'B', 3), name('小林'))).toMatchObject({ ok: false, code: 'NOT_REST_PLAYER' });
+      expect((await reload()).matchTable!.slotAt(ref(2, 'B', 3)).isOpen()).toBe(true);
+    });
+
+    it('assignRestPlayer_withPlayerAbsentFromLaterRound_stillAllowsEarlierRound', async () => {
+      expectOk(await gateway.importMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id), buildRoster(RESTING_NINE, [['小林', 3]])));
+      expectOk(await gateway.assignRestPlayer(PIN, id, ref(2, 'B', 3), name('小林')));
+      expect((await reload()).matchTable!.slotAt(ref(2, 'B', 3)).name()?.value).toBe('小林');
     });
   });
-
   describe('通信失敗', () => {
     it('verifyPin_withTimeoutOfOneMillisecond_returnsTimeoutOrCommunicationWithoutThrowing', async () => {
       const impatient = new SupabaseAdminCommandGateway(

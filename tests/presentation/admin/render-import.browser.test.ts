@@ -10,7 +10,7 @@ afterEach(() => {
   cleanupAdminDom();
 });
 
-const SUMMARY = { rowCount: 6, roundCount: 3, usedCourtCount: 2 };
+const SUMMARY = { rowCount: 6, roundCount: 3, usedCourtCount: 2, rosterCount: 8 };
 const issue = (code: ImportIssue['code'], rowNumber: number | null, params?: ImportIssue['params']): ImportIssue =>
   params === undefined ? { rowNumber, column: null, code } : { rowNumber, column: null, code, params };
 
@@ -28,16 +28,16 @@ function okPreview(overrides: Partial<ImportPreview> = {}, warnings: readonly Im
 function errorPreview(errors: readonly ImportIssue[]): ImportPreview {
   return {
     fileName: '壊れた.csv',
-    report: MatchTableImportReport.of({ errors, warnings: [], summary: { rowCount: 3, roundCount: 1, usedCourtCount: 1 }, matchTable: null }),
+    report: MatchTableImportReport.of({ errors, warnings: [], summary: { rowCount: 3, roundCount: 1, usedCourtCount: 1, rosterCount: 0 }, matchTable: null }),
     mode: 'New',
     existing: null,
     canCommit: false,
   };
 }
 
-function draw(options: { preview?: ImportPreview | null; state?: ImportViewState; resultRoundCount?: number | null; width?: number } = {}): HTMLElement {
+function draw(options: { preview?: ImportPreview | null; state?: ImportViewState; result?: { rounds: number; rosterCount: number } | null; width?: number } = {}): HTMLElement {
   const root = mountAdminRoot(options.width);
-  root.append(renderImport({ preview: options.preview ?? null, state: options.state ?? 'idle', snapshot: buildSnapshot({ currentRound: 1 }), resultRoundCount: options.resultRoundCount ?? null }));
+  root.append(renderImport({ preview: options.preview ?? null, state: options.state ?? 'idle', snapshot: buildSnapshot({ currentRound: 1 }), result: options.result ?? null }));
   return root;
 }
 
@@ -72,8 +72,8 @@ describe('renderImport: 解析結果（取込可能）', () => {
     const root = draw({ preview: okPreview() });
     const terms = [...root.querySelectorAll('dl.summary dt')].map((node) => node.textContent);
     const values = [...root.querySelectorAll('dl.summary dd')].map((node) => node.textContent);
-    expect(terms).toEqual(['行数', 'ラウンド数', '使用コート数']);
-    expect(values).toEqual(['6行', '3ラウンド', '2面']);
+    expect(terms).toEqual(['行数', 'ラウンド数', '使用コート数', '出場者']);
+    expect(values).toEqual(['6行', '3ラウンド', '2面', '8名']);
     expect([...root.querySelectorAll('table.pv th')].map((node) => node.textContent)).toEqual(['ラウンド', 'コート', 'ペア1', 'ペア2']);
     expect(root.querySelectorAll('table.pv tbody tr')).toHaveLength(6);
     expect(root.textContent).toContain('選択中のファイル: 試合表.csv');
@@ -95,16 +95,31 @@ describe('renderImport: 解析結果（取込可能）', () => {
   });
 
   it('renderImport_warnings_areListedWithoutBlockingCommit', () => {
-    const root = draw({ preview: okPreview({}, [issue('NAME_NOT_IN_ROSTER', 4, { name: '加藤' })]) });
+    const root = draw({ preview: okPreview({}, [issue('NAME_DUPLICATE_IN_ROUND', 4, { name: '加藤', round: 2 })]) });
     const list = pick(root, 'ul.issue-list.warn');
-    expect(list.textContent).toBe('4行目: 加藤 は名簿にありません');
+    expect(list.textContent).toBe('4行目: 加藤 が同じラウンド（R2）に重複しています');
     expect(root.querySelector('ul.issue-list.err')).toBeNull();
     expect(commit(root).disabled).toBe(false);
   });
 
-  it('renderImport_rosterEmptyWarning_showsRegisterGuidance', () => {
-    const root = draw({ preview: okPreview({}, [issue('ROSTER_EMPTY_SKIPPED', null)]) });
-    expect(root.textContent).toContain('名簿が未登録のため、名前の照合は行いません。設定タブで名簿を登録できます');
+  it('renderImport_withoutWarnings_hasNoWarningList', () => {
+    const root = draw({ preview: okPreview() });
+    expect(root.querySelector('ul.issue-list.warn')).toBeNull();
+    expect(root.textContent).not.toContain('名簿が未登録');
+    expect(root.textContent).not.toContain('は名簿にありません');
+  });
+
+  it('renderImport_rosterCountZero_hidesRosterSummaryItem', () => {
+    const preview = okPreview({ report: MatchTableImportReport.of({ errors: [], warnings: [], summary: { ...SUMMARY, rosterCount: 0 }, matchTable: buildMatchTable() }) });
+    const terms = [...draw({ preview }).querySelectorAll('dl.summary dt')].map((node) => node.textContent);
+    expect(terms).toEqual(['行数', 'ラウンド数', '使用コート数']);
+  });
+
+  it('renderImport_always_showsRosterAutoCreateNoteBelowFileInput', () => {
+    const root = draw();
+    const note = pick(root, 'p.notice.info');
+    expect(note.textContent).toBe('名簿は取り込んだ試合表の名前から自動で作ります。表示名（ニックネーム可）で入力してください');
+    expect(pick(root, '#import-file').compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -113,7 +128,7 @@ describe('renderImport: 上書き', () => {
 
   it('renderImport_overwrite_showsPreNoticeBannerWithExistingUpdateTime', () => {
     const banner = pick(draw({ preview: overwrite() }), '.banner');
-    expect(banner.textContent).toContain('このイベントには試合表があります。取り込むと画面上の修正（名前変更・OPEN・休憩者割当）は破棄されます');
+    expect(banner.textContent).toContain('このイベントには試合表があります。取り込むと画面上の修正（名前変更・OPEN・休憩者割当・欠席者の記録）は破棄されます');
     expect(banner.textContent).toContain('19:12');
     expect(banner.getAttribute('role')).toBe('status');
   });
@@ -146,8 +161,14 @@ describe('renderImport: エラー', () => {
     expect(root.querySelector('table.pv')).toBeNull();
   });
 
+  it('renderImport_rosterTooLargeError_showsLimitMessageAndDisablesCommit', () => {
+    const root = draw({ preview: errorPreview([issue('ROSTER_TOO_LARGE', null, { count: 101 })]) });
+    expect(pick(root, 'ul.issue-list.err').textContent).toBe('名簿の上限（100名）を超えています（出場者 101名）。試合表の名前を見直してください');
+    expect(commit(root).disabled).toBe(true);
+  });
+
   it('renderImport_errorMessagesAndFileName_areNotInterpretedAsHtml', () => {
-    const preview: ImportPreview = { ...errorPreview([issue('NAME_NOT_IN_ROSTER', 1, { name: '<img src=x onerror="window.__importPwned = true">' })]), fileName: '<b>x</b>.csv' };
+    const preview: ImportPreview = { ...errorPreview([issue('NAME_DUPLICATE_IN_ROUND', 1, { name: '<img src=x onerror="window.__importPwned = true">', round: 1 })]), fileName: '<b>x</b>.csv' };
     const root = draw({ preview });
     expect(root.querySelector('img')).toBeNull();
     expect(root.querySelector('b')).toBeNull();
@@ -169,9 +190,9 @@ describe('renderImport: 進行状態', () => {
     expect(root.textContent).toContain('保存中…');
   });
 
-  it('renderImport_done_showsRoundCountAndLinkToProgress', () => {
-    const root = draw({ state: 'done', resultRoundCount: 3 });
-    expect(root.textContent).toContain('取り込みました（3ラウンド）。');
+  it('renderImport_done_showsRoundCountRosterCountAndLinkToProgress', () => {
+    const root = draw({ state: 'done', result: { rounds: 3, rosterCount: 38 } });
+    expect(root.textContent).toContain('取り込みました（3ラウンド・出場者 38名）。');
     expect(pick<HTMLAnchorElement>(root, '.done-box a').getAttribute('href')).toBe('#/progress');
   });
 

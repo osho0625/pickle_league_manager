@@ -1,6 +1,6 @@
 /**
  * 取り消し可能な操作（Command）。`UndoRegistry` が直前の1件だけ保持する。
- * 実装: `RestoreRoundOperation`・`RestoreSlotNameOperation`・`RestoreMatchTableOperation`。
+ * 実装: `RestoreRoundOperation`・`RestoreOpenSlotsOperation`・`RestoreMatchTableOperation`。
  */
 export interface UndoableOperation {
   /** トースト表示用の操作名（例: 「ラウンド切替」）。 */

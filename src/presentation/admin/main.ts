@@ -25,7 +25,6 @@ import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
-import { SupabaseMatchTableRepository } from '@/infrastructure/supabase/supabase-match-table-repository';
 import { bindAdminHandlers } from '@/presentation/admin/handlers';
 import { renderAdminConfigError, renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
@@ -61,7 +60,6 @@ function main(): void {
     const translator = new SupabaseErrorTranslator();
     const mapper = new SnapshotMapper();
     const eventRepository = new SupabaseEventRepository(client, mapper, translator, { requestTimeoutMs: READ_TIMEOUT_MS });
-    const matchTableRepository = new SupabaseMatchTableRepository(client, mapper, translator, { requestTimeoutMs: READ_TIMEOUT_MS });
     const notifier = new SupabaseEventChangeNotifier(client, { channelName: CHANNEL_NAME });
     const gateway = new SupabaseAdminCommandGateway(client, new AdminRpcPayloadSerializer(), new AdminRpcResultMapper(), translator, logger, {
       requestTimeoutMs: WRITE_TIMEOUT_MS,
@@ -83,7 +81,7 @@ function main(): void {
       workspace,
       undo,
       eventAdmin,
-      importService: new MatchTableImportService(parser, new MatchTableImportValidator(), matchTableRepository, gateway, executor, undo, logger),
+      importService: new MatchTableImportService(parser, new MatchTableImportValidator(), eventRepository, gateway, executor, undo, logger),
       editService: new MatchTableEditService(gateway, executor, undo, logger),
       roundSwitch: new RoundSwitchService(gateway, executor, undo, logger),
     };

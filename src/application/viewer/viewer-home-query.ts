@@ -38,6 +38,8 @@ export interface HomeView extends HeaderInfo {
 /** V-ALL（全コート一覧）の表示用データ。試合表が未登録なら `rounds` は空。 */
 export interface AllView extends HeaderInfo {
   readonly rounds: readonly RoundOverview[];
+  /** 表の列数（イベント設定のコート数）。試合表が未登録でも設定の値。 */
+  readonly courtCount: number;
 }
 
 /** V-PICK の名前1件。 */
@@ -46,16 +48,10 @@ export interface PickerName {
   readonly isSelected: boolean;
 }
 
-/** V-PICK の1チーム分。 */
-export interface PickerTeam {
-  readonly teamName: string;
-  readonly names: readonly PickerName[];
-}
-
 /** V-PICK（名前選択）の表示用データ。 */
 export interface PickerView {
-  /** チーム1・チーム2の順。 */
-  readonly teams: readonly PickerTeam[];
+  /** 名簿の全員（保存順。欠席者を含む）。 */
+  readonly names: readonly PickerName[];
   /** 名簿が空か（「名簿が登録されていません」を出す）。 */
   readonly rosterEmpty: boolean;
 }
@@ -90,24 +86,23 @@ export class ViewerHomeQuery {
    * @returns 全ラウンドの表示用データ。試合表が未登録なら `rounds` は空で `hasMatchTable` が false
    */
   buildAll(snapshot: EventSnapshot): AllView {
-    return { ...this.buildHeader(snapshot), rounds: this.overviewBuilder.build(snapshot) };
+    return {
+      ...this.buildHeader(snapshot),
+      rounds: this.overviewBuilder.build(snapshot),
+      courtCount: snapshot.event.settings.courtCount,
+    };
   }
 
   /**
    * V-PICK の表示用データを作る。
    * @param snapshot 取得済みのイベントと試合表
    * @param selected 選択中の名前。未選択なら null
-   * @returns チームごとの名前一覧。名簿が空なら `rosterEmpty` が true
+   * @returns 名簿の全員を保存順に並べた1つの一覧。名簿が空なら `rosterEmpty` が true
    */
   buildPicker(snapshot: EventSnapshot, selected: PlayerName | null): PickerView {
-    const { roster, teamNames } = snapshot.event;
-    const toNames = (names: readonly PlayerName[]): PickerName[] =>
-      names.map((name) => ({ name, isSelected: selected !== null && name.equals(selected) }));
+    const { roster } = snapshot.event;
     return {
-      teams: [
-        { teamName: teamNames.team1.value, names: toNames(roster.team1) },
-        { teamName: teamNames.team2.value, names: toNames(roster.team2) },
-      ],
+      names: roster.allNames().map((name) => ({ name, isSelected: selected !== null && name.equals(selected) })),
       rosterEmpty: roster.isEmpty(),
     };
   }

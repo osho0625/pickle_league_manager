@@ -20,7 +20,6 @@ export interface SettingsUiState {
   readonly baseRevision: number;
   readonly values: SettingsFormValues;
   readonly issues: Readonly<Record<string, readonly ValidationIssue[]>>;
-  readonly rosterWarning: string | null;
   readonly statusText: string;
 }
 
@@ -45,7 +44,10 @@ export interface AdminUiState {
   notice: AdminNotice | null;
   importPreview: ImportPreview | null;
   importState: ImportViewState;
-  importResultRounds: number | null;
+  /** 取込を確定した直後に表示する結果（ラウンド数と出場者数）。 */
+  importResult: { rounds: number; rosterCount: number } | null;
+  /** OPEN 化の Undo で、他の操作で変わっていた枠を戻せなかったか（通知を1件にまとめるために立てる）。 */
+  undoSkipped: boolean;
   settings: SettingsUiState | null;
   reviewing: EventSnapshot | null;
   dialog: DialogProps | null;
@@ -70,7 +72,8 @@ export function createAdminUiState(): AdminUiState {
     notice: null,
     importPreview: null,
     importState: 'idle',
-    importResultRounds: null,
+    importResult: null,
+    undoSkipped: false,
     settings: null,
     reviewing: null,
     dialog: null,

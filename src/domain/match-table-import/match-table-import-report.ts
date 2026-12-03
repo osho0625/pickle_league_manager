@@ -8,6 +8,8 @@ export interface ImportSummary {
   readonly roundCount: number;
   /** 使われているコートの数（種類数）。 */
   readonly usedCourtCount: number;
+  /** 完全に解析できた行から作る出場者（名簿）の人数。解析できた行が無ければ 0。 */
+  readonly rosterCount: number;
 }
 
 /** MatchTableImportReport の構成値。 */

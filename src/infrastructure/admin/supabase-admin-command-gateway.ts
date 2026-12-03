@@ -3,17 +3,22 @@ import type {
   AdminCommandGateway,
   GatewayErrorCode,
   GatewayResult,
-  ReplaceMatchTableOutcome,
+  ImportMatchTableOutcome,
+  OpenFromRoundOutcome,
+  RestoreOpenSlotsOutcome,
 } from '@/application/admin/ports/admin-command-gateway';
 import type { DataAccessErrorKind } from '@/domain/errors/data-access-error';
 import type { Event } from '@/domain/event/event';
 import type { Roster } from '@/domain/event/roster';
 import type { MatchTable } from '@/domain/match-table/match-table';
-import type { SlotRef } from '@/domain/match-table/slot-ref';
+import { SlotPosition } from '@/domain/match-table/slot-position';
+import { SlotRef } from '@/domain/match-table/slot-ref';
 import type { EventId } from '@/domain/names/event-id';
 import type { EventName } from '@/domain/names/event-name';
-import type { PlayerName } from '@/domain/names/player-name';
+import { PlayerName } from '@/domain/names/player-name';
+import { CourtId } from '@/domain/schedule/court-id';
 import type { CurrentRound } from '@/domain/schedule/current-round';
+import { RoundNumber } from '@/domain/schedule/round-number';
 import type { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import type { Logger } from '@/shared/logger';
 import type { AdminRpcPayloadSerializer } from './admin-rpc-payload-serializer';
@@ -42,16 +47,69 @@ function slotArgs(ref: SlotRef): Record<string, unknown> {
   return { p_round: ref.round.value, p_court: ref.court.letter, p_position: ref.position.index };
 }
 
-/** 置換成功の戻りから、ラウンド数と現在ラウンドのリセット有無を読む。 */
-function pickReplaceOutcome(envelope: RpcEnvelope): ReplaceMatchTableOutcome {
-  const roundCount = envelope['round_count'];
-  const reset = envelope['current_round_reset'];
-  if (typeof roundCount !== 'number' || !Number.isInteger(roundCount) || typeof reset !== 'boolean') {
-    throw new Error('admin_replace_match_table の戻りの形式が正しくありません');
-  }
-  return { roundCount, currentRoundReset: reset };
+/** 枠を `{ round, court, position }` にする（`p_slots` の1要素）。 */
+function slotRefPayload(ref: SlotRef): { round: number; court: string; position: number } {
+  return { round: ref.round.value, court: ref.court.letter, position: ref.position.index };
 }
 
+/** 戻りの整数を読む。整数でなければ形式エラー（`AdminRpcResultMapper` が `UNEXPECTED` にする）。 */
+function pickInteger(envelope: RpcEnvelope, key: string, rpc: string): number {
+  const value = envelope[key];
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    throw new Error(`${rpc} の戻りの形式が正しくありません`);
+  }
+  return value;
+}
+
+/** 戻りの整数または null を、ラウンド番号または null にする。 */
+function pickAbsentRound(envelope: RpcEnvelope, rpc: string): RoundNumber | null {
+  return envelope['previous_absent_from_round'] === null ? null : RoundNumber.of(pickInteger(envelope, 'previous_absent_from_round', rpc));
+}
+
+/** 戻りの `slots`（`{ round, court, position }` の配列）を枠の指定にする。 */
+function pickSlotRefs(envelope: RpcEnvelope, rpc: string): SlotRef[] {
+  const raw = envelope['slots'];
+  if (!Array.isArray(raw)) {
+    throw new Error(`${rpc} の戻りの形式が正しくありません`);
+  }
+  return raw.map((item: unknown) => {
+    if (typeof item !== 'object' || item === null) {
+      throw new Error(`${rpc} の戻りの形式が正しくありません`);
+    }
+    const entry = item as RpcEnvelope;
+    const court = entry['court'];
+    if (typeof court !== 'string') {
+      throw new Error(`${rpc} の戻りの形式が正しくありません`);
+    }
+    return SlotRef.of(RoundNumber.of(pickInteger(entry, 'round', rpc)), CourtId.of(court), SlotPosition.of(pickInteger(entry, 'position', rpc)));
+  });
+}
+
+/** 取込成功の戻りから、ラウンド数・現在ラウンドのリセット有無・出場者数を読む。 */
+function pickImportOutcome(envelope: RpcEnvelope): ImportMatchTableOutcome {
+  const rpc = 'admin_import_match_table';
+  const reset = envelope['current_round_reset'];
+  if (typeof reset !== 'boolean') {
+    throw new Error(`${rpc} の戻りの形式が正しくありません`);
+  }
+  return { roundCount: pickInteger(envelope, 'round_count', rpc), currentRoundReset: reset, rosterCount: pickInteger(envelope, 'roster_count', rpc) };
+}
+
+/** OPEN化成功の戻りから、名前（変更なしは null）・OPENにした枠・変更前の欠席の開始ラウンドを読む。 */
+function pickOpenOutcome(envelope: RpcEnvelope): OpenFromRoundOutcome {
+  const rpc = 'admin_open_slot_from_round';
+  const name = envelope['name'];
+  if (name !== null && typeof name !== 'string') {
+    throw new Error(`${rpc} の戻りの形式が正しくありません`);
+  }
+  return { name: name === null ? null : PlayerName.of(name), slots: pickSlotRefs(envelope, rpc), previousAbsentFromRound: pickAbsentRound(envelope, rpc) };
+}
+
+/** 取り消し成功の戻りから、戻した枠の数と戻さなかった枠の数を読む。 */
+function pickRestoreOutcome(envelope: RpcEnvelope): RestoreOpenSlotsOutcome {
+  const rpc = 'admin_restore_open_slots';
+  return { restoredCount: pickInteger(envelope, 'restored_count', rpc), skippedCount: pickInteger(envelope, 'skipped_count', rpc) };
+}
 /**
  * `AdminCommandGateway` の Supabase 実装。各メソッドは `client.rpc()` を1回だけ呼ぶ（リトライしない。再送は利用者の再操作＝冪等なRPC）。
  * 例外を送出せず、通信失敗・想定外の例外も `GatewayResult` の失敗で返す。
@@ -88,36 +146,49 @@ export class SupabaseAdminCommandGateway implements AdminCommandGateway {
     return this.call('admin_update_event_settings', { p_pin: pin, ...this.serializer.event(event) }, NO_VALUE);
   }
 
-  /** `admin_replace_roster`。 */
-  replaceRoster(pin: string, eventId: EventId, roster: Roster): Promise<GatewayResult<void>> {
-    const { team1, team2 } = this.serializer.roster(roster);
-    return this.call('admin_replace_roster', { p_pin: pin, p_event_id: eventId.value, p_team1: team1, p_team2: team2 }, NO_VALUE);
-  }
-
   /** `admin_set_current_round`（0=未開始）。 */
   setCurrentRound(pin: string, eventId: EventId, round: CurrentRound): Promise<GatewayResult<void>> {
     return this.call('admin_set_current_round', { p_pin: pin, p_event_id: eventId.value, p_round: round.toInt() }, NO_VALUE);
   }
 
-  /** `admin_replace_match_table`（原子的・冪等）。成功時はラウンド数と現在ラウンドのリセット有無を返す。 */
-  replaceMatchTable(pin: string, eventId: EventId, table: MatchTable): Promise<GatewayResult<ReplaceMatchTableOutcome>> {
-    return this.call(
-      'admin_replace_match_table',
-      { p_pin: pin, p_event_id: eventId.value, p_matches: this.serializer.matches(table) },
-      pickReplaceOutcome,
-    );
+  /**
+   * `admin_import_match_table`（原子的・冪等）。試合表を置換し、名簿を同じ呼び出しで作り直す。
+   * `roster` が null なら `p_roster` のキーを送らない（DB が試合表から名簿を作る。JSON の null は送らない）。指定があればその名簿・欠席者で復元する。
+   */
+  importMatchTable(pin: string, eventId: EventId, table: MatchTable, roster: Roster | null): Promise<GatewayResult<ImportMatchTableOutcome>> {
+    const args: Record<string, unknown> = { p_pin: pin, p_event_id: eventId.value, p_matches: this.serializer.matches(table) };
+    if (roster !== null) {
+      args['p_roster'] = this.serializer.roster(roster);
+    }
+    return this.call('admin_import_match_table', args, pickImportOutcome);
   }
-
   /** `admin_rename_slot`。 */
   renameSlot(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>> {
     return this.call('admin_rename_slot', { p_pin: pin, p_event_id: eventId.value, ...slotArgs(ref), p_name: name.value }, NO_VALUE);
   }
 
-  /** `admin_open_slot`。 */
-  openSlot(pin: string, eventId: EventId, ref: SlotRef): Promise<GatewayResult<void>> {
-    return this.call('admin_open_slot', { p_pin: pin, p_event_id: eventId.value, ...slotArgs(ref) }, NO_VALUE);
+  /** `admin_open_slot_from_round`。起点の枠の名前を、そのラウンド以降の同名の枠すべてでOPENにし、欠席者を記録する。起点がOPENなら変更なしで成功する。 */
+  openSlotFromRound(pin: string, eventId: EventId, ref: SlotRef): Promise<GatewayResult<OpenFromRoundOutcome>> {
+    return this.call('admin_open_slot_from_round', { p_pin: pin, p_event_id: eventId.value, ...slotArgs(ref) }, pickOpenOutcome);
   }
 
+  /** `admin_restore_open_slots`。OPEN化した枠を元の名前へ戻し、欠席の記録を戻す。別の名前に変わった枠は戻さず件数に数える。 */
+  restoreOpenSlots(
+    pin: string,
+    eventId: EventId,
+    name: PlayerName,
+    slots: readonly SlotRef[],
+    previousAbsentFromRound: RoundNumber | null,
+  ): Promise<GatewayResult<RestoreOpenSlotsOutcome>> {
+    const args = {
+      p_pin: pin,
+      p_event_id: eventId.value,
+      p_name: name.value,
+      p_slots: slots.map(slotRefPayload),
+      p_previous_absent_from_round: previousAbsentFromRound?.value ?? null,
+    };
+    return this.call('admin_restore_open_slots', args, pickRestoreOutcome);
+  }
   /** `admin_assign_rest_player`。 */
   assignRestPlayer(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>> {
     return this.call(

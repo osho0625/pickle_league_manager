@@ -15,42 +15,46 @@
 | 試合表 | Match Table | MatchTable | Entity（集約ルート） | イベントIDで参照。Matchの集合 |
 | 試合 | Match | Match | Entity（MatchTableの内部） | 1ラウンド・1コートの1試合。1ラウンド=1試合は固定（UR-020）だが、「試合」は1コートの対戦を指す |
 | ラウンド | Round | RoundNumber | VO | 1始まり。ラウンド数は取込行から決まる |
-| 今ここ（現在ラウンド） | Current Round | CurrentRound | VO | 未開始（NotStarted）または1〜Nのラウンド |
+| 今ここ（現在ラウンド） | Current Round | CurrentRound | VO | 未開始（NotStarted）または1〜Nのラウンド。設計上の用語として残す。**画面の文字には「現在ラウンド」を使う**（「今ここ」は表示しない。変更WF 202612021415） |
 | コート | Court | CourtId | VO | A〜F |
 | ペア | Pair | Pair | VO | 2名の枠を持つ |
 | 枠 | Slot | Slot | VO | 名前あり（Named）またはOPEN。編集の単位（1試合4枠） |
 | OPEN | Open | Slot（Open） | VO | 対戦相手が欠けている状態。休憩者を割り当てられる |
 | 名前（表示名・ニックネーム可） | Player Name | PlayerName | VO | UR-027 |
-| 名簿 | Roster | Roster | VO | チームごとの名前の一覧 |
-| チーム | Team | Roster内のチーム区分 | VO | チーム名は2つ（「チーム名 VS チーム名」） |
+| 名簿 | Roster | Roster | VO | 取り込んだ試合表に登場する名前の一覧（チームを分けない1つの一覧）と、欠席者の記録。上限100名（変更WF 202612021415。旧: チームごとの名前の一覧） |
+| 欠席者 | Absent Player | AbsentEntry | VO | 運営が名前を消して OPEN にした人（名前と開始ラウンド）。OPEN にしたラウンド以降は休憩者にも OPEN 枠への割当候補にも出ない。名簿には残る（V-PICK で選べて、UR-003 の「欠席または未登録」の判定が働く）（変更WF 202612021415 で新規） |
+| 出場者の一覧 | Roster Extraction | RosterExtractor.extract の戻り値 | （算出値） | 試合表に登場する名前を、ラウンド・コート・位置の初出順に、重複なし・OPEN なしで並べたもの。取込時に名簿になる（保存の正は DB の `admin_import_match_table`）（新規） |
+| OPEN の伝播 | Open Propagation | OpenPropagationPlan | VO | ラウンド n で名前を消して OPEN にしたとき、n 以降の同名の枠も OPEN になる、その対象の一覧（保存の前の計算結果）（新規） |
+| チーム | Team | TeamNames（2つのチーム名の組） | VO | 画面のイベント名の表示（「チーム名 VS チーム名」）にだけ使う。名簿の区分としては使わない（Roster のチーム区分は変更WF 202612021415 で削除） |
 | 開始時刻 | Start Time | EventSettings.startTime（TimeOfDay） | VO | |
 | 1試合の長さ | Match Duration | EventSettings.matchMinutes | VO | 1〜60分 |
 | コート数 | Court Count | EventSettings.courtCount | VO | 1〜6 |
 | 試合設定 | Event Settings | EventSettings | VO | 開始時刻・1試合の長さ・コート数 |
 | 試合時刻 | Scheduled Time | RoundSchedule が返す TimeOfDay | VO | 開始時刻+(n−1)×1試合の長さ |
-| 休憩者 | Rest Player | MatchTable.restPlayersOf の戻り値 | （算出値） | 名簿−そのラウンドの出場者。保存しない |
+| 休憩者 | Rest Player | MatchTable.restPlayersOf の戻り値 | （算出値） | 名簿のうち、そのラウンドの出場者と、そのラウンド以降は欠席の人（欠席者）を除いた人。保存しない |
 | 次の試合・休憩（判定結果） | Next Match Result | NextMatchResult | VO | 今の試合／次の試合／休憩／終了／名前なし |
-| 取込検証結果（エラー・警告） | Import Report | MatchTableImportReport | VO | エラーは取込不可、警告（名簿に無い名前）は継続可 |
+| 取込検証結果（エラー・警告） | Import Report | MatchTableImportReport | VO | エラーは取込不可（名簿の上限100名の超過を含む）、警告（同一ラウンドの同名重複）は継続可。「名簿に無い名前」の警告は無い（変更WF 202612021415） |
 | 最終更新日時 | Updated At | Event.updatedAt | 属性 | 「試合表更新」の時刻（UR-007） |
 | 版数 | Revision | Event.revision | 属性 | 変更検知用（Realtime・ポーリング） |
 ### 振る舞い（動詞）
 | ビジネス用語（日本語） | 英語名 | 設計上のメソッド名 | 所属クラス | 備考 |
 |---|---|---|---|---|
 | 試合表を取り込む | import match table | MatchTableImportService.analyze（解析・検証）→ MatchTableImportService.commit（保存） | MatchTableImportService | 解析→検証→保存。上書き時は確認（commitに確認済みフラグが必須）とUndo（UC-014・016）。phase8で2段階に分割 |
-| 取込内容を検証する | validate import | validate | MatchTableImportValidator | 列欠け・コート超過・名簿に無い名前 |
+| 取込内容を検証する | validate import | validate | MatchTableImportValidator | 列欠け・コート超過・名簿の上限超過（旧: 名簿に無い名前の警告は廃止） |
 | 現在ラウンドを切り替える | switch round | Event.switchRound | Event | 範囲検証（未開始〜最終ラウンド） |
-| 名前を消してOPENにする | open slot | MatchTable.openSlot | MatchTable | UC-020 |
+| 名前を消してOPENにする | open slot | MatchTableEditService.openSlot（`OpenPropagationPlan.of` で伝播の計画 → ゲートウェイ `openSlotFromRound`） | MatchTableEditService | UC-020。起点以降の同名の枠も OPEN にし、欠席者を記録する。`MatchTable.openSlot(ref)`（1枠）は枠単位のドメイン操作として残る（変更WF 202612021415） |
 | OPENに休憩者を割り当てる | assign rest player | MatchTable.assignRestPlayer | MatchTable | 割当対象はそのラウンドの休憩者のみ（UC-021） |
 | 名前を変更する | rename slot | MatchTable.renameSlot | MatchTable | UC-022。名簿に無い名前は警告のみ |
 | 休憩者を算出する | derive rest players | MatchTable.restPlayersOf | MatchTable | |
 | 試合時刻を計算する | compute start time | RoundSchedule.startTimeOf | RoundSchedule | |
 | 次の試合を探す | find next match | NextMatchFinder.find | NextMatchFinder | UC-001・004 |
 | 設定を変更する | change settings | Event.changeSettings | Event | 使用中コートより小さいコート数は不可 |
-| 名簿を置き換える | replace roster | Event.replaceRoster | Event | |
+| 名簿を置き換える | replace roster | Event.replaceRoster | Event | ドメイン操作として残る。運営の「名簿を保存する」操作は廃止（名簿は取込で作られる。変更WF 202612021415） |
+| 名簿を作る | create roster | RosterExtractor.extract（クライアントの件数表示・上限検証）／DB の `admin_import_match_table`（保存の正） | RosterExtractor | 運営の操作ではなく、取込の副作用（新規） |
 | 現在イベントにする | set current event | EventAdminService.setCurrentEvent | EventAdminService | 参加者に表示するイベントの選択（UC-026） |
 | 名前を選ぶ（参加者） | choose my name | ParticipantNameStore.save | ParticipantNameStore | 端末内のみ保持（UC-001） |
 | ログインする／ログアウトする | log in / log out | AdminSession.login / logout | AdminSession | UC-011・013 |
-| 元に戻す | undo | UndoRegistry.undoLast | UndoRegistry | ラウンド切替・OPEN化・取込上書き（UC-016・019・020） |
+| 元に戻す | undo | UndoRegistry.undoLast | UndoRegistry | ラウンド切替・OPEN化（伝播した枠と欠席者の記録をまとめて戻す。`RestoreOpenSlotsOperation`）・取込上書き（試合表と、上書き前の名簿・欠席者の記録を戻す。`RestoreMatchTableOperation`）（UC-016・019・020） |
 | 同期する（再取得する） | sync | ViewerSyncService.refresh | ViewerSyncService | UC-008 |
 
 ### 未対応の用語（要注意）
@@ -90,7 +94,7 @@
 | イベント一覧の1行 | Event Summary | EventSummary | VO | A-EVENTS |
 | 同時点のイベントと試合表の組 | Event Snapshot | EventSnapshot | VO | 整合した読み取りの単位。「現在イベント」と「編集対象イベント」のどちらにも使う |
 | 全コート表示用の1ラウンド | Round Overview | RoundOverview / RoundOverviewBuilder | VO / ドメインサービス | V-ALL・過去イベント閲覧・運営の表示で共通 |
-| 参加者の1ラウンド分の予定 | Participant Round | ParticipantRound | VO | 試合または休憩 |
+| 参加者の1ラウンド分の予定 | Participant Round | ParticipantRound | VO | 試合・休憩・欠席の3種（欠席は変更WF 202612021415 D-080 で追加） |
 | 名前の制約（長さ・禁止文字） | Name Rules | PlayerName / TeamName / EventName の検証 | — | 参加者名1〜20、チーム名1〜20、イベント名1〜40。禁止: 制御文字・`<`・`>`。参加者名はさらに区切り文字（`・` `/` `,` `、`）と予約語 `OPEN` を禁止 |
 
 ### 追加した用語（アプリケーション層・インフラ層・その他）
@@ -101,7 +105,8 @@
 | 編集対象イベント | Edit Target Event | `AdminWorkspace.targetEventId` | アプリケーション | 運営が今操作しているイベント。既定は現在イベント。「現在イベント」とは別の概念（新規作成直後は異なる） |
 | 同期状態 | Sync Status | `SyncStatus`（Loading/Live/Polling/Stale/Failed） | アプリケーション（viewer） | gui-design.md 3.4 |
 | 取込プレビュー | Import Preview | `ImportPreview` | アプリケーション（admin） | サマリ・エラー・警告・上書き有無 |
-| 取り消し可能な操作 | Undoable Operation | `UndoableOperation`（`RestoreRoundOperation`・`RestoreSlotNameOperation`・`RestoreMatchTableOperation`） | アプリケーション（admin） | 直前の1操作のみ。期限: 切替5秒・OPEN化5秒・取込上書き10秒 |
+| 取り消し可能な操作 | Undoable Operation | `UndoableOperation`（`RestoreRoundOperation`・`RestoreOpenSlotsOperation`・`RestoreMatchTableOperation`） | アプリケーション（admin） | 直前の1操作のみ。期限: 切替5秒・OPEN化5秒・取込上書き10秒（`RestoreSlotNameOperation` は変更WF 202612021415 で `RestoreOpenSlotsOperation` に置換） |
+| ゲートウェイの結果 | Gateway Outcome | `ImportMatchTableOutcome`・`OpenFromRoundOutcome`・`RestoreOpenSlotsOutcome` | アプリケーション（ポート） | 取込・OPEN 伝播・伝播の取り消しの戻り（変更WF 202612021415 で新規） |
 | 運営の操作エラー | Admin Operation Error | `AdminOperationError`（kind: PinRejected/Locked/Validation/Conflict/Communication/ServiceUnavailable/Unexpected/NotLoggedIn） | アプリケーション（admin） | 画面は kind から利用者向けの日本語メッセージを決める |
 | 運営の操作窓口（PIN付きの書き込み） | Admin Command Gateway | `AdminCommandGateway` / `SupabaseAdminCommandGateway` | アプリケーション（ポート）/ インフラ | 書き込みは1操作=1RPC |
 | 名前の保持（端末内） | Name Store | `ParticipantNameStore` / `LocalStorageNameStore` | アプリケーション（ポート）/ インフラ（viewer） | 初期版どおり |
@@ -111,5 +116,5 @@
 ### 用語の整合チェック結果（phase8）
 
 - ドメイン層のクラス名・メソッド名に技術的命名（~Manager・~Data・~Info・~Helper）は無い（内部の非公開ヘルパー関数 `normalizeText` 等は公開APIではなくドメイン用語ではないため対象外）。
-- 同義語の揺れ: 「現在のラウンド」「今ここ」→正式名称は「現在ラウンド」（画面の文言は「今ここ」を併用）。「休憩者」と「休み」→正式名称は「休憩者」。「枠」と「セル」→正式名称は「枠」（取込ファイルのセルは「ペアセル」と呼ぶ）。
+- 同義語の揺れ: 「現在のラウンド」「今ここ」→正式名称は「現在ラウンド」（**画面の文言も「現在ラウンド」に統一。「今ここ」を表示しない**。変更WF 202612021415）。「休憩者」と「休み」→正式名称は「休憩者」。「枠」と「セル」→正式名称は「枠」（取込ファイルのセルは「ペアセル」と呼ぶ）。「名簿」と「メンバー表」→正式名称は「名簿」。「欠席者」（人）と「欠席」（状態）を区別して使う。
 - 日本語の業務用語と英語名の対応は、上の初期版の表と本節の表で全て明記した。

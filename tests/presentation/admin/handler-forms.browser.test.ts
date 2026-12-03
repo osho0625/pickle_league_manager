@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { AdminOperationError } from '@/application/admin/admin-operation-error';
 import type { ActionContext } from '@/presentation/admin/handler-support';
 import {
   analyzeImport,
@@ -6,6 +7,7 @@ import {
   commitImport,
   downloadTemplate,
   newSettingsState,
+  notifyImportValidation,
   startCommitImport,
   submitSettings,
   syncSettingsDraft,
@@ -51,8 +53,8 @@ describe('analyzeImport', () => {
     expect(preview?.mode).toBe('Overwrite');
     expect(preview?.existing?.roundCount).toBe(3);
     expect(preview?.fileName).toBe('試合表.csv');
-    expect(preview?.report.summary).toEqual({ rowCount: 2, roundCount: 1, usedCourtCount: 2 });
-    expect(kit.ui.importResultRounds).toBeNull();
+    expect(preview?.report.summary).toEqual({ rowCount: 2, roundCount: 1, usedCourtCount: 2, rosterCount: 6 });
+    expect(kit.ui.importResult).toBeNull();
   });
 
   it('analyzeImport_eventWithoutTable_buildsNewModePreview', async () => {
@@ -61,12 +63,25 @@ describe('analyzeImport', () => {
     expect(kit.ui.importPreview).toMatchObject({ mode: 'New', existing: null, canCommit: true });
   });
 
-  it('analyzeImport_namesNotInRoster_areWarningsThatDoNotBlock', async () => {
+  it('analyzeImport_namesNotInCurrentRoster_giveNoRosterWarningAndCanCommit', async () => {
     const kit = createHandlerKit('test/forms', { snapshot: buildSnapshot({ currentRound: 1 }) });
     await analyzeImport(kit.ctx, csvFile(buildTemplateCsv()));
-    const warnings = kit.ui.importPreview?.report.warnings ?? [];
-    expect(warnings.some((warning) => warning.code === 'NAME_NOT_IN_ROSTER')).toBe(true);
+    expect(kit.ui.importPreview?.report.warnings).toEqual([]);
     expect(kit.ui.importPreview?.canCommit).toBe(true);
+  });
+
+  it('analyzeImport_moreThan100Players_reportsRosterTooLargeAndCannotCommit', async () => {
+    const kit = createHandlerKit('test/forms', { snapshot: buildSnapshot() });
+    const rows = Array.from({ length: 26 }, (_, index) => {
+      const base = index * 4 + 1;
+      const names = [0, 1, 2, 3].map((offset) => `選手${String(base + offset).padStart(3, '0')}`);
+      return `${Math.floor(index / 2) + 1},${index % 2 === 0 ? 'A' : 'B'},${names[0]}・${names[1]},${names[2]}・${names[3]}`;
+    });
+    await analyzeImport(kit.ctx, csvFile(`ラウンド,コート,ペア1,ペア2\r\n${rows.join('\r\n')}\r\n`));
+    const preview = kit.ui.importPreview;
+    expect(preview?.report.errors.map((issue) => issue.code)).toContain('ROSTER_TOO_LARGE');
+    expect(preview?.report.summary.rosterCount).toBe(104);
+    expect(preview?.canCommit).toBe(false);
   });
 
   it('analyzeImport_missingColumn_reportsErrorsAndCannotCommit', async () => {
@@ -106,11 +121,11 @@ describe('analyzeImport', () => {
 
   it('analyzeImport_newFile_replacesPreviousPreviewAndResult', async () => {
     const kit = createHandlerKit('test/forms', { snapshot: buildSnapshot() });
-    kit.ui.importResultRounds = 5;
+    kit.ui.importResult = { rounds: 5, rosterCount: 38 };
     await analyzeImport(kit.ctx, csvFile(buildTemplateCsv()));
     await analyzeImport(kit.ctx, csvFile('x', 'second.csv'));
     expect(kit.ui.importPreview?.fileName).toBe('second.csv');
-    expect(kit.ui.importResultRounds).toBeNull();
+    expect(kit.ui.importResult).toBeNull();
   });
 
   it('analyzeImport_withoutSnapshot_notifiesAndKeepsIdle', async () => {
@@ -170,7 +185,7 @@ describe('startCommitImport・commitImport', () => {
     expect(kit.ui.importState).toBe('idle');
     expect(kit.ui.busy).toBe(false);
     expect(kit.ui.importPreview).not.toBeNull();
-    expect(kit.ui.importResultRounds).toBeNull();
+    expect(kit.ui.importResult).toBeNull();
   });
 
   it('commitImport_confirmedOverwriteWhenUnreachable_closesDialogAndKeepsPreviewForRetry', async () => {
@@ -198,6 +213,34 @@ describe('startCommitImport・commitImport', () => {
     expect(kit.notices[0]?.kind).toBe('error');
     expect(kit.ui.importState).toBe('idle');
     expect(kit.ui.importPreview).not.toBeNull();
+  });
+});
+
+describe('notifyImportValidation', () => {
+  it('notifyImportValidation_rosterTooLongIssue_notifiesSameTextAsRosterTooLarge', () => {
+    const kit = createHandlerKit('test/forms');
+    const error = new AdminOperationError('Validation', { issues: [{ field: 'roster', code: 'TOO_LONG', params: { count: 120, max: 100 } }] });
+    notifyImportValidation(kit.ctx, error);
+    expect(kit.notices).toEqual([{ text: '名簿の上限（100名）を超えています（出場者 120名）。試合表の名前を見直してください', kind: 'error' }]);
+  });
+
+  it('notifyImportValidation_unknownFieldIssue_notifiesGenericTextWithoutInternalNames', () => {
+    const kit = createHandlerKit('test/forms');
+    notifyImportValidation(kit.ctx, new AdminOperationError('Validation', { issues: [{ field: 'slots', code: 'INVALID_FORMAT' }] }));
+    expect(kit.notices).toEqual([{ text: '入力内容に誤りがあります（再読み込みしてやり直してください）', kind: 'error' }]);
+    expect(kit.notices[0]?.text).not.toContain('slots');
+  });
+
+  it('notifyImportValidation_validationWithoutIssues_notifiesGenericOperationText', () => {
+    const kit = createHandlerKit('test/forms');
+    notifyImportValidation(kit.ctx, new AdminOperationError('Validation'));
+    expect(kit.notices).toEqual([{ text: '入力内容を確認してください', kind: 'error' }]);
+  });
+
+  it.each([null, new AdminOperationError('Communication')])('notifyImportValidation_nonValidationError_%s_notifiesNothing', (error) => {
+    const kit = createHandlerKit('test/forms');
+    notifyImportValidation(kit.ctx, error);
+    expect(kit.notices).toEqual([]);
   });
 });
 
@@ -237,13 +280,18 @@ describe('設定の入力状態', () => {
       baseRevision: snapshot.event.revision,
       values: settingsValuesOf(snapshot.event),
       issues: {},
-      rosterWarning: null,
       statusText: '',
     });
   });
 
-  it('newSettingsState_withExtras_keepsWarningAndStatus', () => {
-    expect(newSettingsState(buildSnapshot(), { rosterWarning: '警告', statusText: '保存しました' })).toMatchObject({ rosterWarning: '警告', statusText: '保存しました' });
+  it('newSettingsState_withStatusText_keepsStatus', () => {
+    expect(newSettingsState(buildSnapshot(), { statusText: '保存しました' }).statusText).toBe('保存しました');
+  });
+
+  it('newSettingsState_snapshot_hasNoRosterFields', () => {
+    const state = newSettingsState(buildSnapshot());
+    expect(Object.keys(state.values).sort()).toEqual(['courtCount', 'eventName', 'matchMinutes', 'startTime', 'team1Name', 'team2Name']);
+    expect('rosterWarning' in state).toBe(false);
   });
 
   it('syncSettingsDraft_settingsRouteWithSnapshot_createsDraftOnce', () => {
@@ -327,20 +375,6 @@ describe('changeSettingsField', () => {
     expect(kit.renders.count).toBe(1);
   });
 
-  it.each([
-    ['team1Roster', 'team1'],
-    ['team2Roster', 'team2'],
-  ] as const)('changeSettingsField_%s_clearsRosterIssueKey_%s', (field, key) => {
-    const kit = withDraft();
-    const state = kit.ui.settings;
-    if (state === null) {
-      throw new Error('入力状態がありません');
-    }
-    kit.ui.settings = { ...state, issues: { [key]: [{ field: key, code: 'DUPLICATE' }] } };
-    changeSettingsField(kit.ctx, field, '山田');
-    expect(kit.ui.settings?.issues).toEqual({});
-  });
-
   it('changeSettingsField_clearsSavedStatusText', () => {
     const kit = withDraft();
     const state = kit.ui.settings;
@@ -420,22 +454,6 @@ describe('submitSettings', () => {
     expect(issuesOf(kit)['courtCount']).toEqual([{ field: 'courtCount', code: 'OUT_OF_RANGE', params: { min: 2, max: 6 } }]);
   });
 
-  it('submitSettings_duplicateRosterNames_showsLineNumberedIssueUnderTeam', async () => {
-    const kit = withDraft();
-    changeSettingsField(kit.ctx, 'team1Roster', '山田\n佐藤\n山田');
-    await submitSettings(kit.ctx);
-    expect(issuesOf(kit)['team1']).toEqual([{ field: 'team1', code: 'DUPLICATE', params: { line: 3, name: '山田' } }]);
-    expect(kit.notices).toEqual([]);
-  });
-
-  it('submitSettings_settingsInvalidAndRosterChanged_doesNotTryRosterYet', async () => {
-    const kit = withDraft();
-    changeSettingsField(kit.ctx, 'matchMinutes', '0');
-    changeSettingsField(kit.ctx, 'team1Roster', '山田\n山田');
-    await submitSettings(kit.ctx);
-    expect(Object.keys(issuesOf(kit))).toEqual(['matchMinutes']);
-  });
-
   it('submitSettings_validChangeWhenUnreachable_notifiesCommunicationErrorAndKeepsInput', async () => {
     const kit = withDraft();
     changeSettingsField(kit.ctx, 'eventName', '2027春 交流戦');
@@ -446,15 +464,8 @@ describe('submitSettings', () => {
     expect(kit.ui.busy).toBe(false);
   });
 
-  it('submitSettings_validRosterOnlyWhenUnreachable_notifiesCommunicationError', async () => {
-    const kit = withDraft();
-    changeSettingsField(kit.ctx, 'team2Roster', '田中\n伊藤');
-    await submitSettings(kit.ctx);
-    expect(kit.notices).toEqual([{ text: COMMUNICATION_TEXT, kind: 'error' }]);
-  });
-
   it('submitSettings_eventWithoutMatchTable_stillValidatesSettings', async () => {
-    const event = buildEvent({ roster: buildRoster(['山田'], ['田中']) });
+    const event = buildEvent({ roster: buildRoster(['山田', '田中']) });
     const kit = createHandlerKit('test/forms', { snapshot: EventSnapshot.of(event, null) });
     syncSettingsDraft(kit.ctx, 'settings');
     changeSettingsField(kit.ctx, 'courtCount', '0');

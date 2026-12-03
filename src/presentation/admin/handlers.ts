@@ -37,8 +37,6 @@ const SETTINGS_FIELDS: ReadonlySet<string> = new Set<keyof SettingsFormValues>([
   'startTime',
   'matchMinutes',
   'courtCount',
-  'team1Roster',
-  'team2Roster',
 ]);
 
 /**

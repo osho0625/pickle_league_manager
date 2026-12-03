@@ -49,8 +49,8 @@ describe('SupabaseEventRepository（試験用Supabase）', () => {
       expect(event.settings.startTime.totalMinutes).toBe(19 * 60 + 25);
       expect(event.settings.courtCount).toBe(2);
       expect(event.currentRound.toInt()).toBe(2);
-      expect(event.roster.team1.map((p) => p.value)).toEqual(SEEDED_ROSTER.team1);
-      expect(event.roster.team2.map((p) => p.value)).toEqual(SEEDED_ROSTER.team2);
+      expect(event.roster.members.map((p) => p.value)).toEqual([...SEEDED_ROSTER.team1, ...SEEDED_ROSTER.team2]);
+      expect(event.roster.absent).toEqual([]);
       expect(snapshot!.matchTable!.roundCount()).toBe(3);
       expect(snapshot!.matchTable!.eventId.value).toBe(eventId);
     });

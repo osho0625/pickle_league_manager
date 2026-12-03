@@ -47,7 +47,15 @@ function main(): void {
     const syncService = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger);
     const selection = new ParticipantSelection(new LocalStorageNameStore(resolveStorage(), logger));
     const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
-    const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, userScrolled: false, firstRender: true, lastCurrentRound: null };
+    const ui: ViewerUiState = {
+      pickerOpen: false,
+      saveFailed: false,
+      loadingSlow: false,
+      userScrolled: false,
+      firstRender: true,
+      lastCurrentRound: null,
+      allScroll: { top: 0, left: 0 },
+    };
     const rerender = (): void =>
       renderApp(root, syncService.model(), {
         query,

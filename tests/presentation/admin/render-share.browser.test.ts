@@ -44,7 +44,7 @@ describe('renderShare: 構成要素', () => {
     const root = draw();
     expect(root.textContent).toContain('交流戦の前日に、閲覧ページを開いて試合表が表示されることを確認してください');
     expect(root.textContent).toContain('1週間アクセスがないとサービスが一時停止する場合があります');
-    expect(getComputedStyle(pick(root, '.note')).borderTopColor).toBe('rgb(92, 200, 255)');
+    expect(getComputedStyle(pick(root, '.note')).borderTopColor).toBe('rgb(3, 105, 161)');
   });
 
   it('renderShare_copyStatus_isAStatusRegion', () => {

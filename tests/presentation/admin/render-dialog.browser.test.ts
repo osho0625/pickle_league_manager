@@ -51,7 +51,7 @@ describe('renderDialog: DLG-1 取込上書き確認', () => {
 
   it('renderDialog_dlg1_showsDiscardWarningAndBothTableSummaries', () => {
     const dialog = open(props);
-    expect(dialog.textContent).toContain('画面上の修正（名前変更・OPEN・休憩者割当）は破棄されて上書きされます');
+    expect(dialog.textContent).toContain('画面上の修正（名前変更・OPEN・休憩者割当・欠席者の記録）は破棄されて上書きされます');
     expect(dialog.textContent).toContain('3ラウンド（最終更新 19:12）');
     expect(dialog.textContent).toContain('5ラウンド');
   });
@@ -61,7 +61,7 @@ describe('renderDialog: DLG-1 取込上書き確認', () => {
     expect(document.activeElement).toBe(action(dialog, 'dialog-cancel'));
     expect(buttonTexts(dialog)).toEqual(['キャンセル', '上書きする']);
     expect(action(dialog, 'dialog-confirm').classList.contains('danger')).toBe(true);
-    expect(getComputedStyle(action(dialog, 'dialog-confirm')).backgroundColor).toBe('rgb(255, 77, 77)');
+    expect(getComputedStyle(action(dialog, 'dialog-confirm')).backgroundColor).toBe('rgb(185, 28, 28)');
   });
 
   it('renderDialog_dlg1WithoutUpdateTime_omitsTimeText', () => {
@@ -78,13 +78,14 @@ describe('renderDialog: DLG-1 取込上書き確認', () => {
 describe('renderDialog: DLG-2・DLG-3・DLG-8 確認', () => {
   it('renderDialog_dlg2_showsTargetRoundMessage', () => {
     const dialog = open({ kind: 'DLG-2', target: 7, busy: false });
-    expect(dialog.textContent).toContain('今ここをR7に切り替えます。全員の画面が変わります');
+    expect(dialog.textContent).toContain('現在ラウンドをR7に切り替えます。全員の画面が変わります');
+    expect(dialog.textContent).not.toContain('今ここ');
     expect(buttonTexts(dialog)).toEqual(['キャンセル', '切り替える']);
     expect(document.activeElement).toBe(action(dialog, 'dialog-cancel'));
   });
 
   it('renderDialog_dlg2ToNotStarted_namesNotStarted', () => {
-    expect(open({ kind: 'DLG-2', target: 0, busy: false }).textContent).toContain('今ここを未開始に切り替えます');
+    expect(open({ kind: 'DLG-2', target: 0, busy: false }).textContent).toContain('現在ラウンドを未開始に切り替えます');
   });
 
   it('renderDialog_dlg3_showsEventNameMessage', () => {
@@ -115,6 +116,16 @@ describe('renderDialog: DLG-4 名前操作メニュー', () => {
     expect(action(dialog, 'slot-rename')).toBeTruthy();
     expect(action(dialog, 'slot-open')).toBeTruthy();
     expect(action(dialog, 'dialog-cancel').textContent).toBe('閉じる');
+  });
+
+  it('renderDialog_dlg4_openButtonIsDescribedByNoteOutsideTheButtonGroup', () => {
+    const dialog = open({ kind: 'DLG-4', slotLabel: 'R2 コートA ペア1', currentName: '山田', busy: false });
+    const note = pick(dialog, '#dlg4-open-note');
+    expect(note.textContent).toBe('以降のラウンドの同じ名前も OPEN になります');
+    expect(note.closest('.dialog-actions')).toBeNull();
+    expect(action(dialog, 'slot-open').getAttribute('aria-describedby')).toBe('dlg4-open-note');
+    expect(action(dialog, 'slot-rename').hasAttribute('aria-describedby')).toBe(false);
+    expect(action(dialog, 'dialog-cancel').hasAttribute('aria-describedby')).toBe(false);
   });
 
   it('renderDialog_dlg4Busy_disablesOperations', () => {

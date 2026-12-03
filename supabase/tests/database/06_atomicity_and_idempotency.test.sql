@@ -4,8 +4,11 @@
 --   function-spec-supabase-schema-and-rpc.md 共通規約・テスト観点(d)。UC-032・UC-035。
 -- 原子性の再現方法: 書き込みの途中で必ず失敗する BEFORE トリガーを作り、RPC が例外で終わったときに
 --   それまでの書き込み（削除・挿入）がすべて取り消されることを確かめる（トリガーはこのトランザクション内のみ）。
+-- 変更WF ui-roster-open-propagation（D-057）: 旧RPC・admin_assign_rest_player の原子性・冪等性の期待値は変えていない。
+--   共通の試験改善として、イベント行ロックと PIN 検証の順序の確認（末尾の2検査）を、マイグレーション8の新RPC3本にも広げた
+--   （新RPC自体の原子性・冪等性は 07 で検証する）。
 begin;
-select plan(58);
+select plan(64);
 set local timezone = 'UTC';
 
 -- 内容の指紋（revision・更新時刻は除く）。冪等性（再送で結果が変わらない）の確認に使う
@@ -139,14 +142,16 @@ select matches(pg_get_functiondef(p.oid), 'where (e\.)?id = p_event_id for updat
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace
    and p.proname in ('admin_set_current_event', 'admin_update_event_settings', 'admin_replace_roster', 'admin_set_current_round',
-                     'admin_replace_match_table', 'admin_rename_slot', 'admin_open_slot', 'admin_assign_rest_player')
+                     'admin_replace_match_table', 'admin_rename_slot', 'admin_open_slot', 'admin_assign_rest_player',
+                     'admin_import_match_table', 'admin_open_slot_from_round', 'admin_restore_open_slots')
  order by p.proname;
 select cmp_ok(strpos(pg_get_functiondef(p.oid), 'private.check_pin'), '<', strpos(pg_get_functiondef(p.oid), 'for update'),
               p.proname || ' は PIN 検証をイベント行ロックより先に行う（ロック順: PIN行→イベント行）')
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace
    and p.proname in ('admin_set_current_event', 'admin_update_event_settings', 'admin_replace_roster', 'admin_set_current_round',
-                     'admin_replace_match_table', 'admin_rename_slot', 'admin_open_slot', 'admin_assign_rest_player')
+                     'admin_replace_match_table', 'admin_rename_slot', 'admin_open_slot', 'admin_assign_rest_player',
+                     'admin_import_match_table', 'admin_open_slot_from_round', 'admin_restore_open_slots')
  order by p.proname;
 
 select * from finish();

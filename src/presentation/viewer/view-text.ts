@@ -13,7 +13,9 @@ export const VIEWER_MESSAGES = {
   loadingSlow: '通信状況を確認しています',
   tabHome: '自分の試合',
   tabAll: '全コート',
-  nowLabel: '今ここ',
+  nowLabel: '現在ラウンド',
+  /** バナーの先頭に付ける、視覚的に隠した文字（末尾に空白1つ）。 */
+  nowBannerLabel: '現在ラウンド ',
   notStarted: '未開始',
   selectPrompt: '自分の名前を選んでください',
   selectButton: '名前を選ぶ',
@@ -24,6 +26,8 @@ export const VIEWER_MESSAGES = {
   nowMatch: '今の試合',
   restNow: '今は休憩',
   restBadge: '休憩',
+  absentNow: '今は欠席',
+  absentBadge: '欠席',
   upcoming: 'この後の予定',
   finished: '今日の試合は終了しました',
   notInTable: 'このイベントの試合表に名前がありません（欠席または未登録）',
@@ -31,7 +35,12 @@ export const VIEWER_MESSAGES = {
   rosterEmpty: '名簿が登録されていません。運営にお問い合わせください',
   closeSheet: '閉じる',
   reload: '再読み込み',
-  moveToCurrent: '今ここへ移動 ↑',
+  moveToCurrent: '現在ラウンドへ移動 ↑',
+  restNone: '休憩者なし',
+  colRound: 'ラウンド',
+  colRest: '休憩',
+  vsText: '対',
+  allRegionLabel: '全コート一覧',
   partner: 'パートナー',
   opponents: '相手',
   court: 'コート',
@@ -66,7 +75,7 @@ export interface FooterTexts {
   readonly mode: string | null;
 }
 
-/** 1ラウンド分の表示文字列。休憩ではコート・パートナー・相手が null。 */
+/** 1ラウンド分の表示文字列。休憩・欠席ではコート・パートナー・相手が null。 */
 export interface MatchLines {
   readonly round: string;
   readonly time: string;
@@ -76,12 +85,12 @@ export interface MatchLines {
 }
 
 /** 次の試合・休憩の表示の種別。 */
-export type NextMatchCardKind = 'next' | 'now' | 'rest' | 'finished' | 'notInTable' | 'none';
+export type NextMatchCardKind = 'next' | 'now' | 'rest' | 'absent' | 'finished' | 'notInTable' | 'none';
 
-/** 「この後の予定」の1行。休憩の行は `label` に時刻までを入れ、「休憩」バッジは描画側が付ける。 */
+/** 「この後の予定」の1行。休憩・欠席の行は `label` に時刻までを入れ、「休憩」「欠席」バッジは描画側が付ける。 */
 export interface UpcomingLine {
   readonly label: string;
-  readonly kind: 'Match' | 'Rest';
+  readonly kind: ParticipantRound['kind'];
 }
 
 /** 画面に出すカードの種別と文字列群。 */
@@ -137,7 +146,7 @@ export function slotText(slot: Slot): string {
 /** 1ラウンド分の予定を表示文字列にする。 */
 function toLines(entry: ParticipantRound): MatchLines {
   const base = { round: `R${entry.round.value}`, time: entry.startTime.format() };
-  if (entry.kind === 'Rest') {
+  if (entry.kind !== 'Match') {
     return { ...base, court: null, partner: null, opponents: null };
   }
   return {
@@ -151,9 +160,9 @@ function toLines(entry: ParticipantRound): MatchLines {
 /** 「この後の予定」の1行にする。 */
 function toUpcoming(entry: ParticipantRound, messages: ViewerMessages): UpcomingLine {
   const head = `R${entry.round.value} ${entry.startTime.format()}`;
-  return entry.kind === 'Rest'
-    ? { label: head, kind: 'Rest' }
-    : { label: `${head} ${messages.court}${entry.court.letter}`, kind: 'Match' };
+  return entry.kind === 'Match'
+    ? { label: `${head} ${messages.court}${entry.court.letter}`, kind: 'Match' }
+    : { label: head, kind: entry.kind };
 }
 
 /**
@@ -173,7 +182,12 @@ export function describeNextMatch(result: NextMatchResult, messages: ViewerMessa
     case 'Playing':
       return { card: 'now', lines: describe(result.current), next: describe(result.next), upcoming };
     case 'Resting':
-      return { card: 'rest', lines: describe(result.current), next: describe(result.next), upcoming };
+      return {
+        card: result.current?.kind === 'Absent' ? 'absent' : 'rest',
+        lines: describe(result.current),
+        next: describe(result.next),
+        upcoming,
+      };
     case 'Finished':
       return { card: 'finished', lines: null, next: null, upcoming };
     case 'NotInTable':

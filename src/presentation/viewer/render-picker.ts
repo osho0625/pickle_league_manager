@@ -1,12 +1,11 @@
-import type { PickerTeam, PickerView } from '@/application/viewer/viewer-home-query';
+import type { PickerName, PickerView } from '@/application/viewer/viewer-home-query';
 import { h } from '@/presentation/viewer/dom';
 import { VIEWER_MESSAGES as M } from '@/presentation/viewer/view-text';
 
 const SELECTED_MARK = '✓ ';
-const TEAM_CLASSES = ['team1', 'team2'] as const;
 
 /** 名前ボタン1つ。選択中の名前はチェックマークと `aria-pressed` で示す（色だけに頼らない）。 */
-function nameButton(entry: PickerTeam['names'][number], buttonId: string): HTMLElement {
+function nameButton(entry: PickerName, buttonId: string): HTMLElement {
   return h('li', {}, [
     h('button', {
       class: 'name-button',
@@ -20,16 +19,6 @@ function nameButton(entry: PickerTeam['names'][number], buttonId: string): HTMLE
       },
     }),
   ]);
-}
-
-/** チームごとの見出しと名前の一覧。名前が1人もいないチームは出さない。 */
-function teamSection(team: PickerTeam, teamIndex: number, firstId: number): Node[] {
-  if (team.names.length === 0) {
-    return [];
-  }
-  const heading = h('h3', { class: `team-heading ${TEAM_CLASSES[teamIndex] ?? 'team1'}`, text: team.teamName });
-  const grid = h('ul', { class: 'name-grid' }, team.names.map((entry, index) => nameButton(entry, `name-${firstId + index}`)));
-  return [heading, grid];
 }
 
 /**
@@ -50,11 +39,6 @@ export function renderPickerSheet(view: PickerView): HTMLElement {
       h('p', { text: M.rosterEmpty, attrs: { role: 'status' } }),
     ]);
   }
-  let nextId = 0;
-  const sections = view.teams.flatMap((team, teamIndex) => {
-    const nodes = teamSection(team, teamIndex, nextId);
-    nextId += team.names.length;
-    return nodes;
-  });
-  return h('dialog', { class: 'sheet', attrs: { id: 'picker', 'aria-labelledby': 'picker-title' } }, [header, ...sections]);
+  const grid = h('ul', { class: 'name-grid' }, view.names.map((entry, index) => nameButton(entry, `name-${index}`)));
+  return h('dialog', { class: 'sheet', attrs: { id: 'picker', 'aria-labelledby': 'picker-title' } }, [header, grid]);
 }

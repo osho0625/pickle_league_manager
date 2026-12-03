@@ -5,9 +5,10 @@
 --   (2) 既定権限: 今後作られるオブジェクトが anon に公開されない
 --   (3) 振る舞い: anon / authenticated で SELECT は成功、INSERT/UPDATE/DELETE/TRUNCATE は拒否
 --   (4) RLS 単独の防御: 権限を付与してもポリシーがないため書き込めない
+--   (5) 名簿の欠席列（absent_from_round）と新RPC3本の権限（変更WF ui-roster-open-propagation の D-054）
 -- テストデータはこのトランザクション内で作り、最後に rollback する。
 begin;
-select plan(110);
+select plan(140);
 
 -- ---------------------------------------------------------------- (1) 構造
 select has_schema('private', 'private スキーマが存在する');
@@ -103,6 +104,7 @@ select throws_ok(v.sql, '42501', null, 'anon: 拒否 ' || v.label)
     ('events TRUNCATE', $q$truncate public.events$q$),
     ('roster_members INSERT', $q$insert into public.roster_members (event_id, team, position, name) values ('00000000-0000-4000-8000-0000000000e1', 1, 5, 'x')$q$),
     ('roster_members UPDATE', $q$update public.roster_members set name = 'x'$q$),
+    ('roster_members UPDATE absent_from_round', $q$update public.roster_members set absent_from_round = 1$q$),
     ('roster_members DELETE', $q$delete from public.roster_members$q$),
     ('roster_members TRUNCATE', $q$truncate public.roster_members$q$),
     ('matches INSERT', $q$insert into public.matches (event_id, round, court) values ('00000000-0000-4000-8000-0000000000e1', 2, 'B')$q$),
@@ -131,6 +133,7 @@ select throws_ok(v.sql, '42501', null, 'authenticated: 拒否 ' || v.label)
     ('events TRUNCATE', $q$truncate public.events$q$),
     ('roster_members INSERT', $q$insert into public.roster_members (event_id, team, position, name) values ('00000000-0000-4000-8000-0000000000e1', 1, 5, 'x')$q$),
     ('roster_members UPDATE', $q$update public.roster_members set name = 'x'$q$),
+    ('roster_members UPDATE absent_from_round', $q$update public.roster_members set absent_from_round = 1$q$),
     ('roster_members DELETE', $q$delete from public.roster_members$q$),
     ('roster_members TRUNCATE', $q$truncate public.roster_members$q$),
     ('matches INSERT', $q$insert into public.matches (event_id, round, court) values ('00000000-0000-4000-8000-0000000000e1', 2, 'B')$q$),
@@ -166,6 +169,7 @@ select lives_ok(v.sql, 'RLS単独: UPDATE はエラーなく0件 ' || v.label)
   from (values
     ('events', $q$update public.events set name = 'hack'$q$),
     ('roster_members', $q$update public.roster_members set name = 'hack'$q$),
+    ('roster_members absent_from_round', $q$update public.roster_members set absent_from_round = 1$q$),
     ('matches', $q$update public.matches set slot_p1a = 'hack'$q$),
     ('app_state', $q$update public.app_state set current_event_id = null$q$)
   ) as v(label, sql);
@@ -179,8 +183,62 @@ select lives_ok(v.sql, 'RLS単独: DELETE はエラーなく0件 ' || v.label)
 reset role;
 select is((select name from public.events where id = '00000000-0000-4000-8000-0000000000e1'), '試験イベント', 'RLS単独: events は UPDATE/DELETE で変わらない');
 select is((select count(*) from public.roster_members where event_id = '00000000-0000-4000-8000-0000000000e1' and name = '山田'), 1::bigint, 'RLS単独: roster_members は変わらない');
+select is((select count(*) from public.roster_members where event_id = '00000000-0000-4000-8000-0000000000e1' and absent_from_round is not null), 0::bigint, 'RLS単独: absent_from_round は UPDATE で変わらない');
 select is((select slot_p1a from public.matches where event_id = '00000000-0000-4000-8000-0000000000e1' and round = 1 and court = 'A'), '山田', 'RLS単独: matches は変わらない');
 select is((select current_event_id from public.app_state), '00000000-0000-4000-8000-0000000000e1'::uuid, 'RLS単独: app_state は変わらない');
+
+-- ---------------------------------------------------------------- (5) 欠席列と新RPCの権限
+-- 列（マイグレーション7）: NULL 可・既定なし・smallint・CHECK は 1〜30（NULL は欠席でない）
+select has_column('public', 'roster_members', 'absent_from_round', 'roster_members に absent_from_round がある');
+select col_type_is('public', 'roster_members', 'absent_from_round', 'smallint', 'absent_from_round は smallint');
+select col_is_null('public', 'roster_members', 'absent_from_round', 'absent_from_round は NULL を許す');
+select col_hasnt_default('public', 'roster_members', 'absent_from_round', 'absent_from_round に既定値はない（既存行は欠席でない）');
+select throws_ok($q$update public.roster_members set absent_from_round = 0$q$, '23514', null, 'absent_from_round: 0 は範囲外（CHECK）');
+select throws_ok($q$update public.roster_members set absent_from_round = 31$q$, '23514', null, 'absent_from_round: 31 は範囲外（CHECK）');
+select lives_ok($q$update public.roster_members set absent_from_round = 1$q$, 'absent_from_round: 1（下限）は許される');
+select lives_ok($q$update public.roster_members set absent_from_round = 30$q$, 'absent_from_round: 30（上限）は許される');
+select lives_ok($q$update public.roster_members set absent_from_round = null$q$, 'absent_from_round: NULL に戻せる');
+
+-- 新RPC3本: anon・authenticated は実行でき、PUBLIC（全員）には付いていない
+select function_privs_are('public', v.name, v.args, r, array['EXECUTE'], r || ': ' || v.name || ' を実行できる')
+  from (values
+    ('admin_import_match_table', array['text', 'uuid', 'jsonb', 'jsonb']),
+    ('admin_open_slot_from_round', array['text', 'uuid', 'integer', 'text', 'integer']),
+    ('admin_restore_open_slots', array['text', 'uuid', 'text', 'jsonb', 'integer'])
+  ) as v(name, args),
+  unnest(array['anon', 'authenticated']) as r
+ order by v.name, r;
+select ok((select not exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0)
+             from pg_proc p where p.oid = v.fn::regprocedure),
+          v.fn || ': PUBLIC（全員）への実行権限は付いていない')
+  from (values
+    ('public.admin_import_match_table(text, uuid, jsonb, jsonb)'),
+    ('public.admin_open_slot_from_round(text, uuid, integer, text, integer)'),
+    ('public.admin_restore_open_slots(text, uuid, text, jsonb, integer)')
+  ) as v(fn);
+
+-- private の補助関数: anon・authenticated は実行権限を持たず、呼び出しも拒否される
+select function_privs_are('private', v.name, v.args, r, array[]::text[], r || ': private.' || v.name || ' を実行できない')
+  from (values
+    ('match_table_issues', array['jsonb', 'integer']),
+    ('roster_names_of_matches', array['jsonb'])
+  ) as v(name, args),
+  unnest(array['anon', 'authenticated']) as r
+ order by v.name, r;
+set local role anon;
+select throws_ok(v.sql, '42501', null, 'anon: 拒否 ' || v.label)
+  from (values
+    ('private.match_table_issues', $q$select private.match_table_issues('[]'::jsonb, 3)$q$),
+    ('private.roster_names_of_matches', $q$select private.roster_names_of_matches('[]'::jsonb)$q$)
+  ) as v(label, sql);
+reset role;
+set local role authenticated;
+select throws_ok(v.sql, '42501', null, 'authenticated: 拒否 ' || v.label)
+  from (values
+    ('private.match_table_issues', $q$select private.match_table_issues('[]'::jsonb, 3)$q$),
+    ('private.roster_names_of_matches', $q$select private.roster_names_of_matches('[]'::jsonb)$q$)
+  ) as v(label, sql);
+reset role;
 
 select * from finish();
 rollback;

@@ -31,6 +31,12 @@ describe('renderProgress: 現在ラウンド表示', () => {
     expect(getComputedStyle(pick(root, 'output.big')).fontSize).toBe('72px');
   });
 
+  it('renderProgress_currentCard_headingIsCurrentRoundWithoutOldWording', () => {
+    const root = draw({ currentRound: 2 });
+    expect(pick(root, '.current-card .sub').textContent).toBe('現在ラウンド');
+    expect(root.textContent).not.toContain('今ここ');
+  });
+
   it('renderProgress_notStarted_showsNotStartedLabelWithoutTime', () => {
     const root = draw({ currentRound: 0 });
     expect(pick(root, 'output.big').textContent).toBe('未開始');

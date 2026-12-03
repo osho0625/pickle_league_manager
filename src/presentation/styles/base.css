@@ -1,25 +1,31 @@
 /*
  * 共通スタイル（閲覧・運営ページ共通）。gui-design.md 4章「共通UIルール」に従う。
- * ダークテーマ固定（暗い体育館で読める高コントラスト）。モック（mockups/style.css）からコピーして整えた。
+ * 白テーマ固定（白背景に対する文字・部品・状態表示のコントラスト比を確保する。値の根拠は gui-design.md 4.2）。
+ * モック（mockups/style.css）からコピーして整えた。
  */
 :root {
-  --bg: #0b0f14;
-  --surface: #151b23;
-  --line: #3a4552;
-  --ctl: #8a97a8;
-  --text: #fff;
-  --sub: #c9d1da;
-  --accent: #c6f432;
-  --warn: #ffb020;
-  --err: #ff7a7a;
-  --ok: #4ade80;
-  --info: #5cc8ff;
-  --team1: #5cc8ff;
-  --team2: #e599f7;
-  --danger: #ff4d4d;
-  --highlight: #3b4a00;
-  --warn-surface: #4a3500;
-  color-scheme: dark;
+  --bg: #ffffff;
+  --surface: #f3f5f8;
+  --line: #78828f;
+  --ctl: #5f6b7a;
+  --text: #111827;
+  --sub: #4b5563;
+  --accent: #1d4ed8;
+  --warn: #8a4b00;
+  --err: #b91c1c;
+  --ok: #166534;
+  --info: #0369a1;
+  --team1: #0369a1;
+  --team2: #7e22ce;
+  --danger: #b91c1c;
+  --highlight: #ffe680;
+  --warn-surface: #fff1cc;
+  --accent-surface: #dce8ff;
+  --err-surface: #fde2e2;
+  --ok-surface: #dcf5e3;
+  --info-surface: #ddf1fb;
+  --skeleton: #e5e9ef;
+  color-scheme: light;
 }
 
 *,
@@ -55,6 +61,15 @@ body {
   margin: 0 auto;
 }
 
+/* V-ALL（全コート一覧）では、ページ本体の縦スクロールを出さず、表の領域だけをスクロールさせる。
+   100vh を先に、続けて 100dvh を宣言する（dvh を解釈できないブラウザは先の値を使う）。72px はヘッダー・タブ・フッターの高さの見積もり。 */
+.app[data-view='all'] {
+  height: calc(100vh - 72px - env(safe-area-inset-bottom));
+  height: calc(100dvh - 72px - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
 h1,
 h2,
 h3 {
@@ -87,6 +102,7 @@ a {
   outline-offset: 2px;
 }
 
+/* 主ボタンは背景 --accent（青）の上に --bg（白）の文字を載せる。 */
 .btn {
   display: block;
   width: 100%;
@@ -101,10 +117,11 @@ a {
   cursor: pointer;
 }
 
+/* 副ボタンは白い面（カード・ダイアログの --surface の上でも一定）に青の文字と枠。 */
 .btn.secondary {
   min-height: 48px;
-  background: transparent;
-  color: var(--text);
+  background: var(--bg);
+  color: var(--accent);
 }
 
 [hidden] {
@@ -126,6 +143,27 @@ a {
   font-weight: 700;
 }
 
+/* 色だけで状態を示さないため、記号を CSS で付ける（画面の文字列・textContent は変わらない）。 */
+.banner::before,
+.warn::before {
+  content: '▲ ';
+}
+
+.err::before {
+  content: '✕ ';
+}
+
+.ok::before {
+  content: '✓ ';
+}
+
+/* 中身が無い要素（空のエラー欄など）には記号だけを出さない。 */
+.warn:empty::before,
+.err:empty::before,
+.ok:empty::before {
+  content: none;
+}
+
 .warn {
   color: var(--warn);
 }
@@ -142,11 +180,25 @@ a {
   font-size: 0.875rem;
 }
 
+/* 画面に表示せず、支援技術だけに読み上げさせる文字（例: バナーの「現在ラウンド 」）。 */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .skeleton {
   height: 20px;
   margin: 8px 0;
   border-radius: 6px;
-  background: #222b36;
+  background: var(--skeleton);
   animation: skeleton-blink 1.2s ease-in-out infinite;
 }
 

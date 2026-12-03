@@ -9,7 +9,7 @@
 
 ## 1. 初回セットアップ（開発者・一度だけ）
 
-> **現在の状態（2026-12-02 時点）**: 初回セットアップは完了している。本番プロジェクトの Ref は `veidurlusytdgczwrlyr`（東京）、マイグレーション6本は適用済み、本番PINは登録済み、GitHub Pages に公開済み（Actions の3ジョブが成功。run 46812308877）。本番のセッションプーラーのホストは `aws-1-ap-northeast-1.pooler.supabase.com`（`aws-0-` ではない）。ユーザーが本番で実機確認を行い、問題なく動いた。以降の節は、再セットアップ・別環境の構築・更新時の手順として残している。
+> **現在の状態（2026-12-02 時点）**: 初回セットアップは完了している。本番プロジェクトの Ref は `veidurlusytdgczwrlyr`（東京）、マイグレーション8本のうち6本（1〜6本目）は適用済み（7・8本目は名簿の自動作成・OPEN の伝播の変更で適用予定。適用後に更新する）、本番PINは登録済み、GitHub Pages に公開済み（Actions の3ジョブが成功。run 46812308877）。本番のセッションプーラーのホストは `aws-1-ap-northeast-1.pooler.supabase.com`（`aws-0-` ではない）。ユーザーが本番で実機確認を行い、問題なく動いた。以降の節は、再セットアップ・別環境の構築・更新時の手順として残している。
 > 試験用のクラウドプロジェクト（Ref `omotrddiogwgnsbqgfxq`）は一時停止中で、使用しない。DB試験・統合試験は、Docker が使える PC のローカル Supabase で行う（4-2 と開発環境定義書 dev-environment.md 10章）。**本番プロジェクトでは統合試験を実行しない。**
 
 ### 1-1. 本番の Supabase プロジェクトを作る
@@ -21,7 +21,9 @@
    - 公開キー（`sb_publishable_...`）。**secret キーは使いません。** 旧形式の anon / service_role キー（`eyJ...`）も使いません。
 
 ### 1-2. マイグレーション（DB定義）を適用する
-`supabase/migrations/` の6ファイルを、ファイル名の昇順（タイムスタンプ順）に適用します。GitHub Actions では適用しません（本番DBの資格情報を渡さないため）。手元のPCから手動で実行します。
+`supabase/migrations/` の8ファイルを、ファイル名の昇順（タイムスタンプ順）に適用します。GitHub Actions では適用しません（本番DBの資格情報を渡さないため）。手元のPCから手動で実行します。
+- 7本目 `20261202100000_roster_absent_column.sql`: 名簿に「欠席の開始ラウンド」の列を追加し、`get_snapshot` が名簿全体と欠席者を返すようにする（追加のみ。既存のデータ・旧フロントに影響しない）。
+- 8本目 `20261202100100_rpc_import_and_open_propagation.sql`: 試合表の取込（名簿の自動作成）・OPEN の伝播・取込と OPEN 化の取り消しの RPC を追加し、休憩者の割当で欠席者を拒否するよう再定義する。旧 RPC は残る。
 
 1. 接続文字列を、**その場の環境変数にだけ**組み立てる（ファイル・履歴に残さない）。形式は Supabase の「Connect → Session pooler」で確認する（本番のホストは `aws-1-ap-northeast-1.pooler.supabase.com`。プロジェクトごとにホスト名の `aws-N` が異なるため、必ず画面の値を使う）。
    ```powershell
@@ -29,7 +31,7 @@
    ```
 2. 適用前の状態を確認する: `npx supabase migration list --db-url $env:PROD_DB_URL`（初回は何も適用されていない）。
 3. 適用する: `npx supabase db push --db-url $env:PROD_DB_URL`。`--db-url` を使うと管理 API（`api.supabase.com`）を呼ばないため、社内プロキシの証明書問題を避けられます。
-4. 適用後に再度 `migration list` を実行し、6件すべてが適用済みであることを確認する。
+4. 適用後に再度 `migration list` を実行し、8件すべてが適用済みであることを確認する。
 5. 後片付け: `Remove-Item Env:PROD_DB_URL`（セッションを閉じるだけでも消える）。
 6. pgTAP 拡張は本番に入れません（ローカルの試験用DBだけ）。`seed.sql` はありません。
 
@@ -75,7 +77,7 @@ Supabase の Free プランは、**約1週間アクセスが無いとプロジ�
 
 1. 運営ページ（`/admin/`）を開き、PINでログインする。PINを5回続けて間違えると60秒ロックされる（ロック中は正しいPINでも入れない。待てば解除）。
 2. 進行に合わせて「次へ」でラウンドを進める。間違えたら画面下の「元に戻す」（取り消し通知）を使う。
-3. 名前の変更・OPEN枠・休憩者の割り当ては運営ページの編集画面で行う。保存は即時で、閲覧ページには通常30秒以内に反映される。
+3. 名前の変更・OPEN枠・休憩者の割り当ては運営ページの編集画面で行う。保存は即時で、閲覧ページには通常30秒以内に反映される。名前を消して OPEN にすると、その名前の以降のラウンドの枠も OPEN になる（欠席者として扱い、休憩者・割当候補に出ない）。名簿は試合表の取込時に自動で作られるため、設定画面での名簿の入力は不要。
 4. 複数の運営者が同時に操作した場合は、他の人の変更が画面に反映される。保存時に競合が出たら、画面の案内に従って最新の内容を取得してからやり直す。
 5. 参加者から「表示が古い」と言われたら、ページの再読み込みを案内する（閲覧ページは通信が切れても一定間隔で再取得する）。
 6. 作業の最中にブラウザを閉じても、保存済みの内容は失われない。
@@ -95,6 +97,8 @@ Supabase の Free プランは、**約1週間アクセスが無いとプロジ�
    npx supabase db dump --data-only --db-url $env:PROD_DB_URL -f <非公開フォルダ>\backup.sql
    ```
 3. ローカルの Supabase（`npx supabase start`・`npx supabase db reset`）で、`npm run test:db`・`npm run test:integration` を実行して確認してから（dev-environment.md 10章。Docker が使える PC。Docker Desktop は従業員250人以上の企業の業務利用で有料ライセンスが必要）、本番へ 1-2 の手順で `db push` する。本番では統合試験を実行しない。
+   - 注記: 本変更（名簿の自動作成・OPEN の伝播）に限り、ユーザー判断でローカル試験を通さずに適用した。その代わり、適用直後に `scripts/smoke-prod-rpc.mjs` で試験用イベントの動作確認を行い、後日ローカルで試験を実行する（PENDING-001）。通常の変更は従来どおり試験を通してから適用する。
+   - 本番の動作確認: `db push` の直後に `scripts/smoke-prod-rpc.mjs` を1回実行する（環境変数 `SUPABASE_URL`・`SUPABASE_PUBLISHABLE_KEY`・`ADMIN_PIN` をその場だけに設定する。PIN は運営者から口頭で受け取り、誤った PIN は使わない）。試験用イベント（名前に「【試験・削除可】」）だけを使い、現在イベントは変えない。すべて成功（終了コード 0）なら次へ進み、失敗があればフロントを公開しない。確認後、表示された試験用イベント ID を、SQL Editor で `delete from public.events where id = '<試験用のUUID>';` として削除する（削除前に `app_state.current_event_id` が試験用イベントでないことを確認する）。このスクリプトでは原子性・同時実行・権限の拒否系は確かめられない（pgTAP・統合試験で後日確認する）。
 4. 本番DBへの適用が済んだ後に、フロントを 4-1 の手順で公開する。
 5. 問題があれば、前進する修正マイグレーションを追加する（元に戻すマイグレーションは作らない）。
 6. DB変更とフロント変更は、**前日確認から当日終了まで行わない**（2章の変更凍結）。
@@ -138,7 +142,9 @@ Supabase の Free プランは、**約1週間アクセスが無いとプロジ�
 ## 8. 設定一覧（開発者が行う作業のチェック表）
 
 - [x] 本番 Supabase プロジェクトを作成し、Data API の公開スキーマを `public` だけにした（1-1。Ref `veidurlusytdgczwrlyr`。公開スキーマの確認は本書の記録では未確認のため、次回の作業時に再確認する）
-- [x] マイグレーション6件を `db push` で適用し、`migration list` で確認した（1-2。適用済み）
+- [x] マイグレーション6件（1〜6本目）を `db push` で適用し、`migration list` で確認した（1-2。適用済み）
+- [ ] マイグレーション7・8（名簿の欠席列・新RPC）を適用し、`scripts/smoke-prod-rpc.mjs` で動作確認して試験用イベントを削除した（1-2・4-2。適用後にチェックする）
+- [ ] 後日、ローカル Supabase で `test:db`・`test:integration` を実行した（4-2。PENDING-001）
 - [x] 本番PINを SQL Editor で登録した（1-3。登録済み）
 - [x] GitHub の Repository secrets に `VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` を登録した（1-4）
 - [x] GitHub Pages の Source を「GitHub Actions」にした（1-4）

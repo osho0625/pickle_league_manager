@@ -5,10 +5,13 @@ import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import {
   buildEvent,
   buildMatchTable,
+  buildRoster,
   buildSnapshot,
   name,
   ref,
+  SAMPLE_ROSTER_NAMES,
   sampleRoster,
+  type AbsentSpec,
   type MatchSpec,
 } from '../../support/domain-builders';
 import { CurrentRound } from '@/domain/schedule/current-round';
@@ -20,8 +23,8 @@ function describeMatch(entry: ParticipantRound | null): unknown {
   if (entry === null) {
     return null;
   }
-  if (entry.kind === 'Rest') {
-    return { round: entry.round.value, start: entry.startTime.format(), kind: 'Rest' };
+  if (entry.kind !== 'Match') {
+    return { round: entry.round.value, start: entry.startTime.format(), kind: entry.kind };
   }
   return {
     round: entry.round.value,
@@ -148,5 +151,77 @@ describe('NextMatchFinder.find: Resting and Finished', () => {
     const result = finder.find(snapshot, name('山田'));
     expect(result.status).toBe('Resting');
     expect(describeMatch(result.next)).toMatchObject({ round: 3 });
+  });
+});
+
+/** 4ラウンドの試合表。田中は R2 だけ出場（R1 は休憩）、佐藤は R1・R3・R4 に出場する。 */
+const ABSENCE_SPECS: readonly MatchSpec[] = [
+  [1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']],
+  [2, 'A', ['山田', '鈴木'], ['田中', '高橋']],
+  [3, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+  [4, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+];
+
+/** 名簿（標準の9名）に欠席者を加えたスナップショット。 */
+function absenceSnapshot(currentRound: number, absent: readonly AbsentSpec[]): EventSnapshot {
+  return buildSnapshot({ specs: ABSENCE_SPECS, currentRound, roster: buildRoster(SAMPLE_ROSTER_NAMES, absent) });
+}
+
+const kindsOf = (rounds: readonly ParticipantRound[]): string[] => rounds.map((entry) => `${entry.round.value}:${entry.kind}`);
+
+describe('NextMatchFinder.find: 欠席者（欠席開始以降は「欠席」。「休憩」にしない）', () => {
+  it('find_withAbsentFromRound3AndCurrentRound3_returnsFinishedWithAbsentUpcoming', () => {
+    const result = finder.find(absenceSnapshot(3, [['田中', 3]]), name('田中'));
+    expect(result.status).toBe('Finished');
+    expect(describeMatch(result.current)).toEqual({ round: 3, start: '19:41', kind: 'Absent' });
+    expect(result.next).toBeNull();
+    expect(kindsOf(result.upcoming)).toEqual(['3:Absent', '4:Absent']);
+  });
+
+  it('find_withAbsentFromRound3AndCurrentRound2_returnsPlayingWithoutNextAndAbsentUpcoming', () => {
+    const result = finder.find(absenceSnapshot(2, [['田中', 3]]), name('田中'));
+    expect(result.status).toBe('Playing');
+    expect(result.next).toBeNull();
+    expect(kindsOf(result.upcoming)).toEqual(['2:Match', '3:Absent', '4:Absent']);
+  });
+
+  it('find_withAbsentFromRound3AndNotStarted_returnsWaitingWithEarlierMatchAsNext', () => {
+    const result = finder.find(absenceSnapshot(0, [['田中', 3]]), name('田中'));
+    expect(result.status).toBe('Waiting');
+    expect(describeMatch(result.next)).toMatchObject({ round: 2, kind: 'Match', court: 'A' });
+    expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Absent', '4:Absent']);
+  });
+
+  it('find_withAbsentFromRound4_keepsRound3AsRestAndMakesRound4Absent', () => {
+    const result = finder.find(absenceSnapshot(0, [['田中', 4]]), name('田中'));
+    expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Rest', '4:Absent']);
+  });
+
+  it('find_withAbsentFromRound1AndNameNotInTable_returnsNotInTable', () => {
+    const result = finder.find(absenceSnapshot(2, [['中村', 1]]), name('中村'));
+    expect(result).toEqual({ status: 'NotInTable', current: null, next: null, upcoming: [] });
+  });
+
+  it('find_withAbsentRecordButPlayingEveryRound_returnsMatchEveryRound', () => {
+    const result = finder.find(absenceSnapshot(0, [['山田', 1]]), name('山田'));
+    expect(kindsOf(result.upcoming)).toEqual(['1:Match', '2:Match', '3:Match', '4:Match']);
+  });
+
+  it('find_withAbsentPlayerAssignedToLaterRounds_returnsRestingWithAbsentCurrentAndLaterNext', () => {
+    const result = finder.find(absenceSnapshot(2, [['佐藤', 2]]), name('佐藤'));
+    expect(result.status).toBe('Resting');
+    expect(describeMatch(result.current)).toEqual({ round: 2, start: '19:33', kind: 'Absent' });
+    expect(describeMatch(result.next)).toMatchObject({ round: 3, kind: 'Match' });
+    expect(kindsOf(result.upcoming)).toEqual(['2:Absent', '3:Match', '4:Match']);
+  });
+
+  it('find_withoutAbsentRecord_returnsRestNotAbsent', () => {
+    const result = finder.find(absenceSnapshot(0, []), name('田中'));
+    expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Rest', '4:Rest']);
+  });
+
+  it('find_withAnotherPlayerAbsent_keepsThisPlayersRestAsRest', () => {
+    const result = finder.find(absenceSnapshot(0, [['佐藤', 2]]), name('田中'));
+    expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Rest', '4:Rest']);
   });
 });

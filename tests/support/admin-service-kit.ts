@@ -5,10 +5,7 @@ import {
   ADMIN_PIN_STORAGE_KEY,
   SessionStorageAdminPinStore,
 } from '@/infrastructure/admin/session-storage-admin-pin-store';
-import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
-import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
-import { SupabaseMatchTableRepository } from '@/infrastructure/supabase/supabase-match-table-repository';
-import { createUnreachableKit, UNREACHABLE_TIMEOUT_MS, type UnreachableKit } from './admin-unreachable';
+import { createUnreachableKit, type UnreachableKit } from './admin-unreachable';
 
 /** サービス試験で使うPIN（保存・保持の確認用。実PINではない）。 */
 export const SERVICE_KIT_PIN = 'service-kit-secret-pin';
@@ -18,7 +15,6 @@ export interface ServiceKit extends UnreachableKit {
   readonly session: AdminSession;
   readonly executor: AuthorizedCommandExecutor;
   readonly undo: UndoRegistry;
-  readonly matchTableRepository: SupabaseMatchTableRepository;
 }
 
 const created: ServiceKit[] = [];
@@ -38,15 +34,11 @@ export function createServiceKit(moduleName: string, loggedIn = true, now: () =>
   }
   const session = new AdminSession(kit.gateway, store, kit.logger);
   session.restore();
-  const matchTableRepository = new SupabaseMatchTableRepository(kit.client, new SnapshotMapper(), new SupabaseErrorTranslator(), {
-    requestTimeoutMs: UNREACHABLE_TIMEOUT_MS,
-  });
   const serviceKit: ServiceKit = {
     ...kit,
     session,
     executor: new AuthorizedCommandExecutor(session, kit.logger, now),
     undo: new UndoRegistry(),
-    matchTableRepository,
   };
   created.push(serviceKit);
   return serviceKit;

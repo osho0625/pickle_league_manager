@@ -46,7 +46,7 @@ function mountViewer(): Viewer {
   const notifier = new SupabaseEventChangeNotifier(context.client, { channelName: `viewer-handlers-it-${crypto.randomUUID()}` });
   const service = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
-  const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, userScrolled: false, firstRender: true, lastCurrentRound: null };
+  const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, userScrolled: false, firstRender: true, lastCurrentRound: null, allScroll: { top: 0, left: 0 } };
   const rerender = (): void =>
     renderApp(root, service.model(), {
       query,
@@ -157,7 +157,7 @@ describe('閉覧ページの追従と全コート一覧（UC-004・006・007）'
     const before = viewer.service.model().snapshot?.event.currentRound.toInt();
     const target = before === 3 ? 1 : 3;
     await context.seeder.setCurrentRound(currentEventId, target);
-    await waitUntil(() => must(viewer.root, '.now-banner').textContent?.startsWith(`今ここ: R${target}`) === true, '「今ここ」バナーの更新', WAIT_MS);
+    await waitUntil(() => must(viewer.root, '.now-banner').textContent?.startsWith(`現在ラウンド R${target}`) === true, '現在ラウンドのバナーの更新', WAIT_MS);
   });
 
   it('allCourts_firstRender_marksAutoScrollDoneAndRemembersCurrentRound', async () => {

@@ -4,18 +4,19 @@ import { AdminSession } from '@/application/admin/admin-session';
 import { AuthorizedCommandExecutor } from '@/application/admin/authorized-command-executor';
 import { RestoreMatchTableOperation } from '@/application/admin/undo/restore-match-table-operation';
 import { RestoreRoundOperation } from '@/application/admin/undo/restore-round-operation';
-import { RestoreSlotNameOperation } from '@/application/admin/undo/restore-slot-name-operation';
+import { RestoreOpenSlotsOperation } from '@/application/admin/undo/restore-open-slots-operation';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import { CurrentRound } from '@/domain/schedule/current-round';
+import { RoundNumber } from '@/domain/schedule/round-number';
 import { ADMIN_PIN_STORAGE_KEY, SessionStorageAdminPinStore } from '@/infrastructure/admin/session-storage-admin-pin-store';
-import { buildMatchTable, EVENT_ID, name, ref } from '../../../support/domain-builders';
+import { buildMatchTable, buildRoster, EVENT_ID, name, ref } from '../../../support/domain-builders';
 import { createUnreachableKit, type UnreachableKit } from '../../../support/admin-unreachable';
 
 /**
  * 取り消し操作の、サーバーに届かないとき・未ログインのときの失敗の伝え方と、レジストリとの組み合わせを、
  * 実の `AdminSession`・実の通信失敗（接続を受け付けないホスト）で確かめる。Supabase には接続しない。
  * 取り消しRPCの成功（ラウンド・名前・試合表が実際に戻ること）は
- * restore-round-operation / restore-slot-name-operation / restore-match-table-operation の
+ * restore-round-operation / restore-open-slots-operation / restore-match-table-operation の
  * `*.integration.test.ts`（試験用Supabase）で確かめる。
  */
 const PIN = 'undo-secret-pin-1234';
@@ -59,12 +60,13 @@ afterEach(async () => {
   await Promise.all(kits.splice(0).map((kit) => kit.client.removeAllChannels()));
 });
 
-function operations(fixture: Fixture) {
+function operations(fixture: Fixture, onSkipped?: (skippedCount: number) => void) {
   const { executor, kit } = fixture;
+  const slots = [ref(2, 'B', 3), ref(3, 'B', 3)];
   return [
     new RestoreRoundOperation(executor, kit.gateway, EVENT_ID, CurrentRound.of(1, 3)),
-    new RestoreSlotNameOperation(executor, kit.gateway, EVENT_ID, ref(2, 'B', 3), name('山田')),
-    new RestoreMatchTableOperation(executor, kit.gateway, EVENT_ID, buildMatchTable()),
+    new RestoreOpenSlotsOperation(executor, kit.gateway, EVENT_ID, name('山田'), slots, RoundNumber.of(2), onSkipped),
+    new RestoreMatchTableOperation(executor, kit.gateway, EVENT_ID, buildMatchTable(), buildRoster(['山田', '佐藤'], [['山田', 2]])),
   ] as const;
 }
 
@@ -74,6 +76,15 @@ describe('取り消し操作の仕様値', () => {
     expect([round.label, round.ttlMs]).toEqual(['ラウンド切替', 5000]);
     expect([slot.label, slot.ttlMs]).toEqual(['枠のOPEN化', 5000]);
     expect([table.label, table.ttlMs]).toEqual(['試合表の取込', 10_000]);
+  });
+});
+
+describe('RestoreOpenSlotsOperation の onSkipped', () => {
+  it('undo_whenServerUnreachable_doesNotCallOnSkipped', async () => {
+    const skipped: number[] = [];
+    const [, slot] = operations(newFixture(true), (count) => skipped.push(count));
+    expect((await errorOf(slot.undo())).kind).toBe('Communication');
+    expect(skipped).toEqual([]);
   });
 });
 

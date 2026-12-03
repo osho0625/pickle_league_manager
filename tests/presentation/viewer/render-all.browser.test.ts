@@ -4,8 +4,8 @@ import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { renderAll } from '@/presentation/viewer/render-all';
-import { buildRoster, buildSnapshot, name, SAMPLE_ROSTER_LINES, type MatchSpec } from '../../support/domain-builders';
-import { cleanupDom, contrastRatio, hasNoHorizontalOverflow, mountRoot, must } from '../../support/browser-dom';
+import { buildRoster, buildSnapshot, name, SAMPLE_ROSTER_NAMES, type MatchSpec } from '../../support/domain-builders';
+import { cleanupDom, contrastRatio, mountRoot, must } from '../../support/browser-dom';
 
 afterEach(async () => {
   cleanupDom();
@@ -15,7 +15,7 @@ afterEach(async () => {
 const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
 
 function draw(options: { selected?: string | null; currentRound?: number; specs?: readonly MatchSpec[] | null; width?: number; extraResting?: boolean }): HTMLElement {
-  const roster = options.extraResting === true ? buildRoster(SAMPLE_ROSTER_LINES[0], [...SAMPLE_ROSTER_LINES[1], '加藤']) : undefined;
+  const roster = options.extraResting === true ? buildRoster([...SAMPLE_ROSTER_NAMES, '加藤']) : undefined;
   const snapshot = buildSnapshot({
     currentRound: options.specs === null ? 0 : (options.currentRound ?? 2),
     ...(options.specs === undefined ? {} : { specs: options.specs }),
@@ -27,67 +27,50 @@ function draw(options: { selected?: string | null; currentRound?: number; specs?
   return root;
 }
 
-const cards = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('section.card[data-round]')];
+const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('tbody > tr[data-round]')];
 
-describe('renderAll: ラウンドカード', () => {
-  it('renderAll_withMatchTable_showsOneCardPerRoundInOrderWithTime', () => {
+describe('renderAll: 全コート一覧の表', () => {
+  it('renderAll_withMatchTable_putsRegionAndTableInAllViewWrapper', () => {
     const root = draw({});
-    expect(cards(root).map((card) => card.dataset['round'])).toEqual(['1', '2', '3']);
-    cards(root).forEach((card, index) => {
-      expect(must(card, '.card-title span').textContent).toMatch(new RegExp(`^R${index + 1}　\\d{2}:\\d{2}$`));
-    });
+    const wrapper = must(root, 'div.all-view');
+    expect(wrapper.querySelectorAll('#all-region[data-scroll-region="true"]')).toHaveLength(1);
+    expect(must(wrapper, '#all-region table.all-table')).not.toBeNull();
+    expect(rows(root).map((row) => row.dataset['round'])).toEqual(['1', '2', '3']);
+    expect(rows(root).map((row) => must(row, '.round-no').textContent)).toEqual(['R1', 'R2', 'R3']);
   });
 
-  it('renderAll_marksOnlyCurrentRoundWithAttributeAccentAndBadge', () => {
+  it('renderAll_marksOnlyCurrentRoundRowWithAttributesAndTriangleWithoutNowHereText', () => {
     const root = draw({ currentRound: 2 });
-    expect(cards(root).map((card) => card.dataset['current'])).toEqual(['false', 'true', 'false']);
-    const current = must(root, '[data-current="true"]');
-    expect(current.classList.contains('accent')).toBe(true);
-    expect(must(current, '.badge.now').textContent).toBe('今ここ');
-    expect(root.querySelectorAll('.badge.now')).toHaveLength(1);
+    expect(rows(root).map((row) => row.dataset['current'])).toEqual(['false', 'true', 'false']);
+    const current = must(root, 'tr[data-current="true"]');
+    expect(current.getAttribute('aria-current')).toBe('true');
+    expect(must(current, '.now-mark').textContent).toBe('▶');
+    expect(root.textContent).not.toContain('今ここ');
+    expect(root.querySelector('.badge.now')).toBeNull();
   });
 
-  it('renderAll_whenNotStarted_marksNoCardAndShowsNoMoveButton', () => {
+  it('renderAll_whenNotStarted_marksNoRowAndShowsNoMoveButton', () => {
     const root = draw({ currentRound: 0 });
     expect(root.querySelector('[data-current="true"]')).toBeNull();
     expect(root.querySelector('[data-action="scroll-current"]')).toBeNull();
   });
 
-  it('renderAll_currentRoundCard_hasThickerAccentBorder', () => {
-    const root = draw({ currentRound: 2 });
-    expect(getComputedStyle(must(root, '[data-current="true"]')).borderTopWidth).toBe('3px');
-    expect(getComputedStyle(cards(root)[0] as HTMLElement).borderTopWidth).toBe('2px');
-  });
-});
-
-describe('renderAll: コート行', () => {
-  it('renderAll_courtRows_showCourtBadgeAndBothPairs', () => {
+  it('renderAll_openSlot_showsOPENInOpenElement', () => {
     const root = draw({});
-    const rows = cards(root)[0]!.querySelectorAll('.court-row');
-    expect([...rows].map((row) => must(row as HTMLElement, '.court-badge').textContent)).toEqual(['A', 'B']);
-    const first = rows[0] as HTMLElement;
-    expect([...first.querySelectorAll('.pair')].map((pair) => pair.textContent)).toEqual(['山田・佐藤', '鈴木・高橋']);
-    expect(must(first, '.vs').textContent).toBe('VS');
+    const opens = root.querySelectorAll('.open');
+    expect(opens).toHaveLength(1);
+    expect(opens[0]!.textContent).toBe('OPEN');
   });
 
-  it('renderAll_openSlot_showsOPENWithWarningFrame', () => {
+  it('renderAll_restPlayers_areListedInRestColumnWithoutRestBadge', () => {
     const root = draw({});
-    const open = must(cards(root)[1]!, '.open');
-    expect(open.textContent).toBe('OPEN');
-    expect(getComputedStyle(open).borderTopWidth).toBe('2px');
-    expect(cards(root)[1]!.querySelectorAll('.open')).toHaveLength(1);
-  });
-
-  it('renderAll_restPlayers_areListedWithRestBadge', () => {
-    const root = draw({});
-    const line = must(cards(root)[0]!, '.rest-line');
-    expect(must(line, '.badge.rest').textContent).toBe('休憩');
-    expect(line.textContent).toContain('小林');
+    expect(must(rows(root)[0]!, 'td.rest-cell').textContent).toContain('小林');
+    expect(root.querySelector('.badge.rest')).toBeNull();
   });
 
   it('renderAll_withSeveralRestPlayers_separatesNamesWithJapaneseComma', () => {
     const root = draw({ extraResting: true });
-    expect(must(cards(root)[0]!, '.rest-line').textContent).toContain('小林、加藤');
+    expect(must(rows(root)[0]!, 'td.rest-cell').textContent).toContain('小林、加藤');
   });
 });
 
@@ -100,13 +83,19 @@ describe('renderAll: 自分の名前の強調', () => {
     expect(getComputedStyle(selves[0]!).textDecorationLine).toBe('underline');
   });
 
-  it('renderAll_withSelectedNameWhoRests_highlightsNameInRestLine', () => {
+  it('renderAll_withSelectedNameWhoRests_highlightsNameInRestCell', () => {
     const root = draw({ selected: '小林' });
-    expect(must(root, '.rest-line [data-self="true"]').textContent).toBe('小林');
+    expect(must(root, 'td.rest-cell [data-self="true"]').textContent).toBe('小林');
   });
 
   it('renderAll_withoutSelection_highlightsNothing', () => {
     expect(draw({ selected: null }).querySelector('[data-self]')).toBeNull();
+  });
+
+  it('renderAll_highlightedName_keepsHighContrast', () => {
+    const root = draw({ selected: '山田' });
+    const self = getComputedStyle(must(root, '[data-self="true"]'));
+    expect(contrastRatio(self.color, self.backgroundColor)).toBeGreaterThanOrEqual(7);
   });
 });
 
@@ -114,15 +103,17 @@ describe('renderAll: 空状態・移動ボタン', () => {
   it('renderAll_withoutMatchTable_showsNoMatchTableMessage', () => {
     const root = draw({ specs: null });
     expect(must(root, '[role="status"]').textContent).toBe('試合表はまだ登録されていません');
-    expect(cards(root)).toHaveLength(0);
+    expect(root.querySelector('table')).toBeNull();
+    expect(root.querySelector('.all-view')).toBeNull();
   });
 
   it('renderAll_withCurrentRound_hasHiddenMoveButtonWithAction', () => {
     const root = draw({ currentRound: 2 });
     const button = must<HTMLButtonElement>(root, '[data-action="scroll-current"]');
-    expect(button.textContent).toBe('今ここへ移動 ↑');
+    expect(button.textContent).toBe('現在ラウンドへ移動 ↑');
     expect(button.hidden).toBe(true);
     expect(getComputedStyle(button).display).toBe('none');
+    expect(button.closest('.all-view')).not.toBeNull();
   });
 
   it('renderAll_moveButton_whenShown_isFixedAndAtLeast48pxTall', () => {
@@ -134,24 +125,7 @@ describe('renderAll: 空状態・移動ボタン', () => {
   });
 });
 
-describe('renderAll: レイアウトと安全性', () => {
-  it.each([320, 360])('renderAll_at%dpx_hasNoHorizontalScroll', (width) => {
-    expect(hasNoHorizontalOverflow(draw({ width }))).toBe(true);
-  });
-
-  it('renderAll_belowBreakpoint_stacksPairsVertically', () => {
-    const root = draw({});
-    const [first, second] = [...cards(root)[0]!.querySelectorAll('.court-row')[0]!.querySelectorAll('.pair')] as HTMLElement[];
-    expect(second!.getBoundingClientRect().top).toBeGreaterThan(first!.getBoundingClientRect().top + 10);
-  });
-
-  it('renderAll_atWideViewport_putsPairsSideBySide', async () => {
-    await page.viewport(600, 800);
-    const root = draw({ width: 600 });
-    const [first, second] = [...cards(root)[0]!.querySelectorAll('.court-row')[0]!.querySelectorAll('.pair')] as HTMLElement[];
-    expect(Math.abs(second!.getBoundingClientRect().top - first!.getBoundingClientRect().top)).toBeLessThan(10);
-  });
-
+describe('renderAll: 安全性', () => {
   it('renderAll_withMarkupInNames_rendersAsText', () => {
     // 名称型は < > を禁止するため、HTMLエンティティ文字列（innerHTMLなら別の文字に化ける値）で textContent 描画を確認する
     const specs: readonly MatchSpec[] = [[1, 'A', ['&lt;svg onload=1&gt;', '佐藤'], ['&lt;img src=x&gt;', '高橋']]];
@@ -159,11 +133,5 @@ describe('renderAll: レイアウトと安全性', () => {
     expect(root.querySelector('svg')).toBeNull();
     expect(root.querySelector('img')).toBeNull();
     expect(root.textContent).toContain('&lt;svg onload=1&gt;・佐藤');
-  });
-
-  it('renderAll_highlightedName_keepsHighContrast', () => {
-    const root = draw({ selected: '山田' });
-    const self = getComputedStyle(must(root, '[data-self="true"]'));
-    expect(contrastRatio(self.color, self.backgroundColor)).toBeGreaterThanOrEqual(7);
   });
 });

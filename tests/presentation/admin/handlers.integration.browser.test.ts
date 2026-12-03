@@ -9,9 +9,6 @@ import { MatchTableImportValidator } from '@/domain/match-table-import/match-tab
 import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
 import { DEFAULT_MAX_IMPORT_BYTES, loadSheetJsModule, SheetJsMatchTableFileParser } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
-import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
-import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
-import { SupabaseMatchTableRepository } from '@/infrastructure/supabase/supabase-match-table-repository';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import { bindAdminHandlers, type Unbind } from '@/presentation/admin/handlers';
 import type { AdminServices } from '@/presentation/admin/handler-support';
@@ -48,8 +45,6 @@ interface Mounted {
 function mountAdmin(): Mounted {
   window.location.hash = '';
   const stack = createAdminStack(context, () => new Date(), window.sessionStorage);
-  const translator = new SupabaseErrorTranslator();
-  const matchTableRepository = new SupabaseMatchTableRepository(context.client, new SnapshotMapper(), translator, { requestTimeoutMs: 15_000 });
   const undo = new UndoRegistry();
   const parser = new SheetJsMatchTableFileParser(
     () => loadSheetJsModule(() => import('@vendor/sheetjs/xlsx.mini.min.js')),
@@ -63,7 +58,7 @@ function mountAdmin(): Mounted {
     session: stack.session,
     workspace,
     undo,
-    importService: new MatchTableImportService(parser, new MatchTableImportValidator(), matchTableRepository, stack.gateway, stack.executor, undo, stack.logger),
+    importService: new MatchTableImportService(parser, new MatchTableImportValidator(), stack.repository, stack.gateway, stack.executor, undo, stack.logger),
     editService: new MatchTableEditService(stack.gateway, stack.executor, undo, stack.logger),
     roundSwitch: new RoundSwitchService(stack.gateway, stack.executor, undo, stack.logger),
     eventAdmin: new EventAdminService(stack.repository, stack.gateway, stack.executor, stack.logger),
@@ -159,7 +154,7 @@ describe('運営ページ（実Supabase）: 進行', () => {
     const mounted = mountAdmin();
     await login(mounted);
     await click(mounted.root, '[data-action="jump-round"][data-round="3"]');
-    expect(pick(mounted.root, 'dialog').textContent).toContain('今ここをR3に切り替えます。全員の画面が変わります');
+    expect(pick(mounted.root, 'dialog').textContent).toContain('現在ラウンドをR3に切り替えます。全員の画面が変わります');
     await click(mounted.root, '[data-action="dialog-confirm"]');
     await waitUntil(() => currentRoundOf(mounted) === 3, 'R3への切替', WAIT_MS);
     expect(mounted.root.querySelector('dialog')).toBeNull();

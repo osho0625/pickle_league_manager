@@ -27,12 +27,12 @@
 | `AdminSession` | 認証状態（LoggedOut/Verifying/LoggedIn/Locked）とPINの保持・破棄を管理する | `gateway: AdminCommandGateway`、`pinStore: AdminPinStore`、`logger` |
 | `AuthorizedCommandExecutor` | 保持PINを付けてRPCを呼び、結果を `AdminOperationError` へ分類し、PIN無効・ロックをセッションへ反映する | `session: AdminSession`、`logger` |
 | `AdminWorkspace` | 編集対象イベントのスナップショットとイベント一覧を保持し、他端末の変更を検知して再取得する | `eventRepository`、`notifier: EventChangeNotifier`、`logger`、`config?: {pollIntervalMs}` |
-| `MatchTableImportService` | ファイル解析→検証→保存の取込手順と、上書き前試合表の保持（Undo） | `parser: MatchTableFileParser`、`validator: MatchTableImportValidator`、`matchTableRepository`、`gateway`、`executor`、`undo: UndoRegistry`、`logger` |
-| `MatchTableEditService` | 枠の名前変更・OPEN化・休憩者割当（UC-020〜022） | `gateway`、`executor`、`undo`、`logger` |
+| `MatchTableImportService` | ファイル解析→検証→保存の取込手順と、上書き前の試合表・名簿・欠席者の保持（Undo） | `parser: MatchTableFileParser`、`validator: MatchTableImportValidator`、`eventRepository`（旧 `matchTableRepository` を置換）、`gateway`、`executor`、`undo: UndoRegistry`、`logger` |
+| `MatchTableEditService` | 枠の名前変更・OPEN化（起点以降の同名の枠へ伝播）・休憩者割当（UC-020〜022） | `gateway`、`executor`、`undo`、`logger` |
 | `RoundSwitchService` | 現在ラウンドの前後切替・直接切替（UC-017・018） | `gateway`、`executor`、`undo`、`logger` |
-| `EventAdminService` | イベント作成・現在イベント選択・設定/名簿保存・一覧・過去イベント閲覧（UC-023〜027） | `eventRepository`、`gateway`、`executor`、`logger` |
+| `EventAdminService` | イベント作成・現在イベント選択・設定保存・一覧・過去イベント閲覧（UC-023〜027。名簿保存は変更WF 202612021415で削除） | `eventRepository`、`gateway`、`executor`、`logger` |
 | `UndoRegistry` | 直前の取り消し可能な操作を1件だけ保持し、期限内なら実行する（UC-016・019・020） | なし |
-| `UndoableOperation`（インターフェース） | 取り消し可能な操作（Command） | 実装: `RestoreRoundOperation`、`RestoreSlotNameOperation`、`RestoreMatchTableOperation` |
+| `UndoableOperation`（インターフェース） | 取り消し可能な操作（Command） | 実装: `RestoreRoundOperation`、`RestoreOpenSlotsOperation`、`RestoreMatchTableOperation` |
 | `AdminCommandGateway`・`AdminPinStore`・`MatchTableFileParser`（ポート） | 後述 | 実装はインフラ層（`SupabaseAdminCommandGateway`・`SessionStorageAdminPinStore`・`SheetJsMatchTableFileParser`） |
 
 ## 共通の型・例外
@@ -77,7 +77,7 @@
 - 他端末の変更の扱い（phase7申し送り「A-EDIT編集中の他端末変更受信時の挙動」の決定・AI判断）:
   1. 変更通知（revision変化）を受けたら、`snapshot` を常に最新へ更新する（裏の表示は更新される。UC-034）。
   2. **開いているダイアログ（名前操作・名前変更・休憩者割当・各確認）は閉じず、入力途中の内容も書き換えない**（ダイアログは開いた時点の値を自分で保持する）。A-SETTINGSの未保存入力も保持し、`snapshot.event.revision` が入力開始時から変わっていれば「他の運営者が設定を変更しました。保存すると上書きされます」を表示する（後勝ち）。
-  3. 保存時にサーバー側の条件を満たさなければ競合として拒否される（OPENでない枠への割当＝`SLOT_NOT_OPEN`、休憩者でない名前の割当＝`NOT_REST_PLAYER`）。画面は「他の運営者の変更により操作できませんでした。最新の内容を表示しています」と表示してダイアログを閉じる。名前変更・OPEN化は枠が存在する限り常に成功する（後勝ち）。
+  3. 保存時にサーバー側の条件を満たさなければ競合として拒否される（OPENでない枠への割当＝`SLOT_NOT_OPEN`、休憩者でない名前〔欠席者を含む〕の割当＝`NOT_REST_PLAYER`）。画面は「他の運営者の変更により操作できませんでした。最新の内容を表示しています」と表示してダイアログを閉じる。**名前変更は枠が存在する限り常に成功する（後勝ち）。OPEN化も起点が存在する限り成功する（起点がすでに OPEN なら変更なしで成功。後勝ち）。OPEN化の Undo は、RPC が成功すれば、他の操作で埋まった枠を戻せなくても成功とし、その旨を、「元に戻しました」と合わせた1件の通知（『元に戻しました。一部の枠は他の操作で変わっていたため戻しませんでした』）で知らせる**（競合メッセージによる再取得は使わない。変更WF 202612021415）。
   4. 自分の操作の直後は通知を待たず即時に再取得する（`reload`）。自分の操作の通知による重複再取得は、取得中なら完了後に1回に畳む。
 - 編集対象イベント: 初期値は現在イベント。`openEvent(id)` で任意のイベントへ切替（UC-025作成後・A-EVENTSからの選択・UC-027閲覧）。ページの再読込後は現在イベントに戻る（AI判断。編集対象の永続化はYAGNI）。
 - 再取得の契機: ChangeSignal（対象イベントまたは `CurrentEventChanged`）、`notifier` が `Connected` でない間（接続前・切断。実装WFで「接続前」を含めた。設計同期の節参照）は `pollIntervalMs`（既定30000ms）ごとのポーリング、自分の操作の完了後、`reload` 呼び出し。取得は直列（`ViewerSyncService` と同じ方式）。
@@ -92,26 +92,26 @@
 ## `MatchTableImportService`
 
 - 役割: 入力＝ファイル（名前＋バイト列）・現在のスナップショット・確定操作。出力＝`ImportPreview`・保存結果。責務外: ファイルの具体的な解析（パーサー）、検証ルール（ドメインの `MatchTableImportValidator`）。
-- 型: `ImportFileInput = { fileName: string; bytes: ArrayBuffer }`。`ImportPreview = { fileName; report: MatchTableImportReport; mode: 'New' \| 'Overwrite'; existing: { roundCount: number; updatedAt: Date \| null } \| null; canCommit: boolean }`。`ImportCommitResult = { roundCount: number; currentRoundReset: boolean; undoAvailable: boolean }`。
+- 型: `ImportFileInput = { fileName: string; bytes: ArrayBuffer }`。`ImportPreview = { fileName; report: MatchTableImportReport; mode: 'New' \| 'Overwrite'; existing: { roundCount: number; updatedAt: Date \| null } \| null; canCommit: boolean }`（名簿は持たせない）。`ImportCommitResult = { roundCount: number; currentRoundReset: boolean; undoAvailable: boolean; rosterCount: number }`（rosterCount は変更WF 202612021415で追加）。
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `analyze` | `(file: ImportFileInput, snapshot: EventSnapshot)` | `Promise<ImportPreview>` | `parser.parse`。解析失敗なら `report.errors` に解析の指摘のみを持つプレビュー（`canCommit=false`）。成功なら `validator.validate(event.id, rows, event.settings, event.roster)`。`snapshot.matchTable` があれば `mode='Overwrite'`・`existing` に現行のラウンド数と `matchTableUpdatedAt`（UC-016のバナー・DLG-1用） | なし（保存しない。UC-030: 中止してもサーバーは無変更） | なし（解析不能も `report` で表す） |
-| `commit` | `(preview: ImportPreview, confirmedOverwrite: boolean)` | `Promise<ImportCommitResult>` | `canCommit` でなければ拒否。`mode==='Overwrite'` で `confirmedOverwrite` がfalseなら拒否（UR-016の確認をアプリケーション層でも強制）。上書き前に `matchTableRepository.findByEventId` で**最新の**試合表を取得して保持→`executor.run(gateway.replaceMatchTable(...))`。成功後、上書き前の試合表があれば `RestoreMatchTableOperation` を `undo.register`（10秒） | RPC（置換・原子的）、INFO/WARNINGログ（名簿外の名前は件数のみ） | `AdminOperationError`（Validation=サーバー側検証拒否、PinRejected 等）、`Error`（`canCommit=false` や未確認上書き。プログラミング誤りとして区別） |
+| `analyze` | `(file: ImportFileInput, snapshot: EventSnapshot)` | `Promise<ImportPreview>` | `parser.parse`。解析失敗なら `report.errors` に解析の指摘のみを持つプレビュー（`canCommit=false`）。成功なら `validator.validate(event.id, rows, event.settings)`（名簿は渡さない。変更WF 202612021415）。`snapshot.matchTable` があれば `mode='Overwrite'`・`existing` に現行のラウンド数と `matchTableUpdatedAt`（UC-016のバナー・DLG-1用）。`report.summary.rosterCount` が「出場者◯名」の表示になり、`ROSTER_TOO_LARGE` があれば `canCommit=false` | なし（保存しない。UC-030: 中止してもサーバーは無変更） | なし（解析不能も `report` で表す） |
+| `commit` | `(preview: ImportPreview, confirmedOverwrite: boolean)` | `Promise<ImportCommitResult>` | `canCommit` でなければ拒否。`mode==='Overwrite'` で `confirmedOverwrite` がfalseなら拒否（UR-016の確認をアプリケーション層でも強制）。**commit の直前に `eventRepository.loadById(table.eventId)` で snapshot を再取得**し（失敗は `fromDataAccessError`、snapshot が null なら `Conflict`(NOT_FOUND)）、そこから「上書き前の試合表（`snapshot.matchTable`）」と「上書き前の名簿・欠席者（`snapshot.event.roster`）」を同じ時点の値として保持する。→ `executor.run(gateway.importMatchTable(pin, eventId, table, null))`（名簿は DB が試合表から作る）。成功後、上書き前の試合表があれば `RestoreMatchTableOperation(…, previous, previousRoster)` を `undo.register`（10秒） | RPC（試合表の置換と名簿の再作成・原子的）、INFO/WARNINGログ（出場者数は件数のみ。「名簿外の名前の件数」のログは名簿照合の廃止により削除） | `AdminOperationError`（Validation=サーバー側検証拒否、PinRejected 等）、`Error`（`canCommit=false` や未確認上書き。プログラミング誤りとして区別） |
 
-- 取込上書きのUndo（phase7申し送り3）: クライアントが上書き前の試合表を保持し、同じ取込RPCで復元する。取込RPCは置換で冪等（infra-interface-design.md）。サーバーに履歴は持たない（UR-032）。復元時に現在ラウンドが復元後のラウンド数を超える場合はRPCが未開始へ戻す（`currentRoundReset`）。初回取込（`mode='New'`）にはUndoを付けない（戻す先がない）。
+- 取込上書きのUndo（phase7申し送り3。変更WF 202612021415で名簿・欠席者も対象に拡張）: クライアントが上書き前の試合表と名簿・欠席者を保持し、同じ取込RPC（`p_roster` 指定）で復元する。取込RPCは置換で冪等（infra-interface-design.md）。サーバーに履歴は持たない（UR-032）。**戻す名簿・欠席者は、プレビュー時点ではなく commit 直前に再取得した最新の値**（プレビュー後に他の端末の OPEN 化・取込が入っても古い名簿へ戻さない。「名簿を変える運営操作は取込以外に無い」という前提は、OPEN 化が欠席者の記録を変えるため撤回）。復元時に現在ラウンドが復元後のラウンド数を超える場合はRPCが未開始へ戻す（`currentRoundReset`）。初回取込（`mode='New'`）にはUndoを付けない（戻す先がない）。
 - テスト観点: 実際のExcel保存CSV（UTF-8・Shift_JIS）とxlsxを入力に、実パーサー・実検証で `analyze` を検証。`commit` は試験用Supabaseの実RPCで、置換・Undo復元・未確認上書きの拒否を検証。
 
 ## `MatchTableEditService`
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `renameSlot` | `(snapshot: EventSnapshot, ref: SlotRef, rawName: string)` | `Promise<EditOutcome>` | `PlayerName.parse`（不正は `Validation`）→ `table.renameSlot(ref, name)` で検証→`gateway.renameSlot`。名簿外の名前、同一ラウンド内の同名重複は `warnings`（`'NOT_IN_ROSTER'`・`'DUPLICATE_IN_ROUND'`）で返す（保存は成功。UC-022 AF-1） | RPC、INFOログ | `AdminOperationError` |
-| `openSlot` | `(snapshot, ref)` | `Promise<EditOutcome>` | 現在の枠が名前ありなら `gateway.openSlot` 後に `RestoreSlotNameOperation`（元の名前に戻す。5秒）を登録。すでにOPENなら何もしない（冪等） | RPC | `AdminOperationError` |
+| `renameSlot` | `(snapshot: EventSnapshot, ref: SlotRef, rawName: string)` | `Promise<EditOutcome>` | `PlayerName.parse`（不正は `Validation`）→ `table.renameSlot(ref, name)` で検証→`gateway.renameSlot`。名簿外の名前、同一ラウンド内の同名重複は `warnings`（`'NOT_IN_ROSTER'`・`'DUPLICATE_IN_ROUND'`。入れる名前が欠席者なら `'ABSENT_PLAYER'`。下の `EditOutcome`）で返す（保存は成功。UC-022 AF-1・AF-3） | RPC、INFOログ | `AdminOperationError` |
+| `openSlot` | `(snapshot, ref, onUndoSkipped?: (skippedCount: number) => void)` | `Promise<EditOutcome>` | `OpenPropagationPlan.of(table, ref)` が変更なし（起点がすでに OPEN）なら何もしない（冪等）。それ以外は `gateway.openSlotFromRound(pin, eventId, ref)` を呼び、成功時の `OpenFromRoundOutcome`（実際に OPEN になった枠と変更前の欠席記録）で `RestoreOpenSlotsOperation`（5秒。`onUndoSkipped` を渡す）を登録する。`outcome.name` が null（他の端末が先に OPEN にしていた）なら変更なし。戻り値の `openedSlotCount` は実際に OPEN になった枠数 | RPC | `AdminOperationError` |
 | `assignRestPlayer` | `(snapshot, ref, name: PlayerName)` | `Promise<EditOutcome>` | `table.assignRestPlayer(ref, name, roster)` で検証（OPEN枠か・休憩者か）→`gateway.assignRestPlayer`。競合（他端末が先に埋めた）は `Conflict` | RPC | `AdminOperationError` |
 | `restPlayersOf` | `(snapshot, round: RoundNumber)` | `PlayerName[]` | DLG-6の候補（`table.restPlayersOf`。休憩者0名なら空配列） | なし | なし |
 
-- `EditOutcome = { warnings: ('NOT_IN_ROSTER' \| 'DUPLICATE_IN_ROUND')[]; undoAvailable: boolean }`。ドメインの例外（`SlotNotOpenError` 等）は `Conflict` へ変換する。
+- `EditOutcome = { warnings: ('NOT_IN_ROSTER' \| 'DUPLICATE_IN_ROUND' \| 'ABSENT_PLAYER')[]; undoAvailable: boolean; openedSlotCount: number }`（`ABSENT_PLAYER` は入れる名前が欠席者のとき。`openedSlotCount` はOPEN化以外では 0。変更WF 202612021415）。ドメインの例外（`SlotNotOpenError` 等）は `Conflict` へ変換する。
 
 ## `RoundSwitchService`
 
@@ -129,7 +129,6 @@
 | `createEvent` | `(eventId: EventId, rawName: string)` | `Promise<EventId>` | `EventName.parse`→`gateway.createEvent(pin, eventId, name)`。`eventId` は「新規イベント名入力ダイアログ（DLG-7）を開いたとき」にプレゼンテーション層が採番し、再試行でも同じ値を渡す（冪等）。作成しただけでは参加者の表示は変わらない（UC-025） | RPC | `AdminOperationError` |
 | `setCurrentEvent` | `(id: EventId)` | `Promise<void>` | `gateway.setCurrentEvent`（確認はプレゼンテーション層のDLG-3） | RPC | 同上 |
 | `saveSettings` | `(snapshot, draft: SettingsDraft)` | `Promise<void>` | `SettingsDraft = {eventName, team1Name, team2Name, startTime, matchMinutes, courtCount}`（すべて文字列）。各値オブジェクトで検証し、全ての問題を `issues` にまとめて `Validation` で返す（欄ごとの表示。UC-033）。`event.changeSettings(settings, table?.highestUsedCourt())` で使用中コート超過を検出→欄 `courtCount` の問題へ変換。通過したら `gateway.updateEventSettings` | RPC | 同上 |
-| `saveRoster` | `(snapshot, draft: {team1Lines: string[]; team2Lines: string[]})` | `Promise<{ missingFromRoster: PlayerName[] }>` | `Roster.parse`→`gateway.replaceRoster`。保存後の名簿に無い試合表の名前（`table.namesNotIn`）を返す（警告表示用。保存は成功。UC-024 AF-1） | RPC | 同上 |
 | `previewSchedule` | `(draft: {startTime: string; matchMinutes: string}, roundCount: number)` | `{ times: string[] } \| { issues: ValidationIssue[] }` | A-SETTINGSの時刻プレビュー（`RoundSchedule.timesFor(max(roundCount, 3))`）。純粋で保存しない | なし | なし |
 | `listEvents` | `()` | `Promise<EventSummary[]>` | `eventRepository.listSummaries`（A-EVENTS） | 読み取り | `DataAccessError`→`AdminOperationError(Communication)` |
 | `loadForReview` | `(id: EventId)` | `Promise<EventSnapshot \| null>` | 過去イベントの読み取り専用表示（UC-027。表示場所の決定: **運営ページ内のA-EVENTSからの読み取り専用表示**。閲覧ページには出さない。理由: UC-027の主アクターは運営者で、閲覧ページに運営向け機能を置かない方針と整合。AI判断。表示は `RoundOverviewBuilder` の結果をV-ALLと同形式で描画） | 読み取り | 同上 |
@@ -149,8 +148,8 @@
 | 操作クラス | 保持する情報 | `undo()` の処理 |
 |---|---|---|
 | `RestoreRoundOperation` | `eventId`、切替前の `CurrentRound` | `executor.run(gateway.setCurrentRound(pin, eventId, previous))` |
-| `RestoreSlotNameOperation` | `eventId`、`SlotRef`、元の `PlayerName` | `executor.run(gateway.renameSlot(pin, eventId, ref, name))`（枠は元は名前あり。後勝ち） |
-| `RestoreMatchTableOperation` | `eventId`、上書き前の `MatchTable` | `executor.run(gateway.replaceMatchTable(pin, eventId, previous))` |
+| `RestoreOpenSlotsOperation`（変更WF 202612021415で `RestoreSlotNameOperation` を置換） | `eventId`、元の `PlayerName`、OPEN になった `SlotRef[]`、変更前の欠席開始ラウンド（なければ null）、`onSkipped?` | `executor.run(gateway.restoreOpenSlots(…))`。まだ OPEN の枠だけ戻す。`RPC` が成功すれば `skippedCount > 0` でも例外にしない（`onSkipped(skippedCount)` を1回呼ぶ。件数は画面の文言に出さず INFO ログに件数のみ）。`undoLast` は成功として操作を破棄する（再試行させない）。RPC 自体の失敗は既存どおり操作を保持して例外を伝える。通知は `onSkipped` で `AdminUiState.undoSkipped` を立て、`undoLast` が「元に戻しました」と合わせた1件の通知を出す（通知欄は1件だけのため）。ラベル「枠のOPEN化」・5000ms |
+| `RestoreMatchTableOperation` | `eventId`、上書き前の `MatchTable` と `Roster`（名簿・欠席者） | `executor.run(gateway.importMatchTable(pin, eventId, previous, previousRoster))` |
 
 - テスト観点: 期限内/期限切れ/置換/失敗後の再試行を、`now` を引数で渡して時間に依存せず検証。`undo()` は試験用Supabaseの実RPCで検証。
 
@@ -162,10 +161,11 @@
 | | `createEvent(pin, eventId: EventId, name: EventName): Promise<GatewayResult<void>>` | イベント作成。`eventId` はクライアントが作成操作ごとに採番して渡す（通信断後の再試行で二重作成にならないよう、RPCは同じIDなら作成済みとして成功を返す。冪等） |
 | | `setCurrentEvent(pin, eventId): Promise<GatewayResult<void>>` | 現在イベントの選択 |
 | | `updateEventSettings(pin, event: Event): Promise<GatewayResult<void>>` | `event` の名前・チーム名・設定を保存（検証済みの値を渡す） |
-| | `replaceRoster(pin, eventId, roster: Roster): Promise<GatewayResult<void>>` | 名簿の置換 |
 | | `setCurrentRound(pin, eventId, round: CurrentRound): Promise<GatewayResult<void>>` | 現在ラウンドの設定（0=未開始） |
-| | `replaceMatchTable(pin, eventId, table: MatchTable): Promise<GatewayResult<{ roundCount: number; currentRoundReset: boolean }>>` | 試合表の置換（原子的・冪等） |
-| | `renameSlot(pin, eventId, ref: SlotRef, name: PlayerName)` / `openSlot(pin, eventId, ref)` / `assignRestPlayer(pin, eventId, ref, name)`: `Promise<GatewayResult<void>>` | 枠の操作 |
+| | `importMatchTable(pin, eventId, table: MatchTable, roster: Roster \| null): Promise<GatewayResult<ImportMatchTableOutcome>>` | 試合表の置換と名簿の再作成（同一トランザクション・冪等）。`roster` が null なら試合表から作る（変更WF 202612021415。旧 `replaceMatchTable` を置換）。`ImportMatchTableOutcome { roundCount, currentRoundReset, rosterCount }` |
+| | `renameSlot(pin, eventId, ref: SlotRef, name: PlayerName)` / `assignRestPlayer(pin, eventId, ref, name)`: `Promise<GatewayResult<void>>` | 枠の操作（`openSlot` を削除。変更WF 202612021415） |
+| | `openSlotFromRound(pin, eventId, ref): Promise<GatewayResult<OpenFromRoundOutcome>>` | 起点の枠の名前を、そのラウンド以降のすべての同名の枠で OPEN にし、欠席者を記録する。起点がすでに OPEN なら変更なしで成功（`slots` は空）。`OpenFromRoundOutcome { name: PlayerName \| null, slots: SlotRef[], previousAbsentFromRound: RoundNumber \| null }` |
+| | `restoreOpenSlots(pin, eventId, name, slots, previousAbsentFromRound): Promise<GatewayResult<RestoreOpenSlotsOutcome>>` | OPEN 伝播の取り消し（伝播した枠を元の名前へ戻し、欠席者の記録を元の値へ戻す）。`RestoreOpenSlotsOutcome { restoredCount, skippedCount }` |
 | | （共通契約） | 例外を送出せず、通信失敗も `ok:false`（`COMMUNICATION`/`TIMEOUT`/`SERVICE_UNAVAILABLE`）で返す。PINはログに出さない |
 | `AdminPinStore` | `load(): string \| null` / `save(pin: string): boolean` / `clear(): void` | タブ内のみの保持（タブを閉じると破棄）。例外を送出しない |
 | `MatchTableFileParser` | `parse(input: ImportFileInput): Promise<ParseOutcome>` | `ParseOutcome = { ok: true; rows: RawMatchRow[]; detectedEncoding: 'UTF-8' \| 'Shift_JIS' \| 'xlsx' } \| { ok: false; issues: ImportIssue[] }`。内容の検証は行わず、列の欠落・文字コード・形式の問題のみ報告。例外を送出しない |
@@ -191,6 +191,8 @@
 
 実装・レビューで判明した、設計との差分を実装側に合わせて追記した（すべて軽微・1クラス以内。ユーザー事前承認指示「確認は不要。最後まで回し切ること」に基づきAIが安全側で判断）。
 
+> 履歴注記（変更WF 202612021415）: 本節（フェーズ5）は当時の実装の記録である。#7 の `RestoreSlotNameOperation` は削除済みで、現行は `RestoreOpenSlotsOperation`（ラベル「枠のOPEN化」・5000ms。上の「UndoRegistry と Undo操作」の表）。現行仕様は本書の上の各表と末尾の「変更WF 202612021415」節を正とする。
+
 | # | 対象 | 設計への追記内容 | 理由 |
 |---|---|---|---|
 | 1 | `AdminSession.login` | ロック中（`Locked` かつ `now < lockedUntil`）は新しいRPCを出さず `{kind:'Locked', until}` を返す。確認中（`Verifying`）の二重 `login` は新しいRPCを出さず、確認中の結果を共有して返す。ゲートウェイが例外を送出しても `Verifying` のまま固まらず `LoggedOut`＋`CommunicationError` にする | A-LOGINは入力を無効化済みで最終防御はサーバー側のロック。無駄なbcrypt検証を避ける。ポート契約違反への耐性 |
@@ -205,6 +207,8 @@
 
 実装・レビューで判明した、設計との差分を実装側に合わせて追記した（すべて軽微・1クラス以内。ユーザー事前承認指示「確認は不要。最後まで回し切ること」に基づきAIが安全側で判断）。
 
+> 履歴注記（変更WF 202612021415）: 本節（フェーズ6）は当時の実装の記録である。#5 の `openSlot`（名前のある枠だけ RPC を出す・`RestoreSlotNameOperation`）と #8 の `saveRoster`・`missingFromRoster` は現行仕様ではない（`saveRoster`・`RestoreSlotNameOperation` は削除済み。`openSlot` は起点以降の同名の枠へ伝播し `RestoreOpenSlotsOperation` を登録する）。#5 の `renameSlot` の警告判定のうち名簿が空のとき照合しない規則・`findRenameWarnings` は現行も有効で、警告に `ABSENT_PLAYER`（欠席者の名前）が加わった。現行仕様は本書の上の各表と末尾の「変更WF 202612021415」節を正とする。
+
 | # | 対象 | 設計への追記内容 | 理由 |
 |---|---|---|---|
 | 1 | 時計の注入 | `MatchTableImportService`（第8引数）・`MatchTableEditService`・`RoundSwitchService`（第5引数）に時計 `now: () => Date`（既定 `() => new Date()`）を追加。Undo の期限の起点（`undo.register(op, now())`）に使う | `AuthorizedCommandExecutor`（フェーズ5 設計同期#4）と同じく、試験を時計に依存させない |
@@ -216,3 +220,7 @@
 | 7 | `EventAdminService.saveSettings` | `SettingsDraft` の欄の識別子は `eventName`・`team1Name`・`team2Name`・`startTime`・`matchMinutes`・`courtCount`（チーム名の指摘は `teamName` から `team1Name`/`team2Name` へ付け替える）。使用中コートがコート数に収まらないときは `Validation`（`issues:[{field:'courtCount', code:'OUT_OF_RANGE', params:{min: 使用中の最大コート番号, max: 6}}]`、`code:'COURT_IN_USE'`）にする。`ValidationIssueCode` に新しい種別は追加しない | 画面が欄に指摘を出せる形にする。値オブジェクトの指摘種別（ドメイン確定事項）を変えない |
 | 8 | `EventAdminService` のその他 | `previewSchedule` は時刻プレビューに最低3ラウンド分を出し、30ラウンドで頭打ちにする（入力の検証には時刻と試合の長さだけを使い、コート数に依存しない）。`listEvents`・`loadForReview` の `DataAccessError` は ERROR ログのうえ `fromDataAccessError` で `AdminOperationError` にする。`saveRoster` の `missingFromRoster` は保存成功後に `table.namesNotIn(roster)` から返す（試合表が無ければ空） | 設計の具体化 |
 | 9 | 試験 | 各サービスは、サーバーの応答を要しない部分（入力検証・ドメイン検証・休憩者候補・RPCを出さない冪等操作・取込の解析と検証・読み取り失敗の変換）を実ブラウザ試験（`*.browser.test.ts`。接続できないホストを向いた実のゲートウェイ・リポジトリ。`tests/support/admin-service-kit.ts`）で確かめる。保存成功・上書き・Undo復元・警告・競合は `*.integration.test.ts`（試験用Supabase。実行は PENDING-001 で保留） | モック禁止（layered-architecture.md）。DBなしで実行できる範囲を最大化 |
+
+## 実装WFでの設計同期（変更WF 202612021415: 名簿の自動作成・OPEN の伝播）
+
+差分設計（changes/202612021415-ui-roster-open-propagation/delta-object-design.md 2章・delta-design-application-infra.md）の内容を本書へ反映した。主な変更: ① `AdminCommandGateway` の `replaceRoster`・`replaceMatchTable`・`openSlot` を `importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` に入れ替え（結果型 `ImportMatchTableOutcome`・`OpenFromRoundOutcome`・`RestoreOpenSlotsOutcome`）。② `MatchTableImportService` のコンストラクタの `matchTableRepository` を `eventRepository` へ置換し、commit 直前の再取得で上書き前の試合表と名簿・欠席者を保持。③ `MatchTableEditService.openSlot` を伝播（`OpenPropagationPlan` と新RPC）に変更し、警告に `ABSENT_PLAYER` を追加。④ `EventAdminService.saveRoster`・`RosterDraft`・`SaveRosterOutcome` を削除。⑤ `RestoreSlotNameOperation` を削除し `RestoreOpenSlotsOperation` を新設、`RestoreMatchTableOperation` に `previousRoster` を追加。実装WFでの設計同期（W5・W6）: 取り消しで戻せなかった枠の INFO ログは `MatchTableEditService.openSlot` が `onSkipped` を包む関数の中で出す（`RestoreOpenSlotsOperation` 自体はロガーを持たず `onSkipped` を1回呼ぶだけ）。取込の INFO ログに出場者数を加えた（件数のみ）。

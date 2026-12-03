@@ -122,7 +122,7 @@ export class Event {
     return new Event({ ...this.props, settings });
   }
 
-  /** 名簿を置き換えた新しい Event を返す。 */
+  /** 名簿（欠席者の記録を含む）を置き換えた新しい Event を返す。 */
   replaceRoster(roster: Roster): Event {
     return new Event({ ...this.props, roster });
   }
@@ -154,7 +154,7 @@ export class Event {
     return new Event({ ...this.props, currentRound: this.props.currentRound.previous() });
   }
 
-  /** 名簿に含まれるか（警告判定用）。 */
+  /** 名簿に含まれるか（警告判定用）。欠席者も名簿の一員として含む。 */
   isRosterMember(name: PlayerName): boolean {
     return this.props.roster.contains(name);
   }

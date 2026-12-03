@@ -12,10 +12,16 @@ export interface MatchPayload {
   readonly slots: readonly (string | null)[];
 }
 
-/** 名簿置換RPC（`admin_replace_roster`）の `p_team1`・`p_team2`。 */
+/** 欠席者1名（名前と欠席が始まるラウンド）。 */
+export interface AbsentPayload {
+  readonly name: string;
+  readonly from_round: number;
+}
+
+/** 取込RPC（`admin_import_match_table`）の `p_roster`（名簿の復元用）。 */
 export interface RosterPayload {
-  readonly team1: readonly string[];
-  readonly team2: readonly string[];
+  readonly members: readonly string[];
+  readonly absent: readonly AbsentPayload[];
 }
 
 /** 設定保存RPC（`admin_update_event_settings`）の、PINを除くフラットな引数。 */
@@ -60,12 +66,15 @@ export class AdminRpcPayloadSerializer {
   }
 
   /**
-   * 名簿を名前配列にする。
+   * 名簿と欠席者を `p_roster` にする。
    * @param roster 名簿
-   * @returns 名簿順のチーム別の名前配列
+   * @returns 保存順の名前の配列と、欠席者（名前と開始ラウンド）の配列
    */
   roster(roster: Roster): RosterPayload {
-    return { team1: roster.team1.map((name) => name.value), team2: roster.team2.map((name) => name.value) };
+    return {
+      members: roster.members.map((name) => name.value),
+      absent: roster.absent.map((entry) => ({ name: entry.name.value, from_round: entry.fromRound.value })),
+    };
   }
 
   /**

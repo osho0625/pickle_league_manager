@@ -5,7 +5,7 @@ import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundNumber } from '@/domain/schedule/round-number';
 import { decideAutoScroll, describeFailure, describeNextMatch, footerTexts, slotText, VIEWER_MESSAGES } from '@/presentation/viewer/view-text';
-import { buildSnapshot, name, type MatchSpec } from '../../support/domain-builders';
+import { buildRoster, buildSnapshot, name, SAMPLE_ROSTER_NAMES, type AbsentSpec, type MatchSpec } from '../../support/domain-builders';
 
 const finder = new NextMatchFinder();
 
@@ -17,6 +17,44 @@ function timeOf(snapshot: EventSnapshot, round: number): string {
 function modelOf(status: SyncStatus, lastFetchedAt: Date | null): SyncModel {
   return { status, snapshot: null, lastFetchedAt, failure: null, consecutiveFailures: 0, connection: 'Connected' };
 }
+
+describe('VIEWER_MESSAGES', () => {
+  it('nowLabel_always_isCurrentRoundWord', () => {
+    expect(VIEWER_MESSAGES.nowLabel).toBe('現在ラウンド');
+  });
+
+  it('moveToCurrent_always_isCurrentRoundMoveLabel', () => {
+    expect(VIEWER_MESSAGES.moveToCurrent).toBe('現在ラウンドへ移動 ↑');
+  });
+
+  it('nowBannerLabel_always_endsWithSingleSpace', () => {
+    expect(VIEWER_MESSAGES.nowBannerLabel).toBe('現在ラウンド ');
+    expect(VIEWER_MESSAGES.nowBannerLabel.endsWith('  ')).toBe(false);
+  });
+
+  it.each([
+    ['restNone', '休憩者なし'],
+    ['colRound', 'ラウンド'],
+    ['colRest', '休憩'],
+    ['vsText', '対'],
+    ['allRegionLabel', '全コート一覧'],
+  ] as const)('%s_always_hasAllCourtTableText', (key, expected) => {
+    expect(VIEWER_MESSAGES[key]).toBe(expected);
+  });
+
+  it.each([
+    ['absentNow', '今は欠席'],
+    ['absentBadge', '欠席'],
+  ] as const)('%s_always_hasAbsentText', (key, expected) => {
+    expect(VIEWER_MESSAGES[key]).toBe(expected);
+  });
+
+  it('values_always_neverContainImaKoko', () => {
+    const values = (value: unknown): string[] =>
+      typeof value === 'string' ? [value] : Object.values(value as Record<string, unknown>).flatMap(values);
+    expect(values(VIEWER_MESSAGES).filter((text) => text.includes('今ここ'))).toEqual([]);
+  });
+});
 
 describe('describeFailure', () => {
   it.each([
@@ -144,5 +182,47 @@ describe('decideAutoScroll', () => {
     [true, false, false, false],
   ] as const)('decideAutoScroll_userScrolled%s_firstRender%s_roundChanged%s_returns%s', (userScrolled, firstRender, currentRoundChanged, expected) => {
     expect(decideAutoScroll({ userScrolled, firstRender, currentRoundChanged })).toBe(expected);
+  });
+});
+
+/** 4ラウンドの試合表。田中は R2 だけ出場、佐藤は R1・R3・R4 に出場する。 */
+const ABSENCE_SPECS: readonly MatchSpec[] = [
+  [1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']],
+  [2, 'A', ['山田', '鈴木'], ['田中', '高橋']],
+  [3, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+  [4, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+];
+
+function absenceSnapshot(currentRound: number, absent: readonly AbsentSpec[]): EventSnapshot {
+  return buildSnapshot({ specs: ABSENCE_SPECS, currentRound, roster: buildRoster(SAMPLE_ROSTER_NAMES, absent) });
+}
+
+describe('describeNextMatch: 欠席者（「休憩」と表示しない）', () => {
+  it('describeNextMatch_whenAbsentFromRound3AndCurrentRound3_returnsFinishedCardWithAbsentLines', () => {
+    const snapshot = absenceSnapshot(3, [['田中', 3]]);
+    const description = describeNextMatch(finder.find(snapshot, name('田中')));
+    expect(description).toMatchObject({ card: 'finished', lines: null, next: null });
+    expect(description.upcoming).toEqual([
+      { label: `R3 ${timeOf(snapshot, 3)}`, kind: 'Absent' },
+      { label: `R4 ${timeOf(snapshot, 4)}`, kind: 'Absent' },
+    ]);
+  });
+
+  it('describeNextMatch_whenAbsentFromRound3_listsNoRestLineAfterAbsentStart', () => {
+    const description = describeNextMatch(finder.find(absenceSnapshot(0, [['田中', 3]]), name('田中')));
+    expect(description.upcoming.map((line) => line.kind)).toEqual(['Rest', 'Match', 'Absent', 'Absent']);
+  });
+
+  it('describeNextMatch_whenCurrentRoundAbsentButLaterMatch_returnsAbsentCardWithoutCourtAndNextMatch', () => {
+    const snapshot = absenceSnapshot(2, [['佐藤', 2]]);
+    const description = describeNextMatch(finder.find(snapshot, name('佐藤')));
+    expect(description.card).toBe('absent');
+    expect(description.lines).toEqual({ round: 'R2', time: timeOf(snapshot, 2), court: null, partner: null, opponents: null });
+    expect(description.next).toEqual({ round: 'R3', time: timeOf(snapshot, 3), court: 'A', partner: '高橋', opponents: '山田・鈴木' });
+  });
+
+  it('describeNextMatch_whenRestingWithoutAbsentRecord_keepsRestCard', () => {
+    const description = describeNextMatch(finder.find(absenceSnapshot(1, []), name('田中')));
+    expect(description.card).toBe('rest');
   });
 });

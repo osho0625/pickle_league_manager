@@ -235,6 +235,41 @@ describe('bindAdminHandlers: ダイアログの操作', () => {
   });
 });
 
+describe('bindAdminHandlers: 設定の入力欄の登録', () => {
+  function withSettingsDraft(): Mounted {
+    const mounted = mount({ loggedIn: true });
+    mounted.ui.settings = {
+      eventId: 'draft-event',
+      baseRevision: 1,
+      values: { eventName: '交流戦', team1Name: '赤', team2Name: '白', startTime: '19:00', matchMinutes: '10', courtCount: '2' },
+      issues: {},
+      statusText: '保存しました',
+    };
+    return mounted;
+  }
+  function typeInto(root: HTMLElement, field: string, value: string): void {
+    const input = document.createElement('input');
+    input.dataset['input'] = field;
+    input.value = value;
+    root.append(input);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  it('bindAdminHandlers_inputOfRegisteredSettingsField_updatesDraftValue', () => {
+    const { root, ui } = withSettingsDraft();
+    typeInto(root, 'eventName', '春の交流戦');
+    expect(ui.settings?.values.eventName).toBe('春の交流戦');
+    expect(ui.settings?.statusText).toBe('');
+  });
+
+  it.each(['team1Roster', 'team2Roster'])('bindAdminHandlers_inputOfRemovedRosterField_%s_isIgnored', (field) => {
+    const { root, ui } = withSettingsDraft();
+    typeInto(root, field, '山田');
+    expect(ui.settings?.statusText).toBe('保存しました');
+    expect(Object.keys(ui.settings?.values ?? {})).not.toContain(field);
+  });
+});
+
 describe('bindAdminHandlers: 解除', () => {
   it('bindAdminHandlers_afterUnbind_clicksAndInputsDoNothing', async () => {
     const { root, unbind, ui } = mount({ loggedIn: false });

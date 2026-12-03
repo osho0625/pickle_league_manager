@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
 import { EventSettings } from '@/domain/schedule/event-settings';
-import { Roster } from '@/domain/event/roster';
 import { DEFAULT_MAX_IMPORT_BYTES, SheetJsMatchTableFileParser } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
 import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
@@ -50,9 +49,9 @@ describe('buildTemplateCsv: 取込仕様との一致', () => {
     if (!outcome.ok) {
       throw new Error('雛形が解析できませんでした');
     }
-    const report = new MatchTableImportValidator().validate(EVENT_ID, outcome.rows, EventSettings.DEFAULT, Roster.EMPTY);
+    const report = new MatchTableImportValidator().validate(EVENT_ID, outcome.rows, EventSettings.DEFAULT);
     expect(report.errors).toEqual([]);
     expect(report.canImport()).toBe(true);
-    expect(report.summary).toMatchObject({ rowCount: 2, roundCount: 1, usedCourtCount: 2 });
+    expect(report.summary).toMatchObject({ rowCount: 2, roundCount: 1, usedCourtCount: 2, rosterCount: 6 });
   });
 });

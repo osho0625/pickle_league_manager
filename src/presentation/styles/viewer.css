@@ -1,6 +1,7 @@
 /*
  * 閲覧ページのスタイル。gui-design.md 2.1〜2.5 と 4章に従い、モック（mockups/viewer-*.html・style.css）からコピーして整えた。
- * 幅360pxを基準にし、320pxでも横スクロールを出さない。480px以上でコート行のペアを横並びにする。
+ * 幅360pxを基準にし、320pxでもページが横にずれない（V-ALL の表は領域の内側だけが横にスクロールする）。
+ * 配色は base.css の変数（白テーマ）を使い、色の値をこのファイルに直書きしない。
  */
 .viewer-header {
   position: sticky;
@@ -74,6 +75,118 @@
   padding: 16px;
 }
 
+/* V-ALL: 高さの制約（base.css の .app[data-view='all']）を、ヘッダー・タブを除いた残りとして本文から表の領域まで伝える。
+   min-height: 0 が無いと、フレックスの子が内容の高さまで広がり、領域内のスクロールが働かない。 */
+.app[data-view='all'] .viewer-header,
+.app[data-view='all'] .tabs {
+  flex: none;
+}
+
+.app[data-view='all'] .viewer-main,
+.all-view {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+/* 表の領域。縦横の両方のスクロール領域になり、端まで行ったスクロールがページや OS の更新操作へ連鎖しない。
+   padding-bottom は、右下の固定ボタンに最終行が隠れないための余白。 */
+.all-region {
+  min-height: 0;
+  flex: 1 1 auto;
+  padding-bottom: 72px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* 表。sticky と罫線を両立させるため border-collapse: separate にし、罫線は各セルの右と下に引く。 */
+.all-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow-wrap: normal;
+}
+
+.all-table th,
+.all-table td {
+  padding: 8px 10px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.all-table th {
+  white-space: nowrap;
+}
+
+/* 見出し行（上に固定）。不透明な背景で、スクロールした内容が透けない。 */
+.all-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* ラウンド列（左に固定）。 */
+.all-table .round-head {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.all-table .corner {
+  left: 0;
+  z-index: 3;
+}
+
+.round-no,
+.round-time {
+  display: block;
+}
+
+.round-time {
+  color: var(--sub);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.court-col,
+.court-cell {
+  min-width: 11em;
+}
+
+.rest-col,
+.rest-cell {
+  min-width: 9em;
+}
+
+.rest-names > span {
+  color: var(--info);
+  white-space: nowrap;
+}
+
+/* 現在ラウンドの行: 背景色・左の太い実線・行頭の記号の3つで示す（色だけに頼らない）。 */
+.all-table tr[data-current='true'] > td,
+.all-table tr[data-current='true'] > th {
+  background: var(--accent-surface);
+}
+
+.all-table tr[data-current='true'] > .round-head {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.now-mark {
+  position: absolute;
+  left: 8px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .card {
   margin-bottom: 20px;
   padding: 12px;
@@ -82,14 +195,9 @@
   background: var(--surface);
 }
 
-.card[data-current='true'],
 .card.accent {
   border-width: 3px;
   border-color: var(--accent);
-}
-
-.card[data-round] {
-  scroll-margin-top: 110px;
 }
 
 .card-title {
@@ -137,37 +245,25 @@
   text-align: center;
 }
 
-.court-row {
-  display: flex;
-  gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
-}
-
-.court-row:first-of-type {
-  border-top: 0;
-}
-
-.pairs {
-  flex: 1;
-  min-width: 0;
-}
-
+/* 表のマスの中の「ペア1 対 ペア2」。ペアの途中では改行せず、塊の単位で改行する。 */
 .pair {
-  display: block;
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .vs {
-  display: block;
-  margin: 2px 0;
+  display: inline-block;
+  margin: 0 0.25em;
   color: var(--sub);
   font-size: 1rem;
 }
 
+/* OPEN は文字「OPEN」・太い破線の枠・薄い警告色の面で示す（色だけに頼らない）。 */
 .open {
   padding: 0 6px;
-  border: 2px solid var(--warn);
+  border: 3px dashed var(--warn);
   border-radius: 6px;
+  background: var(--warn-surface);
   color: var(--warn);
   font-weight: 700;
 }
@@ -178,24 +274,6 @@
   background: var(--highlight);
   font-weight: 700;
   text-decoration: underline;
-}
-
-.rest-line {
-  margin: 6px 0 0;
-  color: var(--info);
-  font-size: 1.0625rem;
-}
-
-@media (min-width: 480px) {
-  .pairs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .vs {
-    margin: 0 8px;
-  }
 }
 
 .upcoming {
@@ -265,7 +343,7 @@
 }
 
 .sheet::backdrop {
-  background: rgb(0 0 0 / 70%);
+  background: rgb(17 24 39 / 55%);
 }
 
 .sheet-header {
@@ -279,11 +357,6 @@
   width: auto;
   margin: 0;
   padding: 0 14px;
-}
-
-.team-heading {
-  padding-left: 8px;
-  border-left: 6px solid currentcolor;
 }
 
 .name-grid {

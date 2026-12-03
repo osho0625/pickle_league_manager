@@ -3,7 +3,8 @@ import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { renderHome } from '@/presentation/viewer/render-home';
-import { buildSnapshot, name, type MatchSpec } from '../../support/domain-builders';
+import type { Roster } from '@/domain/event/roster';
+import { buildRoster, buildSnapshot, name, SAMPLE_ROSTER_NAMES, type MatchSpec } from '../../support/domain-builders';
 import { cleanupDom, contrastRatio, hasNoHorizontalOverflow, heightOf, mountRoot, must } from '../../support/browser-dom';
 
 afterEach(cleanupDom);
@@ -11,8 +12,19 @@ afterEach(cleanupDom);
 const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
 
 /** 選択名・現在ラウンドから V-HOME を描いて、描画先に載せる。 */
-function draw(options: { selected?: string | null; currentRound?: number; specs?: readonly MatchSpec[] | null; saveFailed?: boolean; width?: number }): HTMLElement {
-  const snapshot = buildSnapshot({ currentRound: options.specs === null ? 0 : (options.currentRound ?? 1), ...(options.specs === undefined ? {} : { specs: options.specs }) });
+function draw(options: {
+  selected?: string | null;
+  currentRound?: number;
+  specs?: readonly MatchSpec[] | null;
+  roster?: Roster;
+  saveFailed?: boolean;
+  width?: number;
+}): HTMLElement {
+  const snapshot = buildSnapshot({
+    currentRound: options.specs === null ? 0 : (options.currentRound ?? 1),
+    ...(options.specs === undefined ? {} : { specs: options.specs }),
+    ...(options.roster === undefined ? {} : { roster: options.roster }),
+  });
   const selected = options.selected === undefined || options.selected === null ? null : name(options.selected);
   const root = mountRoot(options.width);
   root.append(renderHome(query.buildHome(snapshot, selected), { saveFailed: options.saveFailed ?? false }));
@@ -56,7 +68,8 @@ describe('renderHome: 次の試合・今の試合・休憩', () => {
   it('renderHome_whenPlaying_showsNowCardWithBadgeThenNextCard', () => {
     const root = draw({ selected: '山田', currentRound: 1 });
     expect(cardTitles(root)).toEqual(['今の試合', '次の試合', 'この後の予定']);
-    expect(must(root, '.badge.now').textContent).toBe('今ここ');
+    expect(must(root, '.badge.now').textContent).toBe('現在ラウンド');
+    expect(root.textContent).not.toContain('今ここ');
     expect(root.querySelectorAll('.court-badge')).toHaveLength(2);
     expect(must(root, 'section.card.accent .card-title').textContent).toContain('今の試合');
   });
@@ -90,7 +103,11 @@ describe('renderHome: 次の試合・今の試合・休憩', () => {
     const root = draw({ selected: '伊藤', currentRound: 2 });
     const open = must(root, '.open');
     expect(open.textContent).toBe('OPEN');
-    expect(getComputedStyle(open).borderTopWidth).toBe('2px');
+    // 白テーマでは、色だけに頼らず「太い破線の枠＋薄い警告色の面＋文字 OPEN」で示す（delta-design-white-theme.md 変更対象3）。
+    const style = getComputedStyle(open);
+    expect(style.borderTopWidth).toBe('3px');
+    expect(style.borderTopStyle).toBe('dashed');
+    expect(style.backgroundColor).toBe('rgb(255, 241, 204)');
   });
 
   it('renderHome_withOpenOpponent_showsOPENBetweenNames', () => {
@@ -181,5 +198,66 @@ describe('renderHome: 安全性・レイアウト・コントラスト', () => {
     const root = draw({ selected: '伊藤', currentRound: 2 });
     const card = getComputedStyle(must(root, 'section.card'));
     expect(contrastRatio(getComputedStyle(must(root, '.open')).color, card.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('renderHome: 欠席者（欠席開始以降は「欠席」。「休憩」と表示しない）', () => {
+  /** 4ラウンド。田中は R2 だけ出場（R1 は休憩）、佐藤は R1・R3・R4 に出場する。 */
+  const specs: readonly MatchSpec[] = [
+    [1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']],
+    [2, 'A', ['山田', '鈴木'], ['田中', '高橋']],
+    [3, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+    [4, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+  ];
+  const absentFrom3 = buildRoster(SAMPLE_ROSTER_NAMES, [['田中', 3]]);
+
+  it('renderHome_withAbsentPlayerAtAbsentRound_showsFinishedAndAbsentBadgesWithoutRest', () => {
+    const root = draw({ selected: '田中', currentRound: 3, specs, roster: absentFrom3 });
+    expect(must(root, '[role="status"]').textContent).toBe('今日の試合は終了しました');
+    const items = [...root.querySelectorAll('.upcoming li')].map((item) => item.textContent ?? '');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatch(/^R3 \d{2}:\d{2} 欠席$/);
+    expect(items[1]).toMatch(/^R4 \d{2}:\d{2} 欠席$/);
+    expect(root.querySelectorAll('.upcoming .badge.rest')).toHaveLength(2);
+    expect(root.textContent).not.toContain('休憩');
+  });
+
+  it('renderHome_withAbsentPlayerBeforeStart_keepsRestBeforeAbsentStartAndShowsAbsentAfter', () => {
+    const root = draw({ selected: '田中', currentRound: 0, specs, roster: absentFrom3 });
+    const items = [...root.querySelectorAll('.upcoming li')].map((item) => item.textContent ?? '');
+    expect(items.map((text) => text.replace(/\d{2}:\d{2}/, 'HH:MM'))).toEqual([
+      'R1 HH:MM 休憩',
+      'R2 HH:MM コートA',
+      'R3 HH:MM 欠席',
+      'R4 HH:MM 欠席',
+    ]);
+    expect(cardTitles(root)).toEqual(['次の試合', 'この後の予定']);
+  });
+
+  it('renderHome_withAbsentCurrentRoundAndLaterMatch_showsAbsentCardWithBadgeAndNextMatch', () => {
+    const roster = buildRoster(SAMPLE_ROSTER_NAMES, [['佐藤', 2]]);
+    const root = draw({ selected: '佐藤', currentRound: 2, specs, roster });
+    expect(cardTitles(root)).toEqual(['今は欠席', '次の試合', 'この後の予定']);
+    expect(must(root, '.badge.rest').textContent).toBe('欠席');
+    expect(root.textContent).not.toContain('今は休憩');
+  });
+
+  it('renderHome_withRestPlayerWithoutAbsentRecord_showsRestBadgeNotAbsent', () => {
+    const root = draw({ selected: '田中', currentRound: 1, specs, roster: buildRoster(SAMPLE_ROSTER_NAMES) });
+    expect(cardTitles(root)).toEqual(['今は休憩', '次の試合', 'この後の予定']);
+    expect(must(root, '.badge.rest').textContent).toBe('休憩');
+    expect(root.textContent).not.toContain('欠席');
+  });
+
+  it('renderHome_withAllRoundsAbsent_showsNotInTableMessage', () => {
+    const roster = buildRoster(SAMPLE_ROSTER_NAMES, [['中村', 1]]);
+    const root = draw({ selected: '中村', currentRound: 2, specs, roster });
+    expect(must(root, '.warn[role="status"]').textContent).toBe('このイベントの試合表に名前がありません（欠席または未登録）');
+    expect(root.querySelector('.upcoming')).toBeNull();
+  });
+
+  it.each([320, 360])('renderHome_withAbsentPlayerAt%dpx_hasNoHorizontalScroll', (width) => {
+    const root = draw({ selected: '田中', currentRound: 3, specs, roster: absentFrom3, width });
+    expect(hasNoHorizontalOverflow(root)).toBe(true);
   });
 });

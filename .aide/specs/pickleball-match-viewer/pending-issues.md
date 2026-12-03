@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -45,3 +45,41 @@
     5. pgTAP（RLS・権限・`private` スキーマ非公開）と、`tests/fixtures/get-snapshot.json` が実DBの `get_snapshot` と一致すること
   - MT-004・MT-013・MT-016・MT-018 は統合試験の実行そのものなので、本番での実機確認の対象外。manual-test-plan.md では保留のままにした。
   - 解消後の作業: 対象1〜3が全件成功したら、該当 run_test 行（工程チェック表）を `✅ done` に更新し、この PENDING を削除する（pending-issues-management の delete モード）。
+- 追記 2026-12-03（変更WF ui-roster-open-propagation。実装WF Step10・W12 の D-069。ユーザー指示による追記。既存の記述は変更していない。この PENDING は閉じない）:
+  - 経緯: 変更WF「名簿の自動作成・OPEN の伝播・白テーマ・全コート行列表」（changes/202612021415-ui-roster-open-propagation）で、新しいマイグレーション2本（7本目 `20261202100000_roster_absent_column.sql`・8本目 `20261202100100_rpc_import_and_open_propagation.sql`）と関連の試験を作成した。ユーザー判断（approach.md R1・R2）で、ローカル Supabase の `npm run test:db`・`npm run test:integration` を通さずに本番へ適用して公開する。そのため、次の試験は作成とレビューまで行い、実行は保留にした（工程チェック表 impl-process-checklist.md の該当 run_test 行は `⏸ 保留`）。
+  - 対象1（pgTAP）に追加: 新規 `supabase/tests/database/07_rpc_roster_import_and_open_propagation.test.sql`（plan 116。新RPC3本・補助関数2本・`admin_assign_rest_player` の再定義と権限）。更新した既存の試験: `01_rls_and_grants.test.sql`（plan 140。列 `absent_from_round` の直接 UPDATE 拒否と CHECK・新RPC3本の実行権限・`private` 補助関数の到達不能）・`03_rpc_read.test.sql`（plan 38。`get_snapshot` の `roster.members`・`absent`）・`04_rpc_admin_event_and_settings.test.sql`（plan 148。旧RPC `admin_replace_roster` の互換と、`admin_*` が13関数になった件数）・`05_rpc_admin_match_table.test.sql`（plan 113。欠席者の割当拒否）・`06_atomicity_and_idempotency.test.sql`（plan 64。ロック順の検査を新RPCにも拡張）。実行は `npm run test:db`。
+  - 対象3（統合試験）に追加（新RPC3本に対応するゲートウェイ・取込・編集・Undo の統合試験。作成・更新したもの）: `tests/application/admin/undo/restore-open-slots-operation.integration.test.ts`（新規）・`restore-match-table-operation.integration.test.ts`・`tests/application/admin/match-table-edit-service.integration.test.ts`・`match-table-import-service.integration.test.ts`・`event-admin-service.integration.test.ts`・`tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts`・`tests/infrastructure/supabase/supabase-event-repository.integration.test.ts`・`tests/application/admin/authorized-command-executor.integration.test.ts`・`tests/presentation/viewer/handlers.integration.browser.test.ts`・`tests/presentation/admin/handlers.integration.browser.test.ts`。投入ヘルパー `tests/support/integration-seeder.ts` の `importMatchTable`（新RPC `admin_import_match_table` を呼ぶ）も、これらの統合試験の実行で確かめる。なお、上の対象3の旧記載のうち `restore-slot-name-operation.integration.test.ts` は、本変更で `RestoreSlotNameOperation` を廃止したため削除済み（実行対象から外れる）。
+  - 今回の実行では検証されない振る舞い（統合試験が成功応答を要するため）: ゲートウェイの成功応答の読み取り（取込・OPEN 化・復元の戻り）、`RestoreOpenSlotsOperation` の一部スキップの通知（`onSkipped`）、`MatchTableImportService.commit` の直前の再取得、`MatchTableEditService.openSlot` の変更なし（NO_CHANGE）。補う手段は、本番の動作確認スクリプト（RPC 側）と、公開後の手動試験 MT-024・MT-025（delta-design-rollout-tests.md R10）。
+  - 追加の確認: 本番で実行する動作確認（`scripts/smoke-prod-rpc.mjs`）は代替であり、この PENDING の解消条件（ローカル Supabase での成功）を満たさない。解消条件は従来どおり、対象1〜3の全件成功。実行して失敗した場合は、本番のデータ・RPC を直す修正を新しい変更ワークフローで行う。
+
+### PENDING-002: mockups/admin-login.html の区切り線に暗い色（#3A4552）が残っている
+- 発生日時: 2026-12-03
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。実装WF Step10・W13）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612021415-ui-roster-open-propagation
+- 発見フェーズ: Step10（D-078 のモック確認中）
+- 種別: その他（スコープ外。モックの色の残り）
+- 重要度: 低（使い捨てのモック。`<hr>` の線の色だけ。背景・文字は白テーマ）
+- 詳細: `mockups/admin-login.html` 10行の `<hr style="border-color:#3A4552;...">` が旧ダークテーマの色のまま。モックの一覧に admin-login は含まれていなかった（D-070〜D-079 の対象外）ため、今回は変更していない。同じ指定があった `viewer-home.html` は D-078 で `var(--line)` に直した。
+- 解消案: 次にモックを触るとき `border-color:var(--line)` にする。
+- 対応状況: 未対応（2026-12-03 の変更WF最終フェーズで状態を確認。変更なし）
+
+### PENDING-003: ユーザー実施の動作確認36項目（運営PINとスマホの実機操作が必要なもの）を、画面の公開後に実施する
+- 発生日時: 2026-12-03 17:28
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl の Step11。fs-change-phase3-final-check で登録）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612021415-ui-roster-open-propagation
+- 発見フェーズ: フェーズ2 Step11（動作確認。ユーザー承認はユーザーの包括的な委任指示『Kiroの判断でどんどん進めて、WFを回し切って欲しい』による。SKILL の完了条件からの逸脱としてフェーズ2レポートに明記済み）
+- 種別: その他（動作確認の実施保留。ユーザー判断）
+- 重要度: 中（公開後すぐに実施する。問題があれば変更WFで対応）
+- 詳細: 運営PIN（ユーザーだけが知る）の入力やスマホの実機操作が要る動作確認36項目は、AIでは実施できないため未実施。試験書の確認結果欄は「ユーザー実施待ち」。AI実施41項目（全77項目のうち）は実施済み。
+  - 試験書（`.aide/specs/pickleball-match-viewer/changes/202612021415-ui-roster-open-propagation/testing/` 配下）: `test-function-list.md`（実施順の一覧・受入基準との対応表）、`test-rollout-db-smoke-test-plan.md`、`test-white-theme-test-plan.md`、`test-now-here-text-test-plan.md`、`test-all-court-table-test-plan.md`、`test-roster-auto-create-test-plan.md`、`test-open-propagation-test-plan.md`、`test-regression-viewer-admin-test-plan.md`。試験データは `testing/data/`（test-4r2c.csv・test-30r6c.csv・test-104names.csv・test-8names.csv）。
+  - ユーザー実施の項目ID（36項目）: F6 rollout-db-smoke: RO-06・RO-07・RO-09（3） ／ F1 white-theme: WT-05・WT-06・WT-07・WT-08・WT-09（5） ／ F2 now-here-text: NH-06・NH-07（2） ／ F3 all-court-table: AT-11・AT-12（2） ／ F4 roster-auto-create: RA-01・RA-02・RA-05・RA-07・RA-08・RA-09・RA-11・RA-12（8） ／ F5 open-propagation: OP-01・OP-03・OP-05・OP-06・OP-08・OP-09・OP-10・OP-12（8） ／ F7 regression-viewer-admin: RG-04・RG-05・RG-06・RG-07・RG-08・RG-10・RG-11・RG-12（8）。合計3+5+2+2+8+8+8=36。
+  - あわせて再確認: RA-06（AI の環境では実施不可。RA-05 の後にユーザーが再確認する）。
+  - 実施の順序と注意: `test-function-list.md` の「試験の実施順」に従う（RA-01 で試験専用イベントを作り、手順4で「コート数を2にする」。RG-07 は OP-01 の前に実施。試験専用イベントは RO-09 で削除し、元の現在イベントに戻す）。本番に作るのは名前に「試験用」を含むイベントだけ。
+  - 関連: `testing/manual-test-plan.md` の MT-020〜MT-026（公開後に実機で確認する項目）と内容が重なる。
+- 再現手順: 該当なし（動作確認の実施）
+- 期待動作: 36項目すべてが試験書の期待結果どおりになる
+- 実際の動作: 未実施
+- 関連ファイル: 上記の試験書、`scripts/smoke-prod-rpc.mjs`（RO-06・RO-07 で使う。PIN はユーザー）、`.aide/specs/pickleball-match-viewer/testing/manual-test-plan.md`、`.aide/tmp/fs-change-phase2-report.txt` の Step11（実施結果の記録。WF完了後に削除されるため、要点は本項目に転記済み）
+- 推奨対応ワークフロー: 変更（問題が見つかった場合の修正）。実施自体はユーザーが画面の公開後に行う
+- 対応状況: 未対応
+- 備考: PENDING-001（DB試験・統合試験の保留）の解消条件とは別で、本項目の成功は PENDING-001 の解消条件を満たさない。

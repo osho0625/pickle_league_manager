@@ -57,7 +57,7 @@ function currentCard(props: ProgressProps): HTMLElement {
   next.disabled = props.busy || !hasTable || !round.canGoNext(roundCount);
   const output = h('output', { class: round.isNotStarted() ? 'big not-started' : 'big', text: roundLabel, attrs: { 'aria-live': 'polite' } });
   return h('section', { class: 'card accent current-card' }, [
-    h('p', { class: 'sub center', text: '今ここ' }),
+    h('p', { class: 'sub center', text: '現在ラウンド' }),
     output,
     h('p', { class: 'bigt', text: timeLabel }),
     h('div', { class: 'two' }, [previous, next]),

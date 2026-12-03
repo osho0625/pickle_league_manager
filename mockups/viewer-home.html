@@ -3,12 +3,12 @@
 <title>V-HOME 自分の試合（モック）</title><link rel="stylesheet" href="style.css"></head>
 <body><div class="app">
 <header class="hdr"><div class="teams"><span><span class="t1">BAY</span> VS <span class="t2">KPC</span></span><span class="sub" style="font-size:14px">●自動更新</span></div>
-<span class="now">今ここ: R3　19:41</span></header>
+<span class="now"><span class="visually-hidden">現在ラウンド </span>R3　19:41</span></header>
 <nav class="tabs" role="tablist"><span class="on" role="tab">自分の試合</span><a href="viewer-all.html" role="tab">全コート</a></nav>
 <main class="main">
 <!-- 状態A: 名前選択済み・次の試合あり -->
 <h2>山田 太郎 さん <button class="btn sec" style="display:inline-block;width:auto;min-height:44px;font-size:16px;padding:0 12px">名前を変更</button></h2>
-<section class="card cur"><h3>今の試合 <span class="badge now">今ここ</span></h3>
+<section class="card cur"><h3>今の試合 <span class="badge now">現在ラウンド</span></h3>
 <p style="margin:0"><b style="font-size:24px">R3　19:41</b>　コート <span class="cb" style="display:inline-block">A</span></p>
 <p style="margin:6px 0 0">パートナー: <b>田中 花子</b></p><p style="margin:0">相手: <b>佐藤 一郎・鈴木 次郎</b></p></section>
 <section class="card"><h3>次の試合</h3>
@@ -16,7 +16,7 @@
 <p style="margin:6px 0 0">パートナー: <b>高橋 三郎</b></p><p style="margin:0">相手: <b><span class="open">OPEN</span>・伊藤 四郎</b></p></section>
 <section class="card"><h3>この後の予定</h3><ul style="margin:0;padding-left:20px">
 <li>R4　19:49　<span class="badge rest">休憩</span></li><li>R5　19:57　コートB</li><li>R6　20:05　<span class="badge rest">休憩</span></li></ul></section>
-<hr style="border-color:#3A4552;margin:24px 0">
+<hr style="border-color:var(--line);margin:24px 0">
 <!-- 状態B: 名前未選択 -->
 <p class="sub">▼ 参考: 名前未選択の初期状態</p>
 <section class="card"><p style="margin:0 0 8px">自分の名前を選んでください</p><button class="btn">名前を選ぶ</button><p style="margin:8px 0 0"><a href="viewer-all.html">全コートを見る →</a></p></section>
