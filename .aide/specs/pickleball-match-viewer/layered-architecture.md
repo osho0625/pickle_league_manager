@@ -10,7 +10,7 @@
 
 | # | プログラム成果物名 | 確定構成 | クラス化部分（責務/コンポーネント単位） | 関数部分（責務/コンポーネント単位） | 判定理由（2観点） | 対応設計書 |
 |---|---|---|---|---|---|---|
-| 1 | viewer-page | 混合構成 | アプリケーション層: ViewerSyncService（データ同期の状態機械 Loading/Live/Polling/Stale/Failed。購読・タイマー・再試行を保持し、現在イベントの取得も担う〔phase8で確定。下記「層内の詳細化の記録」参照〕）、ViewerHomeQuery（取得済みスナップショットと選択名からの次の試合・休憩・全体表示データの組み立て。取得は行わない純粋な問い合わせ）、ParticipantSelection（選択名の保持〔メモリ＋端末内〕）。インフラ層: LocalStorageNameStore（選択名の端末内保持）、BrowserVisibilityNotifier（画面復帰通知） | プレゼンテーション層: 画面描画（V-HOME/V-ALL/V-PICK/V-STATE）、ハッシュルーティング、ボトムシート開閉・タブ切替のイベントハンドラ、起動処理（コンポジションルート main） | (1) 仕様拡張: 同期方式（Realtime／ポーリング間隔／画面復帰）の追加・調整が起こり得て、状態ごとに振る舞いが異なる。(2) GoF: State パターン（同期状態）、Observer（変更通知）が自然に当てはまる。画面描画は入力から出力を決める手続きで、クラス化の利点が小さい | クラス化部分: object-design-viewer-page-application.md / object-design-viewer-page-infrastructure.md ／ 関数部分: function-spec-viewer-page.md |
+| 1 | viewer-page | 混合構成 | アプリケーション層: ViewerSyncService（データ同期の状態機械 Loading/Live/Polling/Stale/Failed。購読・タイマー・再試行を保持し、現在イベントの取得も担う〔phase8で確定。下記「層内の詳細化の記録」参照〕）、ViewerHomeQuery（取得済みスナップショットと選択名から、自分の試合〔次の試合・休憩・自分のラウンドの予定〕・現在ラウンド画面〔ラウンド1つ分の全コート〕・名前選択の表示データを組み立てる。取得は行わない純粋な問い合わせ。変更WF 202612041255）、ParticipantSelection（選択名の保持〔メモリ＋端末内〕）。インフラ層: LocalStorageNameStore（選択名の端末内保持）、BrowserVisibilityNotifier（画面復帰通知） | プレゼンテーション層: 画面描画（V-HOME/V-ROUND/V-PICK/V-STATE。ラウンド切替部品を含む）、ハッシュルーティング、ボトムシート開閉・タブ切替・ラウンド切替のイベントハンドラ、起動処理（コンポジションルート main）／アプリケーション層: ラウンド切替の判断（表示ラウンド・前後の移動先・基準への戻り・固定表示の整理。DOM・状態を持たない純粋関数 `resolveRoundNavigation`・`settlePinnedRound`。`src/application/viewer/round-navigation.ts`。変更WF 202612041255） | (1) 仕様拡張: 同期方式（Realtime／ポーリング間隔／画面復帰）の追加・調整が起こり得て、状態ごとに振る舞いが異なる。ラウンド切替の規則（端・未開始・追従）は現在ラウンド画面と自分の試合の2か所で同じに保つ必要があり、将来の別の画面でも再利用し得るため、1か所の関数に集めて画面ごとに規則がずれることを防ぐ。(2) GoF: State パターン（同期状態）、Observer（変更通知）が自然に当てはまる。画面描画は入力から出力を決める手続きで、クラス化の利点が小さい。ラウンド切替の判断も、状態も差し替える振る舞いも持たない入力→出力の手続きで、クラス化（State・Strategy など）の利点が無いため関数にする | クラス化部分: object-design-viewer-page-application.md / object-design-viewer-page-infrastructure.md ／ 関数部分: function-spec-viewer-page.md（アプリケーション層の関数 `round-navigation.ts` も同書に記載する） |
 | 2 | admin-page | 混合構成 | アプリケーション層: AdminSession（認証状態 LoggedOut/Verifying/LoggedIn/Locked とPIN形式検証）、MatchTableImportService（解析→検証→保存の取込手順。上書き前の試合表・名簿・欠席者の保持）、MatchTableEditService（枠の名前変更・OPEN化〔起点以降の同名の枠へ伝播〕・休憩者割当）、RoundSwitchService（現在ラウンド切替）、UndoRegistry（直前操作の取り消し。ラウンド切替・OPEN化〔伝播分をまとめて戻す〕・取込上書き〔名簿も戻す〕が対象）、EventAdminService（イベント作成・現在イベント選択・設定保存。名簿の保存は変更WF 202612021415 で廃止）。phase8で層内の詳細化として AuthorizedCommandExecutor（PIN付与とエラー分類）、AdminWorkspace（編集対象イベントの保持と他端末変更の反映 UC-034）、AdminOperationError（層内共通の例外）を追加。インフラ層: SupabaseAdminCommandGateway（PIN付きRPC）、SessionStorageAdminPinStore、SheetJsMatchTableFileParser | プレゼンテーション層: 運営画面の描画（A-LOGIN〜A-EVENTS、DLG群）、タブ切替・ダイアログ制御、QR描画の呼び出し、雛形CSV生成、起動処理（コンポジションルート main） | (1) 仕様拡張: Undo対象操作が増え得る（UC-016・019・020）、取込形式（CSV/xlsx）の追加・差し替えが起こり得る。(2) GoF: Command（Undo）、Strategy／Adapter（ファイル解析の差し替え）、State（認証状態）が当てはまる。画面は関数で十分 | クラス化部分: object-design-admin-page-application.md / object-design-admin-page-infrastructure.md ／ 関数部分: function-spec-admin-page.md |
 | 3 | shared-logic | 混合構成（暫定方針の関数構成から変更） | ドメイン層: Event（集約ルート）、MatchTable（集約ルート）、Match、EventSettings・Roster・RoundSchedule・CurrentRound・Slot・Pair・PlayerName・CourtId・NextMatchResult・AbsentEntry（欠席者）・OpenPropagationPlan（OPEN の伝播の計画）等の値オブジェクト、NextMatchFinder・RoundOverviewBuilder・MatchTableImportValidator・RosterExtractor（出場者の一覧を作る。AbsentEntry・OpenPropagationPlan・RosterExtractor は変更WF 202612021415 で追加）（ドメインサービス）、EventSnapshot（値オブジェクト。EventRepository の戻り値）、EventRepository・MatchTableRepository・EventChangeNotifier（インターフェース）。インフラ層: SupabaseEventRepository、SupabaseMatchTableRepository、SupabaseEventChangeNotifier（Realtime購読）、SupabaseClientFactory | 共通の純粋関数: 時刻の書式化（HH:MM）、ログ書式の整形と出力（system-requirements.md 7章）、環境変数からの接続設定読み出し | (1) 仕様拡張: 休憩者・OPEN・次の試合などの振る舞いを、2つのSPAと将来の過去イベント閲覧で再利用する。ルールは企画者の判断で変更され得る。(2) GoF: ファクトリ（値オブジェクト生成）やイミュータブル更新が当てはまる程度で、パターン適用の余地は小さい。ただしDDD採用のため、振る舞いをデータ型と分離すると貧血モデルとなるので、ドメインの振る舞いはオブジェクト自身が持つ（クラス化）。暫定の関数構成から変更するが、純粋関数としてモックなしでテストできる性質は維持する | クラス化部分: object-design-shared-logic-domain.md / object-design-shared-logic-infrastructure.md ／ 関数部分: function-spec-shared-logic.md |
 | 4 | supabase-schema-and-rpc | 関数構成 | なし（クラス化部分なし） | テーブル定義・RLSポリシー・SECURITY DEFINER RPC関数・PIN検証とロック・マイグレーションSQLの全体 | (1) 仕様拡張: SQL/PL/pgSQLの宣言的定義であり、拡張はマイグレーションの追加で行う。(2) GoF: オブジェクト指向の適用対象外で、パターン適用の余地はない | 関数部分: function-spec-supabase-schema-and-rpc.md |
@@ -146,18 +146,18 @@ DDD採用（軽量な戦術パターンのみ。ドメイン層に限定）
  [プレゼンテーション層]  画面描画・ルーティング・イベントハンドラ（関数）／ main（コンポジションルート）
         │ 呼び出し
         ▼
- [アプリケーション層]    ViewerSyncService / ViewerHomeQuery ／ ポート: VisibilityNotifier, ParticipantNameStore（EventChangeNotifierはドメイン層のポートを利用）
+ [アプリケーション層]    ViewerSyncService / ViewerHomeQuery / ラウンド切替の関数（round-navigation.ts） ／ ポート: VisibilityNotifier, ParticipantNameStore（EventChangeNotifierはドメイン層のポートを利用）
         │ 利用                                   ▲ 実装（依存性逆転）
         ▼                                        │
  [ドメイン層 shared-logic]  Event / MatchTable / NextMatchFinder …   [インフラ層] BrowserVisibilityNotifier, LocalStorageNameStore
 ```
 ### 各レイヤーの責務定義
 #### プレゼンテーション層
-- 責務: 画面（V-HOME・V-ALL・V-PICK・V-STATE）の描画、タブ・ボトムシートなどのイベント処理、ハッシュルーティング、`main` での具象クラスの組み立て。ルールの判断は行わず、アプリケーション層の結果を表示する。表示文字列は表示用に整形するが、ドメイン判断は持たない。
-- 配置するコンポーネント: 画面描画関数群、ルーティング関数、イベントハンドラ、`main`
+- 責務: 画面（V-HOME・V-ROUND・V-PICK・V-STATE）の描画、タブ・ボトムシート・ラウンド切替ボタンなどのイベント処理、ハッシュルーティング、`main` での具象クラスの組み立て。ルールの判断は行わず、アプリケーション層の結果を表示する。ラウンド切替の「どのラウンドを表示するか」「前後の移動先」の判断は、アプリケーション層の結果（`RoundNavigation`）をそのまま表示し、描画側で再計算しない。表示文字列は表示用に整形するが、ドメイン判断は持たない。
+- 配置するコンポーネント: 画面描画関数群（ラウンド切替部品 `renderRoundNav` を含む）、ルーティング関数、イベントハンドラ、`main`
 #### アプリケーション層
-- 責務: 画面が必要とするデータの取得・同期（状態: Loading/Live/Polling/Stale/Failed）と、選択名に基づく表示データの組み立て（現在ラウンドの休憩・次の試合・欠席）。ユースケース UC-001〜009 を実現する手順を持つ。
-- 配置するコンポーネント: `ViewerSyncService`（状態機械。再取得の契機: revision変化・30秒・画面復帰・失敗時の間隔延長）、`ViewerHomeQuery`（取得済みの `EventSnapshot` と選択名から、NextMatchFinder・RoundOverviewBuilder で表示用データを組み立てる純粋な問い合わせ。取得は `ViewerSyncService` が EventRepository 経由で行う〔phase8確定〕）、`ParticipantSelection`（選択名の保持）、ポート `VisibilityNotifier`・`ParticipantNameStore`（変更通知はドメイン層の `EventChangeNotifier` を利用）
+- 責務: 画面が必要とするデータの取得・同期（状態: Loading/Live/Polling/Stale/Failed）と、選択名に基づく表示データの組み立て（現在ラウンドの休憩・次の試合・欠席・自分の全ラウンドの予定）と、現在ラウンド画面の表示データの組み立て（ラウンド1つ分の全コート）。ラウンド切替の判断（表示ラウンド・移動先・基準への戻り・固定表示の整理）は純粋関数 `resolveRoundNavigation`・`settlePinnedRound`（クラスにしない）が担う（変更WF 202612041255）。ユースケース UC-001〜009 を実現する手順を持つ。
+- 配置するコンポーネント: `ViewerSyncService`（状態機械。再取得の契機: revision変化・30秒・画面復帰・失敗時の間隔延長）、`ViewerHomeQuery`（取得済みの `EventSnapshot` と選択名から、NextMatchFinder・RoundOverviewBuilder で表示用データを組み立てる純粋な問い合わせ。取得は `ViewerSyncService` が EventRepository 経由で行う〔phase8確定〕）、`ParticipantSelection`（選択名の保持）、ポート `VisibilityNotifier`・`ParticipantNameStore`（変更通知はドメイン層の `EventChangeNotifier` を利用）。変更WF 202612041255 で、関数 `resolveRoundNavigation`・`settlePinnedRound`（`round-navigation.ts`）を加え、`ViewerHomeQuery` は `buildRound`（新設。旧 `buildAll` の置き換え）・`settlePins`（新設）を持つ
 #### インフラ層（閲覧固有）
 - 責務: ポートの実装（画面復帰通知、localStorage保存）。localStorageが使えない場合は「名前未選択」として動作する。
 - 配置するコンポーネント: `BrowserVisibilityNotifier`、`LocalStorageNameStore`
@@ -286,4 +286,6 @@ DDD採用（軽量な戦術パターンのみ。ドメイン層に限定）
 
 - 上記はいずれも「確定構成（混合構成／関数構成）」「ポートの定義場所と実装場所」「レイヤー間の依存ルール」を変更しない。
 - ファイル配置は program-structure.md（phase10）で確定した。
+> 変更WF 202612041255（閲覧ページのラウンド切替）: 確定構成の種別（混合構成）・DDD採用判断・ポート・依存ルールは変更しない。viewer-page の関数部分に「アプリケーション層の関数」（`round-navigation.ts`）が加わり、ドメイン層は `NextMatchFinder` に問い合わせ `scheduleOf` を追加した（クラスの追加なし。ドメインサービスの構成は同じ3つ）。`ViewerHomeQuery` の `buildAll` を `buildRound`・`settlePins` に置き換えた。新しい依存は、プレゼンテーション層→アプリケーション層（許可済み）とアプリケーション層→ドメイン層（許可済み）だけ。
+
 > 変更WF 202612021415（名簿の自動作成・OPEN の伝播）: 上記の確定構成・依存ルール・ポートは変更しない。ドメイン層に値オブジェクト `AbsentEntry`・`OpenPropagationPlan`、ドメインサービス `RosterExtractor` を追加し、アプリケーション層（admin）に `RestoreOpenSlotsOperation` を追加した（`RestoreSlotNameOperation` は削除）。DDD採用判断・アーキテクチャパターン・テスト用ダミー方針は変更なし。

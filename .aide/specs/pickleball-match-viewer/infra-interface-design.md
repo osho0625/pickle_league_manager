@@ -65,7 +65,7 @@
 #### UIイベント対応表（GUI。gui-design.md 3.3 イベント制御表との対応）
 | 画面・UIイベント | アプリケーション層の呼び出し | RPC/読み取り |
 |---|---|---|
-| V-HOME/V-ALL 表示・Realtime通知・30秒・画面復帰 | `ViewerSyncService`（`refresh`/`retry`）→ `EventRepository.loadCurrent` | R1（`p_event_id=null`） |
+| V-HOME/V-ROUND（旧 V-ALL。変更WF 202612041255）表示・Realtime通知・30秒・画面復帰 | `ViewerSyncService`（`refresh`/`retry`）→ `EventRepository.loadCurrent` | R1（`p_event_id=null`） |
 | V-PICK 名前タップ | `ParticipantSelection.select` | なし（localStorageのみ） |
 | A-LOGIN ログイン | `AdminSession.login` | W1 |
 | A-PROGRESS 次へ/前へ/ラウンドチップ/元に戻す | `RoundSwitchService.next/previous/jumpTo`、`UndoRegistry.undoLast` | W6 |

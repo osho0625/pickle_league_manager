@@ -103,7 +103,7 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 |---|---|---|
 | `ParticipantRound` | 1人の参加者の1ラウンド分の予定（NextMatchResult の部品） | `round: RoundNumber`、`startTime: TimeOfDay`、`kind: 'Match' \| 'Rest' \| 'Absent'`（Absent は変更WF 202612021415 D-080 で追加。欠席のラウンド。Rest と同じ形）、（`Match`のとき）`court: CourtId`、`partner: Slot`（OPENなら「OPEN」）、`opponents: [Slot, Slot]` |
 | `NextMatchResult` | 次の試合・休憩の判定結果（UC-001・002・004、gui-design.md 2.2の判定表） | `status: 'NotInTable' \| 'Waiting' \| 'Playing' \| 'Resting' \| 'Finished'`、`current: ParticipantRound \| null`（`Playing`/`Resting` のとき現在ラウンドの予定）、`next: ParticipantRound \| null`（次に出場するラウンド。無ければnull）、`upcoming: ParticipantRound[]`（「この後の予定」。現在ラウンド以降を時刻順。未開始は全ラウンド） |
-| `RoundOverview` | 1ラウンド分の全コート表示用データ（V-ALL・過去イベント閲覧・A-PROGRESS/A-EDITの表示。UC-005・027） | `round: RoundNumber`、`startTime: TimeOfDay`、`isCurrent: boolean`、`matches: MatchOverview[]`（`court`、`pair1: [Slot, Slot]`、`pair2: [Slot, Slot]`）、`restPlayers: PlayerName[]` |
+| `RoundOverview` | 1ラウンド分の全コート表示用データ（V-ROUND〔旧 V-ALL〕・過去イベント閲覧・A-PROGRESS/A-EDITの表示。UC-005・027） | `round: RoundNumber`、`startTime: TimeOfDay`、`isCurrent: boolean`、`matches: MatchOverview[]`（`court`、`pair1: [Slot, Slot]`、`pair2: [Slot, Slot]`）、`restPlayers: PlayerName[]` |
 | `ImportIssue` | 取込検証の指摘1件 | `rowNumber: number \| null`、`column: 'ラウンド' \| 'コート' \| 'ペア1' \| 'ペア2' \| null`、`code`（下表）、`params?` |
 | `MatchTableImportReport` | 取込検証結果（UC-015） | `errors: ImportIssue[]`、`warnings: ImportIssue[]`、`summary: {rowCount, roundCount, usedCourtCount, rosterCount}`（rosterCount は出場者の人数。数えられないときは 0）、`matchTable: MatchTable \| null`（エラーが0件のときのみ生成）、`canImport(): boolean`（errors が0件かつ matchTable あり） |
 | `EventSummary` | イベント一覧の1行（A-EVENTS） | `id`、`name`、`updatedAt: Date`、`matchTableUpdatedAt: Date \| null`、`roundCount: number`、`isCurrent: boolean` |
@@ -218,6 +218,7 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
 | `find` | `(snapshot: EventSnapshot, name: PlayerName)` | `NextMatchResult` | 下表の判定を行う | なし | なし |
+| `scheduleOf` | `(snapshot: EventSnapshot, name: PlayerName)` | `ParticipantRound[]` | その名前の、ラウンド1〜最終ラウンドの予定をラウンド順に返す（変更WF 202612041255 で追加。閲覧ページの自分の試合で前のラウンドへも移れるようにするため）。試合表なし・名前が試合表のどこにも無いときは空配列。1ラウンド分の判定は既存の非公開メソッド `participantRound`（`find` と同じ）を使う | なし | なし |
 
 判定規則（`n` = 現在ラウンド。`play(r)` = ラウンドrの出場者に名前がある。OPENに割り当てられた名前は出場者）:
 
@@ -231,6 +232,8 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 
 - 備考（AI判断）: 名簿に居るが試合表のどこにも出ない人は `NotInTable` とする（gui-design.md 2.2「試合表のどこにも名前なし→警告」に厳密に従う。「休憩のみ」を別扱いしない）。
 - 欠席者の扱い（変更WF 202612021415 D-080）: 1ラウンド分の予定（`participantRound`）は、そのラウンドの出場者なら `Match`（欠席の記録があっても出場している以上は `Match`）、出場者でなく `snapshot.event.roster.isAbsentAt(name, round)` が真なら `Absent`、それ以外は `Rest`。判定（status）の分岐は変えない。試合表のどこにも名前が無い人（全ラウンド欠席を含む）は `NotInTable`。欠席開始以降に出場が無ければ `Finished`（未開始なら `Waiting`）。現在ラウンドが欠席で後のラウンドに出場があれば `Resting`（current は `Absent`）。`upcoming` には欠席のラウンドを `Absent` として含める。欠席の記録が無い人の結果は従来と同じ。
+- `scheduleOf` の規則（変更WF 202612041255）: `table === null` または `!table.appears(name)` なら空配列。それ以外は、ラウンド1〜`roundCount` について、そのラウンドの出場者（`table.participantsOf`。OPEN に割り当てられた名前を含む）に名前があれば `Match`（コート・パートナー・相手）、無くて `roster.isAbsentAt(name, round)` が真なら `Absent`、それ以外は `Rest`（`participantRound` に委ねる。`find` のコードは変えない。判定の重なりは出場判定の1行だけ）。**`find` との整合の不変条件**: `find(...).status !== 'NotInTable'` のとき、現在ラウンド n（1以上）では `find(...).upcoming` は `scheduleOf(...).slice(n - 1)` と等しく、未開始（n=0）では全体と等しい（試験で確かめる）。戻り値の長さは `roundCount`（空配列のときは 0）、i 番目の要素の `round.value` は i+1。計算量はラウンド数（最大30）×コート数（最大6）で、同期ごとの描画で呼んでよい大きさ。
+- `scheduleOf` のテスト観点: 標準の試合表（3ラウンド×2コート・OPEN あり）の全員、休憩（Rest）、欠席開始以降（Absent。開始より前の休憩は Rest のまま）、OPEN に割り当てられた休憩者（Match）、試合表のどこにも名前が無い人（空）、試合表なし（空）、`find` との整合の不変条件（現在ラウンド 0〜最終の各値で）、`find` の既存の試験が変わらず通ること。
 - テスト観点: 5状態×未開始/途中/最終ラウンド、OPEN割当後の出場扱い、パートナーOPEN表示を、実CSV由来の試合表で検証する。
 
 ### `RoundOverviewBuilder`
@@ -339,3 +342,4 @@ ubiquitous-language.md の用語・型名を本書のクラス名・メソッド
 | 14 | `MatchTableImportValidator` の集計 | `summary.usedCourtCount` は使われているコートの種類数。ラウンド・コートが不正な行は `roundCount` に含めない | `usedCourtCount` の定義が設計に無かったため |
 | 15 | `match-table-import-validator.ts` の長さ | 約250行（目安200行超）。列ごとの検証が同一パターンで並ぶためファイルは分割せず、program-structure.md のファイル構成を維持する | 分割はファイル構成の変更を伴うため |
 | 16 | `Roster`・`AbsentEntry`・`RosterExtractor`・`OpenPropagationPlan` ほか（変更WF 202612021415 の設計同期） | 名簿をチーム別から1つの一覧＋欠席者へ。`Roster.parse`・`teamOf`・`team1`・`team2`・`MatchTable.namesNotIn` を削除。`ParticipantRound` に `Absent` を追加（D-080）。`MatchTableImportValidator.validate` から名簿の引数を削除し、`ROSTER_TOO_LARGE` を追加。詳細・before/after は changes/202612021415-ui-roster-open-propagation/delta-object-design.md・delta-design-roster-domain.md | 名簿の自動作成（REQ-C-004）・OPEN の伝播（REQ-C-005）・欠席者の表示（D-080） |
+| 17 | `NextMatchFinder.scheduleOf`（変更WF 202612041255 の設計同期） | `scheduleOf(snapshot, name): ParticipantRound[]` を追加（追加のみ。`find`・`NextMatchResult`・`ParticipantRound` は不変）。詳細・before/after は changes/202612041255-viewer-round-navigation/delta-design-navigation-logic.md・delta-object-design.md | 閲覧ページの自分の試合で、現在より前のラウンドへも移れるようにするため（`find` の `upcoming` は現在ラウンド以降だけ） |

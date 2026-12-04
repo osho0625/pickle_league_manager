@@ -48,6 +48,10 @@
 | 休憩者を算出する | derive rest players | MatchTable.restPlayersOf | MatchTable | |
 | 試合時刻を計算する | compute start time | RoundSchedule.startTimeOf | RoundSchedule | |
 | 次の試合を探す | find next match | NextMatchFinder.find | NextMatchFinder | UC-001・004 |
+| 自分のラウンドの予定を並べる | list my rounds | NextMatchFinder.scheduleOf | NextMatchFinder | UC-001（変更WF 202612041255） |
+| 表示するラウンドを決める | resolve round navigation | `resolveRoundNavigation` | `round-navigation.ts`（関数） | 基準・固定表示・ラウンド数から、表示ラウンドと前後の移動先を決める（端では移動先なし。UC-006・UC-001。変更WF 202612041255） |
+| 固定表示を整理する | settle pinned round | `settlePinnedRound`（画面ごとの整理は `ViewerHomeQuery.settlePins`） | `round-navigation.ts`（関数）／`ViewerHomeQuery` | 固定表示が基準と同じになった・範囲外になったとき、固定を解除する（追従に戻す。変更WF 202612041255） |
+| 現在ラウンド画面の表示データを作る | build round view | `ViewerHomeQuery.buildRound` | `ViewerHomeQuery` | UC-005（旧 `buildAll` の置き換え。変更WF 202612041255） |
 | 設定を変更する | change settings | Event.changeSettings | Event | 使用中コートより小さいコート数は不可 |
 | 名簿を置き換える | replace roster | Event.replaceRoster | Event | ドメイン操作として残る。運営の「名簿を保存する」操作は廃止（名簿は取込で作られる。変更WF 202612021415） |
 | 名簿を作る | create roster | RosterExtractor.extract（クライアントの件数表示・上限検証）／DB の `admin_import_match_table`（保存の正） | RosterExtractor | 運営の操作ではなく、取込の副作用（新規） |
@@ -93,7 +97,13 @@
 | 入力の問題点（欄ごと） | Validation Issue | ValidationIssue | VO | 保存前の検証結果。画面が欄の下に表示する |
 | イベント一覧の1行 | Event Summary | EventSummary | VO | A-EVENTS |
 | 同時点のイベントと試合表の組 | Event Snapshot | EventSnapshot | VO | 整合した読み取りの単位。「現在イベント」と「編集対象イベント」のどちらにも使う |
-| 全コート表示用の1ラウンド | Round Overview | RoundOverview / RoundOverviewBuilder | VO / ドメインサービス | V-ALL・過去イベント閲覧・運営の表示で共通 |
+| 全コート表示用の1ラウンド | Round Overview | RoundOverview / RoundOverviewBuilder | VO / ドメインサービス | V-ROUND（現在ラウンド。旧 V-ALL）・過去イベント閲覧・運営の表示で共通（変更WF 202612041255 で画面名を読み替え） |
+| 表示ラウンド | Displayed Round | `RoundNavigation.displayRound` | （算出値） | 閲覧ページが今表示している1つのラウンド（1〜ラウンド数）。保存しない（変更WF 202612041255） |
+| 基準ラウンド | Base Round | `RoundNavigation.baseRound` | （算出値） | 参加者が操作しないときに表示するラウンド。現在ラウンドの画面は現在ラウンド（未開始ならラウンド1）、自分の試合は次の試合（無ければ現在ラウンド）。運営が現在ラウンドを進めると変わる（変更WF 202612041255） |
+| 固定表示 | Pinned Round | `PinnedRounds`（画面ごとの `number \| null`）・`ViewerUiState.pinned` | 画面の状態 | 参加者が前後ボタンで基準以外のラウンドへ移ったときに覚えておく表示ラウンド。null は固定なし（基準へ追従）。端末の画面内だけの状態で、サーバー・端末内保存（localStorage）には書かない（変更WF 202612041255） |
+| ラウンドの移動先 | Round Move | `RoundMove`（`round`・`pin`） | VO | 前後ボタン・戻るボタン1つの動作。押したあとに表示するラウンドと、固定表示として覚える値（移動先が基準なら null）（変更WF 202612041255） |
+| ラウンド切替の判断結果 | Round Navigation | `RoundNavigation` | VO | 表示ラウンド・前後の移動先・基準かどうか・基準への戻り先の組（変更WF 202612041255） |
+| 自分の全ラウンドの予定 | Participant Schedule | `NextMatchFinder.scheduleOf` の戻り値（`ParticipantRound[]`） | （算出値） | 選んだ名前の、ラウンド1〜最終ラウンドの予定（試合・休憩・欠席）をラウンド順に並べたもの。名前が試合表に無いときは空（変更WF 202612041255） |
 | 参加者の1ラウンド分の予定 | Participant Round | ParticipantRound | VO | 試合・休憩・欠席の3種（欠席は変更WF 202612021415 D-080 で追加） |
 | 名前の制約（長さ・禁止文字） | Name Rules | PlayerName / TeamName / EventName の検証 | — | 参加者名1〜20、チーム名1〜20、イベント名1〜40。禁止: 制御文字・`<`・`>`。参加者名はさらに区切り文字（`・` `/` `,` `、`）と予約語 `OPEN` を禁止 |
 
@@ -117,4 +127,5 @@
 
 - ドメイン層のクラス名・メソッド名に技術的命名（~Manager・~Data・~Info・~Helper）は無い（内部の非公開ヘルパー関数 `normalizeText` 等は公開APIではなくドメイン用語ではないため対象外）。
 - 同義語の揺れ: 「現在のラウンド」「今ここ」→正式名称は「現在ラウンド」（**画面の文言も「現在ラウンド」に統一。「今ここ」を表示しない**。変更WF 202612021415）。「休憩者」と「休み」→正式名称は「休憩者」。「枠」と「セル」→正式名称は「枠」（取込ファイルのセルは「ペアセル」と呼ぶ）。「名簿」と「メンバー表」→正式名称は「名簿」。「欠席者」（人）と「欠席」（状態）を区別して使う。
+- 変更WF 202612041255: 「表示しているラウンド」→正式名称は「表示ラウンド」。「前のラウンド」「次のラウンド」はボタンの文言（操作名）で、用語としては「表示ラウンド」を前後に移すと呼ぶ。画面名は V-ROUND（現在ラウンド。タブ名も「現在ラウンド」）で、旧 V-ALL（全コート一覧）は廃止した（旧リンク `#/all` は V-ROUND の別名として残す）。
 - 日本語の業務用語と英語名の対応は、上の初期版の表と本節の表で全て明記した。

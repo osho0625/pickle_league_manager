@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -51,6 +51,9 @@
   - 対象3（統合試験）に追加（新RPC3本に対応するゲートウェイ・取込・編集・Undo の統合試験。作成・更新したもの）: `tests/application/admin/undo/restore-open-slots-operation.integration.test.ts`（新規）・`restore-match-table-operation.integration.test.ts`・`tests/application/admin/match-table-edit-service.integration.test.ts`・`match-table-import-service.integration.test.ts`・`event-admin-service.integration.test.ts`・`tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts`・`tests/infrastructure/supabase/supabase-event-repository.integration.test.ts`・`tests/application/admin/authorized-command-executor.integration.test.ts`・`tests/presentation/viewer/handlers.integration.browser.test.ts`・`tests/presentation/admin/handlers.integration.browser.test.ts`。投入ヘルパー `tests/support/integration-seeder.ts` の `importMatchTable`（新RPC `admin_import_match_table` を呼ぶ）も、これらの統合試験の実行で確かめる。なお、上の対象3の旧記載のうち `restore-slot-name-operation.integration.test.ts` は、本変更で `RestoreSlotNameOperation` を廃止したため削除済み（実行対象から外れる）。
   - 今回の実行では検証されない振る舞い（統合試験が成功応答を要するため）: ゲートウェイの成功応答の読み取り（取込・OPEN 化・復元の戻り）、`RestoreOpenSlotsOperation` の一部スキップの通知（`onSkipped`）、`MatchTableImportService.commit` の直前の再取得、`MatchTableEditService.openSlot` の変更なし（NO_CHANGE）。補う手段は、本番の動作確認スクリプト（RPC 側）と、公開後の手動試験 MT-024・MT-025（delta-design-rollout-tests.md R10）。
   - 追加の確認: 本番で実行する動作確認（`scripts/smoke-prod-rpc.mjs`）は代替であり、この PENDING の解消条件（ローカル Supabase での成功）を満たさない。解消条件は従来どおり、対象1〜3の全件成功。実行して失敗した場合は、本番のデータ・RPC を直す修正を新しい変更ワークフローで行う。
+- 追記 2026-12-04（変更WF 202612041255-viewer-round-navigation。実装 Step10・W5〜W7 の D-026。既存の記述は変更していない。この PENDING は閉じない。対応状況は「未対応」のまま）:
+  - 対象3（統合試験）に追加: `tests/presentation/viewer/handlers.integration.browser.test.ts`（変更WF 202612041255-viewer-round-navigation で更新。実ブラウザ＋ローカル Supabase。`npm run test:integration` の `integration-browser` プロジェクトで実行）。旧 `allCourts_*` 3件（自動スクロール・行列表）を削除し、現在ラウンド画面の追従と固定表示（AC-014・015・016。固定なしの追従・固定ありで動かない・戻るで新しい現在ラウンドへ・固定が基準に追いついたら追従に戻る・タブ移動で初期表示）、自分の試合のラウンドカード（AC-021・025・026。次の試合への追従・固定ありで動かない・名前の選び直しで次の試合に戻る）の統合試験を追加した。作成とレビューまでを行い、run_test は保留（工程チェック表 changes/202612041255-viewer-round-navigation/impl-process-checklist.md の D-019::run_test は `⏸ 保留`）。解消条件（ローカル Supabase で全件成功）は従来どおり。
+  - 補う手段（この変更の範囲）: 固定表示の整理 `ViewerHomeQuery.settlePins` と `resolveRoundNavigation`・`settlePinnedRound` の単体試験（`tests/application/viewer/viewer-home-query.test.ts`・`round-navigation.test.ts`）、`show-round` の操作の実ブラウザ試験（`tests/presentation/viewer/handlers.browser.test.ts`）、`render-app`・`render-home`・`render-round` の実ブラウザ試験、動作確認 Step で作る MT-027（運営が現在ラウンドを進めたときの追従の実機確認）。取得済みスナップショットに対する `refresh` から `settlePins` が呼ばれる経路は、統合試験の実行までは実ブラウザ単体では確かめられない。
 
 ### PENDING-002: mockups/admin-login.html の区切り線に暗い色（#3A4552）が残っている
 - 発生日時: 2026-12-03
@@ -83,3 +86,39 @@
 - 推奨対応ワークフロー: 変更（問題が見つかった場合の修正）。実施自体はユーザーが画面の公開後に行う
 - 対応状況: 未対応
 - 備考: PENDING-001（DB試験・統合試験の保留）の解消条件とは別で、本項目の成功は PENDING-001 の解消条件を満たさない。
+
+### PENDING-004: ユーザー実施の動作確認23項目（運営PINとスマホの実機操作が必要なもの）を、画面の公開後に実施する
+- 発生日時: 2026-12-04 15:27
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl の Step11。fs-change-phase3-final-check で登録）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612041255-viewer-round-navigation
+- 発見フェーズ: フェーズ2 Step11（動作確認。ユーザー承認はユーザーの委任指示『私の判断で最後まで進めてよい』による。SKILL の完了条件〔動作確認が全てOK・ユーザー個別承認〕からの逸脱としてフェーズ2レポートに明記済み）
+- 種別: その他（動作確認の実施保留。ユーザー判断）
+- 重要度: 中（公開後すぐに実施する。問題があれば変更WFで対応）
+- 詳細: 運営PIN（ユーザーだけが知る）の入力・試験用イベントの用意・スマホの実機操作が要る動作確認23項目は、AIでは実施できないため未実施。試験書の確認結果欄は「ユーザー実施待ち」（一部は、受信した応答の現在ラウンドだけをブラウザ内で書き換える方法での「AI参考確認」を記録済み。参考確認は運営の実運用での確認の代わりにはならない）。全43項目のうち AI実施20項目は実施済み（OK 19・NG 0・実施不可1〔CR-07。本番に名簿0件のイベントが無いため〕）。
+  - 試験書（`.aide/specs/pickleball-match-viewer/changes/202612041255-viewer-round-navigation/testing/` 配下）: `test-function-list.md`（機能 F1〜F4・試験書にしないものの担保手段・MT-027〜029 との対応）、`test-現在ラウンド画面-test-plan.md`、`test-ラウンド切替-test-plan.md`、`test-自分の試合ラウンド移動-test-plan.md`、`test-閲覧既存機能リグレッション-test-plan.md`。エビデンス（スクリーンショット24枚）は `testing/evidence/`。
+  - ユーザー実施の項目ID（23項目）: 現在ラウンド画面: CR-09・CR-10・CR-11・CR-12（4） ／ ラウンド切替: RN-09・RN-10・RN-11・RN-12・RN-13・RN-14（6） ／ 自分の試合ラウンド移動: MH-02・MH-03・MH-04・MH-05・MH-06・MH-07・MH-08・MH-09・MH-10・MH-11・MH-12（11） ／ 閲覧既存機能リグレッション: RG-04・RG-05（2）。合計 4+6+11+2=23。
+  - あわせて再確認: CR-07（実施不可。名簿が0件のイベントで「名前を選べない表示」を確認する）。MH-04（欠席のラウンドの表示。欠席者が必要）・MH-10（試合表に無い名前。小林などを使う）は、本番データでは作れないため、試験用イベントを用意して確認する。
+  - 関連: `testing/manual-test-plan.md` の MT-027〜029（公開後に実機で確認する項目）と内容が重なる。追従の統合試験（AC-014・015・025・026）はローカル Supabase が無く PENDING-001 で保留中のため、RN-10・RN-11・RN-12・MH-08・MH-09 が運営の実運用での追従の確認になる。
+- 再現手順: 該当なし（動作確認の実施）
+- 期待動作: 23項目すべてが試験書の期待結果どおりになる
+- 実際の動作: 未実施
+- 関連ファイル: 上記の試験書、`.aide/specs/pickleball-match-viewer/testing/manual-test-plan.md`（MT-027〜029）、`.aide/tmp/fs-change-phase2-report.txt` の Step11（実施結果の記録。WF完了後に削除されるため、要点は本項目に転記済み）、`src/presentation/viewer/`・`src/application/viewer/round-navigation.ts`
+- 推奨対応ワークフロー: 変更（問題が見つかった場合の修正）。実施自体はユーザーが画面の公開後に行う
+- 対応状況: 未対応
+- 備考: PENDING-001（DB試験・統合試験の保留）・PENDING-003（変更WF 202612021415 のユーザー実施36項目）とは別の項目。本項目の成功は、それらの解消条件を満たさない。delta-design.md 懸念事項 #9（未開始のときの戻るボタンの名前「現在ラウンドに戻る」）・#10（最後の出場ラウンドで「今の試合」カードとラウンドカードが同じラウンドを重ねる表示）は、実機で違和感があれば変更WFで対応する。
+
+### PENDING-005: 企画・経緯の履歴文書3本への変更WF 202612041255 の履歴注記が未追記（設計書の訂正追加）
+- 発生日時: 2026-12-04 15:31
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase3-final-check の pending-issues-management（check）で検出）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612041255-viewer-round-navigation
+- 発見フェーズ: フェーズ2 Step12（設計書反映）。違反履歴 #31（R-2）で自己申告済み
+- 種別: 設計書訂正追加（プログラムは正しく動作している。履歴の文書の注記の追記）
+- 重要度: 低（現行の仕様は user-requirements.md・gui-design.md が正で、経緯は changes/202612041255-viewer-round-navigation/history.md と doc-index.md の参照ガイドに記載済み）
+- 詳細: delta-design.md「更新が必要な設計資料」に挙がっていた、企画・経緯の履歴の文書（planning-proposal.md 2.1「全コートのラウンド別一覧」・handover-notes.md・session-notes.md）に、変更WF 202612041255 の履歴注記（全コート一覧の行列表が「現在ラウンド」画面に置き換わった旨）を追記していない（全行を読んで反映するところまで進められなかった）。doc-index.md の planning-proposal.md・handover-notes.md の説明文も更新していない。あわせて、design-gate-check-history.md の「コア4ファイルの SHA-256」（フェーズ1の設計ゲート時点の値）は、本変更で user-requirements.md・program-structure.md を更新したため現在の値と一致しない（ゲートの記録としては正しく、次の変更WFの設計ゲートで更新される）。
+- 再現手順: 該当なし
+- 期待動作: 履歴文書に、現行の仕様ではなくなった記述（全コート一覧の行列表）への履歴注記が付く
+- 実際の動作: 未追記
+- 関連ファイル: .aide/specs/pickleball-match-viewer/planning-proposal.md・handover-notes.md・session-notes.md・doc-index.md、changes/202612041255-viewer-round-navigation/delta-design.md（更新が必要な設計資料の表）
+- 推奨対応ワークフロー: 変更（次に設計書を触る変更WFの Step12 でまとめて追記する。単独の対応は不要）
+- 対応状況: 未対応
+- 備考: 前の変更WF（202612021415）では同種の履歴注記を追加している（doc-index.md の handover-notes.md の行を参照）。
