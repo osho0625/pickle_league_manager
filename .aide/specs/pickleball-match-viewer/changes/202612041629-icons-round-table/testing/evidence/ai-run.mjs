@@ -343,7 +343,6 @@ for (const width of [360, 320]) {
   const { context, page } = await openPage(browser, { width, mutate });
   const t = await page.evaluate(measureTable);
   const names = await page.evaluate(() => [...document.querySelectorAll('.round-table tr[data-court="A"] .name')].map((el) => { const cs = getComputedStyle(el); return { text: el.textContent, len: el.textContent.length, title: el.closest('td').getAttribute('title'), clientH: el.clientHeight, scrollH: el.scrollHeight, lineHeight: cs.lineHeight, lineClamp: cs.webkitLineClamp, overflow: cs.overflow }; }));
-  const openTitle = [null];
   await shot(page, `NF-01-long-${width}`);
   const base = baseline[width];
   const same = ['B', 'C'].every((court) => {
