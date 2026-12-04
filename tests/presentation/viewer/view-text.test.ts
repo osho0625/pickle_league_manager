@@ -66,7 +66,13 @@ describe('VIEWER_MESSAGES', () => {
 
   it.each([
     ['restNone', '休憩者なし'],
-    ['vsText', '対'],
+    ['vsText', 'vs'],
+    ['roundTableCaption', 'コートごとの組み合わせ'],
+    ['colCourt', 'コート'],
+    ['colPair1First', 'ペア1の1人目'],
+    ['colPair1Second', 'ペア1の2人目'],
+    ['colPair2First', 'ペア2の1人目'],
+    ['colPair2Second', 'ペア2の2人目'],
   ] as const)('%s_always_hasRoundTableText', (key, expected) => {
     expect(VIEWER_MESSAGES[key]).toBe(expected);
   });

@@ -86,7 +86,20 @@ describe('renderApp: 固定表示・ラウンド切替・フォーカス', () =>
     expect(section.dataset['current']).toBe('true');
     expect(root.querySelector('.round-nav')).not.toBeNull();
     expect(root.querySelector('.selected-name')).toBeNull();
-    expect(root.querySelector('table')).toBeNull();
+    expect(root.querySelectorAll('table')).toHaveLength(1);
+    expect(root.querySelector('table.round-table')).not.toBeNull();
+    expect(root.querySelector('table.all-table')).toBeNull();
+  });
+
+  it.each([320, 360])('renderApp_at%dpx_roundRouteRowsHaveEqualHeights', (width) => {
+    const root = draw(modelOf(), depsOf({ route: 'round' }), width);
+    const heights = [...root.querySelectorAll('tr.round-court')].map((row) => row.getBoundingClientRect().height);
+    expect(heights.length).toBeGreaterThan(1);
+    for (const height of heights) {
+      expect(Math.abs(height - heights[0]!)).toBeLessThanOrEqual(0.5);
+    }
+    expect(must(root, 'main.viewer-main').contains(must(root, 'table.round-table'))).toBe(true);
+    expect(hasNoHorizontalOverflow(root)).toBe(true);
   });
 
   it.each(['home', 'round'] as const)('renderApp_onRoute%s_doesNotSetDataViewOnRoot', (route) => {
