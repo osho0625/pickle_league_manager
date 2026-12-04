@@ -1,6 +1,6 @@
 /*
  * 閲覧ページのスタイル。gui-design.md 2.1〜2.5 と 4章に従い、モック（mockups/viewer-*.html・style.css）からコピーして整えた。
- * 幅360pxを基準にし、320pxでもページが横にずれない（V-ROUND の名前は折り返す）。
+ * 幅360pxを基準にし、320pxでもページが横にずれない（V-ROUND の名前は最大2行で省略する）。
  * 配色は base.css の変数（白テーマ）を使い、色の値をこのファイルに直書きしない。
  */
 .viewer-header {
@@ -110,33 +110,79 @@
   font-weight: 400;
 }
 
-.round-courts {
-  margin: 12px 0;
+/* コートごとの組み合わせの表（1コート1行・6列・1マス1名前）。列幅は固定で、表の中にスクロール領域は設けない。 */
+.round-table {
+  width: calc(100% + 12px);
+  margin: 12px -6px;
+  border-collapse: collapse;
+  font-size: 1rem;
+  table-layout: fixed;
+}
+
+.round-table col.col-court {
+  width: 30px;
+}
+
+.round-table col.col-vs {
+  width: 22px;
+}
+
+.round-table th,
+.round-table td {
+  height: 48px;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.round-table thead th {
+  height: 0;
   padding: 0;
-  list-style: none;
+  border: 0;
+  line-height: 0;
 }
 
-.round-court {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
+.round-table caption {
+  padding: 0;
+  line-height: 0;
 }
 
-.round-court:first-child {
-  border-top: 0;
+.round-table .name {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.round-pairs {
-  min-width: 0;
-  flex: 1 1 auto;
+.round-table .vs-cell {
+  color: var(--sub);
 }
 
-.round-pairs .pair {
-  display: inline-block;
-  max-width: 100%;
-  white-space: normal;
+.round-table .unused-cell {
+  padding-left: 6px;
+  text-align: left;
+}
+
+.round-table .court-cell {
+  width: 30px;
+  padding: 0 1px;
+}
+
+.round-table .court-badge {
+  width: 28px;
+  height: 28px;
+  font-size: 1rem;
+  line-height: 28px;
+}
+
+.round-table .open {
+  display: block;
+  padding: 0;
+  white-space: nowrap;
 }
 
 .round-rest {
@@ -240,18 +286,6 @@
   font-weight: 800;
   line-height: 36px;
   text-align: center;
-}
-
-/* 「ペア1 対 ペア2」の1ペア分。ペアの途中では改行せず、塊の単位で改行する。 */
-.pair {
-  display: inline-block;
-}
-
-.vs {
-  display: inline-block;
-  margin: 0 0.25em;
-  color: var(--sub);
-  font-size: 1rem;
 }
 
 /* OPEN は文字「OPEN」・太い破線の枠・薄い警告色の面で示す（色だけに頼らない）。 */

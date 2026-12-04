@@ -34,6 +34,15 @@ export const VIEWER_FORBIDDEN_SOURCES = [
   { id: 'admin_source', description: '運営ページのコード', pattern: /(?:^|\/)admin\/|presentation\/admin|infrastructure\/admin|application\/admin/i },
 ];
 
+/** vite.config.ts の base と同じ公開パス。 */
+export const DIST_BASE = '/pickle_league_manager/';
+/** アイコン1枚の容量の上限（50KB）。 */
+export const ICON_MAX_BYTES = 51200;
+/** アイコン全体の容量の上限（200KB）。 */
+export const ICON_TOTAL_MAX_BYTES = 204800;
+
+const ICONS_TOTAL_LABEL = '(アイコン全体)';
+
 /**
  * @param {string} text
  * @param {number} index
@@ -109,6 +118,88 @@ export function checkViewerBundle(manifest, readChunk, entryKey = 'index.html') 
       const m = rule.pattern.exec(text);
       if (m !== null) findings.push({ file, rule: rule.id, description: rule.description, line: lineOf(text, m.index) });
     }
+  }
+  return findings;
+}
+
+/**
+ * `<link ...>` タグの属性を名前（小文字）→値の対応にする。値は `"` または `'` で囲まれたものだけを読む。
+ * @param {string} tag
+ * @returns {Map<string, string>}
+ */
+function attributesOf(tag) {
+  const attributes = new Map();
+  for (const m of tag.matchAll(/([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    attributes.set(m[1].toLowerCase(), m[2] ?? m[3] ?? '');
+  }
+  return attributes;
+}
+
+/**
+ * `href` を dist からの相対パスにする。base で始まらない場合は null、`..` を含む場合は空文字（存在しない扱い）。
+ * @param {string} href
+ * @param {string} base
+ * @returns {string | null}
+ */
+function distPathOf(href, base) {
+  if (!href.startsWith(base)) return null;
+  const path = href.slice(base.length).split(/[?#]/)[0];
+  return path.split('/').includes('..') ? '' : path;
+}
+
+/**
+ * HTML のアイコンの参照（link rel=icon・apple-touch-icon）を検査する。
+ * 参照先が base で始まること・dist にファイルがあること・容量が上限以内であることを確かめる。
+ * href の値そのものは結果に含めない。
+ * @param {{ path: string, text: string }[]} pages 検査する HTML（dist/index.html・dist/admin/index.html）
+ * @param {(distPath: string) => { exists: boolean, bytes: number }} fileInfo dist からの相対パスでファイルの有無と容量を返す関数
+ * @param {string} [base] 公開パス（既定 DIST_BASE）
+ * @returns {{ file: string, rule: string, description: string, line: number }[]}
+ */
+export function checkIconLinks(pages, fileInfo, base = DIST_BASE) {
+  if (pages.length === 0) throw new RangeError('検査する HTML がありません');
+  if (base === '') throw new RangeError('base が空です');
+  const findings = [];
+  const sizes = new Map();
+  for (const { path, text } of pages) {
+    let hasIcon = false;
+    let hasAppleTouchIcon = false;
+    for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
+      const attributes = attributesOf(m[0]);
+      const rels = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/);
+      const isIcon = rels.includes('icon');
+      const isAppleTouchIcon = rels.includes('apple-touch-icon');
+      if (!isIcon && !isAppleTouchIcon) continue;
+      hasIcon = hasIcon || isIcon;
+      hasAppleTouchIcon = hasAppleTouchIcon || isAppleTouchIcon;
+      const line = lineOf(text, m.index);
+      const report = (rule, description) => findings.push({ file: path, rule, description, line });
+      const href = attributes.get('href') ?? '';
+      if (href === '') {
+        report('icon_href_missing', 'アイコンの参照先（href）がありません');
+        continue;
+      }
+      const distPath = distPathOf(href, base);
+      if (distPath === null) {
+        report('icon_href_without_base', 'アイコンの参照先が公開パス（base）で始まっていません');
+        continue;
+      }
+      const info = distPath === '' ? { exists: false, bytes: 0 } : fileInfo(distPath);
+      if (!info.exists) {
+        report('icon_file_missing', 'アイコンのファイルが dist にありません');
+        continue;
+      }
+      sizes.set(distPath, info.bytes);
+      if (info.bytes > ICON_MAX_BYTES) report('icon_too_large', 'アイコン1枚の容量が上限（50KB）を超えています');
+    }
+    if (!hasIcon) findings.push({ file: path, rule: 'icon_link_missing', description: 'タブ用アイコン（link rel=icon）の参照がありません', line: 0 });
+    if (!hasAppleTouchIcon) {
+      findings.push({ file: path, rule: 'apple_touch_icon_missing', description: 'ホーム画面用アイコン（link rel=apple-touch-icon）の参照がありません', line: 0 });
+    }
+  }
+  const total = [...sizes.values()].reduce((sum, bytes) => sum + bytes, 0);
+  if (total > ICON_TOTAL_MAX_BYTES) {
+    findings.push({ file: ICONS_TOTAL_LABEL, rule: 'icons_total_too_large', description: 'アイコン全体の容量が上限（200KB）を超えています', line: 0 });
   }
   return findings;
 }
