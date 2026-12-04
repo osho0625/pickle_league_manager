@@ -9,6 +9,7 @@ import type { WorkspaceModel } from '@/application/admin/admin-workspace-model';
 import { EventAdminService } from '@/application/admin/event-admin-service';
 import type { ImportPreview } from '@/application/admin/match-table-import-service';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
+import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import type { FailureReason, SyncModel } from '@/application/viewer/viewer-sync-service';
 import type { EventSummary } from '@/domain/event/event-summary';
@@ -26,14 +27,14 @@ import type { AdminRoute } from '@/presentation/admin/routing';
 import { createAdminUiState, type AdminUiState } from '@/presentation/admin/ui-state';
 import { renderApp, renderConfigError, type RenderDeps } from '@/presentation/viewer/render-app';
 import { createLogger } from '@/shared/logger';
-import { buildMatchTable, buildSnapshot, EVENT_ID, name } from '../support/domain-builders';
+import { buildMatchTable, buildRoster, buildSnapshot, EVENT_ID, name, SAMPLE_ROSTER_NAMES } from '../support/domain-builders';
 import { createServiceKit, disposeServiceKits } from '../support/admin-service-kit';
 
 /**
  * 全画面の白テーマと「今ここ」の不在を、実ブラウザで確かめる（D-066。DB 接続なし）。
- * CSS（base・viewer・admin）は実際のファイルを読み込む。閲覧（V-HOME・V-ALL・V-PICK・V-STATE）と
+ * CSS（base・viewer・admin）は実際のファイルを読み込む。閲覧（V-HOME・V-ROUND・V-PICK・V-STATE）と
  * 運営（A-LOGIN〜A-EVENTS・ダイアログ DLG-1〜8・トースト）を描き、文字（隠した文字を含む）と全要素の属性に「今ここ」が無いこと、
- * 暗い配色が残っていないことを走査する。
+ * 暗い配色が残っていないことを走査する。閲覧の V-ROUND・ラウンドカードは、基準・別のラウンド（固定表示）・端のラウンドも描いて走査する。
  */
 
 const PHRASE = '今ここ';
@@ -146,7 +147,7 @@ function viewerDeps(overrides: Partial<RenderDeps> & { selected?: string | null 
   if (overrides.selected !== undefined && overrides.selected !== null) {
     selection.select(name(overrides.selected));
   }
-  return { query, selection, route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, ...overrides };
+  return { query, selection, route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, ...overrides };
 }
 
 describe('閲覧ページの全画面', () => {
@@ -163,15 +164,57 @@ describe('閲覧ページの全画面', () => {
     expectWhiteThemeWithoutPhrase();
   });
 
-  it('viewerAll_currentRoundRow_hasNoPhraseAndIsWhite', () => {
+  it('viewerRound_currentRound_hasNoPhraseAndIsWhite', () => {
     const root = mount();
-    renderApp(root, modelOf(), viewerDeps({ route: 'all', selected: '山田' }));
+    renderApp(root, modelOf(), viewerDeps({ route: 'round', selected: '山田' }));
     expect(root.querySelector('[data-current="true"]')).not.toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 
-  it('viewerAll_notStarted_hasNoPhraseAndIsWhite', () => {
-    renderApp(mount(), modelOf({ snapshot: buildSnapshot({ currentRound: 0 }) }), viewerDeps({ route: 'all' }));
+  it('viewerRound_notStarted_hasNoPhraseAndIsWhite', () => {
+    const root = mount();
+    renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 0 }) }), viewerDeps({ route: 'round' }));
+    expect(root.querySelector('.round-view')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('viewerRound_pinnedToAnotherRound_showsBackButtonAndHasNoPhraseAndIsWhite', () => {
+    const root = mount();
+    renderApp(root, modelOf(), viewerDeps({ route: 'round', pinned: { home: null, round: 1 } }));
+    expect(root.querySelector('.round-view[data-round="1"]')).not.toBeNull();
+    expect(root.querySelector('.round-view[data-current="true"]')).toBeNull();
+    expect(root.querySelector('#round-nav-back')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('viewerRound_lastRound_disablesNextButtonAndHasNoPhraseAndIsWhite', () => {
+    const root = mount();
+    renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 3 }) }), viewerDeps({ route: 'round' }));
+    expect(root.querySelector('#round-nav-next')?.getAttribute('aria-disabled')).toBe('true');
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('viewerHomeRoundCard_baseRound_hasNoPhraseAndIsWhite', () => {
+    const root = mount();
+    renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 1 }) }), viewerDeps({ selected: '山田' }));
+    expect(root.querySelector('.round-card')).not.toBeNull();
+    expect(root.querySelector('#round-nav-back')).toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('viewerHomeRoundCard_restRound_showsRestBadgeAndBackButtonAndHasNoPhraseAndIsWhite', () => {
+    const root = mount();
+    renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 1 }) }), viewerDeps({ selected: '中村', pinned: { home: 2, round: null } }));
+    expect(root.querySelector('.round-card')?.textContent).toContain('休憩');
+    expect(root.querySelector('#round-nav-back')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('viewerHomeRoundCard_absentRound_showsAbsentBadgeAndHasNoPhraseAndIsWhite', () => {
+    const root = mount();
+    const snapshot = buildSnapshot({ currentRound: 1, roster: buildRoster(SAMPLE_ROSTER_NAMES, [['中村', 2]]) });
+    renderApp(root, modelOf({ snapshot }), viewerDeps({ selected: '中村', pinned: { home: 2, round: null } }));
+    expect(root.querySelector('.round-card')?.textContent).toContain('欠席');
     expectWhiteThemeWithoutPhrase();
   });
 
