@@ -20,6 +20,8 @@ export interface AdminOperationErrorDetail {
   readonly issues?: readonly ValidationIssue[];
   /** 失敗の元になったゲートウェイのコード（ログ・画面の出し分け用）。 */
   readonly code?: GatewayErrorCode;
+  /** 名前変更の拒否（`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`）のとき、該当する名前とラウンド。 */
+  readonly conflict?: { readonly name: string; readonly rounds: readonly number[] };
   /** `Locked` のとき、解除までの秒数。 */
   readonly retryAfterSeconds?: number;
   /** `PinRejected` のとき、ロックまでの残り回数。 */
@@ -64,6 +66,7 @@ export class AdminOperationError extends Error {
   readonly kind: AdminOperationErrorKind;
   readonly issues?: readonly ValidationIssue[];
   readonly code?: GatewayErrorCode;
+  readonly conflict?: { readonly name: string; readonly rounds: readonly number[] };
   readonly retryAfterSeconds?: number;
   readonly remainingAttempts?: number;
   readonly serviceSuspected: boolean;
@@ -78,6 +81,9 @@ export class AdminOperationError extends Error {
     }
     if (detail.code !== undefined) {
       this.code = detail.code;
+    }
+    if (detail.conflict !== undefined) {
+      this.conflict = detail.conflict;
     }
     if (detail.retryAfterSeconds !== undefined) {
       this.retryAfterSeconds = detail.retryAfterSeconds;

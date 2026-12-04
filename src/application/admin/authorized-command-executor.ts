@@ -18,6 +18,9 @@ const KIND_OF_CODE: Readonly<Record<GatewayErrorCode, AdminOperationErrorKind>> 
   NOT_REST_PLAYER: 'Conflict',
   COURT_IN_USE: 'Conflict',
   ROUND_OUT_OF_RANGE: 'Conflict',
+  NAME_ALREADY_IN_ROUND: 'Conflict',
+  NAME_ABSENT_IN_ROUND: 'Conflict',
+  ROSTER_FULL: 'Conflict',
   COMMUNICATION: 'Communication',
   TIMEOUT: 'Communication',
   SERVICE_UNAVAILABLE: 'ServiceUnavailable',
@@ -82,6 +85,7 @@ export class AuthorizedCommandExecutor {
       code: failure.code,
       serviceSuspected: isTransportFailure(failure.code) && this.transportFailures >= SERVICE_SUSPECTED_AFTER_FAILURES,
       ...(failure.issues === undefined ? {} : { issues: failure.issues }),
+      ...(failure.conflict === undefined ? {} : { conflict: failure.conflict }),
       ...(failure.remainingAttempts === undefined ? {} : { remainingAttempts: failure.remainingAttempts }),
       ...(kind === 'Locked' ? { retryAfterSeconds: failure.retryAfterSeconds ?? DEFAULT_LOCK_SECONDS } : {}),
     });

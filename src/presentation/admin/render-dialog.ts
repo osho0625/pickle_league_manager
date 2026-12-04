@@ -1,7 +1,7 @@
 import { formatClock } from '@/shared/format-clock';
 import { h } from '@/presentation/admin/dom';
 
-/** ダイアログ（DLG-1〜DLG-8）の種別と、表示に必要な値。 */
+/** ダイアログ（DLG-1〜DLG-9）の種別と、表示に必要な値。 */
 export type DialogProps =
   | {
       readonly kind: 'DLG-1';
@@ -23,7 +23,19 @@ export type DialogProps =
     }
   | { readonly kind: 'DLG-6'; readonly slotLabel: string; readonly candidates: readonly string[]; readonly selected: string | null; readonly busy: boolean }
   | { readonly kind: 'DLG-7'; readonly draft: string; readonly error: string | null; readonly busy: boolean }
-  | { readonly kind: 'DLG-8' };
+  | { readonly kind: 'DLG-8' }
+  | {
+      readonly kind: 'DLG-9';
+      readonly slotLabel: string;
+      readonly originalName: string;
+      readonly newName: string;
+      readonly originRound: number;
+      /** 起点のラウンド以降の旧名の枠の数（起点を含む）。 */
+      readonly fromRoundCount: number;
+      /** すべてのラウンドの旧名の枠の数（起点を含む）。 */
+      readonly allCount: number;
+      readonly busy: boolean;
+    };
 
 /** ダイアログの ID（フォーカスの復元・テストで使う）。 */
 export const DIALOG_ID = 'admin-dialog';
@@ -45,6 +57,8 @@ interface ButtonSpec {
   readonly type?: 'button' | 'submit';
   /** ボタンの補足説明の要素 ID（`aria-describedby`）。 */
   readonly describedBy?: string;
+  /** DLG-9 の変更範囲（`data-scope`）。 */
+  readonly scope?: 'SLOT' | 'FROM_ROUND' | 'ALL';
 }
 
 /** DLG-4 の「消してOPENにする」の補足説明の ID。 */
@@ -60,6 +74,7 @@ function button(spec: ButtonSpec): HTMLButtonElement {
       'data-action': spec.action,
       ...(spec.autofocus === true ? { autofocus: '' } : {}),
       ...(spec.describedBy === undefined ? {} : { 'aria-describedby': spec.describedBy }),
+      ...(spec.scope === undefined ? {} : { 'data-scope': spec.scope }),
     },
   }) as HTMLButtonElement;
   element.disabled = spec.disabled ?? false;
@@ -186,8 +201,34 @@ function unsavedDialog(): HTMLDialogElement {
   );
 }
 
+/** DLG-9 の選択肢（範囲）1つ分: ボタンと、その下の補足1行。補足はボタンの `aria-describedby` で結ぶ。 */
+function scopeChoice(scope: 'SLOT' | 'FROM_ROUND' | 'ALL', text: string, note: string, busy: boolean): HTMLElement {
+  const noteId = `dlg9-note-${scope.toLowerCase()}`;
+  return h('div', {}, [
+    button({ text, action: 'rename-scope', scope, disabled: busy, describedBy: noteId }),
+    h('p', { class: 'sub small', text: note, attrs: { id: noteId } }),
+  ]);
+}
+
+function renameScopeDialog(props: Extract<DialogProps, { kind: 'DLG-9' }>): HTMLDialogElement {
+  const old = props.originalName;
+  return frame(
+    'どこまで変更しますか',
+    [
+      h('p', { class: 'selected-name', text: `${old} → ${props.newName}` }),
+      h('p', { class: 'sub small', text: `${props.slotLabel}。同じ名前の枠がほかにもあります` }),
+      h('div', { class: 'choice-list' }, [
+        scopeChoice('SLOT', 'この枠だけ', `ほかの${old}の枠・名簿・欠席の記録は変わりません`, props.busy),
+        scopeChoice('FROM_ROUND', `このラウンド以降の${old}（${props.fromRoundCount}件）`, `${old}はR${props.originRound}から欠席になります`, props.busy),
+        scopeChoice('ALL', `すべてのラウンドの${old}（${props.allCount}件）`, `${old}は名簿から外れます`, props.busy),
+      ]),
+    ],
+    [cancel('キャンセル', true)],
+  );
+}
+
 /**
- * 確認・入力ダイアログ（DLG-1〜DLG-8）を種別ごとに描く（gui-design.md 2.14）。
+ * 確認・入力ダイアログ（DLG-1〜DLG-9）を種別ごとに描く（gui-design.md 2.14）。
  * 標準の `<dialog>` を返す。呼び出し側が `showModal()` で開く（フォーカスはダイアログ内に閉じ込められ、Escape は `cancel` イベントになる）。
  * 危険操作（DLG-1・DLG-8）はキャンセル側を既定フォーカスにする。確定は `dialog-confirm`、取り消しは `dialog-cancel` の `data-action`。
  * @param props 種別と表示に必要な値
@@ -211,5 +252,7 @@ export function renderDialog(props: DialogProps): HTMLDialogElement {
       return createEventDialog(props);
     case 'DLG-8':
       return unsavedDialog();
+    case 'DLG-9':
+      return renameScopeDialog(props);
   }
 }

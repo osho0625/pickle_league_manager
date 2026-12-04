@@ -21,6 +21,7 @@ import {
   undoLast,
 } from '@/presentation/admin/handler-actions';
 import { commitImport, downloadTemplate, startCommitImport } from '@/presentation/admin/handler-forms';
+import { chooseRenameScope } from '@/presentation/admin/handler-rename';
 import { closeDialog, type ActionContext } from '@/presentation/admin/handler-support';
 
 /**
@@ -60,6 +61,8 @@ export async function confirmDialog(ctx: ActionContext): Promise<void> {
       }
       return;
     case 'DLG-4':
+    case 'DLG-9':
+      // 選択肢（名前の操作・変更の範囲）はそれぞれの data-action で確定するため、確定ボタン（Enter）では何もしない。
       return;
   }
 }
@@ -99,6 +102,9 @@ function dispatchSessionAndEditAction(ctx: ActionContext, element: HTMLElement, 
       return true;
     case 'slot-open':
       void openSlot(ctx);
+      return true;
+    case 'rename-scope':
+      void chooseRenameScope(ctx, element);
       return true;
     case 'pick-candidate':
       pickCandidate(ctx, name);

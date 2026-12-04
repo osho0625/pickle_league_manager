@@ -8,11 +8,20 @@ import {
 } from '@/domain/errors/domain-errors';
 import { Slot } from '@/domain/match-table/slot';
 import type { Match } from '@/domain/match-table/match';
-import type { SlotRef } from '@/domain/match-table/slot-ref';
+import { SlotPosition } from '@/domain/match-table/slot-position';
+import { SlotRef } from '@/domain/match-table/slot-ref';
 import type { EventId } from '@/domain/names/event-id';
 import type { PlayerName } from '@/domain/names/player-name';
 import type { CourtId } from '@/domain/schedule/court-id';
 import { RoundNumber } from '@/domain/schedule/round-number';
+
+/** 枠を走査する位置の順（ペア1の1人目→2人目→ペア2の1人目→2人目）。 */
+const POSITIONS: readonly SlotPosition[] = [
+  SlotPosition.PAIR1_FIRST,
+  SlotPosition.PAIR1_SECOND,
+  SlotPosition.PAIR2_FIRST,
+  SlotPosition.PAIR2_SECOND,
+];
 
 /** ラウンド昇順・コート昇順の比較。 */
 function compareMatches(a: Match, b: Match): number {
@@ -106,6 +115,15 @@ export class MatchTable {
   /** 試合表のいずれかの枠に名前があるか。 */
   appears(name: PlayerName): boolean {
     return this.matches.some((match) => match.includes(name));
+  }
+
+  /** 名前が入っている枠をすべて返す（ラウンド・コート・位置の昇順）。無ければ空配列。 */
+  slotRefsOf(name: PlayerName): SlotRef[] {
+    return this.matches.flatMap((match) =>
+      POSITIONS.filter((position) => match.slotAt(position).name()?.equals(name) === true).map((position) =>
+        SlotRef.of(match.round, match.court, position),
+      ),
+    );
   }
 
   /**

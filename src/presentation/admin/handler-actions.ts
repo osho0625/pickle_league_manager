@@ -1,5 +1,4 @@
 import { fromDomainError } from '@/application/admin/admin-operation-error';
-import type { EditWarning } from '@/application/admin/match-table-edit-service';
 import { EventId } from '@/domain/names/event-id';
 import { PlayerName } from '@/domain/names/player-name';
 import { RoundNumber } from '@/domain/schedule/round-number';
@@ -18,19 +17,14 @@ import {
   type ActionContext,
 } from '@/presentation/admin/handler-support';
 import { focusKeyOf } from '@/presentation/admin/focus-memory';
+import { ABSENT_TEXT } from '@/presentation/admin/handler-rename';
 import { messageOfIssue, messageOfOperationError } from '@/presentation/admin/messages';
 import { DIALOG_ERROR_ID, DIALOG_INPUT_ID, DIALOG_WARNING_ID } from '@/presentation/admin/render-dialog';
 
 const logger = createLogger('presentation/admin-actions');
-const NOT_IN_ROSTER_TEXT = '名簿にない名前です';
-const ABSENT_TEXT = 'この人は欠席として記録されています';
-const DUPLICATE_TEXT = '同じラウンドに同じ名前があります';
+/** DLG-5 の警告: 名簿に無い名前は、保存すると名簿に加わる（名簿が空のときは照合しないため出さない）。 */
+const NOT_IN_ROSTER_TEXT = '名簿にない名前です。保存すると名簿に加わります';
 const UNDO_SKIPPED_TEXT = '元に戻しました。一部の枠は他の操作で変わっていたため戻しませんでした';
-const EDIT_WARNING_TEXT: Readonly<Record<EditWarning, string>> = {
-  NOT_IN_ROSTER: NOT_IN_ROSTER_TEXT,
-  ABSENT_PLAYER: ABSENT_TEXT,
-  DUPLICATE_IN_ROUND: DUPLICATE_TEXT,
-};
 const UNDO_LABEL_IMPORT = '試合表の取込';
 
 /** ログイン操作（Enter または「ログイン」）。結果は認証状態の変化で画面に反映される。 */
@@ -167,25 +161,8 @@ export async function openSlot(ctx: ActionContext): Promise<void> {
   }
 }
 
-/** DLG-5（名前変更）の保存。 */
-export async function renameSlot(ctx: ActionContext): Promise<void> {
-  const { dialog, dialogContext } = ctx.ui;
-  const snapshot = requireSnapshot(ctx);
-  if (dialog?.kind !== 'DLG-5' || dialogContext?.kind !== 'slot' || snapshot === null) {
-    return;
-  }
-  const { ref } = dialogContext;
-  const result = await withBusy(ctx, ref, () => ctx.services.editService.renameSlot(snapshot, ref, dialog.draft));
-  if (!result.ok) {
-    settleInputDialog(ctx, result.error, '名前');
-    return;
-  }
-  closeDialog(ctx);
-  const [warning] = result.value.warnings;
-  if (warning !== undefined) {
-    ctx.notify({ text: EDIT_WARNING_TEXT[warning], kind: 'info' });
-  }
-}
+/** DLG-5（名前変更）の保存。範囲の選択（DLG-9）を含む実体は handler-rename.ts。従来の import 経路を保つため再エクスポートする。 */
+export { saveRename as renameSlot } from '@/presentation/admin/handler-rename';
 
 /** DLG-6（休憩者の割当）の確定。 */
 export async function assignRestPlayer(ctx: ActionContext): Promise<void> {

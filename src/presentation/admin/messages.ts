@@ -14,6 +14,37 @@ export interface OperationErrorMessage {
 
 const DEFAULT_LOCK_SECONDS = 60;
 
+/** 競合（`Conflict`）の汎用文言。専用文言を選べないとき（コードなし・付加情報なし）に使う。 */
+const GENERIC_CONFLICT_MESSAGE = '他の運営者の変更により操作できませんでした。最新の内容を表示しています';
+
+/** 名前変更の拒否で、先頭のラウンドのほかにもあるときの追記（例:「（ほか2ラウンド）」）。 */
+function moreRoundsText(rounds: readonly number[]): string {
+  return rounds.length > 1 ? `（ほか${rounds.length - 1}ラウンド）` : '';
+}
+
+/**
+ * 競合の文言。名前変更の拒否（重複・欠席・名簿が上限）は専用の文言にし、それ以外と、付加情報が無い・形が不正な場合は汎用文言にする。
+ * 内部コード・スタック・SQL のエラー文は含めない（system-requirements.md 6.4）。
+ */
+function conflictMessageOf(error: AdminOperationError): string {
+  const conflict = error.conflict;
+  const first = conflict?.rounds[0];
+  switch (error.code) {
+    case 'NAME_ALREADY_IN_ROUND':
+      return conflict === undefined || first === undefined
+        ? GENERIC_CONFLICT_MESSAGE
+        : `R${first} にはすでに${conflict.name}さんがいます${moreRoundsText(conflict.rounds)}`;
+    case 'NAME_ABSENT_IN_ROUND':
+      return conflict === undefined || first === undefined
+        ? GENERIC_CONFLICT_MESSAGE
+        : `${conflict.name}さんはR${first}で欠席として記録されています${moreRoundsText(conflict.rounds)}`;
+    case 'ROSTER_FULL':
+      return `名簿がいっぱい（${Roster.MAX_MEMBERS}名）のため、新しい名前に変更できません。試合表・名簿は変わっていません`;
+    default:
+      return GENERIC_CONFLICT_MESSAGE;
+  }
+}
+
 /**
  * `AdminOperationError` を利用者向けの日本語メッセージと次の行動にする（function-spec-admin-page.md 4）。
  * 内部コード・スタックは文言に含めない（system-requirements.md 6.4）。
@@ -34,7 +65,7 @@ export function messageOfOperationError(error: AdminOperationError): OperationEr
     case 'Validation':
       return { message: '入力内容を確認してください', action: 'none' };
     case 'Conflict':
-      return { message: '他の運営者の変更により操作できませんでした。最新の内容を表示しています', action: 'reload' };
+      return { message: conflictMessageOf(error), action: 'reload' };
     case 'Communication':
       return {
         message: error.serviceSuspected

@@ -12,6 +12,9 @@ const KNOWN_CODES: Readonly<Record<GatewayErrorCode, true>> = {
   NOT_REST_PLAYER: true,
   COURT_IN_USE: true,
   ROUND_OUT_OF_RANGE: true,
+  NAME_ALREADY_IN_ROUND: true,
+  NAME_ABSENT_IN_ROUND: true,
+  ROSTER_FULL: true,
   COMMUNICATION: true,
   TIMEOUT: true,
   SERVICE_UNAVAILABLE: true,
@@ -73,6 +76,20 @@ function readIssues(value: unknown): ValidationIssue[] | undefined {
   return issues;
 }
 
+/** 名前変更の拒否（重複・欠席）の付加情報（`name` の文字列と `rounds` の整数の配列）。形が違えば undefined。 */
+function readConflict(code: GatewayErrorCode, envelope: RpcEnvelope): { name: string; rounds: number[] } | undefined {
+  const name = envelope['name'];
+  const rounds = envelope['rounds'];
+  const isNameConflict = code === 'NAME_ALREADY_IN_ROUND' || code === 'NAME_ABSENT_IN_ROUND';
+  if (!isNameConflict || typeof name !== 'string' || !Array.isArray(rounds)) {
+    return undefined;
+  }
+  const values = rounds as unknown[];
+  return values.every((round): round is number => typeof round === 'number' && Number.isInteger(round))
+    ? { name, rounds: [...values] as number[] }
+    : undefined;
+}
+
 /** 失敗エンベロープを `GatewayResult` の失敗にする。 */
 function toFailure(envelope: RpcEnvelope): GatewayResult<never> {
   if (!isKnownCode(envelope['code'])) {
@@ -81,12 +98,14 @@ function toFailure(envelope: RpcEnvelope): GatewayResult<never> {
   const remaining = envelope['remaining_attempts'];
   const retryAfter = envelope['retry_after_seconds'];
   const issues = readIssues(envelope['issues']);
+  const conflict = readConflict(envelope['code'], envelope);
   return {
     ok: false,
     code: envelope['code'],
     ...(typeof remaining === 'number' && Number.isInteger(remaining) ? { remainingAttempts: remaining } : {}),
     ...(typeof retryAfter === 'number' && Number.isInteger(retryAfter) ? { retryAfterSeconds: retryAfter } : {}),
     ...(issues === undefined ? {} : { issues }),
+    ...(conflict === undefined ? {} : { conflict }),
   };
 }
 
