@@ -1,6 +1,7 @@
 import '@/presentation/styles/base.css';
 import '@/presentation/styles/viewer.css';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
+import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import { ViewerSyncService } from '@/application/viewer/viewer-sync-service';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
@@ -47,15 +48,7 @@ function main(): void {
     const syncService = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger);
     const selection = new ParticipantSelection(new LocalStorageNameStore(resolveStorage(), logger));
     const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
-    const ui: ViewerUiState = {
-      pickerOpen: false,
-      saveFailed: false,
-      loadingSlow: false,
-      userScrolled: false,
-      firstRender: true,
-      lastCurrentRound: null,
-      allScroll: { top: 0, left: 0 },
-    };
+    const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS };
     const rerender = (): void =>
       renderApp(root, syncService.model(), {
         query,
@@ -64,6 +57,7 @@ function main(): void {
         pickerOpen: ui.pickerOpen,
         saveFailed: ui.saveFailed,
         loadingSlow: ui.loadingSlow,
+        pinned: ui.pinned,
       });
     bindHandlers({ root, syncService, selection, query, rerender, ui });
     syncService.start();

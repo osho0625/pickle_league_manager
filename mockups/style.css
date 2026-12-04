@@ -45,25 +45,24 @@ a{color:var(--accent)}
 .note{background:var(--info-surface);border:2px solid var(--info);border-radius:12px;padding:12px;color:var(--text)}
 .skel{height:20px;background:var(--skeleton);border-radius:6px;margin:8px 0}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace}
-/* V-ALL（全コート一覧）: 行=ラウンド・列=コート・右端=休憩者の表。ページは縦に動かさず、表の領域だけが縦横にスクロールする。 */
-.app[data-view='all']{height:calc(100vh - 72px - env(safe-area-inset-bottom));height:calc(100dvh - 72px - env(safe-area-inset-bottom));display:flex;flex-direction:column}
-.app[data-view='all'] .hdr,.app[data-view='all'] .tabs{flex:none}
-.app[data-view='all'] .main,.all-view{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
-.all-region{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:72px}
-.all-table{border-collapse:separate;border-spacing:0;overflow-wrap:normal}
-.all-table th,.all-table td{padding:8px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-.all-table th{white-space:nowrap}
-.all-table thead th{position:sticky;top:0;z-index:2;border-top:1px solid var(--line);background:var(--surface)}
-.all-table .round-head{position:sticky;left:0;z-index:1;padding-left:24px;border-left:1px solid var(--line);background:var(--surface)}
-.all-table .corner{left:0;z-index:3}
-.round-no,.round-time{display:block}
-.round-time{color:var(--sub);font-size:16px;font-weight:400}
-.court-col,.court-cell{min-width:11em}
-.rest-col,.rest-cell{min-width:9em}
-.pair{display:inline-block;white-space:nowrap}
-.court-cell .vs{display:inline-block;margin:0 .25em}
+/* V-ROUND（現在ラウンド）: 1ラウンド分を縦に並べる。現在ラウンドを表示中は背景色・左の太い実線・見出しの記号で示す。src/presentation/styles/viewer.css と同じ内容（コピー）。 */
+.round-view{margin-bottom:20px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--surface)}
+.round-view[data-current='true']{background:var(--accent-surface);box-shadow:inset 4px 0 0 var(--accent)}
+.round-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0 0 8px;font-size:1.5rem}
+.now-mark{color:var(--accent);font-weight:700}
+.round-heading .round-time{color:var(--sub);font-size:1.125rem;font-weight:400}
+.round-courts{margin:12px 0;padding:0;list-style:none}
+.round-court{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.round-court:first-child{border-top:0}
+.round-pairs{min-width:0;flex:1 1 auto}
+.pair{display:inline-block}
+.round-pairs .pair{display:inline-block;max-width:100%;white-space:normal}
+.round-rest{margin:8px 0 0}
 .rest-names>span{color:var(--info);white-space:nowrap}
-.all-table tr[data-current='true']>td,.all-table tr[data-current='true']>th{background:var(--accent-surface)}
-.all-table tr[data-current='true']>.round-head{box-shadow:inset 4px 0 0 var(--accent)}
-.now-mark{position:absolute;left:8px;color:var(--accent);font-weight:700}
-.floating{position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:4;width:auto;padding:0 16px}
+/* ラウンド切替部品: ← 位置 →。端のボタンは disabled 属性ではなく aria-disabled で無効を示す。 */
+.round-nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:8px 0}
+.round-nav .btn{min-width:64px;min-height:48px;margin:0;padding:0 8px}
+.round-nav-button[aria-disabled='true']{opacity:.4;cursor:not-allowed}
+.round-nav-position{min-width:4.5em;font-weight:700;text-align:center}
+.round-nav-back{margin-top:0}
+.round-card .round-nav-block{margin-top:8px}

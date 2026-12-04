@@ -1,11 +1,13 @@
 import type { ParticipantSelection } from '@/application/viewer/participant-selection';
+import type { PinnedRounds } from '@/application/viewer/round-navigation';
 import type { CurrentRoundView, HeaderInfo, ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import type { SyncModel, SyncStatus } from '@/application/viewer/viewer-sync-service';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
+import type { PlayerName } from '@/domain/names/player-name';
 import { h } from '@/presentation/viewer/dom';
-import { renderAll } from '@/presentation/viewer/render-all';
 import { renderHome } from '@/presentation/viewer/render-home';
 import { renderPickerSheet } from '@/presentation/viewer/render-picker';
+import { renderRound } from '@/presentation/viewer/render-round';
 import { renderStateScreen } from '@/presentation/viewer/render-state';
 import type { ViewerRoute } from '@/presentation/viewer/routing';
 import { footerTexts, VIEWER_MESSAGES as M } from '@/presentation/viewer/view-text';
@@ -22,6 +24,8 @@ export interface RenderDeps {
   readonly saveFailed: boolean;
   /** 読み込みが2秒以上かかっているか。 */
   readonly loadingSlow: boolean;
+  /** 画面ごとの固定表示（前後のラウンドを見ているとき）。固定なしは `NO_PINNED_ROUNDS`。 */
+  readonly pinned: PinnedRounds;
 }
 
 const logger = createLogger('presentation/viewer-render-app');
@@ -56,7 +60,7 @@ function tabs(route: ViewerRoute): HTMLElement {
     h('a', { class: 'tab', text, attrs: { role: 'tab', href, 'aria-selected': String(route === target) } });
   return h('nav', { class: 'tabs', attrs: { role: 'tablist', 'aria-label': '表示の切り替え' } }, [
     tab('home', M.tabHome, '#/'),
-    tab('all', M.tabAll, '#/all'),
+    tab('round', M.tabRound, '#/round'),
   ]);
 }
 
@@ -77,12 +81,20 @@ function loadingScreen(slow: boolean): HTMLElement {
 /** 取得済みのスナップショットから、ヘッダー・バナー・タブ・本文・フッターを組み立てる。 */
 function contentScreen(snapshot: EventSnapshot, model: SyncModel, deps: RenderDeps): HTMLElement[] {
   const selected = deps.selection.current();
-  const isHome = deps.route === 'home';
-  const view = isHome ? deps.query.buildHome(snapshot, selected) : deps.query.buildAll(snapshot);
-  const body = 'selection' in view ? renderHome(view, { saveFailed: deps.saveFailed }) : renderAll(view, selected);
+  const { info, body } = bodyOf(snapshot, selected, deps);
   const banner = model.status === 'Stale' ? [renderStaleBanner(model.lastFetchedAt)] : [];
   const main = h('main', { class: 'viewer-main', attrs: { id: 'viewer-main', role: 'tabpanel' } }, [...banner, body]);
-  return [headerElement(view, model.status), tabs(deps.route), main, footerElement(model, view.matchTableUpdatedAt)];
+  return [headerElement(info, model.status), tabs(deps.route), main, footerElement(model, info.matchTableUpdatedAt)];
+}
+
+/** 画面（自分の試合・現在ラウンド）ごとに、表示用データと本文を作る。固定表示は画面ごとのものを使う。 */
+function bodyOf(snapshot: EventSnapshot, selected: PlayerName | null, deps: RenderDeps): { info: HeaderInfo; body: HTMLElement } {
+  if (deps.route === 'home') {
+    const view = deps.query.buildHome(snapshot, selected, deps.pinned.home);
+    return { info: view, body: renderHome(view, { saveFailed: deps.saveFailed }) };
+  }
+  const view = deps.query.buildRound(snapshot, deps.pinned.round);
+  return { info: view, body: renderRound(view, selected) };
 }
 
 /** 同期状態に応じた画面の部品を作る。 */
@@ -94,15 +106,6 @@ function buildScreen(model: SyncModel, deps: RenderDeps): HTMLElement[] {
     return [loadingScreen(deps.loadingSlow)];
   }
   return contentScreen(model.snapshot, model, deps);
-}
-
-/** 通常の画面なら画面の種類（ルート）を root.dataset.view に記録し、ローディング・失敗画面では解除する（V-ALL だけの高さの指定に使う）。 */
-function markScreenKind(root: HTMLElement, model: SyncModel, route: ViewerRoute): void {
-  if (model.status === 'Failed' || model.status === 'Loading' || model.snapshot === null) {
-    delete root.dataset['view'];
-    return;
-  }
-  root.dataset['view'] = route;
 }
 
 /** 描画前に開いていたシートと、フォーカスしていた要素の ID を覚えておく。 */
@@ -131,7 +134,6 @@ export function renderApp(root: HTMLElement, model: SyncModel, deps: RenderDeps)
   const scrollY = window.scrollY;
   try {
     root.replaceChildren(...buildScreen(model, deps));
-    markScreenKind(root, model, deps.route);
     if (deps.pickerOpen && model.snapshot !== null && model.status !== 'Failed') {
       const dialog = renderPickerSheet(deps.query.buildPicker(model.snapshot, deps.selection.current()));
       root.append(dialog);
@@ -140,7 +142,6 @@ export function renderApp(root: HTMLElement, model: SyncModel, deps: RenderDeps)
   } catch (cause) {
     logger.error('画面の描画に失敗しました', cause);
     root.replaceChildren(renderStateScreen('FetchFailed'));
-    delete root.dataset['view'];
     return;
   }
   restoreFocus(root, previous, deps.pickerOpen);

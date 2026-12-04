@@ -64,6 +64,24 @@ export class NextMatchFinder {
     return { status: next === null ? 'Finished' : 'Resting', current, next, upcoming };
   }
 
+  /**
+   * 選んだ名前の、ラウンド1から最終ラウンドまでの予定をラウンド順に返す。
+   * @param snapshot 同一時点で読み取ったイベントと試合表
+   * @param name 予定を調べる参加者の名前
+   * @returns 全ラウンドの予定。名前が試合表に無い・試合表が無いときは空
+   */
+  scheduleOf(snapshot: EventSnapshot, name: PlayerName): ParticipantRound[] {
+    const table = snapshot.matchTable;
+    if (table === null || !table.appears(name)) {
+      return [];
+    }
+    return Array.from({ length: table.roundCount() }, (_, index) => {
+      const round = index + 1;
+      const plays = table.participantsOf(RoundNumber.of(round)).some((participant) => participant.equals(name));
+      return this.participantRound(snapshot, name, round, plays);
+    });
+  }
+
   /** 1ラウンド分の予定（出場なら試合の詳細、欠席の記録があれば欠席、そうでなければ休憩）を組み立てる。 */
   private participantRound(snapshot: EventSnapshot, name: PlayerName, round: number, plays: boolean): ParticipantRound {
     const roundNumber = RoundNumber.of(round);

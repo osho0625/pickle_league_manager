@@ -61,15 +61,6 @@ body {
   margin: 0 auto;
 }
 
-/* V-ALL（全コート一覧）では、ページ本体の縦スクロールを出さず、表の領域だけをスクロールさせる。
-   100vh を先に、続けて 100dvh を宣言する（dvh を解釈できないブラウザは先の値を使う）。72px はヘッダー・タブ・フッターの高さの見積もり。 */
-.app[data-view='all'] {
-  height: calc(100vh - 72px - env(safe-area-inset-bottom));
-  height: calc(100dvh - 72px - env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-}
-
 h1,
 h2,
 h3 {

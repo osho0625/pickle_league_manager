@@ -61,7 +61,7 @@ function reviewSection(snapshot: EventSnapshot): HTMLElement {
 
 /**
  * A-EVENTS（イベント一覧・現在イベント・新規作成・閲覧）を描く（gui-design.md 2.13）。
- * イベントが0件のときは新規作成を案内する。過去イベントの閲覧は読み取り専用で、全コート一覧と同形式で表示する。
+ * イベントが0件のときは新規作成を案内する。過去イベントの閲覧は読み取り専用で、全ラウンドの組み合わせを運営ページ内に表示する。
  * @param props イベント一覧・閲覧中のイベント・編集対象
  * @returns 本文の要素。操作は `data-action`（`back`・`new-event`・`make-current`・`review-event`・`close-review`）で受ける
  */
