@@ -39,6 +39,7 @@ Web（静的サイト、SPA）。GitHub Pagesでホストする閲覧用フロ�
 | @supabase/supabase-js | Supabase接続（DB・Realtime） | 最新安定版（v2系） | Supabase公式クライアント。RPC呼び出し・Realtime購読・Realtimeチャンネル管理を標準サポート |
 | SheetJS Community Edition | CSV/xlsx取込（運営ページのみ動的読込） | 0.20.3（CDN配布tarballをvendor/に取り込み） | 依頼プロンプトで指定。npm版(0.18.5)は古く非推奨のため、公式推奨のvendoring方式を採用（tech-investigation/xlsx-import-library.md） |
 | qrcode | QRコード生成（運営ページ） | 1.5.4系 | 依頼プロンプトで指定。MIT、ブラウザAPI(`toDataURL`/`toCanvas`)が要件に合致（tech-investigation/qrcode-library.md） |
+| Playwright（既存の devDependency。`playwright` 1.65.1） | アイコン画像（PNG）の作成（`npm run make:icons`）。HTML と CSS の図形・Windows のフォントを実ブラウザ（Google Chrome）で描いて画像にする | 既存（package.json のとおり） | 外部の画像素材・画像生成サービスを使わず（UR-026・UR-039）、新しいパッケージも足さずに PNG を作れるため（AI判断）。ビルド・CI・公開物には含めない（開発時のみ。変更WF 202612041629） |
 
 ### 2.3 外部サービス
 
@@ -93,6 +94,7 @@ Supabase PostgreSQL。テーブル全体にRLSを有効化し、公開キーで�
 - 運営の試合表取込から表示確認までを5分以内（UR成功基準）。
 - 参加者の操作は3タップ以内で次の試合・休憩を確認できること。
 - 「今ここ」切替の反映は最大30秒以内（通常は数秒）。Realtime＋30秒ポーリング＋画面復帰時再取得の併用で達成する。
+- アイコン画像は1枚50KB以下、全画像の合計200KB以下とする。配信前の検査（`npm run check:dist`）で確かめる（UR-039。変更WF 202612041629 AC-013）。スマホで開くたびに取得される画像のため、初回表示を重くしない。
 
 ### 5.2 可用性
 - Supabase Freeの1週間低活動停止に対しては、運営向けに「交流戦前日に閲覧ページを開いて確認する」ガイドをdev-environment.mdおよび運用手順書（実装WFで作成）に明記する。自動ping等の常時起動対策は採用しない（企画書確定、YAGNI）。
@@ -155,6 +157,8 @@ Viteの環境変数 `VITE_LOG_LEVEL`（ビルド時に設定、既定値 `INFO`�
 - SheetJSはnpmレジストリ版(0.18.5)を使わず、CDN配布のtarball(0.20.3)をvendor/に取り込む（npm installの通常フローから外れるため、dev-environment.mdに手順を明記する）。
 - GitHub Pagesはサーバー側のURL書き換え機能を持たないため、画面遷移はハッシュルーティング（`#/...`）で実装する（AI判断。理由: tech-investigation/github-pages-hosting.mdで指摘された制約への対応。SPAフレームワークの導入はYAGNIのため、軽量な自作ハッシュルーティングとする）。
 - Viteの`base`設定をリポジトリ名に合わせた`/pickle_league_manager/`とする。
+- アイコン画像は、作成者の Windows の PC にあるフォント（Yu Gothic UI。無ければ Meiryo）で「運」の字を描いて作る。作った PNG はリポジトリにコミットし、ビルド（`npm run build`）・CI・公開の手順では作らない（CI のフォントに依存させず、公開手順に新しい工程と依存を増やさないため）。作り直しは Windows のフォントがある PC で `npm run make:icons` を実行する（UR-039。変更WF 202612041629）。
+- アイコンの参照先は `public/icons/` に置き、HTML では `/icons/...` と書く。ビルドで Vite が `base`（`/pickle_league_manager/`）を付ける（`vite.config.ts` は変えない）。タブ用（32px）・ホーム画面用（`apple-touch-icon` 180px）・Android 向け（192px）の PNG を、閲覧用・運営用の各1組、合計6枚置く。SVG は作らない。
 
 ### 8.2 外部依存の制約
 - Supabase Free: 1週間低活動でプロジェクトが一時停止する（UR-028で運用対策化）。
@@ -172,6 +176,7 @@ Viteの環境変数 `VITE_LOG_LEVEL`（ビルド時に設定、既定値 `INFO`�
 | typescript | 型チェック・コンパイル | 最新安定版 |
 | qrcode | QRコード生成 | 1.5.4系 |
 | xlsx（SheetJS CE、CDN tarballをvendor化） | CSV/xlsx解析（運営ページのみ動的読込） | 0.20.3 |
+| playwright（devDependency） | アイコン画像の作成・実ブラウザ試験（開発時のみ。配信物に含まれない。変更WF 202612041629） | 1.65.1（既存） |
 
 ### 9.2 外部サービス（ネットワーク経由）
 

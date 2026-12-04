@@ -1,0 +1,199 @@
+[
+ {
+  "id": "DC-01",
+  "ok": true,
+  "detail": {
+   "links": {
+    "index.html": [
+     {
+      "rel": "icon",
+      "href": "/pickle_league_manager/icons/viewer-32.png"
+     },
+     {
+      "rel": "icon",
+      "href": "/pickle_league_manager/icons/viewer-192.png"
+     },
+     {
+      "rel": "apple-touch-icon",
+      "href": "/pickle_league_manager/icons/viewer-180.png"
+     }
+    ],
+    "admin/index.html": [
+     {
+      "rel": "icon",
+      "href": "/pickle_league_manager/icons/admin-32.png"
+     },
+     {
+      "rel": "icon",
+      "href": "/pickle_league_manager/icons/admin-192.png"
+     },
+     {
+      "rel": "apple-touch-icon",
+      "href": "/pickle_league_manager/icons/admin-180.png"
+     }
+    ]
+   },
+   "exists": [
+    {
+     "href": "/pickle_league_manager/icons/viewer-32.png",
+     "exists": true
+    },
+    {
+     "href": "/pickle_league_manager/icons/viewer-192.png",
+     "exists": true
+    },
+    {
+     "href": "/pickle_league_manager/icons/viewer-180.png",
+     "exists": true
+    },
+    {
+     "href": "/pickle_league_manager/icons/admin-32.png",
+     "exists": true
+    },
+    {
+     "href": "/pickle_league_manager/icons/admin-192.png",
+     "exists": true
+    },
+    {
+     "href": "/pickle_league_manager/icons/admin-180.png",
+     "exists": true
+    }
+   ]
+  }
+ },
+ {
+  "id": "DC-02",
+  "ok": true,
+  "detail": {
+   "status": 0,
+   "stdout": "check:dist 成功: 禁止パターンなし・閲覧ページのバンドル分離OK・アイコンの参照OK（検査ファイル 11件）"
+  }
+ },
+ {
+  "id": "DC-03",
+  "ok": true,
+  "detail": {
+   "brokenCopy": {
+    "status": 1,
+    "stderr": "NG index.html:8 [icon_file_missing] アイコンのファイルが dist にありません\ncheck:dist 失敗: 1件（検査ファイル 11件）。値は表示しません"
+   },
+   "originalAfter": {
+    "status": 0,
+    "stdout": "check:dist 成功: 禁止パターンなし・閲覧ページのバンドル分離OK・アイコンの参照OK（検査ファイル 11件）"
+   }
+  }
+ },
+ {
+  "id": "DC-04",
+  "ok": true,
+  "detail": {
+   "nowKeys": [
+    "_format-clock.js",
+    "index.html"
+   ],
+   "baseKeys": [
+    "_format-clock.js",
+    "index.html"
+   ],
+   "nowImports": [
+    "_format-clock.js"
+   ],
+   "baseImports": [
+    "_format-clock.js"
+   ],
+   "nowFiles": [
+    "assets/main-DDbetytO.js",
+    "assets/format-clock-BfVjSSxf.js"
+   ],
+   "baseFiles": [
+    "assets/main-DLxl8lF9.js",
+    "assets/format-clock-BfVjSSxf.js"
+   ],
+   "strip": "assets/main.js"
+  }
+ },
+ {
+  "id": "DC-05",
+  "ok": true,
+  "detail": {
+   "scriptTexts": [
+    {
+     "p": "scripts/make-icons.mjs",
+     "exists": true,
+     "urls": []
+    },
+    {
+     "p": "scripts/lib/icon-design.mjs",
+     "exists": true,
+     "urls": []
+    }
+   ],
+   "makeIcons": "node scripts/make-icons.mjs",
+   "icons": [
+    {
+     "n": "viewer-32",
+     "bytes": 576
+    },
+    {
+     "n": "viewer-180",
+     "bytes": 3496
+    },
+    {
+     "n": "viewer-192",
+     "bytes": 4008
+    },
+    {
+     "n": "admin-32",
+     "bytes": 803
+    },
+    {
+     "n": "admin-180",
+     "bytes": 3887
+    },
+    {
+     "n": "admin-192",
+     "bytes": 4221
+    }
+   ],
+   "total": 16991
+  }
+ },
+ {
+  "id": "RG-06a",
+  "ok": true,
+  "detail": {
+   "changedFiles": 28,
+   "hitDbOrDataLayers": [],
+   "list": [
+    " M .aide/specs/pickleball-match-viewer/design-gate-check-history.md",
+    " M admin/index.html",
+    " M index.html",
+    " M mockups/style.css",
+    " M mockups/viewer-round.html",
+    " M package.json",
+    " M scripts/check-dist.mjs",
+    " M scripts/lib/dist-check.d.mts",
+    " M scripts/lib/dist-check.mjs",
+    " M src/presentation/styles/viewer.css",
+    " M src/presentation/viewer/render-round.ts",
+    " M src/presentation/viewer/view-text.ts",
+    " M tests/presentation/viewer/render-app.browser.test.ts",
+    " M tests/presentation/viewer/render-round.browser.test.ts",
+    " M tests/presentation/viewer/view-text.test.ts",
+    " M tests/scripts/check-dist.test.ts",
+    " M tests/scripts/dist-check.test.ts",
+    "?? .aide/specs/pickleball-match-viewer/changes/202612041629-icons-round-table/",
+    "?? object-design-shared-logic-domain.md",
+    "?? public/",
+    "?? scripts/lib/icon-design.d.mts",
+    "?? scripts/lib/icon-design.mjs",
+    "?? scripts/make-icons.mjs",
+    "?? tests/scripts/icon-assets.test.ts",
+    "?? tests/scripts/icon-design.test.ts",
+    "?? tests/scripts/make-icons.test.ts",
+    "?? tests/support/png-decoder.test.ts",
+    "?? tests/support/png-decoder.ts"
+   ]
+  }
+ }
+]

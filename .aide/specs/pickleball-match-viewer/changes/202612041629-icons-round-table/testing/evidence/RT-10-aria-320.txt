@@ -1,0 +1,32 @@
+- table "コートごとの組み合わせ":
+  - caption: コートごとの組み合わせ
+  - rowgroup:
+    - row "コート ペア1の1人目 ペア1の2人目 vs ペア2の1人目 ペア2の2人目":
+      - columnheader "コート"
+      - columnheader "ペア1の1人目"
+      - columnheader "ペア1の2人目"
+      - columnheader "vs"
+      - columnheader "ペア2の1人目"
+      - columnheader "ペア2の2人目"
+  - rowgroup:
+    - row "コート A 藤田(拓) 石山 vs 渡辺(ミキ)さん 長谷川":
+      - rowheader "コート A"
+      - cell "藤田(拓)"
+      - cell "石山"
+      - cell "vs"
+      - cell "渡辺(ミキ)さん"
+      - cell "長谷川"
+    - row "コート B 上野 辻(め)さん vs 中屋 荻生":
+      - rowheader "コート B"
+      - cell "上野"
+      - cell "辻(め)さん"
+      - cell "vs"
+      - cell "中屋"
+      - cell "荻生"
+    - row "コート C 高橋(じ) 長尾さん vs 古川 仲":
+      - rowheader "コート C"
+      - cell "高橋(じ)"
+      - cell "長尾さん"
+      - cell "vs"
+      - cell "古川"
+      - cell "仲"

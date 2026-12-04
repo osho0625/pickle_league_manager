@@ -1,0 +1,1101 @@
+[
+ {
+  "id": "RT-01@360",
+  "ok": true,
+  "detail": {
+   "round": 2,
+   "rows": [
+    [
+     "A",
+     "藤田(拓)",
+     "石山",
+     "vs",
+     "渡辺(ミキ)さん",
+     "長谷川"
+    ],
+    [
+     "B",
+     "上野",
+     "辻(め)さん",
+     "vs",
+     "中屋",
+     "荻生"
+    ],
+    [
+     "C",
+     "高橋(じ)",
+     "長尾さん",
+     "vs",
+     "古川",
+     "仲"
+    ]
+   ],
+   "snapshotCalls": 1
+  }
+ },
+ {
+  "id": "RT-02@360",
+  "ok": true,
+  "detail": {
+   "vs": [
+    "vs",
+    "vs",
+    "vs"
+   ],
+   "taiOccurrences": []
+  }
+ },
+ {
+  "id": "RT-04a@360",
+  "ok": true,
+  "detail": {
+   "rest": "休憩: 山崎さん、タグチ、田中母さん、辻(涼)、並木、マナさん、中原、ヨシカワ、山根、小森、チサト、宮本、伊東、田中父、藤田(善)、山口(哲)、マット、山口",
+   "expectedCount": 18
+  }
+ },
+ {
+  "id": "RT-05@360",
+  "ok": true,
+  "detail": {
+   "doc": [
+    360,
+    360
+   ],
+   "table": [
+    312,
+    312
+   ],
+   "ancestorsOverflowX": [
+    "visible"
+   ]
+  }
+ },
+ {
+  "id": "RT-09@360",
+  "ok": true,
+  "detail": {
+   "bodyBg": "rgb(255, 255, 255)",
+   "minFontPx": 16,
+   "textContrast": {
+    "name": 14.39,
+    "vs": 6.13
+   },
+   "borderContrast": {
+    "cellBottom": {
+     "width": "1px",
+     "style": "solid",
+     "ratio": 3.16
+    }
+   },
+   "nowHere": false
+  }
+ },
+ {
+  "id": "RT-10@360",
+  "ok": true,
+  "detail": {
+   "caption": "コートごとの組み合わせ",
+   "headings": [
+    "コート|col",
+    "ペア1の1人目|col",
+    "ペア1の2人目|col",
+    "vs|col",
+    "ペア2の1人目|col",
+    "ペア2の2人目|col"
+   ],
+   "columnheader": 6,
+   "rowheader": 3,
+   "cell": 15
+  }
+ },
+ {
+  "id": "RG-06b@360",
+  "ok": true,
+  "detail": {
+   "snapshotCalls": 1,
+   "failed": [],
+   "errors": []
+  }
+ },
+ {
+  "id": "RT-01@320",
+  "ok": true,
+  "detail": {
+   "round": 2,
+   "rows": [
+    [
+     "A",
+     "藤田(拓)",
+     "石山",
+     "vs",
+     "渡辺(ミキ)さん",
+     "長谷川"
+    ],
+    [
+     "B",
+     "上野",
+     "辻(め)さん",
+     "vs",
+     "中屋",
+     "荻生"
+    ],
+    [
+     "C",
+     "高橋(じ)",
+     "長尾さん",
+     "vs",
+     "古川",
+     "仲"
+    ]
+   ],
+   "snapshotCalls": 1
+  }
+ },
+ {
+  "id": "RT-02@320",
+  "ok": true,
+  "detail": {
+   "vs": [
+    "vs",
+    "vs",
+    "vs"
+   ],
+   "taiOccurrences": []
+  }
+ },
+ {
+  "id": "RT-04a@320",
+  "ok": true,
+  "detail": {
+   "rest": "休憩: 山崎さん、タグチ、田中母さん、辻(涼)、並木、マナさん、中原、ヨシカワ、山根、小森、チサト、宮本、伊東、田中父、藤田(善)、山口(哲)、マット、山口",
+   "expectedCount": 18
+  }
+ },
+ {
+  "id": "RT-05@320",
+  "ok": true,
+  "detail": {
+   "doc": [
+    320,
+    320
+   ],
+   "table": [
+    272,
+    272
+   ],
+   "ancestorsOverflowX": [
+    "visible"
+   ]
+  }
+ },
+ {
+  "id": "RT-09@320",
+  "ok": true,
+  "detail": {
+   "bodyBg": "rgb(255, 255, 255)",
+   "minFontPx": 16,
+   "textContrast": {
+    "name": 14.39,
+    "vs": 6.13
+   },
+   "borderContrast": {
+    "cellBottom": {
+     "width": "1px",
+     "style": "solid",
+     "ratio": 3.16
+    }
+   },
+   "nowHere": false
+  }
+ },
+ {
+  "id": "RT-10@320",
+  "ok": true,
+  "detail": {
+   "caption": "コートごとの組み合わせ",
+   "headings": [
+    "コート|col",
+    "ペア1の1人目|col",
+    "ペア1の2人目|col",
+    "vs|col",
+    "ペア2の1人目|col",
+    "ペア2の2人目|col"
+   ],
+   "columnheader": 6,
+   "rowheader": 3,
+   "cell": 15
+  }
+ },
+ {
+  "id": "RG-06b@320",
+  "ok": true,
+  "detail": {
+   "snapshotCalls": 1,
+   "failed": [],
+   "errors": []
+  }
+ },
+ {
+  "id": "RT-03@360",
+  "ok": true,
+  "detail": {
+   "rowC": {
+    "court": "C",
+    "h": 48,
+    "cells": [
+     {
+      "tag": "TH",
+      "cls": "court-cell",
+      "text": "コート C",
+      "colspan": 1,
+      "title": null,
+      "x": 24.5,
+      "w": 30,
+      "h": 48
+     },
+     {
+      "tag": "TD",
+      "cls": "unused-cell",
+      "text": "—",
+      "colspan": 5,
+      "title": null,
+      "x": 54.5,
+      "w": 281,
+      "h": 48
+     }
+    ]
+   },
+   "heightA": 49
+  }
+ },
+ {
+  "id": "RT-03@320",
+  "ok": true,
+  "detail": {
+   "rowC": {
+    "court": "C",
+    "h": 48,
+    "cells": [
+     {
+      "tag": "TH",
+      "cls": "court-cell",
+      "text": "コート C",
+      "colspan": 1,
+      "title": null,
+      "x": 24.5,
+      "w": 30,
+      "h": 48
+     },
+     {
+      "tag": "TD",
+      "cls": "unused-cell",
+      "text": "—",
+      "colspan": 5,
+      "title": null,
+      "x": 54.5,
+      "w": 241,
+      "h": 48
+     }
+    ]
+   },
+   "heightA": 49
+  }
+ },
+ {
+  "id": "NF-03c@360",
+  "ok": true,
+  "detail": {
+   "openTitles": [
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "id": "RT-06@360",
+  "ok": true,
+  "detail": {
+   "rowHeights": [
+    [
+     "A",
+     49
+    ],
+    [
+     "B",
+     48
+    ],
+    [
+     "C",
+     48
+    ]
+   ],
+   "open": [
+    {
+     "text": "OPEN",
+     "insideCell": true,
+     "box": [
+      55,
+      118.8
+     ],
+     "cell": [
+      54.5,
+      119.3
+     ],
+     "lineBoxes": 1,
+     "whiteSpace": "nowrap",
+     "borderStyle": "dashed",
+     "borderWidth": "3px"
+    },
+    {
+     "text": "OPEN",
+     "insideCell": true,
+     "box": [
+      271.3,
+      335
+     ],
+     "cell": [
+      270.8,
+      335.5
+     ],
+     "lineBoxes": 1,
+     "whiteSpace": "nowrap",
+     "borderStyle": "dashed",
+     "borderWidth": "3px"
+    }
+   ],
+   "doc": [
+    360,
+    360
+   ],
+   "openBorder": {
+    "width": "3px",
+    "style": "dashed",
+    "ratio": 5.52
+   },
+   "openTextContrast": 6.06
+  }
+ },
+ {
+  "id": "NF-03c@320",
+  "ok": true,
+  "detail": {
+   "openTitles": [
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "id": "RT-06@320",
+  "ok": true,
+  "detail": {
+   "rowHeights": [
+    [
+     "A",
+     49
+    ],
+    [
+     "B",
+     49
+    ],
+    [
+     "C",
+     49
+    ]
+   ],
+   "open": [
+    {
+     "text": "OPEN",
+     "insideCell": true,
+     "box": [
+      55,
+      108.8
+     ],
+     "cell": [
+      54.5,
+      109.3
+     ],
+     "lineBoxes": 1,
+     "whiteSpace": "nowrap",
+     "borderStyle": "dashed",
+     "borderWidth": "3px"
+    },
+    {
+     "text": "OPEN",
+     "insideCell": true,
+     "box": [
+      241.3,
+      295
+     ],
+     "cell": [
+      240.8,
+      295.5
+     ],
+     "lineBoxes": 1,
+     "whiteSpace": "nowrap",
+     "borderStyle": "dashed",
+     "borderWidth": "3px"
+    }
+   ],
+   "doc": [
+    320,
+    320
+   ],
+   "openBorder": {
+    "width": "3px",
+    "style": "dashed",
+    "ratio": 5.52
+   },
+   "openTextContrast": 6.06
+  }
+ },
+ {
+  "id": "RT-07-cell",
+  "ok": true,
+  "detail": {
+   "name": "石山",
+   "info": [
+    {
+     "text": "石山",
+     "inCell": true,
+     "inRest": false,
+     "weight": "700",
+     "underline": "underline",
+     "bg": "rgb(255, 230, 128)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "RT-07-rest",
+  "ok": true,
+  "detail": {
+   "name": "山崎さん",
+   "info": [
+    {
+     "text": "山崎さん",
+     "inCell": false,
+     "inRest": true,
+     "weight": "700",
+     "underline": "underline",
+     "bg": "rgb(255, 230, 128)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "RT-08a",
+  "ok": true,
+  "detail": {
+   "heading": "▶\nR2\n09:38",
+   "state": {
+    "current": "true",
+    "ariaCurrent": "true",
+    "round": "2",
+    "back": 0,
+    "prevDisabled": null,
+    "nextDisabled": null,
+    "prevNativeDisabled": false
+   },
+   "nowHere": false
+  }
+ },
+ {
+  "id": "RT-08b",
+  "ok": true,
+  "detail": {
+   "other": "R3\n09:46",
+   "otherState": {
+    "current": "false",
+    "ariaCurrent": null,
+    "round": "3",
+    "back": 1,
+    "prevDisabled": null,
+    "nextDisabled": null,
+    "prevNativeDisabled": false
+   },
+   "afterBack": "▶\nR2\n09:38"
+  }
+ },
+ {
+  "id": "RG-03a",
+  "ok": true,
+  "detail": {
+   "atRound1": {
+    "current": "false",
+    "ariaCurrent": null,
+    "round": "1",
+    "back": 1,
+    "prevDisabled": "true",
+    "nextDisabled": null,
+    "prevNativeDisabled": false
+   },
+   "afterSecondClick": {
+    "current": "false",
+    "ariaCurrent": null,
+    "round": "1",
+    "back": 1,
+    "prevDisabled": "true",
+    "nextDisabled": null,
+    "prevNativeDisabled": false
+   }
+  }
+ },
+ {
+  "id": "NF-03a",
+  "ok": true,
+  "detail": {
+   "rounds": 16,
+   "nameCellsPerRound": [
+    12
+   ],
+   "mismatches": []
+  }
+ },
+ {
+  "id": "RG-03b",
+  "ok": true,
+  "detail": {
+   "atLast": {
+    "current": "false",
+    "ariaCurrent": null,
+    "round": "16",
+    "back": 1,
+    "prevDisabled": null,
+    "nextDisabled": "true",
+    "prevNativeDisabled": false
+   }
+  }
+ },
+ {
+  "id": "RG-03c",
+  "ok": true,
+  "detail": {
+   "afterBack": "▶\nR2\n09:38"
+  }
+ },
+ {
+  "id": "RT-08c",
+  "ok": true,
+  "detail": {
+   "heading": "R1\n09:30\n未開始（次のラウンド）"
+  }
+ },
+ {
+  "id": "RT-08d",
+  "ok": true,
+  "detail": {
+   "tables": 0,
+   "snippet": "KPC VS みんぴく\n●リアルタイム\n現在ラウンド\nR2　09:38\n自分の試合\n現在ラウンド\n\n試合表はまだ登録されていません\n\n試合表更新 12:26 ／ 確認 18:39:17"
+  }
+ },
+ {
+  "id": "RT-11",
+  "ok": true,
+  "detail": {
+   "absent": "長谷川",
+   "rest": "休憩: 山崎さん、タグチ、田中母さん、辻(涼)、並木、マナさん、中原、ヨシカワ、山根、小森、チサト、宮本、伊東、田中父、藤田(善)、山口(哲)、マット、山口",
+   "openCount": 1
+  }
+ },
+ {
+  "id": "RT-04b",
+  "ok": true,
+  "detail": {
+   "rest": "休憩者なし"
+  }
+ },
+ {
+  "id": "NF-01@360",
+  "ok": true,
+  "detail": {
+   "rowHeights": [
+    [
+     "A",
+     49
+    ],
+    [
+     "B",
+     48
+    ],
+    [
+     "C",
+     48
+    ]
+   ],
+   "baselineHeights": [
+    [
+     "A",
+     49
+    ],
+    [
+     "B",
+     48
+    ],
+    [
+     "C",
+     48
+    ]
+   ],
+   "rowsBCUnchanged": true,
+   "columnsOfRowAUnchanged": true,
+   "names": [
+    {
+     "text": "0あいうえおかきくけこさしすせそたちつて",
+     "len": 20,
+     "title": "0あいうえおかきくけこさしすせそたちつて",
+     "clientH": 40,
+     "scrollH": 80,
+     "lineHeight": "20px",
+     "lineClamp": "2",
+     "overflow": "hidden"
+    },
+    {
+     "text": "1あいうえおかきくけこさしすせそたちつて",
+     "len": 20,
+     "title": "1あいうえおかきくけこさしすせそたちつて",
+     "clientH": 40,
+     "scrollH": 80,
+     "lineHeight": "20px",
+     "lineClamp": "2",
+     "overflow": "hidden"
+    },
+    {
+     "text": "2あいうえおかきくけこさしすせそたちつて",
+     "len": 20,
+     "title": "2あいうえおかきくけこさしすせそたちつて",
+     "clientH": 40,
+     "scrollH": 80,
+     "lineHeight": "20px",
+     "lineClamp": "2",
+     "overflow": "hidden"
+    },
+    {
+     "text": "3あいうえおかきくけこさしすせそたちつて",
+     "len": 20,
+     "title": "3あいうえおかきくけこさしすせそたちつて",
+     "clientH": 40,
+     "scrollH": 80,
+     "lineHeight": "20px",
+     "lineClamp": "2",
+     "overflow": "hidden"
+    }
+   ],
+   "doc": [
+    360,
+    360
+   ]
+  }
+ },
+ {
+  "id": "NF-02@360",
+  "ok": true,
+  "detail": {
+   "lengths": [
+    20,
+    20,
+    20,
+    20
+   ],
+   "truncatedVisually": [
+    true,
+    true,
+    true,
+    true
+   ]
+  }
+ },
+ {
+  "id": "NF-03b@360",
+  "ok": true,
+  "detail": {
+   "titles": [
+    "0あいうえおかきくけこさしすせそたちつて",
+    "1あいうえおかきくけこさしすせそたちつて",
+    "2あいうえおかきくけこさしすせそたちつて",
+    "3あいうえおかきくけこさしすせそたちつて"
+   ]
+  }
+ },
+ {
+  "id": "NF-01@320",
+  "ok": true,
+  "detail": {
+   "rowHeights": [
+    [
+     "A",
+     49
+    ],
+    [
+     "B",
+     49
+    ],
+    [
+     "C",
+     49
+    ]
+   ],
+   "baselineHeights": [
+    [
+     "A",
+     49
+    ],
+    [
+     "B",
+     49
+    ],
+    [
+     "C",
+     49
+    ]
+   ],
+   "rowsBCUnchanged": true,
+   "columnsOfRowAUnchanged": true,
+   "names": [
+    {
+     "text": "0あいうえおかきくけこさしすせそたちつて",
+     "len": 20,
+     "title": "0あいうえおかきくけこさしすせそたちつて",
+     "clientH": 40,
+     "scrollH": 100,
+     "lineHeight": "20px",
+     "lineClamp": "2",
+     "overflow": "hidden"
+    },
+    {
+     "text": "1あいうえおかきくけこさしすせそたちつて",
+     "len": 20,
+     "title": "1あいうえおかきくけこさしすせそたちつて",
+     "clientH": 40,
+     "scrollH": 100,
+     "lineHeight": "20px",
+     "lineClamp": "2",
+     "overflow": "hidden"
+    },
+    {
+     "text": "2あいうえおかきくけこさしすせそたちつて",
+     "len": 20,
+     "title": "2あいうえおかきくけこさしすせそたちつて",
+     "clientH": 40,
+     "scrollH": 100,
+     "lineHeight": "20px",
+     "lineClamp": "2",
+     "overflow": "hidden"
+    },
+    {
+     "text": "3あいうえおかきくけこさしすせそたちつて",
+     "len": 20,
+     "title": "3あいうえおかきくけこさしすせそたちつて",
+     "clientH": 40,
+     "scrollH": 100,
+     "lineHeight": "20px",
+     "lineClamp": "2",
+     "overflow": "hidden"
+    }
+   ],
+   "doc": [
+    320,
+    320
+   ]
+  }
+ },
+ {
+  "id": "NF-02@320",
+  "ok": true,
+  "detail": {
+   "lengths": [
+    20,
+    20,
+    20,
+    20
+   ],
+   "truncatedVisually": [
+    true,
+    true,
+    true,
+    true
+   ]
+  }
+ },
+ {
+  "id": "NF-03b@320",
+  "ok": true,
+  "detail": {
+   "titles": [
+    "0あいうえおかきくけこさしすせそたちつて",
+    "1あいうえおかきくけこさしすせそたちつて",
+    "2あいうえおかきくけこさしすせそたちつて",
+    "3あいうえおかきくけこさしすせそたちつて"
+   ]
+  }
+ },
+ {
+  "id": "RG-01",
+  "ok": true,
+  "detail": {
+   "tabs": [
+    "自分の試合",
+    "現在ラウンド"
+   ],
+   "tables": 0,
+   "hasPickBtn": true,
+   "footer": "試合表更新 12:26 ／ 確認 18:39:34",
+   "header": "KPC VS みんぴく\n●リアルタイム\n現在ラウンド\nR2　09:38",
+   "scroll": [
+    360,
+    360
+   ],
+   "bg": "rgb(255, 255, 255)"
+  }
+ },
+ {
+  "id": "RG-02",
+  "ok": true,
+  "detail": {
+   "name": "石山",
+   "badges": 2,
+   "tables": 0,
+   "textHead": "石山 さん\n名前を変更\n今の試合\n現在ラウンド\n\nR2　09:38　コート A\n\nパートナー: 藤田(拓)\n\n相手: 渡辺(ミキ)さん・長谷川\n\n次の試合\n\nR5　10:02　コート A\n\nパートナー: 田中母さん\n\n相手: 山根・伊東\n\n← 前\nラウンド\n5 / 16\n次 →\nこの後の予定\nR2 09:38 コートA\nR3 09:46 休憩\nR4 09:54 休憩\nR5 10:02 コートA\nR"
+  }
+ },
+ {
+  "id": "RG-04",
+  "ok": true,
+  "detail": {
+   "text": "試合表を取得できませんでした\n\n電波の良い場所で再読み込みしてください\n\n再読み込み"
+  }
+ },
+ {
+  "id": "RG-05",
+  "ok": true,
+  "detail": {
+   "text": "運営ログイン\n運営PIN（8文字以上）\n表示\nログイン\n\n参加者向けページへ戻る",
+   "inputs": 1,
+   "buttons": 2,
+   "scroll": [
+    360,
+    360
+   ],
+   "bg": "rgb(255, 255, 255)",
+   "title": "交流戦 運営",
+   "errors": []
+  }
+ },
+ {
+  "id": "IC-01",
+  "ok": true,
+  "detail": {
+   "icons": [
+    {
+     "rel": "icon",
+     "sizes": "32x32",
+     "type": "image/png",
+     "href": "http://localhost:5199/pickle_league_manager/icons/viewer-32.png",
+     "attr": "/pickle_league_manager/icons/viewer-32.png",
+     "status": 200,
+     "contentType": "image/png",
+     "bytes": 576,
+     "dims": [
+      32,
+      32
+     ]
+    },
+    {
+     "rel": "icon",
+     "sizes": "192x192",
+     "type": "image/png",
+     "href": "http://localhost:5199/pickle_league_manager/icons/viewer-192.png",
+     "attr": "/pickle_league_manager/icons/viewer-192.png",
+     "status": 200,
+     "contentType": "image/png",
+     "bytes": 4008,
+     "dims": [
+      192,
+      192
+     ]
+    }
+   ],
+   "failedRequests": [],
+   "consoleErrors": [],
+   "iconResponses": [
+    "200 http://localhost:5199/pickle_league_manager/icons/viewer-32.png",
+    "200 http://localhost:5199/pickle_league_manager/icons/viewer-32.png",
+    "200 http://localhost:5199/pickle_league_manager/icons/viewer-192.png",
+    "200 http://localhost:5199/pickle_league_manager/icons/viewer-180.png"
+   ],
+   "title": "交流戦 試合表"
+  }
+ },
+ {
+  "id": "IC-03-viewer",
+  "ok": true,
+  "detail": {
+   "touch": [
+    {
+     "rel": "apple-touch-icon",
+     "sizes": "180x180",
+     "type": "",
+     "href": "http://localhost:5199/pickle_league_manager/icons/viewer-180.png",
+     "attr": "/pickle_league_manager/icons/viewer-180.png",
+     "status": 200,
+     "contentType": "image/png",
+     "bytes": 3496,
+     "dims": [
+      180,
+      180
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "IC-02",
+  "ok": true,
+  "detail": {
+   "icons": [
+    {
+     "rel": "icon",
+     "sizes": "32x32",
+     "type": "image/png",
+     "href": "http://localhost:5199/pickle_league_manager/icons/admin-32.png",
+     "attr": "/pickle_league_manager/icons/admin-32.png",
+     "status": 200,
+     "contentType": "image/png",
+     "bytes": 803,
+     "dims": [
+      32,
+      32
+     ]
+    },
+    {
+     "rel": "icon",
+     "sizes": "192x192",
+     "type": "image/png",
+     "href": "http://localhost:5199/pickle_league_manager/icons/admin-192.png",
+     "attr": "/pickle_league_manager/icons/admin-192.png",
+     "status": 200,
+     "contentType": "image/png",
+     "bytes": 4221,
+     "dims": [
+      192,
+      192
+     ]
+    }
+   ],
+   "failedRequests": [],
+   "consoleErrors": [],
+   "iconResponses": [
+    "200 http://localhost:5199/pickle_league_manager/icons/admin-32.png",
+    "200 http://localhost:5199/pickle_league_manager/icons/admin-32.png",
+    "200 http://localhost:5199/pickle_league_manager/icons/admin-192.png",
+    "200 http://localhost:5199/pickle_league_manager/icons/admin-180.png"
+   ],
+   "title": "交流戦 運営"
+  }
+ },
+ {
+  "id": "IC-03-admin",
+  "ok": true,
+  "detail": {
+   "touch": [
+    {
+     "rel": "apple-touch-icon",
+     "sizes": "180x180",
+     "type": "",
+     "href": "http://localhost:5199/pickle_league_manager/icons/admin-180.png",
+     "attr": "/pickle_league_manager/icons/admin-180.png",
+     "status": 200,
+     "contentType": "image/png",
+     "bytes": 3887,
+     "dims": [
+      180,
+      180
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "IC-03-diff",
+  "ok": true,
+  "detail": {
+   "viewer": "/pickle_league_manager/icons/viewer-180.png",
+   "admin": "/pickle_league_manager/icons/admin-180.png"
+  }
+ },
+ {
+  "id": "IC-05",
+  "ok": true,
+  "detail": {
+   "admin180corner": [
+    11,
+    42,
+    91,
+    255
+   ],
+   "viewer180corner": [
+    29,
+    78,
+    216,
+    255
+   ],
+   "admin32corner": [
+    11,
+    42,
+    91,
+    255
+   ],
+   "viewer32corner": [
+    29,
+    78,
+    216,
+    255
+   ]
+  }
+ },
+ {
+  "id": "IC-06",
+  "ok": true,
+  "detail": {
+   "sizes": {
+    "viewer-32": 576,
+    "viewer-180": 3496,
+    "viewer-192": 4008,
+    "admin-32": 803,
+    "admin-180": 3887,
+    "admin-192": 4221
+   },
+   "total": 16991,
+   "adminTop2": [
+    [
+     "11,42,91",
+     25553
+    ],
+    [
+     "255,255,255",
+     9704
+    ]
+   ],
+   "adminContrast": 14.03,
+   "viewerTop2": [
+    [
+     "29,78,216",
+     23556
+    ],
+    [
+     "250,204,21",
+     12516
+    ]
+   ],
+   "viewerContrast": 4.38,
+   "transparentPixels": {
+    "viewer-32": 0,
+    "viewer-180": 0,
+    "viewer-192": 0,
+    "admin-32": 0,
+    "admin-180": 0,
+    "admin-192": 0
+   }
+  }
+ }
+]

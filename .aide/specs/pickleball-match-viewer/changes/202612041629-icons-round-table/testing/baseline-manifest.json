@@ -1,0 +1,72 @@
+{
+  "note": "baseline before icons/round-table change (D-001)",
+  "indexHtml": {
+    "file": "assets/main-DLxl8lF9.js",
+    "imports": [
+      "_format-clock-BfVjSSxf.js"
+    ],
+    "css": [
+      "assets/main-C99uOVqf.css"
+    ]
+  },
+  "staticClosure": [
+    {
+      "key": "index.html",
+      "src": "index.html",
+      "file": "assets/main-DLxl8lF9.js",
+      "css": [
+        "assets/main-C99uOVqf.css"
+      ]
+    },
+    {
+      "key": "_format-clock-BfVjSSxf.js",
+      "src": "_format-clock-BfVjSSxf.js",
+      "file": "assets/format-clock-BfVjSSxf.js",
+      "css": [
+        "assets/format-clock-BYFchOQZ.css"
+      ]
+    }
+  ],
+  "distFiles": [
+    {
+      "f": "admin/index.html",
+      "bytes": 956
+    },
+    {
+      "f": "assets/admin-BNm0akO2.js",
+      "bytes": 87517
+    },
+    {
+      "f": "assets/admin-DLV6rCFb.css",
+      "bytes": 6921
+    },
+    {
+      "f": "assets/browser-DEh0NV3M.js",
+      "bytes": 23456
+    },
+    {
+      "f": "assets/format-clock-BfVjSSxf.js",
+      "bytes": 244381
+    },
+    {
+      "f": "assets/format-clock-BYFchOQZ.css",
+      "bytes": 2265
+    },
+    {
+      "f": "assets/main-C99uOVqf.css",
+      "bytes": 4532
+    },
+    {
+      "f": "assets/main-DLxl8lF9.js",
+      "bytes": 27038
+    },
+    {
+      "f": "assets/xlsx.mini.min-BSIQNGFk.js",
+      "bytes": 257155
+    },
+    {
+      "f": "index.html",
+      "bytes": 901
+    }
+  ]
+}

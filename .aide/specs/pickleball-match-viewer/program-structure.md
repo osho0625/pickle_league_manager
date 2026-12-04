@@ -25,9 +25,13 @@
 
 ```
 pickle_league_manager/
-├── index.html                         閲覧ページのエントリ（main.ts を読み込む）
+├── index.html                         閲覧ページのエントリ（main.ts を読み込む。<head> にアイコンの <link>。変更WF 202612041629）
 ├── admin/
-│   └── index.html                     運営ページのエントリ（HTMLのみ。コードは置かない）
+│   └── index.html                     運営ページのエントリ（HTMLのみ。コードは置かない。<head> にアイコンの <link>）
+├── public/                            Vite が dist/ の直下へそのまま写す静的ファイル（変更WF 202612041629 で新設）
+│   └── icons/                         アプリのアイコン（PNG のみ。make:icons で作ってコミットする）
+│       ├── viewer-32.png  viewer-180.png  viewer-192.png     閲覧用（ピックルボールの絵・青の地）
+│       └── admin-32.png   admin-180.png   admin-192.png      運営用（「運」の字・濃い紺の地）
 ├── src/
 │   ├── vite-env.d.ts                  Viteの型・環境変数 VITE_* の型宣言
 │   ├── types/
@@ -204,13 +208,14 @@ pickle_league_manager/
 │           ├── 05_rpc_admin_match_table.test.sql
 │           ├── 06_atomicity_and_idempotency.test.sql
 │           └── 07_rpc_roster_import_and_open_propagation.test.sql（変更WF 202612021415。01・03・04・05・06 も更新）
-├── tests/                             Vitest（構成は src/ と同じ。第6章）
+├── tests/                             Vitest（構成は src/ と同じ。第6章。変更WF 202612041629 で `tests/scripts/` に icon 系3本、`tests/support/png-decoder.ts`〔＋ `.test.ts`〕を追加）
 ├── scripts/
-│   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離）
+│   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離・アイコンの参照先と容量）
+│   ├── make-icons.mjs                 アイコン画像（PNG）を作る（`npm run make:icons`。実ブラウザで描く。ビルド・CI では実行しない。変更WF 202612041629）
 │   ├── smoke-prod-rpc.mjs             本番の動作確認（試験用イベントで新RPCを1回ずつ実行。環境変数 SUPABASE_URL・SUPABASE_PUBLISHABLE_KEY・ADMIN_PIN を使い、PIN・キーを出力に残さない。CI では実行しない。変更WF 202612021415）
 │   ├── run-db-tests.mjs               pgTAP をローカルDB（`supabase start`）で実行して TAP を判定（`npm run test:db`。接続先は `SUPABASE_TEST_DB_URL`）
 │   ├── verify-db-concurrency.mjs      2接続による PIN 検証・枠割当の同時実行確認（`npm run verify:db-concurrency`）
-│   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option・dist-check〔+ `.d.mts` 型宣言〕。単体試験は `tests/scripts/`。`dist-check.test.ts`＝検出関数、`check-dist.test.ts`＝一時フォルダの疑似 dist に対する実行〔設計同期: 実装WFフェーズ8〕）
+│   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option・dist-check〔+ `.d.mts` 型宣言〕・icon-design〔+ `.d.mts`。変更WF 202612041629〕。単体試験は `tests/scripts/`。`dist-check.test.ts`＝検出関数、`check-dist.test.ts`＝一時フォルダの疑似 dist に対する実行〔設計同期: 実装WFフェーズ8〕、`icon-design.test.ts`・`make-icons.test.ts`・`icon-assets.test.ts`）
 ├── mockups/                           設計確認用モック（使い捨て。第8章）
 ├── .github/
 │   └── workflows/
@@ -230,6 +235,7 @@ pickle_league_manager/
 | フォルダ | 役割 | 対応する設計書 |
 |---|---|---|
 | `index.html`・`admin/index.html` | Viteのマルチページ構成の2エントリ。それぞれ `src/presentation/{viewer,admin}/main.ts` を `<script type="module">` で読み込む。`base=/pickle_league_manager/` | tech-references/vite-multi-page-structure.md |
+| `public/` | Vite が `dist/` の直下へそのまま写す静的ファイル。現在は `icons/`（アプリのアイコン PNG 6枚）だけ。実行コードは置かない。ビルドの入力ではなく、マニフェストにも載らない（閲覧ページのチャンクは増えない）。変更WF 202612041629 で新設 | gui-design.md 4.10 |
 | `src/shared/` | 状態を持たない共通の純粋関数（時刻書式化・ログ・接続設定）。ドメイン層は利用しない | function-spec-shared-logic.md |
 | `src/domain/` | ドメイン層（shared-logic）。集約 `Event`・`MatchTable`、値オブジェクト、ドメインサービス、リポジトリ等のポート | object-design-shared-logic-domain.md |
 | `src/domain/errors/`・`common/` | ドメイン例外・`Result`・`ValidationIssue`・名称共通の文字ルール | 同上 |
@@ -251,7 +257,7 @@ pickle_league_manager/
 | `vendor/sheetjs/` | vendoring したSheetJS（運営ページのみ動的import）。リポジトリに含める | dev-environment.md 5章 |
 | `supabase/` | DBの定義（マイグレーションSQL）とpgTAPテスト。Viteのビルド対象外 | infra-interface-design.md 2.3・function-spec-supabase-schema-and-rpc.md |
 | `tests/` | Vitestのテスト（`src/` と同じ構造）、実データの試験用ファイル | 第6章 |
-| `scripts/` | CIから呼ぶ検査スクリプトと、試験用DBの試験・確認スクリプト。変更WF 202612021415 で本番の動作確認スクリプト（`smoke-prod-rpc.mjs`。運営者が手元で1回実行する）を追加 | infra-interface-design.md 2.7 |
+| `scripts/` | CIから呼ぶ検査スクリプトと、試験用DBの試験・確認スクリプト。変更WF 202612021415 で本番の動作確認スクリプト（`smoke-prod-rpc.mjs`。運営者が手元で1回実行する）を追加。変更WF 202612041629 で、開発者が手元で実行するアイコンの作成スクリプト（`make-icons.mjs`。実ブラウザ〔Google Chrome〕と Windows のフォントを使う。CI では実行しない）を追加 | infra-interface-design.md 2.7 |
 | `mockups/` | 設計確認用の静的HTMLモック（本番コードと分離） | 第8章 |
 | `.github/workflows/` | CI/CD（GitHub Actions） | 第9章 |
 
@@ -380,7 +386,7 @@ pickle_league_manager/
 | `viewer/dom.ts` | `h` | `textContent` で安全に要素を作る（`innerHTML` 禁止） |
 | `viewer/render-app.ts` | `renderApp`・`renderStaleBanner`・`renderConfigError` | 画面全体・警告バナー・設定エラーの描画 |
 | `viewer/render-home.ts` | `renderHome` | V-HOME（ラウンドカードを含む。変更WF 202612041255） |
-| `viewer/render-round.ts`（変更WF 202612041255 で新規） | `renderRound` | V-ROUND（ラウンド1つ分の全コート・休憩者・現在ラウンドの印・未開始の表示）。旧 `render-all.ts`（`renderAll`）・`render-all-table.ts`（`renderAllTable`）を削除し、名前・OPEN の表示部品をここへ移した |
+| `viewer/render-round.ts`（変更WF 202612041255 で新規） | `renderRound` | V-ROUND（ラウンド1つ分の全コート・休憩者・現在ラウンドの印・未開始の表示）。旧 `render-all.ts`（`renderAll`）・`render-all-table.ts`（`renderAllTable`）を削除し、名前・OPEN の表示部品をここへ移した。コート一覧は表（`<table>`。1コート1行・6列・1マス1名前）にした（変更WF 202612041629。関数名・件数は変わらない） |
 | `viewer/render-round-nav.ts`（同） | `renderRoundNav` | ラウンド切替部品（← 位置 →・戻るボタン）。V-ROUND と V-HOME のラウンドカードで共用 |
 | `viewer/render-picker.ts` | `renderPickerSheet` | V-PICK |
 | `viewer/render-state.ts` | `renderStateScreen` | V-STATE |
@@ -414,6 +420,7 @@ pickle_league_manager/
 | SQLマイグレーション | `<UTCの14桁タイムスタンプ>_<スネークケースの目的>.sql`。`supabase migration new <目的>` で生成し、第1・第2…の順に作る（タイムスタンプが昇順で適用順を決める） | `20261201090000_create_tables.sql` |
 | pgTAPテスト | `NN_<スネークケース>.test.sql`（NNは実行順の2桁） | `02_pin_and_lock.test.sql` |
 | モック | `mockups/` 直下、画面を表す小文字ケバブケース（`viewer-`／`admin-` 始まり） | `viewer-home.html`・`admin-edit.html` |
+| アプリのアイコン画像 | `public/icons/` に、小文字の `{用途}-{一辺のピクセル}.png`（用途は `viewer`・`admin`）。名前は `iconFileName`（`scripts/lib/icon-design.mjs`）が作る | `viewer-180.png`・`admin-32.png` |
 | GitHub Actions | ケバブケースの `.yml` | `deploy.yml` |
 
 ## 5. importルール
@@ -525,6 +532,7 @@ tests/
 |---|---|
 | 対応 | `tests/<パス>/<対象ファイル名>.<種別>.ts` は `src/<パス>/<対象ファイル名>.ts` と **1対1**。複数クラスをまとめたファイルはテストを1ファイルにまとめる |
 | 例外（変更WF 202612021415） | 「`tests/` は `src/` と1対1」の例外: ①`tests/presentation/styles/contrast.test.ts`（対応する `src/` のファイルは無い。`src/presentation/styles/*.css` の配色変数の値を読み、WCAG のコントラスト比を検査する。種別 `*.test.ts`）、②「今ここ」の文字が全画面に無いことの試験（`tests/presentation/` 配下の `*.browser.test.ts`。複数の描画関数を横断して走査するため特定の `src/` ファイルに1対1で対応しない） |
+| 追加（変更WF 202612041629） | `tests/scripts/` に `icon-design.test.ts`（`scripts/lib/icon-design.mjs` に1対1）・`make-icons.test.ts`（`scripts/make-icons.mjs` に1対1。`--dry-run` で計画だけを確かめる。Chrome・フォントには依存しない）を追加（単体・Node）。例外の行に追加: `tests/scripts/icon-assets.test.ts`（対応する `src/`・`scripts/` のファイルは無い。コミット済みの `public/icons/*.png` の寸法・色・容量・絵の大きさと、`index.html`・`admin/index.html` のアイコンの `<link>` を検査する生成物の検査。単体〔Node〕）。`tests/support/png-decoder.ts`（実の関数。PNG を画素に読む。ダミーではない）と `png-decoder.test.ts`。既存の `render-round.browser.test.ts`・`view-text.test.ts`・`check-dist.test.ts`・`dist-check.test.ts` は書き換える |
 | テストを置かないファイル | 型・ポートだけのファイル（`ports/*.ts`、`result.ts`、`validation-issue.ts`、`participant-round.ts` 等）、`*.d.ts`、`main.ts`（組み立てのみ。ビルドと実機確認で検証） |
 | 種別 | `*.test.ts`：Nodeで実行する単体テスト。`*.integration.test.ts`：試験用Supabaseを呼ぶ（開発者の手元のみ。CIでは実行しない）。`*.browser.test.ts`：実ブラウザ（ヘッドレス）で実行する。`*.integration.browser.test.ts`：実ブラウザで試験用Supabaseを呼ぶ統合試験（ブラウザ専用の実装を使うクラス用。開発者の手元のみ。`npm run test:integration` に含め、`npm run test:browser` には含めない。設計同期: 実装WFフェーズ4） |
 | ダミー禁止 | スタブ・モック・ダミー実装を `src/`・`tests/` を問わず置かない（layered-architecture.md 外部連携の試験方針）。実サービス試験が不可能な場合の例外はユーザー承認と記録が前提（現時点で承認はない） |
@@ -537,9 +545,9 @@ tests/
 
 | ファイル | 用途 | 配置場所 |
 |---|---|---|
-| `package.json`・`package-lock.json` | 依存パッケージとスクリプト（`dev`・`build`＝`tsc && vite build`・`preview`・`typecheck`・`lint`・`test`・`test:browser`・`test:integration`・`test:db`・`check:dist`）。両方をコミット。実行時依存は `@supabase/supabase-js`・`qrcode`、開発時依存は Vite・TypeScript・Vitest・ESLint 等。SheetJSはnpmから入れない（dev-environment.md 4・5章） | ルート |
+| `package.json`・`package-lock.json` | 依存パッケージとスクリプト（`dev`・`build`＝`tsc && vite build`・`preview`・`typecheck`・`lint`・`test`・`test:browser`・`test:integration`・`test:db`・`check:dist`・`make:icons`〔`node scripts/make-icons.mjs`。`build` には含めない。変更WF 202612041629〕）。両方をコミット。実行時依存は `@supabase/supabase-js`・`qrcode`、開発時依存は Vite・TypeScript・Vitest・ESLint 等。SheetJSはnpmから入れない（dev-environment.md 4・5章） | ルート |
 | `tsconfig.json` | `strict: true`、`paths` に `@/*`→`src/*`・`@vendor/*`→`vendor/*`、`include` は `src`・`tests`（`mockups`・`vendor` は含めない） | ルート |
-| `vite.config.ts` | `base: '/pickle_league_manager/'`、複数エントリ（`main`＝`index.html`・`admin`＝`admin/index.html`）、別名 `@`・`@vendor`、`build.manifest: true`。エントリ指定のオプション名は導入するViteの版に合わせる（`build.rollupOptions.input` または `build.rolldownOptions.input`。tech-references/vite-multi-page-structure.md） | ルート |
+| `vite.config.ts` | `base: '/pickle_league_manager/'`、複数エントリ（`main`＝`index.html`・`admin`＝`admin/index.html`）、別名 `@`・`@vendor`、`build.manifest: true`。`public/` は Vite の既定の扱い（`dist/` の直下へ写し、HTML 内の `/icons/...` に `base` を付ける）で、設定は変えない（変更WF 202612041629）。エントリ指定のオプション名は導入するViteの版に合わせる（`build.rollupOptions.input` または `build.rolldownOptions.input`。tech-references/vite-multi-page-structure.md） | ルート |
 | `vitest.config.ts` | テストのプロジェクト分け（`unit`＝`**/*.test.ts` から integration/browser を除いたもの、`integration`、`browser`）と別名の共有 | ルート |
 | `eslint.config.js` | フォルダごとのimport禁止（5章）、ドメイン層の禁止グローバル | ルート |
 | `.env.example` | 変数名の一覧（値は空）。コミットする | ルート |
@@ -570,7 +578,7 @@ tests/
 
 | 項目 | 規約 |
 |---|---|
-| 場所 | リポジトリルートの `mockups/`（既存の14ファイル：画面ごとのHTML 11枚（閲覧4・運営7）＋`index.html`（モック一覧）＋`style.css`・`admin.css`。この規約にすでに合っている）。変更WF 202612041255: 閲覧4画面は `viewer-home`・`viewer-round`・`viewer-name-picker`・`viewer-state`（旧 `viewer-all.html` を削除し、同じ命名規則で `viewer-round.html` を追加。ファイル数は14のまま） |
+| 場所 | リポジトリルートの `mockups/`（既存の14ファイル：画面ごとのHTML 11枚（閲覧4・運営7）＋`index.html`（モック一覧）＋`style.css`・`admin.css`。この規約にすでに合っている）。変更WF 202612041255: 閲覧4画面は `viewer-home`・`viewer-round`・`viewer-name-picker`・`viewer-state`（旧 `viewer-all.html` を削除し、同じ命名規則で `viewer-round.html` を追加。ファイル数は14のまま）。変更WF 202612041629: `viewer-round.html`・`style.css` の内容を表形式に更新した（ファイル数・規約・場所・命名は変更なし） |
 | 命名 | 画面を表す小文字ケバブケース（閲覧は `viewer-` 、運営は `admin-` で始める）の HTML（`viewer-home.html`・`admin-edit.html`）。共通CSSは `mockups/` 直下の `style.css`（閲覧・共通）と `admin.css`（運営）。サブフォルダは作らない |
 | 実コードとの分離 | (1) `src/` から `mockups/` をimport・参照しない。(2) `mockups/` は Viteのエントリ（`build.input`）に含めない。Viteはエントリからたどれるファイルと `public/` しか `dist/` に出さないため、`mockups/` は公開（GitHub Pages）に含まれない。(3) TypeScript・ESLint・Vitestの対象外。(4) モックのスタイルを実装に流用する場合は `src/presentation/styles/` へ**コピー**する（参照・リンクしない） |
 | ライフサイクル | gui-design.md で「使い捨て」と定義された設計確認用モック。実装WFのモック確認（fs-impl-phase3-gui-mockup）で実機確認に使い、実装完了後の残し方（削除または保存）は実装WFで判断する |
@@ -586,7 +594,7 @@ tests/
 | ジョブ `deploy` | `verify` 成功後、`push` で `main` のときだけ `actions/deploy-pages` で公開。`permissions: pages: write, id-token: write` をこのジョブだけに付与（最小権限） |
 | 公開URL | `https://<owner>.github.io/pickle_league_manager/`（閲覧）、`.../pickle_league_manager/admin/`（運営）。`base` を `/pickle_league_manager/` にする（tech-investigation/github-pages-hosting.md） |
 | 含めないもの | DBマイグレーションの適用（開発者が手動で `supabase db push`。本番DBの資格情報をCIに渡さない）、`*.integration.test.ts`、`supabase test db`（ローカルで実行）、`*.browser.test.ts`（ブラウザツールの導入を実装WFで確認してからCIに追加するか判断） |
-| `scripts/check-dist.mjs` | (1) `dist/` に禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・`eyJ` で始まるJWT形式）があれば失敗。(2) `build.manifest` を読み、`index.html` からの静的importの閉包に SheetJS・qrcode のチャンクがあれば失敗。禁止パターンは infra-interface-design.md 2.7 と一致させる |
+| `scripts/check-dist.mjs` | (1) `dist/` に禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・`eyJ` で始まるJWT形式）があれば失敗。(2) `build.manifest` を読み、`index.html` からの静的importの閉包に SheetJS・qrcode のチャンクがあれば失敗。(3) `dist/index.html`・`dist/admin/index.html` の `<link rel="icon">`・`<link rel="apple-touch-icon">` について、参照先の URL が `base`（`/pickle_league_manager/`）で始まり、`dist/` にそのファイルがあり、1枚50KB以下・合計200KB以下であることを確かめる（タブ用・ホーム画面用が各ページにあることも）。違反があれば失敗（変更WF 202612041629）。禁止パターンは infra-interface-design.md 2.7 と一致させる |
 | 設計同期（実装WFフェーズ8。軽微。ユーザー事前承認指示によりAIが安全側で判断） | **(a) `sb_secret_`・`service_role` は語ではなく値の形で検出する。** 実際の `dist/` を調べたところ、公開キー形式を検証する `SupabaseClientFactory`（秘密キー形式を拒否する深層防御）と `redactSecrets` が、これらの語・JWTの正規表現を正当に持つため、語の一致では常に失敗する。検出対象は `sb_secret_` に続く英数字16文字以上、`"role":"service_role"` の定義、JWT形式（各区間10文字以上）、`-----BEGIN`、`pin_hash`・`set_admin_pin`・`admin_pin`、パスワード付きDB接続文字列。`pin_hash`・`set_admin_pin`・`admin_pin` は実際の `dist/` に出ず誤検知なし。**(b) バンドル分離は元ファイル名に加えてチャンク本文も検査する**（閲覧ページの静的閉包に `admin_*` のRPC名・SheetJS があれば失敗。共有チャンクはマニフェストに元ファイル名が無いため）。**(c) `*.browser.test.ts` を CI の `browser-test` ジョブで実行する**（ubuntu-24.04 に Google Chrome が標準で入り、`vitest.config.ts` の `channel: 'chrome'` で動くため。9章「含めないもの」の判断を確定）。`deploy` は `verify` と `browser-test` の両方の成功が必要。**(d) 秘密情報スキャンは `verify` ジョブの先頭手順**に gitleaks-action を使う。**(e) アクションはすべてコミットSHAで固定**する |
 
 ## 10. supabase/ の構成とSQL関数の配置
@@ -693,3 +701,15 @@ tests/
 | 2 | 第6章（テスト）: 新しい試験3本はすべて `src/` と1対1（例外表は増やさない）。`tests/domain/query/next-match-finder.test.ts` に `scheduleOf` の試験を追記した。`tests/presentation/viewer/` の `render-app`・`render-home`・`handlers.browser`・`handlers.integration.browser`・`view-text`・`routing` の各試験、`tests/presentation/all-screens-theme.browser.test.ts`、`tests/application/viewer/viewer-home-query.test.ts` を書き換えた |
 | 3 | 件数: viewer-page の presentation は 18関数・10ファイルのまま（廃止4・追加4）。function-spec-viewer-page.md の関数一覧は 18件 → 20件（アプリケーション層の関数2件を追加）。他の成果物の件数は変更なし。11.2 の「function-spec-viewer-page.md（17件）」は変更WF 202612021415 時点の履歴的な記述で、現在は20件 |
 | 4 | `view-text.ts` は 200行を超える（実装後 231行。既存の文言一覧表の超過。分割すると文言の所在が分かれて読みにくくなるため、設計どおり維持した。design-sync-log.md の備考） |
+
+
+## 実装WFでの設計同期（変更WF 202612041629: アプリのアイコン・現在ラウンドの表形式化）
+
+差分設計（changes/202612041629-icons-round-table/delta-program-structure.md）の内容を本書へ反映した。import ルール（5章）・CI（`deploy.yml`）・supabase（10章）は変更しない。`scripts/` は `src/` から参照されない（5.3 を維持）。
+
+| # | 内容 |
+|---|---|
+| 1 | 追加したファイル: `public/icons/` の PNG 6枚、`scripts/make-icons.mjs`、`scripts/lib/icon-design.mjs`・`icon-design.d.mts`、`tests/scripts/icon-design.test.ts`・`make-icons.test.ts`・`icon-assets.test.ts`、`tests/support/png-decoder.ts`・`png-decoder.test.ts`。変更したファイル: `index.html`・`admin/index.html`・`package.json`・`scripts/check-dist.mjs`・`scripts/lib/dist-check.mjs`・`dist-check.d.mts`・`src/presentation/viewer/render-round.ts`・`view-text.ts`・`src/presentation/styles/viewer.css`・`mockups/viewer-round.html`・`mockups/style.css`・`tests/scripts/check-dist.test.ts`・`dist-check.test.ts`・`tests/presentation/viewer/render-round.browser.test.ts`・`render-app.browser.test.ts`（行89の `table` なしの検査を表ありの検査に更新）・`view-text.test.ts`。削除したファイル: なし |
+| 2 | 件数: viewer-page の presentation は 18関数・10ファイルのまま。function-spec-viewer-page.md の関数一覧は20件のまま（公開関数の増減なし）。`scripts/` の関数は関数仕様書の対象外（`check-dist.mjs` と同じ扱い） |
+| 3 | 設計同期 S-1〜S-6（実装時の軽微な差。delta-design.md 末尾に記録）: 幅の試験は px の閾値ではなく構造的な条件で判定する（ubuntu のフォント差で落ちないため）、`mockups/style.css` の `.vs` は運営のモックが使うため残した、`icon-design.mjs` に `GLYPH_WEIGHT` を追加した、プレビューの 48px は 32px の絵を 1.5 倍で描いたもの、`check-dist.mjs` のアイコンの検査の対象は `index.html`・`admin/index.html`、変更前後の manifest の比較で閲覧ページの静的チャンクは2つのまま |
+| 4 | `.gitignore`: `public/`・PNG は無視されない（確認済み）。`dist/` はコミットしない（既存のまま） |
