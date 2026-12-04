@@ -5,10 +5,12 @@
 --   (2) 既定権限: 今後作られるオブジェクトが anon に公開されない
 --   (3) 振る舞い: anon / authenticated で SELECT は成功、INSERT/UPDATE/DELETE/TRUNCATE は拒否
 --   (4) RLS 単独の防御: 権限を付与してもポリシーがないため書き込めない
---   (5) 名簿の欠席列（absent_from_round）と新RPC3本の権限（変更WF ui-roster-open-propagation の D-054）
+--   (5) 名簿の欠席列（absent_from_round）と新RPC3本の権限（変更WF ui-roster-open-propagation の D-054）。
+--       変更WF 202612042124-rename-member-propagation（D-018）のマイグレーション9: 新RPC2本の権限・PUBLIC 非付与・
+--       private.rewrite_roster の権限と呼び出し拒否を追加（plan 140→150）
 -- テストデータはこのトランザクション内で作り、最後に rollback する。
 begin;
-select plan(140);
+select plan(150);
 
 -- ---------------------------------------------------------------- (1) 構造
 select has_schema('private', 'private スキーマが存在する');
@@ -204,7 +206,9 @@ select function_privs_are('public', v.name, v.args, r, array['EXECUTE'], r || ':
   from (values
     ('admin_import_match_table', array['text', 'uuid', 'jsonb', 'jsonb']),
     ('admin_open_slot_from_round', array['text', 'uuid', 'integer', 'text', 'integer']),
-    ('admin_restore_open_slots', array['text', 'uuid', 'text', 'jsonb', 'integer'])
+    ('admin_restore_open_slots', array['text', 'uuid', 'text', 'jsonb', 'integer']),
+    ('admin_rename_member', array['text', 'uuid', 'integer', 'text', 'integer', 'text', 'text']),
+    ('admin_restore_rename_member', array['text', 'uuid', 'text', 'text', 'jsonb', 'text', 'integer', 'boolean', 'integer'])
   ) as v(name, args),
   unnest(array['anon', 'authenticated']) as r
  order by v.name, r;
@@ -214,14 +218,17 @@ select ok((select not exists (select 1 from aclexplode(p.proacl) a where a.grant
   from (values
     ('public.admin_import_match_table(text, uuid, jsonb, jsonb)'),
     ('public.admin_open_slot_from_round(text, uuid, integer, text, integer)'),
-    ('public.admin_restore_open_slots(text, uuid, text, jsonb, integer)')
+    ('public.admin_restore_open_slots(text, uuid, text, jsonb, integer)'),
+    ('public.admin_rename_member(text, uuid, integer, text, integer, text, text)'),
+    ('public.admin_restore_rename_member(text, uuid, text, text, jsonb, text, integer, boolean, integer)')
   ) as v(fn);
 
 -- private の補助関数: anon・authenticated は実行権限を持たず、呼び出しも拒否される
 select function_privs_are('private', v.name, v.args, r, array[]::text[], r || ': private.' || v.name || ' を実行できない')
   from (values
     ('match_table_issues', array['jsonb', 'integer']),
-    ('roster_names_of_matches', array['jsonb'])
+    ('roster_names_of_matches', array['jsonb']),
+    ('rewrite_roster', array['uuid', 'jsonb'])
   ) as v(name, args),
   unnest(array['anon', 'authenticated']) as r
  order by v.name, r;
@@ -229,14 +236,16 @@ set local role anon;
 select throws_ok(v.sql, '42501', null, 'anon: 拒否 ' || v.label)
   from (values
     ('private.match_table_issues', $q$select private.match_table_issues('[]'::jsonb, 3)$q$),
-    ('private.roster_names_of_matches', $q$select private.roster_names_of_matches('[]'::jsonb)$q$)
+    ('private.roster_names_of_matches', $q$select private.roster_names_of_matches('[]'::jsonb)$q$),
+    ('private.rewrite_roster', $q$select private.rewrite_roster('00000000-0000-4000-8000-0000000000e1', '[]'::jsonb)$q$)
   ) as v(label, sql);
 reset role;
 set local role authenticated;
 select throws_ok(v.sql, '42501', null, 'authenticated: 拒否 ' || v.label)
   from (values
     ('private.match_table_issues', $q$select private.match_table_issues('[]'::jsonb, 3)$q$),
-    ('private.roster_names_of_matches', $q$select private.roster_names_of_matches('[]'::jsonb)$q$)
+    ('private.roster_names_of_matches', $q$select private.roster_names_of_matches('[]'::jsonb)$q$),
+    ('private.rewrite_roster', $q$select private.rewrite_roster('00000000-0000-4000-8000-0000000000e1', '[]'::jsonb)$q$)
   ) as v(label, sql);
 reset role;
 

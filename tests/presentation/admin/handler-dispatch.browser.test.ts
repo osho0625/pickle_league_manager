@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { confirmDialog, dispatchAction } from '@/presentation/admin/handler-dispatch';
 import { newSettingsState } from '@/presentation/admin/handler-forms';
 import { openDialog } from '@/presentation/admin/handler-support';
-import { buildSnapshot } from '../../support/domain-builders';
+import { buildSnapshot, ref } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom } from '../../support/admin-browser-dom';
@@ -11,6 +11,18 @@ afterEach(async () => {
   cleanupAdminDom();
   await disposeServiceKits();
 });
+
+/** DLG-9（山田→小林。R2 以降2件・すべて3件）。 */
+const DLG9 = {
+  kind: 'DLG-9',
+  slotLabel: 'R2 コートA ペア1',
+  originalName: '山田',
+  newName: '小林',
+  originRound: 2,
+  fromRoundCount: 2,
+  allCount: 3,
+  busy: false,
+} as const;
 
 function elementOf(dataset: Readonly<Record<string, string>>): HTMLElement {
   const element = document.createElement('button');
@@ -34,6 +46,15 @@ describe('confirmDialog', () => {
     ui.dialog = { kind: 'DLG-4', slotLabel: 'R1', currentName: '山田', busy: false };
     await confirmDialog(ctx);
     expect(ui.dialog).not.toBeNull();
+  });
+
+  it('confirmDialog_scopeDialogDlg9_doesNothingBecauseChoicesUseTheirOwnButtons', async () => {
+    const { ctx, ui, notices } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot() });
+    openDialog(ctx, DLG9, { kind: 'rename-scope', ref: ref(2, 'A', 0), newName: '小林' }, '');
+    await confirmDialog(ctx);
+    expect(ui.dialog).toEqual(DLG9);
+    expect(ui.busy).toBe(false);
+    expect(notices).toEqual([]);
   });
 
   it('confirmDialog_whileBusy_isIgnoredToPreventDoubleSubmit', async () => {
@@ -147,6 +168,22 @@ describe('dispatchAction', () => {
     expect(ui.dialog?.kind).toBe('DLG-7');
     dispatchAction(ctx, elementOf({ action: 'make-current', eventId: '11111111-1111-4111-8111-111111111111', eventName: '秋' }), () => undefined);
     expect(ui.dialog).toMatchObject({ kind: 'DLG-3', eventName: '秋' });
+  });
+
+  it('dispatchAction_renameScope_routesToChooseRenameScopeAndStartsSaving', () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot() });
+    openDialog(ctx, DLG9, { kind: 'rename-scope', ref: ref(2, 'A', 0), newName: '小林' }, '');
+    dispatchAction(ctx, elementOf({ action: 'rename-scope', scope: 'ALL' }), () => undefined);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-9', busy: true });
+    expect(ui.busy).toBe(true);
+  });
+
+  it('dispatchAction_renameScopeWithInvalidScope_isIgnored', () => {
+    const { ctx, ui } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot() });
+    openDialog(ctx, DLG9, { kind: 'rename-scope', ref: ref(2, 'A', 0), newName: '小林' }, '');
+    dispatchAction(ctx, elementOf({ action: 'rename-scope', scope: 'EVERYWHERE' }), () => undefined);
+    expect(ui.dialog).toEqual(DLG9);
+    expect(ui.busy).toBe(false);
   });
 
   it('dispatchAction_logout_clearsSession', () => {

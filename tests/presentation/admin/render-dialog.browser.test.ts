@@ -247,3 +247,86 @@ describe('renderDialog: 360px幅', () => {
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
   });
 });
+﻿
+describe('renderDialog: DLG-9 どこまで変更しますか', () => {
+  const props: Extract<DialogProps, { kind: 'DLG-9' }> = {
+    kind: 'DLG-9',
+    slotLabel: 'R3 コートB ペア2',
+    originalName: '山田',
+    newName: '佐々木',
+    originRound: 3,
+    fromRoundCount: 4,
+    allCount: 9,
+    busy: false,
+  };
+  const choiceButtons = (dialog: HTMLElement): HTMLButtonElement[] => [...dialog.querySelectorAll<HTMLButtonElement>('[data-action="rename-scope"]')];
+
+  it('renderDialog_dlg9_showsTitleNamesAndSlotLabel', () => {
+    const dialog = open(props);
+    expect(pick(dialog, '#dialog-title').textContent).toBe('どこまで変更しますか');
+    expect(pick(dialog, 'p.selected-name').textContent).toBe('山田 → 佐々木');
+    expect(dialog.textContent).toContain('R3 コートB ペア2。同じ名前の枠がほかにもあります');
+  });
+
+  it('renderDialog_dlg9_offersThreeScopesWithCountsInOrder', () => {
+    const dialog = open(props);
+    expect(choiceButtons(dialog).map((button) => [button.dataset['scope'], button.textContent])).toEqual([
+      ['SLOT', 'この枠だけ'],
+      ['FROM_ROUND', 'このラウンド以降の山田（4件）'],
+      ['ALL', 'すべてのラウンドの山田（9件）'],
+    ]);
+  });
+
+  it('renderDialog_dlg9_eachChoiceIsDescribedByItsOwnNoteLine', () => {
+    const dialog = open(props);
+    const notes = choiceButtons(dialog).map((button) => {
+      const note = pick(dialog, `#${button.getAttribute('aria-describedby')}`);
+      expect(note.closest('.dialog-actions')).toBeNull();
+      return note.textContent;
+    });
+    expect(notes).toEqual([
+      'ほかの山田の枠・名簿・欠席の記録は変わりません',
+      '山田はR3から欠席になります',
+      '山田は名簿から外れます',
+    ]);
+    expect(new Set(choiceButtons(dialog).map((button) => button.getAttribute('aria-describedby'))).size).toBe(3);
+  });
+
+  it('renderDialog_dlg9_cancelIsTheOnlyActionAndDefaultFocus', () => {
+    const dialog = open(props);
+    expect(buttonTexts(dialog)).toEqual(['キャンセル']);
+    expect(action(dialog, 'dialog-cancel').hasAttribute('autofocus')).toBe(true);
+    expect(document.activeElement).toBe(action(dialog, 'dialog-cancel'));
+    expect(dialog.querySelector('[data-action="dialog-confirm"]')).toBeNull();
+  });
+
+  it('renderDialog_dlg9_choiceButtonsAreFullWidthAndAtLeast56pxHigh', () => {
+    const dialog = open(props, 360);
+    const list = pick(dialog, '.choice-list');
+    for (const button of choiceButtons(dialog)) {
+      expect(sizeOf(button).height).toBeGreaterThanOrEqual(56);
+      expect(sizeOf(button).width).toBeGreaterThanOrEqual(sizeOf(list).width - 1);
+    }
+    expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+  });
+
+  it('renderDialog_dlg9Busy_disablesEveryChoiceButKeepsCancelEnabled', () => {
+    const dialog = open({ ...props, busy: true });
+    expect(choiceButtons(dialog).every((button) => button.disabled)).toBe(true);
+    expect(action(dialog, 'dialog-cancel').disabled).toBe(false);
+  });
+
+  it('renderDialog_dlg9NamesWithMarkup_areTextNotElements', () => {
+    const dialog = open({ ...props, originalName: '<img src=x onerror=alert(1)>', newName: '<b>太</b>' });
+    expect(dialog.querySelector('img')).toBeNull();
+    expect(dialog.querySelector('b')).toBeNull();
+    expect(pick(dialog, 'p.selected-name').textContent).toBe('<img src=x onerror=alert(1)> → <b>太</b>');
+    expect(choiceButtons(dialog)[1]?.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+
+  it('renderDialog_dlg9_isAModalDialogLabelledByTitle', () => {
+    const dialog = open(props);
+    expect(dialog.matches(':modal')).toBe(true);
+    expect(dialog.getAttribute('aria-labelledby')).toBe('dialog-title');
+  });
+});

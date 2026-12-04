@@ -339,6 +339,16 @@ describe('renderAdminApp: 通知・トースト・ダイアログ', () => {
     expect(dialog.matches(':modal')).toBe(true);
   });
 
+  it('renderAdminApp_scopeDialogDlg9_isOpenedAsModalWithCancelFocusedAndThreeChoices', () => {
+    const ui = createAdminUiState();
+    ui.dialog = { kind: 'DLG-9', slotLabel: 'R2 コートA ペア1', originalName: '山田', newName: '小林', originRound: 2, fromRoundCount: 2, allCount: 3, busy: false };
+    const root = draw({ ui });
+    const dialog = pick<HTMLDialogElement>(root, 'dialog');
+    expect(dialog.matches(':modal')).toBe(true);
+    expect(dialog.querySelectorAll('[data-action="rename-scope"]')).toHaveLength(3);
+    expect((document.activeElement as HTMLElement).dataset['action']).toBe('dialog-cancel');
+  });
+
   it('renderAdminApp_dialogWhileLoggedOut_isNotShown', () => {
     const ui = createAdminUiState();
     ui.dialog = { kind: 'DLG-8' };

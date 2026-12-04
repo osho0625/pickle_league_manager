@@ -27,7 +27,7 @@ import { sleep, waitUntil } from '../../support/wait-until';
  * 運営ページの操作（ログイン・ラウンド切替と取り消し・名前編集・休憩者割当・取込と上書き・設定と名簿・イベント管理・未保存の確認）を、
  * 試験用 Supabase（実サービス）と実ブラウザで確かめる統合試験（`npm run test:integration` でのみ実行）。
  * `main.ts` と同じ組み立てを、描画先と接続先を試験用にして行う。
- * 事前条件: 試験用DBにマイグレーション6本が適用済みで、試験用PINが登録済み（.env.test.local）。
+ * 事前条件: 試験用DBにマイグレーション9本が適用済みで、試験用PINが登録済み（.env.test.local）。
  * PINの誤入力は1回だけ行う（5回連続でロックされるため）。
  */
 const environment = readBrowserIntegrationEnvironment();
@@ -179,10 +179,51 @@ describe('運営ページ（実Supabase）: 試合表の編集', () => {
     await click(mounted.root, '[data-action="slot-rename"]');
     await userEvent.clear(pick(mounted.root, '#dialog-input'));
     await userEvent.type(pick(mounted.root, '#dialog-input'), '加藤');
-    expect(pick(mounted.root, '#dialog-warning').textContent).toBe('名簿にない名前です');
+    expect(pick(mounted.root, '#dialog-warning').textContent).toBe('名簿にない名前です。保存すると名簿に加わります');
     await userEvent.keyboard('{Enter}');
+    await waitUntil(() => (mounted.root.querySelector('dialog')?.textContent ?? '').includes('どこまで変更しますか'), 'DLG-9 の表示', WAIT_MS);
+    await click(mounted.root, '[data-action="rename-scope"][data-scope="SLOT"]');
     await waitUntil(() => mounted.services.workspace.model().snapshot?.matchTable?.slotAt(ref(2, 'A', 0)).name()?.value === '加藤', '名前の保存', WAIT_MS);
-    expect(pick(mounted.root, '.notice').textContent).toBe('名簿にない名前です');
+    expect(pick(mounted.root, '.notice').textContent).toBe('加藤を名簿に加えました');
+    expect(pick(mounted.root, '.toast').textContent).toContain('名前の変更');
+    await click(mounted.root, '[data-action="undo"]');
+    await waitUntil(() => mounted.services.workspace.model().snapshot?.matchTable?.slotAt(ref(2, 'A', 0)).name()?.value !== '加藤', '名前の取り消し', WAIT_MS);
+  });
+
+  it('renameSlot_fromRound_renamesLaterSlotsNotifiesCountAndUndoRestores', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/edit', 'button.slot');
+    const before = mounted.services.workspace.model().snapshot!.matchTable!;
+    const original = before.slotAt(ref(2, 'A', 0)).name()!.value;
+    await click(mounted.root, '[data-action="slot-menu"][data-round="2"][data-court="A"][data-position="0"]');
+    await click(mounted.root, '[data-action="slot-rename"]');
+    await userEvent.clear(pick(mounted.root, '#dialog-input'));
+    await userEvent.type(pick(mounted.root, '#dialog-input'), '新人');
+    await userEvent.keyboard('{Enter}');
+    await waitUntil(() => mounted.root.querySelector('[data-action="rename-scope"][data-scope="FROM_ROUND"]') !== null, 'DLG-9 の表示', WAIT_MS);
+    await click(mounted.root, '[data-action="rename-scope"][data-scope="FROM_ROUND"]');
+    await waitUntil(() => (mounted.root.querySelector('.notice')?.textContent ?? '').startsWith(`R2以降の${original}の枠を`), '件数の通知', WAIT_MS);
+    expect(mounted.services.workspace.model().snapshot?.matchTable?.slotAt(ref(1, 'A', 0)).name()?.value).toBe(before.slotAt(ref(1, 'A', 0)).name()?.value);
+    await click(mounted.root, '[data-action="undo"]');
+    await waitUntil(() => mounted.services.workspace.model().snapshot?.matchTable?.slotAt(ref(2, 'A', 0)).name()?.value === original, '取り消し', WAIT_MS);
+  });
+
+  it('renameScopeDialog_cancel_savesNothing', async () => {
+    const mounted = mountAdmin();
+    await login(mounted);
+    await goto(mounted.root, '#/edit', 'button.slot');
+    const revision = mounted.services.workspace.model().snapshot!.event.revision;
+    await click(mounted.root, '[data-action="slot-menu"][data-round="2"][data-court="A"][data-position="0"]');
+    await click(mounted.root, '[data-action="slot-rename"]');
+    await userEvent.clear(pick(mounted.root, '#dialog-input'));
+    await userEvent.type(pick(mounted.root, '#dialog-input'), '新人');
+    await userEvent.keyboard('{Enter}');
+    await waitUntil(() => mounted.root.querySelector('[data-action="rename-scope"]') !== null, 'DLG-9 の表示', WAIT_MS);
+    await click(mounted.root, '[data-action="dialog-cancel"]');
+    expect(mounted.root.querySelector('dialog')).toBeNull();
+    await sleep(1_000);
+    expect(mounted.services.workspace.model().snapshot!.event.revision).toBe(revision);
   });
 
   it('openSlot_thenUndo_restoresName', async () => {

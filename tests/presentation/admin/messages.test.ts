@@ -49,6 +49,63 @@ describe('messageOfOperationError', () => {
   });
 });
 
+describe('messageOfOperationError: 名前変更の拒否（Conflict）', () => {
+  const GENERIC = '他の運営者の変更により操作できませんでした。最新の内容を表示しています';
+  const conflict = (code: 'NAME_ALREADY_IN_ROUND' | 'NAME_ABSENT_IN_ROUND' | 'ROSTER_FULL', rounds?: readonly number[], nameOf = '佐々木'): AdminOperationError =>
+    new AdminOperationError('Conflict', { code, ...(rounds === undefined ? {} : { conflict: { name: nameOf, rounds } }) });
+
+  it('messageOfOperationError_nameAlreadyInOneRound_showsFirstRound', () => {
+    expect(messageOfOperationError(conflict('NAME_ALREADY_IN_ROUND', [5]))).toEqual({ message: 'R5 にはすでに佐々木さんがいます', action: 'reload' });
+  });
+
+  it('messageOfOperationError_nameAlreadyInSeveralRounds_addsOtherRoundCount', () => {
+    expect(messageOfOperationError(conflict('NAME_ALREADY_IN_ROUND', [5, 7, 9])).message).toBe('R5 にはすでに佐々木さんがいます（ほか2ラウンド）');
+  });
+
+  it('messageOfOperationError_nameAlreadyInTwoRounds_saysOtherOneRound', () => {
+    expect(messageOfOperationError(conflict('NAME_ALREADY_IN_ROUND', [1, 3])).message).toBe('R1 にはすでに佐々木さんがいます（ほか1ラウンド）');
+  });
+
+  it('messageOfOperationError_nameAbsent_showsAbsentWithFirstRound', () => {
+    expect(messageOfOperationError(conflict('NAME_ABSENT_IN_ROUND', [3])).message).toBe('佐々木さんはR3で欠席として記録されています');
+  });
+
+  it('messageOfOperationError_nameAbsentInSeveralRounds_addsOtherRoundCount', () => {
+    expect(messageOfOperationError(conflict('NAME_ABSENT_IN_ROUND', [2, 3, 4])).message).toBe('佐々木さんはR2で欠席として記録されています（ほか2ラウンド）');
+  });
+
+  it('messageOfOperationError_rosterFull_showsMaxAndNothingChanged', () => {
+    expect(messageOfOperationError(conflict('ROSTER_FULL'))).toEqual({
+      message: '名簿がいっぱい（100名）のため、新しい名前に変更できません。試合表・名簿は変わっていません',
+      action: 'reload',
+    });
+  });
+
+  it.each(['NAME_ALREADY_IN_ROUND', 'NAME_ABSENT_IN_ROUND'] as const)('messageOfOperationError_%sWithoutConflictDetail_fallsBackToGenericConflict', (code) => {
+    expect(messageOfOperationError(conflict(code))).toEqual({ message: GENERIC, action: 'reload' });
+  });
+
+  it.each(['NAME_ALREADY_IN_ROUND', 'NAME_ABSENT_IN_ROUND'] as const)('messageOfOperationError_%sWithEmptyRounds_fallsBackToGenericConflict', (code) => {
+    expect(messageOfOperationError(conflict(code, [])).message).toBe(GENERIC);
+  });
+
+  it('messageOfOperationError_conflictWithOtherCode_staysGeneric', () => {
+    expect(messageOfOperationError(new AdminOperationError('Conflict', { code: 'SLOT_NOT_OPEN' })).message).toBe(GENERIC);
+    expect(messageOfOperationError(new AdminOperationError('Conflict')).message).toBe(GENERIC);
+  });
+
+  it('messageOfOperationError_conflictCodeOnNonConflictKind_isIgnored', () => {
+    const error = new AdminOperationError('Validation', { code: 'ROSTER_FULL' });
+    expect(messageOfOperationError(error).message).toBe('入力内容を確認してください');
+  });
+
+  it('messageOfOperationError_nameConflicts_doNotLeakInternalCodes', () => {
+    for (const code of ['NAME_ALREADY_IN_ROUND', 'NAME_ABSENT_IN_ROUND', 'ROSTER_FULL'] as const) {
+      expect(messageOfOperationError(conflict(code, [1, 2])).message).not.toMatch(/NAME_|ROSTER_FULL|IN_ROUND|Error/);
+    }
+  });
+});
+
 describe('messageOfIssue', () => {
   const issue = (field: string, code: ValidationIssue['code'], params?: ValidationIssue['params']): ValidationIssue =>
     params === undefined ? { field, code } : { field, code, params };

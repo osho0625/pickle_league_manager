@@ -15,6 +15,9 @@ const ALL_CODES: readonly GatewayErrorCode[] = [
   'NOT_REST_PLAYER',
   'COURT_IN_USE',
   'ROUND_OUT_OF_RANGE',
+  'NAME_ALREADY_IN_ROUND',
+  'NAME_ABSENT_IN_ROUND',
+  'ROSTER_FULL',
   'COMMUNICATION',
   'TIMEOUT',
   'SERVICE_UNAVAILABLE',
@@ -106,6 +109,41 @@ describe('AdminRpcResultMapper.toResult（失敗）', () => {
 
   it('toResult_withIssuesNotArray_omitsIssues', () => {
     expect(mapper.toResult({ ok: false, code: 'VALIDATION', issues: 'x' }, noValue)).toEqual({ ok: false, code: 'VALIDATION' });
+  });
+
+  it.each(['NAME_ALREADY_IN_ROUND', 'NAME_ABSENT_IN_ROUND'] as const)('toResult_with%s_keepsNameAndRoundsAsConflict', (code) => {
+    expect(mapper.toResult({ ok: false, code, name: '佐々木', rounds: [5, 7, 9] }, noValue)).toEqual({
+      ok: false,
+      code,
+      conflict: { name: '佐々木', rounds: [5, 7, 9] },
+    });
+  });
+
+  it.each([
+    ['name が無い', { rounds: [1] }],
+    ['name が文字列でない', { name: 5, rounds: [1] }],
+    ['rounds が無い', { name: '山田' }],
+    ['rounds が配列でない', { name: '山田', rounds: '1' }],
+    ['rounds に整数でない値がある', { name: '山田', rounds: [1, 2.5] }],
+    ['rounds に数値でない値がある', { name: '山田', rounds: [1, '2'] }],
+  ])('toResult_withNameConflictWhere_%s_omitsConflictButKeepsCode', (_label, extra) => {
+    expect(mapper.toResult({ ok: false, code: 'NAME_ALREADY_IN_ROUND', ...extra }, noValue)).toEqual({ ok: false, code: 'NAME_ALREADY_IN_ROUND' });
+  });
+
+  it('toResult_withRosterFull_doesNotAttachConflictEvenIfNameAndRoundsArePresent', () => {
+    expect(mapper.toResult({ ok: false, code: 'ROSTER_FULL', max: 100, name: '山田', rounds: [1] }, noValue)).toEqual({ ok: false, code: 'ROSTER_FULL' });
+  });
+
+  it('toResult_withEmptyRounds_keepsEmptyConflictRounds', () => {
+    expect(mapper.toResult({ ok: false, code: 'NAME_ABSENT_IN_ROUND', name: '山田', rounds: [] }, noValue)).toEqual({
+      ok: false,
+      code: 'NAME_ABSENT_IN_ROUND',
+      conflict: { name: '山田', rounds: [] },
+    });
+  });
+
+  it('toResult_withOtherCodeCarryingNameAndRounds_ignoresThem', () => {
+    expect(mapper.toResult({ ok: false, code: 'NOT_FOUND', name: '山田', rounds: [1] }, noValue)).toEqual({ ok: false, code: 'NOT_FOUND' });
   });
 
   it('toResult_withUnknownCode_returnsUnexpected', () => {

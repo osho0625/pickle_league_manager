@@ -30,6 +30,7 @@ import { openDialog } from '@/presentation/admin/handler-support';
 import { renderDialog } from '@/presentation/admin/render-dialog';
 import { renderShare } from '@/presentation/admin/render-share';
 import { ADMIN_PIN_STORAGE_KEY } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import { Roster } from '@/domain/event/roster';
 import { buildRoster, buildSnapshot, EVENT_ID, ref, SAMPLE_ROSTER_NAMES } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
 import { disposeServiceKits } from '../../support/admin-service-kit';
@@ -42,6 +43,7 @@ afterEach(async () => {
 
 const COMMUNICATION_TEXT = '保存できませんでした（通信エラー）。もう一度お試しください';
 const ABSENT_TEXT = 'この人は欠席として記録されています';
+const NOT_IN_ROSTER_TEXT = '名簿にない名前です。保存すると名簿に加わります';
 
 /** 名簿に欠席者（名前と開始ラウンド）を入れた、現在ラウンド2のスナップショット。 */
 function snapshotWithAbsent(...absent: readonly [name: string, fromRound: number][]): ReturnType<typeof buildSnapshot> {
@@ -304,7 +306,7 @@ describe('名前変更（DLG-4 → DLG-5）', () => {
   });
 
   it('rosterWarningOf_nameNotInRoster_warns', () => {
-    expect(rosterWarningOf(openNamed().ctx, '加藤')).toBe('名簿にない名前です');
+    expect(rosterWarningOf(openNamed().ctx, '加藤')).toBe(NOT_IN_ROSTER_TEXT);
   });
 
   it.each(['山田', ' 山田 ', '山田\u3000'])('rosterWarningOf_rosterName_%j_isEmpty', (draft) => {
@@ -333,9 +335,14 @@ describe('名前変更（DLG-4 → DLG-5）', () => {
     expect(rosterWarningOf(openNamed().ctx, draft)).toBe('');
   });
 
-  it('rosterWarningOf_emptyRoster_isAlwaysEmpty', () => {
+  it('rosterWarningOf_standardRosterWithoutSlotContext_warnsNotInRosterWithNewText', () => {
     const { ctx } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ currentRound: 1, roster: undefined }) });
-    expect(rosterWarningOf(ctx, '誰か')).toBe('名簿にない名前です');
+    expect(rosterWarningOf(ctx, '誰か')).toBe(NOT_IN_ROSTER_TEXT);
+  });
+
+  it('rosterWarningOf_emptyRoster_doesNotWarn', () => {
+    const { ctx } = createHandlerKit('test/actions', { snapshot: buildSnapshot({ roster: Roster.EMPTY }) });
+    expect(rosterWarningOf(ctx, '誰か')).toBe('');
   });
 
   it('changeDialogText_inRenameDialog_updatesDraftAndWarningInPlaceWithoutRerender', () => {
@@ -344,8 +351,8 @@ describe('名前変更（DLG-4 → DLG-5）', () => {
     showDialogOnScreen(ui);
     const before = renders.count;
     changeDialogText(ctx, '加藤');
-    expect(ui.dialog).toMatchObject({ draft: '加藤', warning: '名簿にない名前です', error: null });
-    expect(document.getElementById('dialog-warning')?.textContent).toBe('名簿にない名前です');
+    expect(ui.dialog).toMatchObject({ draft: '加藤', warning: NOT_IN_ROSTER_TEXT, error: null });
+    expect(document.getElementById('dialog-warning')?.textContent).toBe(NOT_IN_ROSTER_TEXT);
     changeDialogText(ctx, '佐藤');
     expect(document.getElementById('dialog-warning')?.textContent).toBe('');
     expect(renders.count).toBe(before);
@@ -403,8 +410,19 @@ describe('名前変更（DLG-4 → DLG-5）', () => {
     expect(ui.busy).toBe(false);
   });
 
+  it('renameSlot_nameUsedInOtherSlots_opensScopeDialogThroughReexportedImport', async () => {
+    const { ctx, ui, notices } = openNamed();
+    openRenameDialog(ctx);
+    changeDialogText(ctx, '加藤');
+    await renameSlot(ctx);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-9', originalName: '山田', newName: '加藤', fromRoundCount: 2, allCount: 3 });
+    expect(notices).toEqual([]);
+  });
+
   it('renameSlot_validNameWhenServerUnreachable_staysOpenWithRetryMessage', async () => {
-    const { ctx, ui } = openNamed();
+    const kit = createHandlerKit('test/actions', { snapshot: buildSnapshot({ specs: [[1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']]] }) });
+    openSlotDialog(kit.ctx, slotButton('1', 'A', '0'));
+    const { ctx, ui } = kit;
     openRenameDialog(ctx);
     changeDialogText(ctx, '加藤');
     await renameSlot(ctx);
