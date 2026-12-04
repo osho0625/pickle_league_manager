@@ -13,6 +13,7 @@
 | 依存性逆転の適用範囲 | ドメイン層のポート3種（`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`）、viewerのポート2種（`VisibilityNotifier`・`ParticipantNameStore`）、adminのポート3種（`AdminCommandGateway`・`AdminPinStore`・`MatchTableFileParser`）。QR描画はUI専用のためポートを設けない（YAGNI） |
 | フェーズ8で決定した主な事項（phase7申し送り） | 名前・チーム名・イベント名の最大文字数と許可文字（ドメイン設計書「共通の制約値」）／現在ラウンドの未開始（`CurrentRound`＝0）／編集は枠単位（`SlotRef`）、ペアセル `OPEN` は2枠OPEN／localStorage不可時はそのタブ内のみ選択保持／A-EDIT編集中の他端末変更はダイアログを保持し競合はエラーコードで検知（`AdminWorkspace`）／過去イベント閲覧は運営ページ内（A-EVENTS）の読み取り専用表示／取込上書きUndoは上書き前の試合表を保持して同じ置換RPCで復元 |
 | 変更WF 202612041255 の反映 | 閲覧ページのラウンド切替: `NextMatchFinder.scheduleOf` の追加（ドメインサービスのメソッド追加のみ）／`ViewerHomeQuery` の `buildAll`・`AllView` を `buildRound`・`RoundView`・`settlePins`・`HomeRoundCard` に置き換え（`buildHome` は引数の追加）／アプリケーション層の関数 `round-navigation.ts`（`resolveRoundNavigation`・`settlePinnedRound`。クラスにしない）／プレゼンテーション層の関数は廃止4（`decideAutoScroll`・`renderAll`・`renderAllTable`・`scrollToCurrentRound`）・追加4（`describeRoundEntry`・`formatRoundPosition`・`renderRound`・`renderRoundNav`）。function-spec-viewer-page.md の関数一覧は18件から20件。クラス数の増減なし。設計モデルの確定（混合・混合・混合・関数）・DDD採用・依存方向は変更なし |
+| 変更WF 202612042124 の反映 | 名前の変更の範囲選択と名簿・欠席の伝播: ドメインに値オブジェクト `RenamePlan`（`RenameScope`・`RenameRejection` を含む）と `MatchTable.slotRefsOf` を追加／アプリケーション層に `RestoreRenameOperation`（Undo 実装は4つ）・`MatchTableEditService.planRename`・`renameSlot` の範囲引数・`EditOutcome` の4項目・ゲートウェイの2操作（`renameMember`・`restoreRenameMember`。12操作）・失敗コード3種（`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL`）を追加／新RPC2本（`admin_rename_member`・`admin_restore_rename_member`）と補助関数 `private.rewrite_roster`（SQL 関数 21〜23）／プレゼンテーションに DLG-9 と `handler-rename.ts`（関数仕様書の関数件数 22 は不変。補助関数）。設計モデルの確定（混合・混合・混合・関数）・DDD採用・依存方向は変更なし |
 | 変更WF 202612021415 の反映 | 名簿の自動作成（`RosterExtractor`・`Roster` を1つの一覧＋欠席者へ・`AbsentEntry`）／OPEN の伝播（`OpenPropagationPlan`・`MatchTableEditService.openSlot`・`RestoreOpenSlotsOperation`）／ゲートウェイ3操作の入れ替え（`importMatchTable`・`openSlotFromRound`・`restoreOpenSlots`）／新RPC3本（`admin_import_match_table`・`admin_open_slot_from_round`・`admin_restore_open_slots`）と `get_snapshot` の `roster.members`・`roster.absent`／V-ALL の行列表（`renderAllTable`）／欠席者の本人画面表示（`ParticipantRound.Absent`）。クラス数は、ドメインに値オブジェクト `AbsentEntry`・`OpenPropagationPlan` とサービス `RosterExtractor` を追加し、`RestoreSlotNameOperation` を `RestoreOpenSlotsOperation` に置換した（Undo 実装は3つのまま）。設計モデルの確定（混合・混合・混合・関数）・DDD採用・依存方向は変更なし |
 
 ## クラス一覧
@@ -22,7 +23,7 @@
 | `Event` | shared-logic / ドメイン（集約ルート） | イベントの識別・設定・名簿（欠席者の記録を含む）・現在ラウンドと変更ルール | 値オブジェクト群 |
 | `MatchTable` | shared-logic / ドメイン（集約ルート） | 試合の集合。枠編集・休憩者算出 | `Match`・`Roster` |
 | `Match` | shared-logic / ドメイン（エンティティ） | 1ラウンド・1コートの試合 | `Pair`・`Slot` |
-| 値オブジェクト群（`EventId`・`PlayerName`・`TeamName(s)`・`EventName`・`TimeOfDay`・`EventSettings`・`RoundNumber`・`CurrentRound`・`CourtId`・`RoundSchedule`・`Slot`・`SlotPosition`・`SlotRef`・`Pair`・`Roster`・`AbsentEntry`・`OpenPropagationPlan`・`RawMatchRow` 等） | shared-logic / ドメイン | 入力の検証と値の意味を持つ不変オブジェクト | なし |
+| 値オブジェクト群（`EventId`・`PlayerName`・`TeamName(s)`・`EventName`・`TimeOfDay`・`EventSettings`・`RoundNumber`・`CurrentRound`・`CourtId`・`RoundSchedule`・`Slot`・`SlotPosition`・`SlotRef`・`Pair`・`Roster`・`AbsentEntry`・`OpenPropagationPlan`・`RenamePlan`・`RawMatchRow` 等） | shared-logic / ドメイン | 入力の検証と値の意味を持つ不変オブジェクト | なし |
 | `NextMatchFinder` | shared-logic / ドメイン（サービス） | 次の試合・休憩の判定と、自分の全ラウンドの予定（`scheduleOf`。変更WF 202612041255） | `EventSnapshot` |
 | `RoundOverviewBuilder` | shared-logic / ドメイン（サービス） | 全コート表示用データの組み立て | `EventSnapshot` |
 | `MatchTableImportValidator` | shared-logic / ドメイン（サービス） | 取込行の検証とMatchTable生成 | `MatchTable`・`Roster` |
@@ -39,7 +40,7 @@
 | `AuthorizedCommandExecutor` | admin-page / アプリケーション | PIN付与とエラー分類 | `AdminSession` |
 | `AdminWorkspace` | admin-page / アプリケーション | 編集対象イベントの保持と他端末変更の反映 | `EventRepository`・`EventChangeNotifier` |
 | `MatchTableImportService`・`MatchTableEditService`・`RoundSwitchService`・`EventAdminService` | admin-page / アプリケーション | 取込・枠編集・ラウンド切替・イベント管理 | ゲートウェイ・実行器・ドメイン |
-| `UndoRegistry`・`UndoableOperation`（3実装） | admin-page / アプリケーション | 直前1操作の取り消し | `AuthorizedCommandExecutor` |
+| `UndoRegistry`・`UndoableOperation`（4実装。変更WF 202612042124 で `RestoreRenameOperation` を追加） | admin-page / アプリケーション | 直前1操作の取り消し | `AuthorizedCommandExecutor` |
 | `SupabaseAdminCommandGateway`・`AdminRpcPayloadSerializer`・`AdminRpcResultMapper` | admin-page / インフラ（運営固有） | PIN付きRPCの呼び出しと変換 | supabase-js・ドメイン |
 | `SessionStorageAdminPinStore`・`SheetJsMatchTableFileParser`・`ImportTextDecoder`・`ImportHeaderResolver` | admin-page / インフラ（運営固有） | PIN保持・CSV/xlsx解析 | Web Storage・SheetJS |
 | （関数群）画面描画・ハンドラ・`main` | viewer-page・admin-page / プレゼンテーション | 画面表示とイベント処理（関数仕様書） | アプリケーション層 |

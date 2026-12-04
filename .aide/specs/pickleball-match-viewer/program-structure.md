@@ -70,7 +70,8 @@ pickle_league_manager/
 │   │   │   ├── pair.ts                Pair
 │   │   │   ├── match.ts               Match
 │   │   │   ├── match-table.ts         MatchTable（集約ルート）
-│   │   │   └── open-propagation-plan.ts  OpenPropagationPlan（OPEN 伝播の計画。変更WF 202612021415）
+│   │   │   ├── open-propagation-plan.ts  OpenPropagationPlan（OPEN 伝播の計画。変更WF 202612021415）
+│   │   │   └── rename-plan.ts         RenamePlan / RenameScope / RenameRejection / RenameScopeCounts（名前変更の計画。変更WF 202612042124）
 │   │   ├── event/
 │   │   │   ├── roster.ts              Roster（1つの一覧＋欠席者の記録）
 │   │   │   ├── absent-entry.ts        AbsentEntry（欠席者。変更WF 202612021415）
@@ -141,6 +142,7 @@ pickle_league_manager/
 │   │       │   ├── undo-registry.ts             UndoRegistry
 │   │       │   ├── restore-round-operation.ts   RestoreRoundOperation
 │   │       │   ├── restore-open-slots-operation.ts RestoreOpenSlotsOperation（旧 restore-slot-name-operation.ts を置換。変更WF 202612021415）
+│   │       │   ├── restore-rename-operation.ts  RestoreRenameOperation（名前変更の取り消し。変更WF 202612042124）
 │   │       │   └── restore-match-table-operation.ts RestoreMatchTableOperation
 │   │       └── ports/
 │   │           ├── admin-command-gateway.ts     AdminCommandGateway / GatewayResult / GatewayFailure / GatewayErrorCode / ImportMatchTableOutcome / OpenFromRoundOutcome / RestoreOpenSlotsOutcome
@@ -181,8 +183,9 @@ pickle_league_manager/
 │           ├── render-share.ts                  fn renderShare（A-SHARE）
 │           ├── render-qr-code.ts                fn renderQrCode（qrcode を動的import。この1ファイルのみ）
 │           ├── render-events.ts                 fn renderEvents（A-EVENTS）
-│           ├── render-dialog.ts                 fn renderDialog（DLG-1〜DLG-8）
-│           └── handlers.ts                      fn bindAdminHandlers
+│           ├── render-dialog.ts                 fn renderDialog（DLG-1〜DLG-9。DLG-9 は変更WF 202612042124）
+│           ├── handler-rename.ts                fn saveRename / chooseRenameScope / renameNoticeOf（名前変更の保存・範囲選択・通知。変更WF 202612042124）
+│           └── handlers.ts                      fn bindAdminHandlers（操作は handler-support.ts・handler-actions.ts・handler-forms.ts・handler-dispatch.ts・handler-rename.ts に分割。ui-state.ts・focus-memory.ts は function-spec-admin-page.md の設計同期（フェーズ7 #11）を参照）
 ├── vendor/
 │   └── sheetjs/                       SheetJS CE 0.20.3（CDN配布物をvendoring。運営ページのみ動的import）
 │       ├── xlsx.mini.min.js
@@ -190,7 +193,7 @@ pickle_league_manager/
 │       └── VERSION                    取得元URLとバージョンの記録
 ├── supabase/                          Supabase CLI規約の構成（Viteのビルド対象外）
 │   ├── config.toml                    公開スキーマは public のみ
-│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記8つを順に作成
+│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記9つを順に作成
 │   │   ├── <timestamp>_create_tables.sql
 │   │   ├── <timestamp>_rls_and_grants.sql
 │   │   ├── <timestamp>_private_pin_functions.sql
@@ -198,7 +201,8 @@ pickle_league_manager/
 │   │   ├── <timestamp>_rpc_admin.sql
 │   │   ├── <timestamp>_realtime_publication.sql
 │   │   ├── <timestamp>_roster_absent_column.sql           （7番目。変更WF 202612021415。実ファイル 20261202100000_…）
-│   │   └── <timestamp>_rpc_import_and_open_propagation.sql（8番目。同。実ファイル 20261202100100_…）
+│   │   ├── <timestamp>_rpc_import_and_open_propagation.sql（8番目。同。実ファイル 20261202100100_…）
+│   │   └── <timestamp>_rpc_rename_member.sql              （9番目。変更WF 202612042124。実ファイル 20261204220000_…）
 │   └── tests/
 │       └── database/                  pgTAP（`npm run test:db`、またはローカル Supabase 上の `supabase test db`）。許可と拒否の両方を検証
 │           ├── 01_rls_and_grants.test.sql
@@ -207,7 +211,8 @@ pickle_league_manager/
 │           ├── 04_rpc_admin_event_and_settings.test.sql
 │           ├── 05_rpc_admin_match_table.test.sql
 │           ├── 06_atomicity_and_idempotency.test.sql
-│           └── 07_rpc_roster_import_and_open_propagation.test.sql（変更WF 202612021415。01・03・04・05・06 も更新）
+│           ├── 07_rpc_roster_import_and_open_propagation.test.sql（変更WF 202612021415。01・03・04・05・06 も更新）
+│           └── 08_rpc_rename_member.test.sql（変更WF 202612042124。01・04・06 も更新）
 ├── tests/                             Vitest（構成は src/ と同じ。第6章。変更WF 202612041629 で `tests/scripts/` に icon 系3本、`tests/support/png-decoder.ts`〔＋ `.test.ts`〕を追加）
 ├── scripts/
 │   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離・アイコンの参照先と容量）
@@ -249,7 +254,7 @@ pickle_league_manager/
 | `src/application/viewer/` | 閲覧ページのアプリケーション層（同期状態機械・表示データの組み立て・選択名の保持）とポート。ラウンド切替の判断の純粋関数（`round-navigation.ts`）を含む（変更WF 202612041255） | object-design-viewer-page-application.md（クラス）／function-spec-viewer-page.md（`round-navigation.ts` の関数） |
 | `src/application/admin/` | 運営ページのアプリケーション層（認証・PIN付き実行・編集対象の同期・取込・編集・切替・イベント管理・Undo）とポート | object-design-admin-page-application.md |
 | `src/application/*/ports/` | その層が定義するポート（インフラ層が実装する） | 同上 |
-| `src/application/admin/undo/` | `UndoableOperation` とその3実装（`RestoreRoundOperation`・`RestoreOpenSlotsOperation`・`RestoreMatchTableOperation`）・`UndoRegistry`（Commandパターン。実装数は変わらず3つ） | 同上 |
+| `src/application/admin/undo/` | `UndoableOperation` とその4実装（`RestoreRoundOperation`・`RestoreOpenSlotsOperation`・`RestoreRenameOperation`〔変更WF 202612042124 で追加〕・`RestoreMatchTableOperation`）・`UndoRegistry`（Commandパターン） | 同上 |
 | `src/presentation/viewer/` | 閲覧ページのプレゼンテーション層（関数群）。画面の描画・ハッシュルーティング・イベント処理・`main` | function-spec-viewer-page.md |
 | `src/presentation/admin/` | 運営ページのプレゼンテーション層（関数群） | function-spec-admin-page.md |
 | `src/presentation/styles/` | 両ページのCSS（共通の `base.css` と固有CSS） | gui-design.md 共通UIルール |
@@ -302,6 +307,7 @@ pickle_league_manager/
 | `match-table/match.ts` | `Match` | 1ラウンド・1コートの試合（エンティティ） |
 | `match-table/match-table.ts` | `MatchTable` | 試合表集約（枠編集・休憩者算出。休憩者は欠席者を除く） |
 | `match-table/open-propagation-plan.ts` | `OpenPropagationPlan` | OPEN になる枠の計画（変更WF 202612021415 で新規） |
+| `match-table/rename-plan.ts` | `RenamePlan`・`RenameScope`・`RenameRejection`・`RenameScopeCounts` | 名前変更の計画（変えられる枠・名簿の追加と除外・欠席の記録・拒否の理由。変更WF 202612042124 で新規。型は小さい補助として同居） |
 | `event/roster.ts` | `Roster` | 名簿（1つの一覧と欠席者の記録。上限100名） |
 | `event/absent-entry.ts` | `AbsentEntry` | 欠席者（名前と開始ラウンド。新規） |
 | `event/roster-extractor.ts` | `RosterExtractor` | 試合から出場者の名前の一覧（名簿の元）を作る（新規） |
@@ -335,7 +341,7 @@ pickle_league_manager/
 | `supabase/read-query.ts` | （関数）`executeReadQuery`、型 `QueryResponse` | 読み取りを `AbortSignal.timeout` 付きで1回だけ実行し、失敗を `SupabaseErrorTranslator` で `DataAccessError` にそろえる。`SupabaseEventRepository`・`SupabaseMatchTableRepository` が共用（実装WFで追加。重複排除） |
 | `viewer/local-storage-name-store.ts` | `LocalStorageNameStore` | 選択名を端末内に保持。使えないときは未選択 |
 | `viewer/browser-visibility-notifier.ts` | `BrowserVisibilityNotifier` | 画面復帰（visibilitychange）の通知 |
-| `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | PIN付きRPC10種（既存7種＋新3種）の呼び出しと結果変換。旧RPC 3種〔名簿置換・試合表置換・1枠のOPEN化〕は呼ばない |
+| `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | PIN付きRPC12種（既存7種＋新3種＋変更WF 202612042124 の新2種〔`admin_rename_member`・`admin_restore_rename_member`〕）の呼び出しと結果変換。旧RPC 3種〔名簿置換・試合表置換・1枠のOPEN化〕は呼ばない |
 | `admin/admin-rpc-payload-serializer.ts` | `AdminRpcPayloadSerializer` | ドメイン→RPC引数JSON（純粋） |
 | `admin/admin-rpc-result-mapper.ts` | `AdminRpcResultMapper` | RPC戻り→`GatewayResult`（純粋） |
 | `admin/session-storage-admin-pin-store.ts` | `SessionStorageAdminPinStore` | PINをタブ内のみに保持 |
@@ -362,15 +368,16 @@ pickle_league_manager/
 | `admin/admin-workspace-model.ts` | `WorkspaceModel`・`WorkspaceStatus`・`WorkspaceError`・`WorkspaceConfig`・`DEFAULT_WORKSPACE_CONFIG`・`WorkspaceListener`・`idleWorkspaceModel` | 編集対象の状態の型と初期値（実装WFで追加。`*-model.ts` への分離は本書第3章の方針どおり） |
 | `admin/admin-workspace-fetch.ts` | （関数）`fetchWorkspaceData`・`modelChangeOf`・`FetchOutcome` | 編集対象とイベント一覧の取得、取得結果から状態変更への変換（純粋）。直列化・購読は `AdminWorkspace` が持つ（実装WFで追加） |
 | `admin/match-table-import-service.ts` | `MatchTableImportService`・`ImportPreview`・`ImportCommitResult` | 解析→検証→保存と、上書き前の試合表・名簿・欠席者の保持（commit 直前に再取得して Undo に渡す。`ImportCommitResult` に `rosterCount`） |
-| `admin/match-table-edit-service.ts` | `MatchTableEditService`・`EditOutcome` | 枠の名前変更・OPEN化（以降のラウンドへ伝播。`EditOutcome.openedSlotCount`）・休憩者割当 |
+| `admin/match-table-edit-service.ts` | `MatchTableEditService`・`EditOutcome`・`RenameDecision` | 枠の名前変更（範囲選択・名簿・欠席・取り消し付き。保存前の判断 `planRename`。変更WF 202612042124）・OPEN化（以降のラウンドへ伝播。`EditOutcome.openedSlotCount`）・休憩者割当 |
 | `admin/round-switch-service.ts` | `RoundSwitchService`・`SwitchOutcome` | 現在ラウンドの切替 |
 | `admin/event-admin-service.ts` | `EventAdminService`・`SettingsDraft` | イベント作成・現在イベント選択・設定保存・一覧・過去イベント表示（名簿保存は変更WF 202612021415 で削除） |
 | `admin/undo/undoable-operation.ts` | `UndoableOperation` | 取り消し可能な操作の契約（Command） |
 | `admin/undo/undo-registry.ts` | `UndoRegistry` | 直前1操作の保持と実行 |
 | `admin/undo/restore-round-operation.ts` | `RestoreRoundOperation` | 切替前ラウンドへ戻す |
 | `admin/undo/restore-open-slots-operation.ts` | `RestoreOpenSlotsOperation` | OPEN 伝播の取り消し（枠と欠席者の記録を戻す。旧 `RestoreSlotNameOperation` を置換） |
+| `admin/undo/restore-rename-operation.ts` | `RestoreRenameOperation` | 名前変更の取り消し（枠・名簿への追加と除外・欠席の記録を戻す。5秒。変更WF 202612042124 で新規） |
 | `admin/undo/restore-match-table-operation.ts` | `RestoreMatchTableOperation` | 上書き前の試合表と、上書き前の名簿・欠席者の記録へ戻す |
-| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayFailure`・`GatewayErrorCode`・`ImportMatchTableOutcome`・`OpenFromRoundOutcome`・`RestoreOpenSlotsOutcome` | PIN付き書き込み10操作の契約（`GatewayFailure`＝失敗側の型。3操作〔`replaceRoster`・`replaceMatchTable`・`openSlot`〕を `importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` に入れ替え） |
+| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayFailure`・`GatewayErrorCode`・`ImportMatchTableOutcome`・`OpenFromRoundOutcome`・`RestoreOpenSlotsOutcome`・`RenameMemberOutcome`・`RestoreRenameRequest`・`RestoreRenameOutcome` | PIN付き書き込み12操作の契約（変更WF 202612042124 で `renameMember`・`restoreRenameMember` と3型を追加。それ以前は10操作。`GatewayFailure`＝失敗側の型。3操作〔`replaceRoster`・`replaceMatchTable`・`openSlot`〕を `importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` に入れ替え） |
 | `admin/ports/admin-pin-store.ts` | `AdminPinStore` | PINのタブ内保持の契約 |
 | `admin/ports/match-table-file-parser.ts` | `MatchTableFileParser`・`ImportFileInput`・`ParseOutcome`・`DetectedEncoding` | ファイル解析の契約（`DetectedEncoding`＝検出した形式・文字コード。実装WFで追加） |
 
@@ -402,7 +409,8 @@ pickle_league_manager/
 | `admin/render-admin-app.ts` | `renderAdminApp`・`renderUndoToast` | ヘッダー・タブ・本文・トースト |
 | `admin/render-login.ts`・`render-progress.ts`・`render-edit.ts`・`render-import.ts`・`render-settings.ts`・`render-share.ts`・`render-events.ts` | `renderLogin`・`renderProgress`・`renderEdit`・`renderImport`・`renderSettings`・`renderShare`・`renderEvents` | A-LOGIN、A-PROGRESS、A-EDIT、A-IMPORT、A-SETTINGS、A-SHARE、A-EVENTS（ファイル名と関数は1対1） |
 | `admin/render-qr-code.ts` | `renderQrCode` | QRをcanvasに描く（qrcodeを動的import） |
-| `admin/render-dialog.ts` | `renderDialog` | DLG-1〜DLG-8 |
+| `admin/render-dialog.ts` | `renderDialog` | DLG-1〜DLG-9（DLG-9 は変更WF 202612042124） |
+| `admin/handler-rename.ts` | `saveRename`・`chooseRenameScope`・`renameNoticeOf` | 名前変更の保存（DLG-5）・範囲選択（DLG-9）・成功後の通知の組み立て。補助関数のため関数仕様書の関数件数（22件）には数えない（変更WF 202612042124） |
 | `admin/handlers.ts` | `bindAdminHandlers` | 操作ハンドラ登録とサービス呼び出し |
 
 ## 4. ファイル命名規則
@@ -611,6 +619,7 @@ tests/
 | 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加 | — |
 | 7 | `roster_absent_column` | `roster_members.absent_from_round` 列の追加（NULL 可・CHECK 1〜30）と、`get_snapshot` の再定義（`roster.members`・`roster.absent` の追加）。実ファイル `20261202100000_roster_absent_column.sql`（変更WF 202612021415） | `public.get_snapshot`（5。**再定義**。番号は変わらない） |
 | 8 | `rpc_import_and_open_propagation` | 補助関数（`private`）・新RPC3本・`admin_assign_rest_player` の再定義・実行権限。実ファイル `20261202100100_rpc_import_and_open_propagation.sql` | `private.match_table_issues`（16）・`private.roster_names_of_matches`（17）・`public.admin_import_match_table`（18）・`public.admin_open_slot_from_round`（19）・`public.admin_restore_open_slots`（20）。`public.admin_assign_rest_player`（15）は**再定義**（番号は変わらない） |
+| 9 | `rpc_rename_member` | 補助関数 `private.rewrite_roster`・新RPC2本・実行権限。実ファイル `20261204220000_rpc_rename_member.sql`（変更WF 202612042124。既存8本は編集しない） | `private.rewrite_roster`（21）・`public.admin_rename_member`（22）・`public.admin_restore_rename_member`（23） |
 
 - PINを設定するSQL（`select private.set_admin_pin('...')`）はマイグレーション・テスト・スクリプトを問わずリポジトリに含めない（UC-039）。pgTAPテストの試験用PINはテスト内で作り、ロールバックする。
 - 適用順序は「DB（試験環境→本番）を先に適用し、その後にフロントを `main` へマージ」（infra-interface-design.md 2.3）。
@@ -622,9 +631,9 @@ tests/
 | # | プログラム成果物 | 確定構成（layered-architecture.md） | クラス化部分の配置 | 関数部分の配置 |
 |---|---|---|---|---|
 | 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（18関数・10ファイル。`main.ts` を除く。変更WF 202612021415 で `render-all-table.ts` を追加し、変更WF 202612041255 で `render-all.ts`・`render-all-table.ts` を削除して `render-round.ts`・`render-round-nav.ts` を追加〔10ファイルのまま〕）、`src/application/viewer/round-navigation.ts`（関数2。変更WF 202612041255）、`index.html` |
-| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型とUndo）、`src/infrastructure/admin/`（7クラス） | `src/presentation/admin/`（22関数・24ファイル。`main.ts` を除く。実数は `main.ts` を含めて25ファイル。変更WF 202612021415 で `splitRosterText` を削除し、実数に揃えた）、`admin/index.html` |
+| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型とUndo）、`src/infrastructure/admin/`（7クラス） | `src/presentation/admin/`（22関数・25ファイル。変更WF 202612042124 で `handler-rename.ts` を追加し24→25。`main.ts` を除く。実数は `main.ts` を含めて25ファイル。変更WF 202612021415 で `splitRosterText` を削除し、実数に揃えた）、`admin/index.html` |
 | 3 | shared-logic | 混合 | `src/domain/`（ドメイン層全体、ポート3種を含む）、`src/infrastructure/supabase/`（6クラス） | `src/shared/`（6関数・5ファイル） |
-| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（8ファイル）、`supabase/tests/database/`（7ファイル）、`supabase/config.toml` |
+| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（9ファイル。変更WF 202612042124 で8→9）、`supabase/tests/database/`（8ファイル。同7→8）、`supabase/config.toml` |
 
 この表の「クラス化部分」「関数部分」は、program-design-index.md の「関連設計書」表と一致する。
 
@@ -702,6 +711,16 @@ tests/
 | 3 | 件数: viewer-page の presentation は 18関数・10ファイルのまま（廃止4・追加4）。function-spec-viewer-page.md の関数一覧は 18件 → 20件（アプリケーション層の関数2件を追加）。他の成果物の件数は変更なし。11.2 の「function-spec-viewer-page.md（17件）」は変更WF 202612021415 時点の履歴的な記述で、現在は20件 |
 | 4 | `view-text.ts` は 200行を超える（実装後 231行。既存の文言一覧表の超過。分割すると文言の所在が分かれて読みにくくなるため、設計どおり維持した。design-sync-log.md の備考） |
 
+
+## 実装WFでの設計同期（変更WF 202612042124: 名前の変更の範囲選択と名簿・欠席の伝播）
+
+差分設計（changes/202612042124-rename-member-propagation/delta-program-structure.md）の内容を本書へ反映した。import ルール（5章）・命名規則（4章）・CI（9章）は変更しない（追加ファイルの import は既存の許可の範囲内。`rename-plan.ts`〔domain〕は domain 内のみ、`restore-rename-operation.ts`〔application〕は domain とポートのみ、`handler-rename.ts`〔presentation〕は application・domain の値オブジェクトのみ）。
+
+| # | 内容 |
+|---|---|
+| 1 | 追加したファイル: `supabase/migrations/20261204220000_rpc_rename_member.sql`、`supabase/tests/database/08_rpc_rename_member.test.sql`、`src/domain/match-table/rename-plan.ts`、`src/application/admin/undo/restore-rename-operation.ts`、`src/presentation/admin/handler-rename.ts`、`tests/domain/match-table/rename-plan.test.ts`、`tests/application/admin/undo/restore-rename-operation.browser.test.ts`・`restore-rename-operation.integration.test.ts`、`tests/presentation/admin/handler-rename.browser.test.ts`。変更したファイル: `match-table.ts`（`slotRefsOf`）、`admin-command-gateway.ts`・`admin-operation-error.ts`・`authorized-command-executor.ts`・`match-table-edit-service.ts`、`supabase-admin-command-gateway.ts`・`admin-rpc-result-mapper.ts`、`handler-actions.ts`・`handler-dispatch.ts`・`render-dialog.ts`・`ui-state.ts`・`messages.ts`、`admin.css`、pgTAP 01・04・06、および対応する既存の試験。削除したファイル: なし |
+| 2 | 件数: supabase の migrations 8→9・pgTAP 7→8。admin-page の `src/presentation/admin/` は 24→25 ファイル（関数仕様書の関数件数 22 は変わらない。`handler-rename.ts` の関数は補助関数）。`render-dialog.ts` は約260行・`handler-actions.ts` は約363行（200行目安超。設計 E-5 で認識済み。分割は本変更の範囲外） |
+| 3 | 第6章（テスト）: 新しい試験はすべて `src/` と1対1（例外表は増やさない）。`tests/` の統合試験（`*.integration.test.ts`・`handlers.integration.browser.test.ts`）と pgTAP 08 は作成までで実行は PENDING-001 |
 
 ## 実装WFでの設計同期（変更WF 202612041629: アプリのアイコン・現在ラウンドの表形式化）
 

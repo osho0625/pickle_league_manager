@@ -28,7 +28,7 @@
 
 - 役割: `AdminCommandGateway` の具象。各メソッドは `client.rpc('<関数名>', <引数>)` を1回呼ぶ。RPCの引数・戻り値・エラーコードの契約は infra-interface-design.md 1章に定義する。
 - 呼び出し規約: すべてのRPCは先頭引数に `p_pin` を取る。サービス層から渡された `pin` を引数に入れる以外にPINを扱わない。タイムアウトは `AbortSignal.timeout(requestTimeoutMs)`（既定15000ms。bcrypt検証を含むため読み取りより長く設定。AI判断）。
-- メソッドとRPCの対応（全10メソッド。変更WF 202612021415で3メソッドを入れ替え。引数・戻りの詳細は infra-interface-design.md 1.2）。DB には `admin_*` の RPC が13種ある（旧3種〔`admin_replace_roster`・`admin_replace_match_table`・`admin_open_slot`〕は旧フロント互換のため DB に残るが、新しいフロントのゲートウェイは呼ばない）。ゲートウェイのメソッドは10、呼ぶ RPC は10種:
+- メソッドとRPCの対応（全12メソッド。変更WF 202612021415で3メソッドを入れ替え、変更WF 202612042124で2メソッド〔`renameMember`・`restoreRenameMember`〕を追加。引数・戻りの詳細は infra-interface-design.md 1.2）。DB には `admin_*` の RPC が15種ある（旧3種〔`admin_replace_roster`・`admin_replace_match_table`・`admin_open_slot`〕は旧フロント互換のため DB に残るが、新しいフロントのゲートウェイは呼ばない。`admin_rename_slot` は残るがフロントの通常の名前変更は新RPC `admin_rename_member` を呼ぶ）。ゲートウェイのメソッドは12、呼ぶ RPC は12種:
 
 | メソッド | 呼び出すRPC | 渡す引数（ドメイン→JSON） | 結果の変換 |
 |---|---|---|---|
@@ -42,6 +42,8 @@
 | `openSlotFromRound(pin, eventId, ref)` | `admin_open_slot_from_round` | `p_event_id`、`p_round`、`p_court`、`p_position` | `{ name, slots, previousAbsentFromRound }` |
 | `restoreOpenSlots(pin, eventId, name, slots, previousAbsentFromRound)` | `admin_restore_open_slots` | `p_event_id`、`p_name`、`p_slots`（`[{ round, court, position }]`）、`p_previous_absent_from_round`（整数または null）` | `{ restoredCount, skippedCount }` |
 | `assignRestPlayer(pin, eventId, ref, name)` | `admin_assign_rest_player` | 同上＋`p_name` | `ok` |
+| `renameMember(pin, eventId, ref, name, scope)` | `admin_rename_member` | `p_event_id`、`p_round`、`p_court`、`p_position`、`p_name`、`p_scope`（`SLOT`・`FROM_ROUND`・`ALL`） | `{ name, newName, scope, slots, previousAbsentFromRound, rosterAdded, rosterRemovedIndex, absenceRecorded }`（`name` は旧名。変更なし・起点が OPEN は null。形式不正は `UNEXPECTED`） |
+| `restoreRenameMember(pin, eventId, request)` | `admin_restore_rename_member` | `p_event_id`、`p_old_name`、`p_new_name`、`p_slots`（`[{ round, court, position }]`）、`p_scope`、`p_previous_absent_from_round`（整数または null）、`p_roster_added`、`p_roster_removed_index`（整数または null） | `{ restoredCount, skippedCount, rosterRestored }` |
 
 - 処理の共通手順: (1)引数を `serializer` で変換→(2)`client.rpc(...)` 実行→(3)`error` あり（HTTP/通信）なら `translator.translate` の `DataAccessError.kind` を `COMMUNICATION`（Communication）・`TIMEOUT`（Timeout）・`SERVICE_UNAVAILABLE`（ServiceUnavailable）・`UNEXPECTED`（その他）の `GatewayResult` に変換→(4)`error` なしなら `resultMapper.toResult(data)`。想定外の例外も捕捉して `UNEXPECTED`。
 - 書き込み結果が不明になる場合（タイムアウト・通信断）: 書き込みが実行済みかどうか分からない。呼び出し側（プレゼンテーション層）は、通信系エラーのあと必ず `AdminWorkspace.reload()` で最新を再取得してから再操作させる。各RPCは同じ操作の再送で結果が変わらない（冪等）ように設計する（infra-interface-design.md 1.1）。
@@ -58,7 +60,7 @@
 
 ## `AdminRpcResultMapper`（純粋）
 
-- `toResult<T>(data: unknown, pick: (data) => T): GatewayResult<T>`: RPCの戻りjsonbが `{ok: true, ...}` なら `pick` で値を取り出して `ok:true`。`{ok: false, code, remaining_attempts?, retry_after_seconds?, issues?}` なら `ok:false` に変換（`code` が `GatewayErrorCode` に無ければ `UNEXPECTED`）。`data` の形が想定外なら `UNEXPECTED`。値・例外にPINを含めない。
+- `toResult<T>(data: unknown, pick: (data) => T): GatewayResult<T>`: RPCの戻りjsonbが `{ok: true, ...}` なら `pick` で値を取り出して `ok:true`。`{ok: false, code, remaining_attempts?, retry_after_seconds?, issues?, name?, rounds?}` なら `ok:false` に変換（`code` が `GatewayErrorCode` に無ければ `UNEXPECTED`。既知コードは16種。変更WF 202612042124 で `NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL` を追加し、`name`（文字列）・`rounds`（整数の配列）は前2者のときだけ読んで `conflict` に入れる。形が違えば付けない）。`data` の形が想定外なら `UNEXPECTED`。値・例外にPINを含めない。
 
 ## `SessionStorageAdminPinStore`
 
@@ -155,3 +157,7 @@
 ## 実装WFでの設計同期（変更WF 202612021415: 名簿の自動作成・OPEN の伝播）
 
 `SupabaseAdminCommandGateway` の `replaceRoster`・`replaceMatchTable`・`openSlot` を `importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` に入れ替えた（上の「メソッドとRPCの対応」表）。`AdminRpcPayloadSerializer.roster` の戻りは `{members, absent}`。戻りの読み取り（`pickImportOutcome`・`pickOpenOutcome`・`pickRestoreOutcome`）はゲートウェイファイル内の非公開関数にした。`p_roster` の「キーを送らない」ことは、実ブラウザ試験で実の `fetch` を包んで送信本文を観測して確かめた（差し替えではない）。成功の戻りの形式の読み取りは統合試験（保留。PENDING-001）でだけ確かめられる。詳細: changes/202612021415-ui-roster-open-propagation/delta-design-application-infra.md 変更対象2。
+
+## 実装WFでの設計同期（変更WF 202612042124: 名前の変更の範囲選択と名簿・欠席の伝播）
+
+`SupabaseAdminCommandGateway` に `renameMember`・`restoreRenameMember` を追加した（上の「メソッドとRPCの対応」表。既存10メソッドは残す）。戻りの読み取り（`pickRenameOutcome`・`pickRestoreRenameOutcome`・`pickScope`・`pickBoolean`）はゲートウェイファイル内の非公開関数で、`slots` は既存の `pickSlotRefs`、変更前の欠席は `pickAbsentRound` を再利用する。`AdminRpcResultMapper` は既知コードを13から16種へ、`toFailure` が `name`・`rounds` を読む（`NAME_*` のときだけ）。`AdminRpcPayloadSerializer` は変更しない（引数は数値・文字列・真偽値・枠の配列のみで、枠の整形はゲートウェイ内の `slotRefPayload`）。`SnapshotMapper` ほか読み取り側も変更しない（`get_snapshot` の形が不変）。成功の戻りの形式の読み取りと実DBでの動作は統合試験（保留。PENDING-001）でだけ確かめられる。詳細: changes/202612042124-rename-member-propagation/delta-design-domain-application.md D・delta-infra-interface.md。
