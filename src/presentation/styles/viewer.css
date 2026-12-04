@@ -1,6 +1,6 @@
 /*
  * 閲覧ページのスタイル。gui-design.md 2.1〜2.5 と 4章に従い、モック（mockups/viewer-*.html・style.css）からコピーして整えた。
- * 幅360pxを基準にし、320pxでもページが横にずれない（V-ALL の表は領域の内側だけが横にスクロールする）。
+ * 幅360pxを基準にし、320pxでもページが横にずれない（V-ROUND の名前は折り返す）。
  * 配色は base.css の変数（白テーマ）を使い、色の値をこのファイルに直書きしない。
  */
 .viewer-header {
@@ -75,94 +75,72 @@
   padding: 16px;
 }
 
-/* V-ALL: 高さの制約（base.css の .app[data-view='all']）を、ヘッダー・タブを除いた残りとして本文から表の領域まで伝える。
-   min-height: 0 が無いと、フレックスの子が内容の高さまで広がり、領域内のスクロールが働かない。 */
-.app[data-view='all'] .viewer-header,
-.app[data-view='all'] .tabs {
-  flex: none;
+/* 現在ラウンド画面（V-ROUND）: 1ラウンド分を縦に並べる。カードと同じ見た目の枠で、現在ラウンドを表示中は
+   背景色・左の太い実線・見出しの記号の3つで示す（色だけに頼らない）。 */
+.round-view {
+  margin-bottom: 20px;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
 }
 
-.app[data-view='all'] .viewer-main,
-.all-view {
+.round-view[data-current='true'] {
+  background: var(--accent-surface);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.round-heading {
   display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 1.5rem;
 }
 
-/* 表の領域。縦横の両方のスクロール領域になり、端まで行ったスクロールがページや OS の更新操作へ連鎖しない。
-   padding-bottom は、右下の固定ボタンに最終行が隠れないための余白。 */
-.all-region {
-  min-height: 0;
-  flex: 1 1 auto;
-  padding-bottom: 72px;
-  overflow: auto;
-  overscroll-behavior: contain;
+.now-mark {
+  color: var(--accent);
+  font-weight: 700;
 }
 
-/* 表。sticky と罫線を両立させるため border-collapse: separate にし、罫線は各セルの右と下に引く。 */
-.all-table {
-  border-collapse: separate;
-  border-spacing: 0;
-  overflow-wrap: normal;
-}
-
-.all-table th,
-.all-table td {
-  padding: 8px 10px;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-}
-
-.all-table th {
-  white-space: nowrap;
-}
-
-/* 見出し行（上に固定）。不透明な背景で、スクロールした内容が透けない。 */
-.all-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-
-/* ラウンド列（左に固定）。 */
-.all-table .round-head {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  padding-left: 24px;
-  border-left: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.all-table .corner {
-  left: 0;
-  z-index: 3;
-}
-
-.round-no,
-.round-time {
-  display: block;
-}
-
-.round-time {
+.round-heading .round-time {
   color: var(--sub);
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 400;
 }
 
-.court-col,
-.court-cell {
-  min-width: 11em;
+.round-courts {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
 }
 
-.rest-col,
-.rest-cell {
-  min-width: 9em;
+.round-court {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.round-court:first-child {
+  border-top: 0;
+}
+
+.round-pairs {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.round-pairs .pair {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.round-rest {
+  margin: 8px 0 0;
 }
 
 .rest-names > span {
@@ -170,21 +148,40 @@
   white-space: nowrap;
 }
 
-/* 現在ラウンドの行: 背景色・左の太い実線・行頭の記号の3つで示す（色だけに頼らない）。 */
-.all-table tr[data-current='true'] > td,
-.all-table tr[data-current='true'] > th {
-  background: var(--accent-surface);
+/* ラウンド切替部品: ← 位置 → を1行に並べる。ボタンは高さ48px以上・間隔8px以上。 */
+.round-nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
 }
 
-.all-table tr[data-current='true'] > .round-head {
-  box-shadow: inset 4px 0 0 var(--accent);
+.round-nav .btn {
+  min-width: 64px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 8px;
 }
 
-.now-mark {
-  position: absolute;
-  left: 8px;
-  color: var(--accent);
+/* 端のボタンは disabled 属性を使わず aria-disabled で無効を示す（フォーカスが外れないため）。見た目は無効の既存規則と同じ。 */
+.round-nav-button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.round-nav-position {
+  min-width: 4.5em;
   font-weight: 700;
+  text-align: center;
+}
+
+.round-nav-back {
+  margin-top: 0;
+}
+
+.round-card .round-nav-block {
+  margin-top: 8px;
 }
 
 .card {
@@ -245,10 +242,9 @@
   text-align: center;
 }
 
-/* 表のマスの中の「ペア1 対 ペア2」。ペアの途中では改行せず、塊の単位で改行する。 */
+/* 「ペア1 対 ペア2」の1ペア分。ペアの途中では改行せず、塊の単位で改行する。 */
 .pair {
   display: inline-block;
-  white-space: nowrap;
 }
 
 .vs {
@@ -296,16 +292,6 @@
   margin: 0;
   padding: 0 14px;
   font-size: 1rem;
-}
-
-.floating-button {
-  position: fixed;
-  right: 16px;
-  bottom: calc(72px + env(safe-area-inset-bottom));
-  z-index: 4;
-  width: auto;
-  padding: 0 16px;
-  background: var(--bg);
 }
 
 .viewer-footer {

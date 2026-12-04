@@ -131,7 +131,7 @@
 | `saveSettings` | `(snapshot, draft: SettingsDraft)` | `Promise<void>` | `SettingsDraft = {eventName, team1Name, team2Name, startTime, matchMinutes, courtCount}`（すべて文字列）。各値オブジェクトで検証し、全ての問題を `issues` にまとめて `Validation` で返す（欄ごとの表示。UC-033）。`event.changeSettings(settings, table?.highestUsedCourt())` で使用中コート超過を検出→欄 `courtCount` の問題へ変換。通過したら `gateway.updateEventSettings` | RPC | 同上 |
 | `previewSchedule` | `(draft: {startTime: string; matchMinutes: string}, roundCount: number)` | `{ times: string[] } \| { issues: ValidationIssue[] }` | A-SETTINGSの時刻プレビュー（`RoundSchedule.timesFor(max(roundCount, 3))`）。純粋で保存しない | なし | なし |
 | `listEvents` | `()` | `Promise<EventSummary[]>` | `eventRepository.listSummaries`（A-EVENTS） | 読み取り | `DataAccessError`→`AdminOperationError(Communication)` |
-| `loadForReview` | `(id: EventId)` | `Promise<EventSnapshot \| null>` | 過去イベントの読み取り専用表示（UC-027。表示場所の決定: **運営ページ内のA-EVENTSからの読み取り専用表示**。閲覧ページには出さない。理由: UC-027の主アクターは運営者で、閲覧ページに運営向け機能を置かない方針と整合。AI判断。表示は `RoundOverviewBuilder` の結果をV-ALLと同形式で描画） | 読み取り | 同上 |
+| `loadForReview` | `(id: EventId)` | `Promise<EventSnapshot \| null>` | 過去イベントの読み取り専用表示（UC-027。表示場所の決定: **運営ページ内のA-EVENTSからの読み取り専用表示**。閲覧ページには出さない。理由: UC-027の主アクターは運営者で、閲覧ページに運営向け機能を置かない方針と整合。AI判断。表示は `RoundOverviewBuilder` の結果を運営ページ内の読み取り専用の表示（全ラウンドの組み合わせ）で描画。閲覧ページの V-ALL は変更WF 202612041255 で廃止されたため「V-ALLと同形式」の参照を改めた。表示は変えない） | 読み取り | 同上 |
 
 ## `UndoRegistry` と Undo操作
 

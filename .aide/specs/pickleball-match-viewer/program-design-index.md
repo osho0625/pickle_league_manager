@@ -12,6 +12,7 @@
 | テスタビリティ確保の方針 | ドメイン層は外部依存のない純粋ロジック（モック・ダミー不要）。アプリケーション層は判断・状態遷移を外部アクセスから分離し、時刻・タイマー間隔を引数／設定値で渡す。外部連携（Supabase・SheetJS・ブラウザ保存領域）は試験用Supabase環境・実ライブラリ・実ブラウザで実サービス試験する（スタブ・ダミー実装は設計に含めない。ユーザー承認によるダミー許可の事実は無い） |
 | 依存性逆転の適用範囲 | ドメイン層のポート3種（`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`）、viewerのポート2種（`VisibilityNotifier`・`ParticipantNameStore`）、adminのポート3種（`AdminCommandGateway`・`AdminPinStore`・`MatchTableFileParser`）。QR描画はUI専用のためポートを設けない（YAGNI） |
 | フェーズ8で決定した主な事項（phase7申し送り） | 名前・チーム名・イベント名の最大文字数と許可文字（ドメイン設計書「共通の制約値」）／現在ラウンドの未開始（`CurrentRound`＝0）／編集は枠単位（`SlotRef`）、ペアセル `OPEN` は2枠OPEN／localStorage不可時はそのタブ内のみ選択保持／A-EDIT編集中の他端末変更はダイアログを保持し競合はエラーコードで検知（`AdminWorkspace`）／過去イベント閲覧は運営ページ内（A-EVENTS）の読み取り専用表示／取込上書きUndoは上書き前の試合表を保持して同じ置換RPCで復元 |
+| 変更WF 202612041255 の反映 | 閲覧ページのラウンド切替: `NextMatchFinder.scheduleOf` の追加（ドメインサービスのメソッド追加のみ）／`ViewerHomeQuery` の `buildAll`・`AllView` を `buildRound`・`RoundView`・`settlePins`・`HomeRoundCard` に置き換え（`buildHome` は引数の追加）／アプリケーション層の関数 `round-navigation.ts`（`resolveRoundNavigation`・`settlePinnedRound`。クラスにしない）／プレゼンテーション層の関数は廃止4（`decideAutoScroll`・`renderAll`・`renderAllTable`・`scrollToCurrentRound`）・追加4（`describeRoundEntry`・`formatRoundPosition`・`renderRound`・`renderRoundNav`）。function-spec-viewer-page.md の関数一覧は18件から20件。クラス数の増減なし。設計モデルの確定（混合・混合・混合・関数）・DDD採用・依存方向は変更なし |
 | 変更WF 202612021415 の反映 | 名簿の自動作成（`RosterExtractor`・`Roster` を1つの一覧＋欠席者へ・`AbsentEntry`）／OPEN の伝播（`OpenPropagationPlan`・`MatchTableEditService.openSlot`・`RestoreOpenSlotsOperation`）／ゲートウェイ3操作の入れ替え（`importMatchTable`・`openSlotFromRound`・`restoreOpenSlots`）／新RPC3本（`admin_import_match_table`・`admin_open_slot_from_round`・`admin_restore_open_slots`）と `get_snapshot` の `roster.members`・`roster.absent`／V-ALL の行列表（`renderAllTable`）／欠席者の本人画面表示（`ParticipantRound.Absent`）。クラス数は、ドメインに値オブジェクト `AbsentEntry`・`OpenPropagationPlan` とサービス `RosterExtractor` を追加し、`RestoreSlotNameOperation` を `RestoreOpenSlotsOperation` に置換した（Undo 実装は3つのまま）。設計モデルの確定（混合・混合・混合・関数）・DDD採用・依存方向は変更なし |
 
 ## クラス一覧
@@ -22,7 +23,7 @@
 | `MatchTable` | shared-logic / ドメイン（集約ルート） | 試合の集合。枠編集・休憩者算出 | `Match`・`Roster` |
 | `Match` | shared-logic / ドメイン（エンティティ） | 1ラウンド・1コートの試合 | `Pair`・`Slot` |
 | 値オブジェクト群（`EventId`・`PlayerName`・`TeamName(s)`・`EventName`・`TimeOfDay`・`EventSettings`・`RoundNumber`・`CurrentRound`・`CourtId`・`RoundSchedule`・`Slot`・`SlotPosition`・`SlotRef`・`Pair`・`Roster`・`AbsentEntry`・`OpenPropagationPlan`・`RawMatchRow` 等） | shared-logic / ドメイン | 入力の検証と値の意味を持つ不変オブジェクト | なし |
-| `NextMatchFinder` | shared-logic / ドメイン（サービス） | 次の試合・休憩の判定 | `EventSnapshot` |
+| `NextMatchFinder` | shared-logic / ドメイン（サービス） | 次の試合・休憩の判定と、自分の全ラウンドの予定（`scheduleOf`。変更WF 202612041255） | `EventSnapshot` |
 | `RoundOverviewBuilder` | shared-logic / ドメイン（サービス） | 全コート表示用データの組み立て | `EventSnapshot` |
 | `MatchTableImportValidator` | shared-logic / ドメイン（サービス） | 取込行の検証とMatchTable生成 | `MatchTable`・`Roster` |
 | `RosterExtractor` | shared-logic / ドメイン（サービス） | 試合から出場者の名前の一覧（名簿の元）を作る（変更WF 202612021415 で新規） | `Match` |
@@ -31,7 +32,7 @@
 | `SupabaseEventChangeNotifier` | shared-logic / インフラ（共通） | Realtime購読をChangeSignalへ変換 | supabase-js |
 | `SupabaseClientFactory`・`SnapshotMapper`・`SupabaseErrorTranslator` | shared-logic / インフラ（共通） | クライアント生成（秘密キー拒否）・変換・エラー分類 | supabase-js・ドメイン |
 | `ViewerSyncService` | viewer-page / アプリケーション | 取得・購読・同期状態（Loading/Live/Polling/Stale/Failed） | `EventRepository`・`EventChangeNotifier`・`VisibilityNotifier` |
-| `ViewerHomeQuery` | viewer-page / アプリケーション | 表示用データの組み立て（純粋） | `NextMatchFinder`・`RoundOverviewBuilder` |
+| `ViewerHomeQuery` | viewer-page / アプリケーション | ラウンド1つ分の表示用データの組み立てと固定表示の整理（純粋。旧: 全コート表示用データ。変更WF 202612041255） | `NextMatchFinder`・`RoundOverviewBuilder`・`round-navigation.ts` の関数 |
 | `ParticipantSelection` | viewer-page / アプリケーション | 選択名の保持（メモリ＋端末内） | `ParticipantNameStore` |
 | `LocalStorageNameStore`・`BrowserVisibilityNotifier` | viewer-page / インフラ（閲覧固有） | ポートのブラウザ実装 | Web Storage・Page Visibility |
 | `AdminSession` | admin-page / アプリケーション | 認証状態とPIN保持 | `AdminCommandGateway`・`AdminPinStore` |

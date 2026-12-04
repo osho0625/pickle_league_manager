@@ -225,3 +225,60 @@ describe('NextMatchFinder.find: 欠席者（欠席開始以降は「欠席」。
     expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Rest', '4:Rest']);
   });
 });
+
+describe('NextMatchFinder.scheduleOf: 全ラウンドの予定', () => {
+  it('scheduleOf_withPlayerInStandardTable_returnsOneEntryPerRoundInOrder', () => {
+    const schedule = finder.scheduleOf(buildSnapshot({ currentRound: 2 }), name('中村'));
+    expect(kindsOf(schedule)).toEqual(['1:Match', '2:Rest', '3:Match']);
+    expect(schedule.map((entry) => entry.round.value)).toEqual([1, 2, 3]);
+    expect(describeMatch(schedule[0] ?? null)).toEqual({
+      round: 1, start: '19:25', kind: 'Match', court: 'B', partner: '渡辺', opponents: ['田中', '伊藤'],
+    });
+  });
+
+  it('scheduleOf_withNameOnlyInRoster_returnsEmpty', () => {
+    expect(finder.scheduleOf(buildSnapshot({ currentRound: 1 }), name('小林'))).toEqual([]);
+  });
+
+  it('scheduleOf_withUnknownName_returnsEmpty', () => {
+    expect(finder.scheduleOf(buildSnapshot(), name('見知らぬ三人'))).toEqual([]);
+  });
+
+  it('scheduleOf_withoutMatchTable_returnsEmpty', () => {
+    expect(finder.scheduleOf(buildSnapshot({ specs: null }), name('山田'))).toEqual([]);
+  });
+
+  it('scheduleOf_withAbsentFromRound3_returnsRestBeforeAndAbsentFromThen', () => {
+    const schedule = finder.scheduleOf(absenceSnapshot(0, [['田中', 3]]), name('田中'));
+    expect(kindsOf(schedule)).toEqual(['1:Rest', '2:Match', '3:Absent', '4:Absent']);
+  });
+
+  it('scheduleOf_withAbsentFromRound4_keepsRound3AsRest', () => {
+    const schedule = finder.scheduleOf(absenceSnapshot(0, [['田中', 4]]), name('田中'));
+    expect(kindsOf(schedule)).toEqual(['1:Rest', '2:Match', '3:Rest', '4:Absent']);
+  });
+
+  it('scheduleOf_withRestPlayerAssignedToOpen_returnsMatchForThatRound', () => {
+    const table = buildMatchTable().assignRestPlayer(ref(2, 'B', 3), name('小林'), sampleRoster());
+    const snapshot = EventSnapshot.of(buildEvent({ roster: sampleRoster(), currentRound: CurrentRound.of(2, 3) }), table);
+    const schedule = finder.scheduleOf(snapshot, name('小林'));
+    expect(schedule[1]?.kind).toBe('Match');
+    expect(schedule).toHaveLength(3);
+  });
+
+  it('scheduleOf_forEveryNameAndCurrentRound_matchesUpcomingOfFind', () => {
+    for (const currentRound of [0, 1, 2, 3]) {
+      const snapshot = buildSnapshot({ currentRound });
+      for (const rosterName of SAMPLE_ROSTER_NAMES) {
+        const found = finder.find(snapshot, name(rosterName));
+        const schedule = finder.scheduleOf(snapshot, name(rosterName));
+        if (found.status === 'NotInTable') {
+          expect(schedule).toEqual([]);
+        } else {
+          const rest = currentRound === 0 ? schedule : schedule.slice(currentRound - 1);
+          expect(rest.map((entry) => describeMatch(entry))).toEqual(found.upcoming.map((entry) => describeMatch(entry)));
+        }
+      }
+    }
+  });
+});

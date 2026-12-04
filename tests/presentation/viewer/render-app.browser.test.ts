@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
+import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import type { FailureReason, SyncModel } from '@/application/viewer/viewer-sync-service';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
@@ -42,7 +43,7 @@ function selectionOf(selected: string | null = null): ParticipantSelection {
 }
 
 function depsOf(overrides: Partial<RenderDeps> = {}): RenderDeps {
-  return { query, selection: selectionOf(), route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, ...overrides };
+  return { query, selection: selectionOf(), route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, ...overrides };
 }
 
 function draw(model: SyncModel, deps: RenderDeps = depsOf(), width = 360): HTMLElement {
@@ -50,6 +51,72 @@ function draw(model: SyncModel, deps: RenderDeps = depsOf(), width = 360): HTMLE
   renderApp(root, model, deps);
   return root;
 }
+
+
+describe('renderApp: 固定表示・ラウンド切替・フォーカス', () => {
+  const round2 = (): SyncModel => modelOf({ snapshot: buildSnapshot({ currentRound: 2 }) });
+
+  it('renderApp_withRoundPin_showsPinnedRoundWithBackToCurrentRound', () => {
+    const root = draw(round2(), depsOf({ route: 'round', pinned: { home: null, round: 1 } }));
+    const section = must(root, 'section.round-view');
+    expect(section.dataset['round']).toBe('1');
+    expect(section.dataset['current']).toBe('false');
+    expect(must(root, '#round-nav-back').textContent).toBe('現在ラウンドに戻る');
+  });
+
+  it('renderApp_withHomePin_showsRoundCardOfPinnedRound', () => {
+    const root = draw(round2(), depsOf({ selection: selectionOf('中村'), pinned: { home: 2, round: null } }));
+    const card = must(root, 'section.round-card');
+    expect(card.dataset['round']).toBe('2');
+    expect(must(card, '.card-title').firstElementChild?.textContent).toBe('ラウンドの予定');
+  });
+
+  it('renderApp_withPinOfOtherScreen_doesNotAffectThisScreen', () => {
+    const roundRoute = draw(round2(), depsOf({ route: 'round', pinned: { home: 1, round: null } }));
+    expect(must(roundRoute, 'section.round-view').dataset['round']).toBe('2');
+    cleanupDom();
+    const homeRoute = draw(round2(), depsOf({ selection: selectionOf('中村'), pinned: { home: null, round: 1 } }));
+    expect(must(homeRoute, 'section.round-card').dataset['round']).toBe('3');
+  });
+
+  it('renderApp_whenRouteIsRound_showsCurrentRoundWithNavigation', () => {
+    const root = draw(modelOf(), depsOf({ route: 'round' }));
+    const section = must(root, 'section.round-view');
+    expect(section.dataset['round']).toBe('1');
+    expect(section.dataset['current']).toBe('true');
+    expect(root.querySelector('.round-nav')).not.toBeNull();
+    expect(root.querySelector('.selected-name')).toBeNull();
+    expect(root.querySelector('table')).toBeNull();
+  });
+
+  it.each(['home', 'round'] as const)('renderApp_onRoute%s_doesNotSetDataViewOnRoot', (route) => {
+    const root = draw(modelOf(), depsOf({ route }));
+    expect(root.dataset['view']).toBeUndefined();
+  });
+
+  it('renderApp_whenRerenderedAfterPressingEnabledNavButton_keepsFocusOnSameButton', () => {
+    const deps = depsOf({ route: 'round' });
+    const root = draw(round2(), deps);
+    must<HTMLButtonElement>(root, '#round-nav-next').focus();
+    renderApp(root, round2(), deps);
+    expect(document.activeElement?.id).toBe('round-nav-next');
+  });
+
+  it('renderApp_whenRerenderedWithDisabledNavButtonFocused_keepsFocus', () => {
+    const deps = depsOf({ route: 'round' });
+    const root = draw(modelOf(), deps);
+    const previous = must<HTMLButtonElement>(root, '#round-nav-prev');
+    expect(previous.getAttribute('aria-disabled')).toBe('true');
+    previous.focus();
+    renderApp(root, modelOf(), deps);
+    expect(document.activeElement?.id).toBe('round-nav-prev');
+  });
+
+  it('renderApp_whenPinnedRoundBecomesBase_rendersWithoutBackButton', () => {
+    const root = draw(round2(), depsOf({ route: 'round', pinned: { home: null, round: 2 } }));
+    expect(root.querySelector('#round-nav-back')).toBeNull();
+  });
+});
 
 describe('renderApp: 読み込み中・取得失敗', () => {
   it('renderApp_whenLoading_showsSkeletonAndLoadingMessageOnly', () => {
@@ -113,24 +180,17 @@ describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
     const tabs = [...must(home, '[role="tablist"]').querySelectorAll<HTMLAnchorElement>('[role="tab"]')];
     expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('href'), tab.getAttribute('aria-selected')])).toEqual([
       ['自分の試合', '#/', 'true'],
-      ['全コート', '#/all', 'false'],
+      ['現在ラウンド', '#/round', 'false'],
     ]);
     cleanupDom();
-    const all = draw(modelOf(), depsOf({ route: 'all' }));
-    const selected = [...all.querySelectorAll('[role="tab"]')].filter((tab) => tab.getAttribute('aria-selected') === 'true');
-    expect(selected.map((tab) => tab.textContent)).toEqual(['全コート']);
+    const round = draw(modelOf(), depsOf({ route: 'round' }));
+    const selected = [...round.querySelectorAll('[role="tab"]')].filter((tab) => tab.getAttribute('aria-selected') === 'true');
+    expect(selected.map((tab) => tab.textContent)).toEqual(['現在ラウンド']);
   });
 
   it('renderApp_tabs_areAtLeast48pxTall', () => {
     const root = draw(modelOf());
     [...root.querySelectorAll('[role="tab"]')].forEach((tab) => expect(tab.getBoundingClientRect().height).toBeGreaterThanOrEqual(48));
-  });
-
-  it('renderApp_whenRouteIsAll_showsRoundRowsOfTableInsteadOfHome', () => {
-    const root = draw(modelOf(), depsOf({ route: 'all' }));
-    expect(root.querySelectorAll('tbody > tr[data-round]')).toHaveLength(3);
-    expect(must(root, '[data-current="true"]').dataset['round']).toBe('1');
-    expect(root.querySelector('.selected-name')).toBeNull();
   });
 
   it('renderApp_whenPolling_showsPollingIndicatorAndAutoUpdateInFooter', () => {
@@ -157,40 +217,14 @@ describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
     const home = draw(modelOf(), depsOf({ selection: selectionOf('山田') }), width);
     expect(hasNoHorizontalOverflow(home)).toBe(true);
     cleanupDom();
-    const all = draw(modelOf(), depsOf({ route: 'all' }), width);
-    expect(hasNoHorizontalOverflow(all)).toBe(true);
+    const round = draw(modelOf(), depsOf({ route: 'round' }), width);
+    expect(hasNoHorizontalOverflow(round)).toBe(true);
+    cleanupDom();
+    const pinned = draw(modelOf(), depsOf({ route: 'round', selection: selectionOf('山田'), pinned: { home: null, round: 3 } }), width);
+    expect(hasNoHorizontalOverflow(pinned)).toBe(true);
   });
 });
 
-describe('renderApp: 画面の種類の目印（root.dataset.view）', () => {
-  it.each([
-    ['home', 'home'],
-    ['all', 'all'],
-  ] as const)('renderApp_whenRouteIs%s_setsDataViewToRoute', (route, expected) => {
-    const root = draw(modelOf(), depsOf({ route }));
-    expect(root.dataset['view']).toBe(expected);
-  });
-
-  it('renderApp_whenLoading_removesDataView', () => {
-    const root = draw(modelOf(), depsOf({ route: 'all' }));
-    expect(root.dataset['view']).toBe('all');
-    renderApp(root, modelOf({ status: 'Loading', snapshot: null, lastFetchedAt: null }), depsOf({ route: 'all' }));
-    expect(root.dataset['view']).toBeUndefined();
-  });
-
-  it('renderApp_whenFailed_removesDataView', () => {
-    const root = draw(modelOf(), depsOf({ route: 'all' }));
-    renderApp(root, modelOf({ status: 'Failed', snapshot: null, failure: 'FetchFailed' }), depsOf({ route: 'all' }));
-    expect(root.dataset['view']).toBeUndefined();
-  });
-
-  it('renderApp_whenRenderingThrows_removesDataView', () => {
-    const detached = document.createElement('div');
-    detached.dataset['view'] = 'all';
-    renderApp(detached, modelOf(), depsOf({ pickerOpen: true }));
-    expect(detached.dataset['view']).toBeUndefined();
-  });
-});
 describe('renderApp: 名前選択シート・フォーカス・代替表示', () => {
   it('renderApp_whenPickerOpen_showsModalDialogWithNames', () => {
     const root = draw(modelOf(), depsOf({ pickerOpen: true }));
@@ -225,7 +259,7 @@ describe('renderApp: 名前選択シート・フォーカス・代替表示', ()
   });
 
   it('renderApp_whenRerendered_keepsScrollPosition', () => {
-    const deps = depsOf({ route: 'all' });
+    const deps = depsOf({ route: 'round' });
     const root = draw(modelOf(), deps);
     const spacer = document.createElement('div');
     spacer.style.height = '3000px';

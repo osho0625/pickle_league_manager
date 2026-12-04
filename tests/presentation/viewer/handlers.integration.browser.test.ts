@@ -1,5 +1,6 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
+import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import { ViewerSyncService } from '@/application/viewer/viewer-sync-service';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
@@ -20,7 +21,7 @@ import { cleanupDom, mountRoot, must } from '../../support/browser-dom';
 import { waitUntil } from '../../support/wait-until';
 
 /**
- * 閲覧ページの操作（名前選択・保存・取消・Realtime追従）を、試験用 Supabase（実サービス）と実ブラウザで確かめる統合試験
+ * 閲覧ページの操作（名前選択・保存・取消・Realtime追従・ラウンド切替の固定表示と追従）を、試験用 Supabase（実サービス）と実ブラウザで確かめる統合試験
  * （`npm run test:integration` でのみ実行）。`main.ts` と同じ組み立てを、描画先と接続先を試験用にして行う。
  * 事前条件: 試験用DBにマイグレーション6本が適用済みで、試験用PINが登録済み（.env.test.local）。
  */
@@ -46,7 +47,7 @@ function mountViewer(): Viewer {
   const notifier = new SupabaseEventChangeNotifier(context.client, { channelName: `viewer-handlers-it-${crypto.randomUUID()}` });
   const service = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
-  const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, userScrolled: false, firstRender: true, lastCurrentRound: null, allScroll: { top: 0, left: 0 } };
+  const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS };
   const rerender = (): void =>
     renderApp(root, service.model(), {
       query,
@@ -55,6 +56,7 @@ function mountViewer(): Viewer {
       pickerOpen: ui.pickerOpen,
       saveFailed: ui.saveFailed,
       loadingSlow: ui.loadingSlow,
+      pinned: ui.pinned,
     });
   const unbind = bindHandlers({ root, syncService: service, selection, query, rerender, ui });
   service.start();
@@ -150,7 +152,7 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
   });
 });
 
-describe('閉覧ページの追従と全コート一覧（UC-004・006・007）', () => {
+describe('閉覧ページの追従（UC-004・006・007）', () => {
   it('realtime_whenCurrentRoundChanges_updatesNowBannerWithoutReload', async () => {
     const viewer = mountViewer();
     await untilLive(viewer);
@@ -159,27 +161,115 @@ describe('閉覧ページの追従と全コート一覧（UC-004・006・007）'
     await context.seeder.setCurrentRound(currentEventId, target);
     await waitUntil(() => must(viewer.root, '.now-banner').textContent?.startsWith(`現在ラウンド R${target}`) === true, '現在ラウンドのバナーの更新', WAIT_MS);
   });
+});
 
-  it('allCourts_firstRender_marksAutoScrollDoneAndRemembersCurrentRound', async () => {
-    window.location.hash = '#/all';
-    const viewer = mountViewer();
-    await untilLive(viewer);
-    expect(viewer.root.querySelectorAll('[data-round]')).toHaveLength(3);
-    expect(viewer.ui.firstRender).toBe(false);
-    expect(viewer.ui.lastCurrentRound).toBe(viewer.service.model().snapshot?.event.currentRound.toInt());
-    expect(must(viewer.root, '[data-current="true"]').dataset['round']).toBe(String(viewer.ui.lastCurrentRound));
+/** 現在ラウンドを `round` にし、バナーに反映されるまで待つ（閉覧ページがラウンドの変更を受け取ったということ）。 */
+async function advanceTo(viewer: Viewer, round: number): Promise<void> {
+  await context.seeder.setCurrentRound(currentEventId, round);
+  await waitUntil(() => must(viewer.root, '.now-banner').textContent?.startsWith(`現在ラウンド R${round}`) === true, `現在ラウンド R${round} の反映`, WAIT_MS);
+}
+
+/** 現在ラウンド画面の表示ラウンド番号。 */
+function shownRound(viewer: Viewer): string | undefined {
+  return viewer.root.querySelector<HTMLElement>('.round-view')?.dataset['round'];
+}
+
+/** 自分の試合のラウンドカードのラウンド番号。 */
+function cardRound(viewer: Viewer): string | undefined {
+  return viewer.root.querySelector<HTMLElement>('.round-card')?.dataset['round'];
+}
+
+describe('現在ラウンド画面の固定表示と追従（AC-014・015・016）', () => {
+  beforeEach(async () => {
+    await context.seeder.setCurrentRound(currentEventId, 1);
+    window.location.hash = '#/round';
   });
 
-  it('allCourts_afterUserScroll_stillFollowsCurrentRoundChange', async () => {
-    window.location.hash = '#/all';
+  it('roundScreen_withoutPin_followsTheCurrentRoundChange', async () => {
     const viewer = mountViewer();
     await untilLive(viewer);
-    window.dispatchEvent(new Event('wheel'));
-    expect(viewer.ui.userScrolled).toBe(true);
-    const before = viewer.ui.lastCurrentRound;
-    const target = before === 3 ? 1 : 3;
-    await context.seeder.setCurrentRound(currentEventId, target);
-    await waitUntil(() => viewer.ui.lastCurrentRound === target, '現在ラウンドの追従', WAIT_MS);
-    expect(must(viewer.root, '[data-current="true"]').dataset['round']).toBe(String(target));
+    expect(shownRound(viewer)).toBe('1');
+    await advanceTo(viewer, 3);
+    expect(shownRound(viewer)).toBe('3');
+    expect(must(viewer.root, '.round-view').dataset['current']).toBe('true');
+  });
+
+  it('roundScreen_withPinOnAnotherRound_doesNotMoveAndBackButtonReturnsToNewCurrentRound', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-next');
+    expect(shownRound(viewer)).toBe('2');
+    expect(viewer.ui.pinned.round).toBe(2);
+    await advanceTo(viewer, 3);
+    expect(shownRound(viewer)).toBe('2');
+    expect(viewer.ui.pinned.round).toBe(2);
+    click(viewer.root, '#round-nav-back');
+    expect(shownRound(viewer)).toBe('3');
+    expect(viewer.ui.pinned.round).toBeNull();
+    expect(viewer.root.querySelector('#round-nav-back')).toBeNull();
+  });
+
+  it('roundScreen_whenCurrentRoundCatchesUpWithPin_releasesPinAndFollowsAgain', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-next');
+    expect(viewer.ui.pinned.round).toBe(2);
+    await advanceTo(viewer, 2);
+    expect(viewer.ui.pinned.round).toBeNull();
+    expect(viewer.root.querySelector('#round-nav-back')).toBeNull();
+    await advanceTo(viewer, 3);
+    expect(shownRound(viewer)).toBe('3');
+  });
+
+  it('roundScreen_afterLeavingAndComingBack_showsTheCurrentRoundAgain', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-next');
+    expect(shownRound(viewer)).toBe('2');
+    window.location.hash = '#/';
+    await waitUntil(() => viewer.root.querySelector('.round-view') === null, '自分の試合への切替', WAIT_MS);
+    window.location.hash = '#/round';
+    await waitUntil(() => shownRound(viewer) !== undefined, '現在ラウンド画面への切替', WAIT_MS);
+    expect(shownRound(viewer)).toBe('1');
+    expect(viewer.ui.pinned).toEqual(NO_PINNED_ROUNDS);
+  });
+});
+
+describe('自分の試合のラウンドカードの追従と固定表示（AC-021・025・026）', () => {
+  beforeEach(async () => {
+    await context.seeder.setCurrentRound(currentEventId, 1);
+    window.localStorage.setItem(SELECTED_NAME_STORAGE_KEY, '山田');
+  });
+
+  it('homeRoundCard_withoutPin_followsTheNextMatch', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    expect(cardRound(viewer)).toBe('2');
+    await advanceTo(viewer, 2);
+    expect(cardRound(viewer)).toBe('3');
+  });
+
+  it('homeRoundCard_withPinOnAnotherRound_doesNotMoveWhenCurrentRoundAdvances', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-prev');
+    expect(cardRound(viewer)).toBe('1');
+    expect(viewer.ui.pinned.home).toBe(1);
+    await advanceTo(viewer, 2);
+    expect(cardRound(viewer)).toBe('1');
+    expect(viewer.root.querySelector('#round-nav-back')).not.toBeNull();
+    click(viewer.root, '#round-nav-back');
+    expect(cardRound(viewer)).toBe('3');
+  });
+
+  it('homeRoundCard_whenNameIsPickedAgain_returnsToTheNextMatch', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-prev');
+    expect(cardRound(viewer)).toBe('1');
+    click(viewer.root, '#open-picker');
+    click(viewer.root, 'button[data-name="中村"]');
+    expect(viewer.ui.pinned.home).toBeNull();
+    expect(cardRound(viewer)).toBe('3');
   });
 });

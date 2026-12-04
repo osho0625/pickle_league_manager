@@ -4,28 +4,59 @@
 <body><div class="app">
 <header class="hdr"><div class="teams"><span><span class="t1">BAY</span> VS <span class="t2">KPC</span></span><span class="sub" style="font-size:14px">●自動更新</span></div>
 <span class="now"><span class="visually-hidden">現在ラウンド </span>R3　19:41</span></header>
-<nav class="tabs" role="tablist"><span class="on" role="tab">自分の試合</span><a href="viewer-all.html" role="tab">全コート</a></nav>
+<nav class="tabs" role="tablist"><span class="on" role="tab">自分の試合</span><a href="viewer-round.html" role="tab">現在ラウンド</a></nav>
 <main class="main">
 <!-- 状態A: 名前選択済み・次の試合あり -->
 <h2>山田 太郎 さん <button class="btn sec" style="display:inline-block;width:auto;min-height:44px;font-size:16px;padding:0 12px">名前を変更</button></h2>
 <section class="card cur"><h3>今の試合 <span class="badge now">現在ラウンド</span></h3>
 <p style="margin:0"><b style="font-size:24px">R3　19:41</b>　コート <span class="cb" style="display:inline-block">A</span></p>
 <p style="margin:6px 0 0">パートナー: <b>田中 花子</b></p><p style="margin:0">相手: <b>佐藤 一郎・鈴木 次郎</b></p></section>
-<section class="card"><h3>次の試合</h3>
+<section class="card round-card" data-round="5"><h3>次の試合</h3>
 <p style="margin:0"><b style="font-size:24px">R5　19:57</b>　コート <span class="cb" style="display:inline-block">B</span></p>
-<p style="margin:6px 0 0">パートナー: <b>高橋 三郎</b></p><p style="margin:0">相手: <b><span class="open">OPEN</span>・伊藤 四郎</b></p></section>
+<p style="margin:6px 0 0">パートナー: <b>高橋 三郎</b></p><p style="margin:0">相手: <b><span class="open">OPEN</span>・伊藤 四郎</b></p>
+<div class="round-nav-block"><div class="round-nav" role="group" aria-label="ラウンドの切り替え">
+<button type="button" class="btn sec round-nav-button" aria-label="前のラウンド">← 前</button>
+<output class="round-nav-position"><span class="visually-hidden">ラウンド </span>5 / 14</output>
+<button type="button" class="btn sec round-nav-button" aria-label="次のラウンド">次 →</button></div></div></section>
 <section class="card"><h3>この後の予定</h3><ul style="margin:0;padding-left:20px">
 <li>R4　19:49　<span class="badge rest">休憩</span></li><li>R5　19:57　コートB</li><li>R6　20:05　<span class="badge rest">休憩</span></li></ul></section>
 <hr style="border-color:var(--line);margin:24px 0">
 <!-- 状態B: 名前未選択 -->
 <p class="sub">▼ 参考: 名前未選択の初期状態</p>
-<section class="card"><p style="margin:0 0 8px">自分の名前を選んでください</p><button class="btn">名前を選ぶ</button><p style="margin:8px 0 0"><a href="viewer-all.html">全コートを見る →</a></p></section>
+<section class="card"><p style="margin:0 0 8px">自分の名前を選んでください</p><button class="btn">名前を選ぶ</button><p style="margin:8px 0 0"><a href="viewer-round.html">現在ラウンドを見る →</a></p></section>
 <!-- 状態C: 試合表に名前なし -->
 <p class="sub">▼ 参考: 試合表に名前がない場合</p>
 <p role="status" class="warn" style="font-weight:700">このイベントの試合表に名前がありません（欠席または未登録）</p>
 <!-- 状態D: 休憩中 -->
 <p class="sub">▼ 参考: 現在ラウンドが休憩</p>
-<section class="card"><h3>今は休憩 <span class="badge rest">休憩</span></h3><p style="margin:0">次の試合: <b>R5　19:57　コートB</b></p></section>
+<section class="card"><h3>今は休憩 <span class="badge rest">休憩</span></h3><p style="margin:0"><b style="font-size:24px">R4　19:49</b></p></section>
+<!-- 状態F: 別のラウンド（休憩）を表示中 -->
+<p class="sub">▼ 参考: 別のラウンド（休憩）を表示中（題は「ラウンドの予定」・「次の試合に戻る」あり）</p>
+<section class="card round-card" data-round="4"><h3>ラウンドの予定 <span class="badge rest">休憩</span></h3>
+<p style="margin:0"><b style="font-size:24px">R4　19:49</b></p>
+<div class="round-nav-block"><div class="round-nav" role="group" aria-label="ラウンドの切り替え">
+<button type="button" class="btn sec round-nav-button" aria-label="前のラウンド">← 前</button>
+<output class="round-nav-position"><span class="visually-hidden">ラウンド </span>4 / 14</output>
+<button type="button" class="btn sec round-nav-button" aria-label="次のラウンド">次 →</button></div>
+<button type="button" class="btn sec round-nav-back">次の試合に戻る</button></div></section>
+<!-- 状態G: 欠席のラウンド -->
+<p class="sub">▼ 参考: 欠席のラウンドを表示中</p>
+<section class="card round-card" data-round="12"><h3>ラウンドの予定 <span class="badge rest">欠席</span></h3>
+<p style="margin:0"><b style="font-size:24px">R12　20:49</b></p>
+<div class="round-nav-block"><div class="round-nav" role="group" aria-label="ラウンドの切り替え">
+<button type="button" class="btn sec round-nav-button" aria-label="前のラウンド">← 前</button>
+<output class="round-nav-position"><span class="visually-hidden">ラウンド </span>12 / 14</output>
+<button type="button" class="btn sec round-nav-button" aria-label="次のラウンド">次 →</button></div>
+<button type="button" class="btn sec round-nav-back">次の試合に戻る</button></div></section>
+<!-- 状態H: 次の試合が無く、現在ラウンドが基準 -->
+<p class="sub">▼ 参考: 次の試合が無い（最後の試合の後）。現在ラウンドが基準で、題は「現在ラウンド」・端の → は無効</p>
+<section class="card round-card" data-round="14"><h3>現在ラウンド <span class="badge rest">休憩</span></h3>
+<p style="margin:0"><b style="font-size:24px">R14　21:09</b></p>
+<div class="round-nav-block"><div class="round-nav" role="group" aria-label="ラウンドの切り替え">
+<button type="button" class="btn sec round-nav-button" aria-label="前のラウンド">← 前</button>
+<output class="round-nav-position"><span class="visually-hidden">ラウンド </span>14 / 14</output>
+<button type="button" class="btn sec round-nav-button" aria-label="次のラウンド" aria-disabled="true">次 →</button></div></div></section>
+<p style="margin:8px 0 0"><a href="viewer-round.html">現在ラウンドを見る →</a></p>
 <!-- 状態E: 読込中 -->
 <p class="sub">▼ 参考: 読込中</p><div class="skel"></div><div class="skel" style="width:70%"></div><p class="sub" style="font-size:14px">読み込み中…</p>
 </main>

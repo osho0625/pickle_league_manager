@@ -11,7 +11,7 @@ export interface MatchOverview {
   readonly pair2: readonly [Slot, Slot];
 }
 
-/** 1ラウンド分の全コート表示用データ（V-ALL・過去イベント閲覧・A-PROGRESS/A-EDIT の表示）。 */
+/** 1ラウンド分の全コート表示用データ（現在ラウンド（V-ROUND）・過去イベント閲覧・A-PROGRESS/A-EDIT の表示）。 */
 export interface RoundOverview {
   readonly round: RoundNumber;
   readonly startTime: TimeOfDay;

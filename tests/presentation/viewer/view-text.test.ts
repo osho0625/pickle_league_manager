@@ -4,7 +4,15 @@ import { Slot } from '@/domain/match-table/slot';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundNumber } from '@/domain/schedule/round-number';
-import { decideAutoScroll, describeFailure, describeNextMatch, footerTexts, slotText, VIEWER_MESSAGES } from '@/presentation/viewer/view-text';
+import {
+  describeFailure,
+  describeNextMatch,
+  describeRoundEntry,
+  footerTexts,
+  formatRoundPosition,
+  slotText,
+  VIEWER_MESSAGES,
+} from '@/presentation/viewer/view-text';
 import { buildRoster, buildSnapshot, name, SAMPLE_ROSTER_NAMES, type AbsentSpec, type MatchSpec } from '../../support/domain-builders';
 
 const finder = new NextMatchFinder();
@@ -23,8 +31,32 @@ describe('VIEWER_MESSAGES', () => {
     expect(VIEWER_MESSAGES.nowLabel).toBe('現在ラウンド');
   });
 
-  it('moveToCurrent_always_isCurrentRoundMoveLabel', () => {
-    expect(VIEWER_MESSAGES.moveToCurrent).toBe('現在ラウンドへ移動 ↑');
+  it.each([
+    ['tabRound', '現在ラウンド'],
+    ['viewRound', '現在ラウンドを見る →'],
+    ['restPlayersLabel', '休憩'],
+    ['roundNavLabel', 'ラウンドの切り替え'],
+    ['previousRound', '前のラウンド'],
+    ['nextRound', '次のラウンド'],
+    ['previousRoundButton', '← 前'],
+    ['nextRoundButton', '次 →'],
+    ['roundPositionLabel', 'ラウンド '],
+    ['backToCurrentRound', '現在ラウンドに戻る'],
+    ['backToNextMatch', '次の試合に戻る'],
+    ['roundPlanTitle', 'ラウンドの予定'],
+    ['notStartedNextRound', '未開始（次のラウンド）'],
+    ['courtUnused', '—'],
+  ] as const)('%s_always_hasRoundScreenText', (key, expected) => {
+    expect(VIEWER_MESSAGES[key]).toBe(expected);
+  });
+
+  it('roundPositionLabel_always_endsWithSingleSpace', () => {
+    expect(VIEWER_MESSAGES.roundPositionLabel.endsWith(' ')).toBe(true);
+    expect(VIEWER_MESSAGES.roundPositionLabel.endsWith('  ')).toBe(false);
+  });
+
+  it.each(['tabAll', 'viewAll', 'moveToCurrent', 'colRound', 'colRest', 'allRegionLabel'])('%s_always_isRemoved', (key) => {
+    expect(Object.keys(VIEWER_MESSAGES)).not.toContain(key);
   });
 
   it('nowBannerLabel_always_endsWithSingleSpace', () => {
@@ -34,11 +66,8 @@ describe('VIEWER_MESSAGES', () => {
 
   it.each([
     ['restNone', '休憩者なし'],
-    ['colRound', 'ラウンド'],
-    ['colRest', '休憩'],
     ['vsText', '対'],
-    ['allRegionLabel', '全コート一覧'],
-  ] as const)('%s_always_hasAllCourtTableText', (key, expected) => {
+  ] as const)('%s_always_hasRoundTableText', (key, expected) => {
     expect(VIEWER_MESSAGES[key]).toBe(expected);
   });
 
@@ -170,18 +199,55 @@ describe('describeNextMatch', () => {
   });
 });
 
-describe('decideAutoScroll', () => {
+describe('describeRoundEntry', () => {
+  it('describeRoundEntry_withMatch_returnsLinesWithoutBadge', () => {
+    const snapshot = buildSnapshot({ currentRound: 1 });
+    const entry = finder.scheduleOf(snapshot, name('山田'))[0];
+    expect(entry).toBeDefined();
+    expect(describeRoundEntry(entry!)).toEqual({
+      lines: { round: 'R1', time: timeOf(snapshot, 1), court: 'A', partner: '佐藤', opponents: '鈴木・高橋' },
+      badgeText: null,
+    });
+  });
+
+  it('describeRoundEntry_withOpenPartner_showsOPEN', () => {
+    const entry = finder.scheduleOf(buildSnapshot({ currentRound: 1 }), name('伊藤'))[1];
+    expect(describeRoundEntry(entry!).lines).toMatchObject({ court: 'B', partner: 'OPEN' });
+  });
+
+  it('describeRoundEntry_withRest_returnsLinesWithoutCourtAndRestBadge', () => {
+    const snapshot = buildSnapshot({ currentRound: 1 });
+    const entry = finder.scheduleOf(snapshot, name('中村'))[1];
+    expect(describeRoundEntry(entry!)).toEqual({
+      lines: { round: 'R2', time: timeOf(snapshot, 2), court: null, partner: null, opponents: null },
+      badgeText: '休憩',
+    });
+  });
+
+  it('describeRoundEntry_withAbsent_returnsAbsentBadge', () => {
+    const snapshot = absenceSnapshot(0, [['田中', 3]]);
+    const entry = finder.scheduleOf(snapshot, name('田中'))[2];
+    expect(describeRoundEntry(entry!)).toEqual({
+      lines: { round: 'R3', time: timeOf(snapshot, 3), court: null, partner: null, opponents: null },
+      badgeText: '欠席',
+    });
+  });
+
+  it('describeRoundEntry_withCustomMessages_usesBadgeWordsFromMessages', () => {
+    const messages = { ...VIEWER_MESSAGES, restBadge: 'Rest' };
+    const entry = finder.scheduleOf(buildSnapshot({ currentRound: 1 }), name('中村'))[1];
+    expect(describeRoundEntry(entry!, messages).badgeText).toBe('Rest');
+  });
+});
+
+describe('formatRoundPosition', () => {
   it.each([
-    [true, true, true, true],
-    [true, true, false, true],
-    [false, true, true, true],
-    [false, true, false, true],
-    [false, false, true, true],
-    [false, false, false, false],
-    [true, false, true, false],
-    [true, false, false, false],
-  ] as const)('decideAutoScroll_userScrolled%s_firstRender%s_roundChanged%s_returns%s', (userScrolled, firstRender, currentRoundChanged, expected) => {
-    expect(decideAutoScroll({ userScrolled, firstRender, currentRoundChanged })).toBe(expected);
+    [1, 14, '1 / 14'],
+    [14, 14, '14 / 14'],
+    [3, 3, '3 / 3'],
+    [1, 1, '1 / 1'],
+  ] as const)('formatRoundPosition_with%sOf%s_returns%s', (round, roundCount, expected) => {
+    expect(formatRoundPosition(round, roundCount)).toBe(expected);
   });
 });
 

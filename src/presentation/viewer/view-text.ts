@@ -12,7 +12,7 @@ export const VIEWER_MESSAGES = {
   loading: '読み込み中…',
   loadingSlow: '通信状況を確認しています',
   tabHome: '自分の試合',
-  tabAll: '全コート',
+  tabRound: '現在ラウンド',
   nowLabel: '現在ラウンド',
   /** バナーの先頭に付ける、視覚的に隠した文字（末尾に空白1つ）。 */
   nowBannerLabel: '現在ラウンド ',
@@ -21,7 +21,7 @@ export const VIEWER_MESSAGES = {
   selectButton: '名前を選ぶ',
   changeName: '名前を変更',
   nameSuffix: 'さん',
-  viewAll: '全コートを見る →',
+  viewRound: '現在ラウンドを見る →',
   nextMatch: '次の試合',
   nowMatch: '今の試合',
   restNow: '今は休憩',
@@ -35,12 +35,21 @@ export const VIEWER_MESSAGES = {
   rosterEmpty: '名簿が登録されていません。運営にお問い合わせください',
   closeSheet: '閉じる',
   reload: '再読み込み',
-  moveToCurrent: '現在ラウンドへ移動 ↑',
   restNone: '休憩者なし',
-  colRound: 'ラウンド',
-  colRest: '休憩',
+  restPlayersLabel: '休憩',
   vsText: '対',
-  allRegionLabel: '全コート一覧',
+  roundNavLabel: 'ラウンドの切り替え',
+  previousRound: '前のラウンド',
+  nextRound: '次のラウンド',
+  previousRoundButton: '← 前',
+  nextRoundButton: '次 →',
+  /** ラウンド位置の先頭に付ける、視覚的に隠した文字（末尾に空白1つ）。 */
+  roundPositionLabel: 'ラウンド ',
+  backToCurrentRound: '現在ラウンドに戻る',
+  backToNextMatch: '次の試合に戻る',
+  roundPlanTitle: 'ラウンドの予定',
+  notStartedNextRound: '未開始（次のラウンド）',
+  courtUnused: '—',
   partner: 'パートナー',
   opponents: '相手',
   court: 'コート',
@@ -103,11 +112,10 @@ export interface NextMatchDescription {
   readonly upcoming: readonly UpcomingLine[];
 }
 
-/** 自動スクロールの判断材料。 */
-export interface AutoScrollState {
-  readonly userScrolled: boolean;
-  readonly firstRender: boolean;
-  readonly currentRoundChanged: boolean;
+/** 1ラウンド分の予定の表示文字列と、休憩・欠席のバッジ文字（試合なら null）。 */
+export interface RoundEntryDescription {
+  readonly lines: MatchLines;
+  readonly badgeText: string | null;
 }
 
 /**
@@ -196,14 +204,28 @@ export function describeNextMatch(result: NextMatchResult, messages: ViewerMessa
 }
 
 /**
- * V-ALL の自動スクロールの要否を決める。初回描画は必ずスクロールし、
- * 手動でスクロールした後は、読んでいる最中に画面を動かさないため、現在ラウンドが変わってもスクロールしない。
- * @param state 初回か・手動スクロール済みか・現在ラウンドが変わったか
- * @returns 現在ラウンドへ自動スクロールするなら true
+ * 1ラウンド分の予定を、ラウンドカードに出す文字列とバッジ文字にする。
+ * @param entry 1ラウンド分の予定（試合・休憩・欠席）
+ * @param messages 表示文言（既定は `VIEWER_MESSAGES`）
+ * @returns 表示文字列と、休憩は「休憩」・欠席は「欠席」のバッジ文字（試合は null）
  */
-export function decideAutoScroll(state: AutoScrollState): boolean {
-  if (state.firstRender) {
-    return true;
+export function describeRoundEntry(entry: ParticipantRound, messages: ViewerMessages = VIEWER_MESSAGES): RoundEntryDescription {
+  switch (entry.kind) {
+    case 'Match':
+      return { lines: toLines(entry), badgeText: null };
+    case 'Rest':
+      return { lines: toLines(entry), badgeText: messages.restBadge };
+    case 'Absent':
+      return { lines: toLines(entry), badgeText: messages.absentBadge };
   }
-  return !state.userScrolled && state.currentRoundChanged;
+}
+
+/**
+ * ラウンドの位置を「3 / 14」の形にする。
+ * @param round 表示しているラウンド
+ * @param roundCount ラウンド数
+ * @returns 位置の文字列
+ */
+export function formatRoundPosition(round: number, roundCount: number): string {
+  return `${round} / ${roundCount}`;
 }

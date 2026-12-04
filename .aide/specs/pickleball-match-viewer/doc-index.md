@@ -13,25 +13,25 @@
 | [tech-investigation/xlsx-import-library.md](./tech-investigation/xlsx-import-library.md) | xlsx/CSV 取込ライブラリ（SheetJS 等）のライセンス・サイズ・導入方法の調査結果 | 企画フェーズ2 | ✅ 完了 |
 | [tech-investigation/qrcode-library.md](./tech-investigation/qrcode-library.md) | QRコード生成ライブラリ（qrcode 等）の調査結果 | 企画フェーズ2 | ✅ 完了 |
 | [tech-investigation/github-pages-hosting.md](./tech-investigation/github-pages-hosting.md) | GitHub Pages での静的公開（ビルド・ベースパス・制限）の調査結果 | 企画フェーズ2 | ✅ 完了 |
-| [user-requirements.md](./user-requirements.md) | ユーザー要件定義書（MoSCoW分類・EARS構文。目的と手段の分離の判定根拠を含む）（変更WF 202612021415 で UR-033〜036 を追加し、UR-005・011・012・013・017・019・027 と用語定義〔名簿・欠席者〕を改訂） | 設計フェーズ1 | ✅ 完了 |
+| [user-requirements.md](./user-requirements.md) | ユーザー要件定義書（MoSCoW分類・EARS構文。目的と手段の分離の判定根拠を含む）（変更WF 202612021415 で UR-033〜036 を追加し、UR-005・011・012・013・017・019・027 と用語定義〔名簿・欠席者〕を改訂）（変更WF 202612041255 で UR-001・002・005 を改訂、UR-034 を廃止〔Won't へ〕、UR-037・038〔ラウンドの前後切替・基準への戻り・追従〕と用語〔表示ラウンド・基準ラウンド・固定表示〕を追加） | 設計フェーズ1 | ✅ 完了 |
 | [tech-references/user-hints.md](./tech-references/user-hints.md) | ユーザーヒント（一例として分離した技術候補: SheetJS・qrcode・Vite/GitHub Actions・bcrypt・Realtime+ポーリング・新方式公開キー） | 設計フェーズ1 | ✅ 完了 |
 | [system-requirements.md](./system-requirements.md) | システム要件定義書（技術スタック・データ管理・セキュリティ・非機能要件・エラーハンドリング・ログ出力方針・制限事項・外部依存）（変更WF 202612021415 で名簿の項目〔`roster_members`・`absent_from_round`〕・取込検証〔名簿の上限100名〕・ログ例を改訂） | 設計フェーズ2 | ✅ 完了 |
 | [dev-environment.md](./dev-environment.md) | 開発実行環境定義書（Node.js/npm環境、SheetJSのvendoring手順、環境変数・秘密情報管理、.gitignore方針、10章: ローカル Supabase〔Docker・`supabase start`〕によるDB試験・統合試験の手順。マイグレーションは8本〔変更WF 202612021415 で2本追加〕） | 設計フェーズ2 | ✅ 完了 |
-| [development-plan.md](./development-plan.md) | 開発計画書（要件整合性検証済み。プロジェクト概要・開発プロセス・最終成果物・技術スタックまとめ・リスクと対策・マイルストーン）（変更WF 202612021415 で 8章を追加） | 設計フェーズ3 | ✅ 完了 |
-| [system-architecture.md](./system-architecture.md) | システム構成設計書（アーキテクチャ図・アクティビティ図3点・ブロック図・設計判断記録・技術参考資料一覧）（変更WF 202612021415 で名簿の自動作成・OPEN の伝播・白テーマの設計判断を追加） | 設計フェーズ4 | ✅ 完了 |
+| [development-plan.md](./development-plan.md) | 開発計画書（要件整合性検証済み。プロジェクト概要・開発プロセス・最終成果物・技術スタックまとめ・リスクと対策・マイルストーン）（変更WF 202612021415 で 8章を追加）（変更WF 202612041255 で 9章を追加） | 設計フェーズ3 | ✅ 完了 |
+| [system-architecture.md](./system-architecture.md) | システム構成設計書（アーキテクチャ図・アクティビティ図3点・ブロック図・設計判断記録・技術参考資料一覧）（変更WF 202612021415 で名簿の自動作成・OPEN の伝播・白テーマの設計判断を追加）（変更WF 202612041255 でラウンド切替の設計判断・表示UIのブロック説明を追加） | 設計フェーズ4 | ✅ 完了 |
 | [program-artifact-list.md](./program-artifact-list.md) | プログラム成果物リスト（viewer-page / admin-page / shared-logic / supabase-schema-and-rpc の4件。設計モデル方針は暫定、phase7で確定。後続フェーズの設計対象母集合） | 設計フェーズ4 | ✅ 完了 |
 | [tech-references/vite-multi-page-structure.md](./tech-references/vite-multi-page-structure.md) | Viteマルチページ構成・プラットフォーム規定構成（ディレクトリ構成・base設定） | 設計フェーズ4 | ✅ 完了 |
 | [tech-references/match-time-calculation.md](./tech-references/match-time-calculation.md) | 試合時刻・休憩者の計算ロジック（パラメータ・計算式） | 設計フェーズ4 | ✅ 完了 |
 | [tech-references/csv-column-format.md](./tech-references/csv-column-format.md) | 取込専用CSVの列構成・区切り文字・OPEN表記 | 設計フェーズ4 | ✅ 完了 |
-| [gui-design.md](./gui-design.md) | GUI設計書（画面一覧12件・画面構成・遷移図・遷移フロー・イベント制御表・状態遷移図・共通UIルール・Must要件対応表。スマホ最優先の高コントラスト設計。設計フェーズ6のUC分析で A-IMPORT・DLG-1 に上書き事前注意・Undoを追加反映）（変更WF 202612021415 で白テーマ〔4.2 配色・コントラスト〕・V-ALL の行列表・名簿の自動作成・OPEN の伝播・欠席者の表示・「今ここ」の文字の廃止を反映） | 設計フェーズ5 | ✅ 完了 |
+| [gui-design.md](./gui-design.md) | GUI設計書（画面一覧12件・画面構成・遷移図・遷移フロー・イベント制御表・状態遷移図・共通UIルール・Must要件対応表。スマホ最優先の高コントラスト設計。設計フェーズ6のUC分析で A-IMPORT・DLG-1 に上書き事前注意・Undoを追加反映）（変更WF 202612021415 で白テーマ〔4.2 配色・コントラスト〕・V-ALL の行列表・名簿の自動作成・OPEN の伝播・欠席者の表示・「今ここ」の文字の廃止を反映）（変更WF 202612041255 で V-ALL を V-ROUND〔現在ラウンド〕に置き換え、ラウンド切替部品〔2.3.1〕・ラウンドカード・F18〜F21・固定表示のイベント制御・端のボタンの無効状態〔aria-disabled〕を反映） | 設計フェーズ5 | ✅ 完了 |
 
-| [usecases/usecase-list.md](./usecases/usecase-list.md) | ユースケース一覧（利用者3種・UC39件・網羅性チェック。簡易モード）（変更WF 202612021415 で UC-024 を廃止し、UC-001・004・005・006・014・015・018・020〜022・033 と UR-033〜036 の対応を改訂） | 設計フェーズ6 | ✅ 完了 |
-| [usecases/usecase-UC-001.md](./usecases/usecase-UC-001.md) | UC-001 実現プロセス＋ユーザビリティ評価: 自分の名前を選んで、次の試合（時刻・コート・パートナー・相手）と休憩を確認したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-list.md](./usecases/usecase-list.md) | ユースケース一覧（利用者3種・UC39件・網羅性チェック。簡易モード）（変更WF 202612021415 で UC-024 を廃止し、UC-001・004・005・006・014・015・018・020〜022・033 と UR-033〜036 の対応を改訂）（変更WF 202612041255 で UC-005 を改題し、UR-034 の廃止・UR-037・038 の対応を反映） | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-001.md](./usecases/usecase-UC-001.md) | UC-001 実現プロセス＋ユーザビリティ評価: 自分の名前を選んで、次の試合（時刻・コート・パートナー・相手）と休憩を確認したい（変更WF 202612041255 で自分の前後のラウンドの切替〔AF-5〕を追加） | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-002.md](./usecases/usecase-UC-002.md) | UC-002 実現プロセス＋ユーザビリティ評価: 前回選んだ名前のまま開いて、操作なしで次の試合を確認したい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-003.md](./usecases/usecase-UC-003.md) | UC-003 実現プロセス＋ユーザビリティ評価: 選んだ名前をやめて、別の名前に選び直したい | 設計フェーズ6 | ✅ 完了 |
-| [usecases/usecase-UC-004.md](./usecases/usecase-UC-004.md) | UC-004 実現プロセス＋ユーザビリティ評価: 自分の名前が試合表に無いとき、欠席または未登録だと分かりたい | 設計フェーズ6 | ✅ 完了 |
-| [usecases/usecase-UC-005.md](./usecases/usecase-UC-005.md) | UC-005 実現プロセス＋ユーザビリティ評価: 全ラウンド・全コートの組み合わせと試合時刻を一覧で確認したい | 設計フェーズ6 | ✅ 完了 |
-| [usecases/usecase-UC-006.md](./usecases/usecase-UC-006.md) | UC-006 実現プロセス＋ユーザビリティ評価: 現在進行中のラウンド（今ここ）を把握したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-004.md](./usecases/usecase-UC-004.md) | UC-004 実現プロセス＋ユーザビリティ評価: 自分の名前が試合表に無いとき、欠席または未登録だと分かりたい（変更WF 202612041255 で V-ALL の参照を V-ROUND に改訂） | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-005.md](./usecases/usecase-UC-005.md) | UC-005 実現プロセス＋ユーザビリティ評価: 現在ラウンドの組み合わせと試合時刻を確認し、前後のラウンドも見たい（変更WF 202612041255 で「現在ラウンドの組み合わせと試合時刻を確認し、前後のラウンドも見たい」に全面改訂。行列表・自動スクロールを廃止） | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-006.md](./usecases/usecase-UC-006.md) | UC-006 実現プロセス＋ユーザビリティ評価: 現在進行中のラウンド（今ここ）を把握したい（変更WF 202612041255 で現在ラウンドの印の画面を V-ROUND に改訂） | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-007.md](./usecases/usecase-UC-007.md) | UC-007 実現プロセス＋ユーザビリティ評価: 表示している試合表の新しさ（最終更新時刻）を確認したい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-008.md](./usecases/usecase-UC-008.md) | UC-008 実現プロセス＋ユーザビリティ評価: 通信が不安定でも、最新の状態に自動で追いつきたい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-009.md](./usecases/usecase-UC-009.md) | UC-009 実現プロセス＋ユーザビリティ評価: 表示できないとき、原因と次にすることを知りたい | 設計フェーズ6 | ✅ 完了 |
@@ -42,8 +42,8 @@
 | [usecases/usecase-UC-014.md](./usecases/usecase-UC-014.md) | UC-014 実現プロセス＋ユーザビリティ評価: 試合表（CSVまたはxlsx）を取り込んで、全員に表示したい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-015.md](./usecases/usecase-UC-015.md) | UC-015 実現プロセス＋ユーザビリティ評価: 取込前に、試合表の問題（列欠け・コート超過・名簿に無い名前・文字化け）を知りたい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-016.md](./usecases/usecase-UC-016.md) | UC-016 実現プロセス＋ユーザビリティ評価: 同じイベントへ試合表を再アップロードし、画面上の修正を破棄して上書きしたい | 設計フェーズ6 | ✅ 完了 |
-| [usecases/usecase-UC-017.md](./usecases/usecase-UC-017.md) | UC-017 実現プロセス＋ユーザビリティ評価: 現在ラウンドを前後に1つずつ切り替えて、全員の画面に反映したい | 設計フェーズ6 | ✅ 完了 |
-| [usecases/usecase-UC-018.md](./usecases/usecase-UC-018.md) | UC-018 実現プロセス＋ユーザビリティ評価: 現在ラウンドを任意のラウンド（未開始を含む）へ直接切り替えたい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-017.md](./usecases/usecase-UC-017.md) | UC-017 実現プロセス＋ユーザビリティ評価: 現在ラウンドを前後に1つずつ切り替えて、全員の画面に反映したい（変更WF 202612041255 で参加者側の反映〔基準を見ている人だけ追従〕を追記） | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-018.md](./usecases/usecase-UC-018.md) | UC-018 実現プロセス＋ユーザビリティ評価: 現在ラウンドを任意のラウンド（未開始を含む）へ直接切り替えたい（変更WF 202612041255 で参加者側の反映を追記） | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-019.md](./usecases/usecase-UC-019.md) | UC-019 実現プロセス＋ユーザビリティ評価: 誤って切り替えた現在ラウンドを、すぐ元に戻したい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-020.md](./usecases/usecase-UC-020.md) | UC-020 実現プロセス＋ユーザビリティ評価: 欠席者の名前を消して、その枠をOPENにしたい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-021.md](./usecases/usecase-UC-021.md) | UC-021 実現プロセス＋ユーザビリティ評価: OPENの枠に、休憩者の中から1名を割り当てたい | 設計フェーズ6 | ✅ 完了 |
@@ -52,7 +52,7 @@
 | [usecases/usecase-UC-024.md](./usecases/usecase-UC-024.md) | UC-024 実現プロセス＋ユーザビリティ評価: チームの名簿を登録・変更したい（表示名の使用を促されたい） | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-025.md](./usecases/usecase-UC-025.md) | UC-025 実現プロセス＋ユーザビリティ評価: 新しい交流戦（イベント）を作成したい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-026.md](./usecases/usecase-UC-026.md) | UC-026 実現プロセス＋ユーザビリティ評価: 参加者に表示する現在のイベントを選びたい | 設計フェーズ6 | ✅ 完了 |
-| [usecases/usecase-UC-027.md](./usecases/usecase-UC-027.md) | UC-027 実現プロセス＋ユーザビリティ評価: 過去のイベントの試合表を見返したい | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-UC-027.md](./usecases/usecase-UC-027.md) | UC-027 実現プロセス＋ユーザビリティ評価: 過去のイベントの試合表を見返したい（変更WF 202612041255 で「全コート一覧と同形式」の参照を改訂） | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-028.md](./usecases/usecase-UC-028.md) | UC-028 実現プロセス＋ユーザビリティ評価: 参加者に閲覧ページのQRコードとURLを提示したい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-029.md](./usecases/usecase-UC-029.md) | UC-029 実現プロセス＋ユーザビリティ評価: 交流戦の前日に、公開ページが動くことを確認したい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-030.md](./usecases/usecase-UC-030.md) | UC-030 実現プロセス＋ユーザビリティ評価: 確定前の取込・設定変更・イベント切替を、保存せずに中止したい | 設計フェーズ6 | ✅ 完了 |
@@ -65,29 +65,29 @@
 | [usecases/usecase-UC-037.md](./usecases/usecase-UC-037.md) | UC-037 実現プロセス＋ユーザビリティ評価: 修正版を、参加者・運営者へ容易に届けたい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-038.md](./usecases/usecase-UC-038.md) | UC-038 実現プロセス＋ユーザビリティ評価: 運営以外の人に、試合表・設定を書き換えられない状態を保ちたい | 設計フェーズ6 | ✅ 完了 |
 | [usecases/usecase-UC-039.md](./usecases/usecase-UC-039.md) | UC-039 実現プロセス＋ユーザビリティ評価: 公開リポジトリ・公開ページに秘密情報が含まれていないことを確認したい | 設計フェーズ6 | ✅ 完了 |
-| [usecases/usecase-analysis.md](./usecases/usecase-analysis.md) | ユースケース分析レポート（評価サマリー・改善提案・再評価・次フェーズへの申し送り） | 設計フェーズ6 | ✅ 完了 |
+| [usecases/usecase-analysis.md](./usecases/usecase-analysis.md) | ユースケース分析レポート（評価サマリー・改善提案・再評価・次フェーズへの申し送り）（変更WF 202612041255 で UC-005 の改題を反映） | 設計フェーズ6 | ✅ 完了 |
 
-| [layered-architecture.md](./layered-architecture.md) | レイヤードアーキテクチャ設計書（設計モデル確定判定表・DDD採用判断・4層構成・成果物別セクション・依存ルール・依存性逆転・試験方針・申し送り）（変更WF 202612021415 で `AbsentEntry`・`OpenPropagationPlan`・`RosterExtractor` の追加を反映） | 設計フェーズ7 | ✅ 完了 |
-| [ubiquitous-language.md](./ubiquitous-language.md) | ユビキタス言語辞書（初期版＋phase8で詳細化: クラス名・メソッド名との突き合わせ、追加用語、変更点）（変更WF 202612021415 で欠席者・出場者の一覧・OPEN の伝播・名簿の再定義・「現在ラウンド」の表示統一を反映） | 設計フェーズ7・8 | ✅ 完了 |
-| [object-design-shared-logic-domain.md](./object-design-shared-logic-domain.md) | ドメイン層オブジェクト設計（shared-logic）: 共通の制約値（名前の長さ・禁止文字）、例外、値オブジェクト、Event・MatchTable集約、ドメインサービス3種、ポート3種（変更WF 202612021415 で `Roster`〔1つの一覧＋欠席者〕・`AbsentEntry`・`RosterExtractor`・`OpenPropagationPlan`・取込検証〔名簿照合の廃止・上限100名〕・`ParticipantRound.Absent` を反映） | 設計フェーズ8 | ✅ 完了 |
+| [layered-architecture.md](./layered-architecture.md) | レイヤードアーキテクチャ設計書（設計モデル確定判定表・DDD採用判断・4層構成・成果物別セクション・依存ルール・依存性逆転・試験方針・申し送り）（変更WF 202612021415 で `AbsentEntry`・`OpenPropagationPlan`・`RosterExtractor` の追加を反映）（変更WF 202612041255 で viewer-page の関数部分にアプリケーション層の関数〔round-navigation.ts〕を追加） | 設計フェーズ7 | ✅ 完了 |
+| [ubiquitous-language.md](./ubiquitous-language.md) | ユビキタス言語辞書（初期版＋phase8で詳細化: クラス名・メソッド名との突き合わせ、追加用語、変更点）（変更WF 202612021415 で欠席者・出場者の一覧・OPEN の伝播・名簿の再定義・「現在ラウンド」の表示統一を反映）（変更WF 202612041255 で表示ラウンド・基準ラウンド・固定表示・ラウンドの移動先・自分の全ラウンドの予定と動詞4件を追加。V-ALL を V-ROUND に読み替え） | 設計フェーズ7・8 | ✅ 完了 |
+| [object-design-shared-logic-domain.md](./object-design-shared-logic-domain.md) | ドメイン層オブジェクト設計（shared-logic）: 共通の制約値（名前の長さ・禁止文字）、例外、値オブジェクト、Event・MatchTable集約、ドメインサービス3種、ポート3種（変更WF 202612021415 で `Roster`〔1つの一覧＋欠席者〕・`AbsentEntry`・`RosterExtractor`・`OpenPropagationPlan`・取込検証〔名簿照合の廃止・上限100名〕・`ParticipantRound.Absent` を反映）（変更WF 202612041255 で `NextMatchFinder.scheduleOf` を追加） | 設計フェーズ8 | ✅ 完了 |
 | [object-design-shared-logic-infrastructure.md](./object-design-shared-logic-infrastructure.md) | インフラ層（共通）オブジェクト設計: Supabase実装のリポジトリ・Realtime通知・クライアント生成（秘密キー拒否）・変換・エラー分類（変更WF 202612021415 で `SnapshotMapper.toRoster` の新旧の形の読み取りを反映） | 設計フェーズ8 | ✅ 完了 |
-| [object-design-viewer-page-application.md](./object-design-viewer-page-application.md) | 閲覧ページ アプリケーション層設計: ViewerSyncService（同期状態遷移表）・ViewerHomeQuery・ParticipantSelection・ポート（変更WF 202612021415 で `PickerView`〔1つの一覧〕・`AllView.courtCount` を反映） | 設計フェーズ8 | ✅ 完了 |
+| [object-design-viewer-page-application.md](./object-design-viewer-page-application.md) | 閲覧ページ アプリケーション層設計: ViewerSyncService（同期状態遷移表）・ViewerHomeQuery・ParticipantSelection・ポート（変更WF 202612021415 で `PickerView`〔1つの一覧〕・`AllView.courtCount` を反映）（変更WF 202612041255 で `buildAll`・`AllView` を廃止し、`buildRound`・`settlePins`・`RoundView`・`HomeRoundCard`・`buildHome` の拡張を反映） | 設計フェーズ8 | ✅ 完了 |
 | [object-design-viewer-page-infrastructure.md](./object-design-viewer-page-infrastructure.md) | 閲覧ページ インフラ層設計: LocalStorageNameStore・BrowserVisibilityNotifier | 設計フェーズ8 | ✅ 完了 |
-| [object-design-admin-page-application.md](./object-design-admin-page-application.md) | 運営ページ アプリケーション層設計: AdminSession・実行器・AdminWorkspace・取込/編集/切替/イベント管理サービス・UndoRegistry・ポート（変更WF 202612021415 で `AdminCommandGateway` の3操作の入れ替え・取込と OPEN 伝播・`RestoreOpenSlotsOperation` を反映） | 設計フェーズ8 | ✅ 完了 |
+| [object-design-admin-page-application.md](./object-design-admin-page-application.md) | 運営ページ アプリケーション層設計: AdminSession・実行器・AdminWorkspace・取込/編集/切替/イベント管理サービス・UndoRegistry・ポート（変更WF 202612021415 で `AdminCommandGateway` の3操作の入れ替え・取込と OPEN 伝播・`RestoreOpenSlotsOperation` を反映）（変更WF 202612041255 で「V-ALL と同形式」の参照を改訂〔表示は変更なし〕） | 設計フェーズ8 | ✅ 完了 |
 | [object-design-admin-page-infrastructure.md](./object-design-admin-page-infrastructure.md) | 運営ページ インフラ層設計: PIN付きRPCゲートウェイ・PIN保持・SheetJS解析・文字コード判定（変更WF 202612021415 で `importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` の RPC 対応を反映） | 設計フェーズ8 | ✅ 完了 |
 | [function-spec-shared-logic.md](./function-spec-shared-logic.md) | 関数仕様書（shared-logic）: 時刻書式化・ログ・接続設定 | 設計フェーズ8 | ✅ 完了 |
-| [function-spec-viewer-page.md](./function-spec-viewer-page.md) | 関数仕様書（閲覧ページ プレゼンテーション層）: 画面描画・ルーティング・ハンドラ・main（変更WF 202612021415 で `renderAllTable`〔行列表〕・「現在ラウンド」の文言・欠席者の表示を反映） | 設計フェーズ8 | ✅ 完了 |
-| [function-spec-admin-page.md](./function-spec-admin-page.md) | 関数仕様書（運営ページ プレゼンテーション層）: 画面描画・メッセージ変換・QR描画・ハンドラ・main（変更WF 202612021415 で名簿欄の廃止・出場者表示・OPEN 伝播の通知・「現在ラウンド」の文言を反映） | 設計フェーズ8 | ✅ 完了 |
+| [function-spec-viewer-page.md](./function-spec-viewer-page.md) | 関数仕様書（閲覧ページ プレゼンテーション層）: 画面描画・ルーティング・ハンドラ・main（変更WF 202612021415 で `renderAllTable`〔行列表〕・「現在ラウンド」の文言・欠席者の表示を反映）（変更WF 202612041255 で関数一覧を18件から20件に改訂。`renderRound`・`renderRoundNav`・`describeRoundEntry`・`formatRoundPosition`・`resolveRoundNavigation`・`settlePinnedRound` を追加し、`decideAutoScroll`・`renderAll`・`renderAllTable`・`scrollToCurrentRound` を廃止） | 設計フェーズ8 | ✅ 完了 |
+| [function-spec-admin-page.md](./function-spec-admin-page.md) | 関数仕様書（運営ページ プレゼンテーション層）: 画面描画・メッセージ変換・QR描画・ハンドラ・main（変更WF 202612021415 で名簿欄の廃止・出場者表示・OPEN 伝播の通知・「現在ラウンド」の文言を反映）（変更WF 202612041255 で「V-ALL と同形式」の参照を改訂〔表示は変更なし〕） | 設計フェーズ8 | ✅ 完了 |
 | [function-spec-supabase-schema-and-rpc.md](./function-spec-supabase-schema-and-rpc.md) | 関数仕様書（Supabase SQL関数）: PIN検証・失敗ロック・整合読み取り・運営RPC10種・共通規約（変更WF 202612021415 で新RPC3本・補助関数2本・`get_snapshot` の `roster.members`・`roster.absent` を反映） | 設計フェーズ8 | ✅ 完了 |
-| [program-design-index.md](./program-design-index.md) | プログラム設計書一覧（設計方針サマリ・クラス一覧・レイヤー間関連図・関連設計書リンク）（変更WF 202612021415 でクラス一覧・設計方針サマリを更新） | 設計フェーズ8 | ✅ 完了 |
+| [program-design-index.md](./program-design-index.md) | プログラム設計書一覧（設計方針サマリ・クラス一覧・レイヤー間関連図・関連設計書リンク）（変更WF 202612021415 でクラス一覧・設計方針サマリを更新）（変更WF 202612041255 で ViewerHomeQuery・NextMatchFinder の役割と変更の反映を追記） | 設計フェーズ8 | ✅ 完了 |
 
-| [infra-interface-design.md](./infra-interface-design.md) | インフラ/インターフェース設計書（RPC契約・テーブル・RLS・Realtime・マイグレーション方針・公開キーの扱い・リポジトリ具象実装方針・データマッピング）（変更WF 202612021415 で RPC W11〜W13・列 `absent_from_round`・マイグレーション7・8・`get_snapshot` の契約を反映） | 設計フェーズ9 | ✅ 完了 |
+| [infra-interface-design.md](./infra-interface-design.md) | インフラ/インターフェース設計書（RPC契約・テーブル・RLS・Realtime・マイグレーション方針・公開キーの扱い・リポジトリ具象実装方針・データマッピング）（変更WF 202612021415 で RPC W11〜W13・列 `absent_from_round`・マイグレーション7・8・`get_snapshot` の契約を反映）（変更WF 202612041255 で閲覧ページの画面名 V-ALL を V-ROUND に読み替え〔契約の変更なし〕） | 設計フェーズ9 | ✅ 完了 |
 
-| [program-structure.md](./program-structure.md) | プログラム構成書（フォルダ構成ツリー・各ファイルの役割・命名規則・importルール〔許可/禁止〕・テスト配置・設定/環境変数・モック配置規約・GitHub Actions・supabase/構成・全クラス/関数の配置照合・実装WFへの申し送り）（変更WF 202612021415 で追加・削除ファイル・件数〔関数 viewer 18・admin 22、migrations 8、pgTAP 7〕・環境変数を反映） | 設計フェーズ10 | ✅ 完了 |
+| [program-structure.md](./program-structure.md) | プログラム構成書（フォルダ構成ツリー・各ファイルの役割・命名規則・importルール〔許可/禁止〕・テスト配置・設定/環境変数・モック配置規約・GitHub Actions・supabase/構成・全クラス/関数の配置照合・実装WFへの申し送り）（変更WF 202612021415 で追加・削除ファイル・件数〔関数 viewer 18・admin 22、migrations 8、pgTAP 7〕・環境変数を反映）（変更WF 202612041255 で render-all*.ts の削除・render-round*.ts・round-navigation.ts の追加、件数、設計同期の節を反映） | 設計フェーズ10 | ✅ 完了 |
 
 | [impl-task-list.md](./impl-task-list.md) | 実装タスクリスト（依存グラフ・実行リンク・並列実行予測・タスク詳細・網羅性チェック結果。9フェーズ・親タスク136件・実装単位244件。ユーザー試験マイルストーン付き） | 実装フェーズ2 | ✅ 完了 |
 | [impl-process-checklist.md](./impl-process-checklist.md) | 工程チェック表（1工程=1行。実装・テスト実装・テスト実行・設計準拠レビュー・コード品質レビューの状態管理） | 実装フェーズ2 | ✅ 完了 |
-| [testing/manual-test-plan.md](./testing/manual-test-plan.md) | 動作確認試験書（MT-001〜019。本番環境での実機確認 MT-005〜012・014・015・017・019 は合格〔ユーザー確認 2026-12-02〕。統合試験の実行 MT-004・013・016・018 は PENDING-001 でローカル Supabase 待ち。以降は実装中にマイクロ実装エージェントが試験項目を逐次追記する）。試験用PINの登録手順は testing/test-db-pin-registration.md（ローカル Supabase 向け）（変更WF 202612021415 で MT-020〜026〔白テーマ・「今ここ」の文字の削除・行列表・名簿の自動作成・OPEN の伝播・取込の Undo・QR〕を追加） | 実装フェーズ2・3 | ✅ 完了 |
+| [testing/manual-test-plan.md](./testing/manual-test-plan.md) | 動作確認試験書（MT-001〜019。本番環境での実機確認 MT-005〜012・014・015・017・019 は合格〔ユーザー確認 2026-12-02〕。統合試験の実行 MT-004・013・016・018 は PENDING-001 でローカル Supabase 待ち。以降は実装中にマイクロ実装エージェントが試験項目を逐次追記する）。試験用PINの登録手順は testing/test-db-pin-registration.md（ローカル Supabase 向け）（変更WF 202612021415 で MT-020〜026〔白テーマ・「今ここ」の文字の削除・行列表・名簿の自動作成・OPEN の伝播・取込の Undo・QR〕を追加）（変更WF 202612041255 で MT-001・003・009 を改訂、MT-022 を廃止、MT-027〜029〔ラウンド切替の実機確認。ユーザー実施。PENDING-004〕を追加。手順書 procedures/MT-017.md の画面名を更新） | 実装フェーズ2・3 | ✅ 完了 |
 
 ## ドキュメント参照ガイド
 
@@ -119,3 +119,4 @@
 - 動作確認の試験項目と結果を確認する → testing/manual-test-plan.md
 - 初回セットアップ（本番は実施済み。Ref・プーラーのホストを記載）・開催前日の確認・当日運用・マイグレーション適用順序・トラブル対応・使用後のトークン削除の運用手順を確認する → ../../../docs/operations-checklist.md（リポジトリ直下の docs/。運用手順書）
 - 変更WF 202612021415（名簿の自動作成・OPEN の伝播・白テーマ・行列表・「今ここ」の文字の削除）の経緯・差分設計・試験書・エビデンスを確認する → changes/202612021415-ui-roster-open-propagation/（history.md が入口。作業中ドキュメントとして履歴に残し、doc-index の一覧には登録しない。設計書本体への反映は完了済み）
+- 変更WF 202612041255（閲覧ページのラウンド切替。「全コート」を「現在ラウンド」に置き換え、現在ラウンド画面と自分の試合で ← → による前後切替・戻る・追従を追加）の経緯・差分設計・動作確認試験書・エビデンスを確認する → changes/202612041255-viewer-round-navigation/（history.md が入口。作業中ドキュメントとして履歴に残し、doc-index の一覧には登録しない。設計書本体への反映は完了済み。ユーザー実施の動作確認23項目は pending-issues.md PENDING-004）

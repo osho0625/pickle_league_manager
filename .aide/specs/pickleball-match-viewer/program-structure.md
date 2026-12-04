@@ -78,7 +78,7 @@ pickle_league_manager/
 │   │   │   ├── participant-round.ts   ParticipantRound
 │   │   │   ├── next-match-result.ts   NextMatchResult
 │   │   │   ├── round-overview.ts      RoundOverview / MatchOverview
-│   │   │   ├── next-match-finder.ts   NextMatchFinder
+│   │   │   ├── next-match-finder.ts   NextMatchFinder（find / scheduleOf。scheduleOf は変更WF 202612041255 で追加）
 │   │   │   └── round-overview-builder.ts  RoundOverviewBuilder
 │   │   ├── match-table-import/
 │   │   │   ├── raw-match-row.ts       RawMatchRow
@@ -113,7 +113,8 @@ pickle_league_manager/
 │   ├── application/
 │   │   ├── viewer/
 │   │   │   ├── viewer-sync-service.ts           ViewerSyncService / SyncStatus / SyncModel / SyncConfig / FailureReason
-│   │   │   ├── viewer-home-query.ts             ViewerHomeQuery / HomeView / AllView / PickerView
+│   │   │   ├── viewer-home-query.ts             ViewerHomeQuery / HomeView / HomeRoundCard / RoundView / PickerView
+│   │   │   ├── round-navigation.ts              fn resolveRoundNavigation / settlePinnedRound / RoundNavigation / RoundMove / PinnedRounds / NO_PINNED_ROUNDS（関数部分。変更WF 202612041255）
 │   │   │   ├── participant-selection.ts         ParticipantSelection
 │   │   │   └── ports/
 │   │   │       ├── visibility-notifier.ts       VisibilityNotifier
@@ -148,16 +149,16 @@ pickle_league_manager/
 │       │   └── admin.css                        運営ページ固有
 │       ├── viewer/
 │       │   ├── main.ts                          fn main（コンポジションルート）
-│       │   ├── routing.ts                       fn parseHash
-│       │   ├── view-text.ts                     fn describeFailure / footerTexts / slotText / describeNextMatch / decideAutoScroll
+│       │   ├── routing.ts                       fn parseHash（`#/round`・旧 `#/all` を round に）
+│       │   ├── view-text.ts                     fn describeFailure / footerTexts / slotText / describeNextMatch / describeRoundEntry / formatRoundPosition
 │       │   ├── dom.ts                           fn h
 │       │   ├── render-app.ts                    fn renderApp / renderStaleBanner / renderConfigError
-│       │   ├── render-home.ts                   fn renderHome（V-HOME）
-│       │   ├── render-all.ts                    fn renderAll（V-ALL）
-│       │   ├── render-all-table.ts              fn renderAllTable（V-ALL の行列表。変更WF 202612021415）
+│       │   ├── render-home.ts                   fn renderHome（V-HOME。ラウンドカードを含む）
+│       │   ├── render-round.ts                  fn renderRound（V-ROUND。旧 render-all.ts・render-all-table.ts の置き換え。名前・OPEN の表示部品を移して使う。変更WF 202612041255）
+│       │   ├── render-round-nav.ts              fn renderRoundNav（ラウンド切替部品。V-ROUND と V-HOME で共用。変更WF 202612041255）
 │       │   ├── render-picker.ts                 fn renderPickerSheet（V-PICK）
 │       │   ├── render-state.ts                  fn renderStateScreen（V-STATE）
-│       │   └── handlers.ts                      fn bindHandlers / scrollToCurrentRound
+│       │   └── handlers.ts                      fn bindHandlers
 │       └── admin/
 │           ├── main.ts                          fn main（コンポジションルート）
 │           ├── routing.ts                       fn parseAdminHash
@@ -239,7 +240,7 @@ pickle_league_manager/
 | `src/infrastructure/supabase/` | 共通インフラ。公開キーでの読み取り・Realtime購読・DB行→ドメイン変換・エラー分類 | object-design-shared-logic-infrastructure.md |
 | `src/infrastructure/viewer/` | 閲覧ページ固有のインフラ（localStorage・画面復帰通知） | object-design-viewer-page-infrastructure.md |
 | `src/infrastructure/admin/` | 運営ページ固有のインフラ（PIN付きRPC・sessionStorage・SheetJSによる解析）。SheetJSの型に触れるのはここだけ | object-design-admin-page-infrastructure.md |
-| `src/application/viewer/` | 閲覧ページのアプリケーション層（同期状態機械・表示データの組み立て・選択名の保持）とポート | object-design-viewer-page-application.md |
+| `src/application/viewer/` | 閲覧ページのアプリケーション層（同期状態機械・表示データの組み立て・選択名の保持）とポート。ラウンド切替の判断の純粋関数（`round-navigation.ts`）を含む（変更WF 202612041255） | object-design-viewer-page-application.md（クラス）／function-spec-viewer-page.md（`round-navigation.ts` の関数） |
 | `src/application/admin/` | 運営ページのアプリケーション層（認証・PIN付き実行・編集対象の同期・取込・編集・切替・イベント管理・Undo）とポート | object-design-admin-page-application.md |
 | `src/application/*/ports/` | その層が定義するポート（インフラ層が実装する） | 同上 |
 | `src/application/admin/undo/` | `UndoableOperation` とその3実装（`RestoreRoundOperation`・`RestoreOpenSlotsOperation`・`RestoreMatchTableOperation`）・`UndoRegistry`（Commandパターン。実装数は変わらず3つ） | 同上 |
@@ -304,7 +305,7 @@ pickle_league_manager/
 | `query/participant-round.ts` | `ParticipantRound` | 1人の1ラウンド分の予定（試合・休憩・欠席の3種。欠席は D-080 で追加） |
 | `query/next-match-result.ts` | `NextMatchResult` | 次の試合・休憩の判定結果 |
 | `query/round-overview.ts` | `RoundOverview`・`MatchOverview` | 1ラウンド分の全コート表示用データ |
-| `query/next-match-finder.ts` | `NextMatchFinder` | 次の試合・休憩・終了・未登録の判定サービス |
+| `query/next-match-finder.ts` | `NextMatchFinder` | 次の試合・休憩・終了・未登録の判定サービス。選んだ名前の全ラウンド分の予定を返す問い合わせ `scheduleOf` を持つ（変更WF 202612041255） |
 | `query/round-overview-builder.ts` | `RoundOverviewBuilder` | 全ラウンド・全コートの表示用データの組み立て |
 | `match-table-import/raw-match-row.ts` | `RawMatchRow` | 取込ファイル1行の未検証データ |
 | `match-table-import/import-issue.ts` | `ImportIssue`・`ImportIssueCode` | 取込検証の指摘1件（種類のうち名簿の2種の警告を削除、`ROSTER_TOO_LARGE` を追加） |
@@ -341,7 +342,8 @@ pickle_league_manager/
 | ファイル | クラス／型 | 役割 |
 |---|---|---|
 | `viewer/viewer-sync-service.ts` | `ViewerSyncService`・`SyncStatus`・`SyncModel`・`SyncConfig`・`FailureReason` | 取得・購読・同期状態の状態機械（Loading/Live/Polling/Stale/Failed）。小さな型は同ファイル |
-| `viewer/viewer-home-query.ts` | `ViewerHomeQuery`・`HomeView`・`AllView`・`PickerView`・`PickerName` | スナップショットと選択名から表示用データを組み立てる（純粋。取得は行わない）。`PickerView` は1つの一覧、`AllView` は `courtCount` を持つ |
+| `viewer/viewer-home-query.ts` | `ViewerHomeQuery`・`HomeView`・`HomeRoundCard`・`RoundBaseKind`・`RoundView`・`PickerView`・`PickerName` | スナップショットと選択名から表示用データを組み立てる（純粋。取得は行わない）。`PickerView` は1つの一覧。`RoundView`（現在ラウンド画面のラウンド1つ分）・`HomeRoundCard`（自分の試合のラウンドカード）を組み立て、`settlePins` で固定表示を整理する。`AllView` は変更WF 202612041255 で廃止 |
+| `viewer/round-navigation.ts`（変更WF 202612041255 で新規） | `resolveRoundNavigation`・`settlePinnedRound`・`RoundNavigation`・`RoundMove`・`PinnedRounds`・`NO_PINNED_ROUNDS` | 表示ラウンド・前後の移動先・基準への戻り・固定表示の整理を決める純粋関数と型（DOM・状態なし） |
 | `viewer/participant-selection.ts` | `ParticipantSelection` | 選択名の保持（メモリ＋端末内） |
 | `viewer/ports/visibility-notifier.ts` | `VisibilityNotifier` | 画面復帰通知の契約 |
 | `viewer/ports/participant-name-store.ts` | `ParticipantNameStore` | 選択名の端末内保持の契約 |
@@ -368,21 +370,21 @@ pickle_league_manager/
 
 ### 3.5 presentation（function-spec-viewer-page.md／function-spec-admin-page.md）
 
-関数名・数は関数件一覧（viewer 18件・admin 22件。変更WF 202612021415: viewer は `renderAllTable` を追加、admin は `splitRosterText` を削除）と一致する。**ソースでの数え直し（変更WF 202612021415 の最終確認）**: 本表の関数は、`main`（`main.ts`。export なし）を含めて viewer 18件・admin 22件で、すべてソースに存在する（viewer は `src/presentation/viewer/` の export 関数17件＋`main`、admin は本表の22件）。これとは別に、本書の「実装WFでの設計同期（フェーズ7: 運営ページ プレゼンテーション）」の節の追加ファイル（`handler-*.ts`・`ui-state.ts`・`focus-memory.ts`）と `settings-form.ts` の `settingsValuesOf`・`render-admin-app.ts` の `renderAdminConfigError`・`render-progress.ts` の `pairElement`・`renderOverviewBody` などの補助関数があり、`src/presentation/admin/` の export 関数は `main` を除いて合計75件（viewer は17件）である。補助関数は関数仕様書の「関数件一覧」の件数に含めない。
+関数名・数は関数件一覧（viewer 18件・admin 22件。変更WF 202612021415: viewer は `renderAllTable` を追加、admin は `splitRosterText` を削除。変更WF 202612041255: viewer のプレゼンテーション層は廃止4〔`decideAutoScroll`・`renderAll`・`renderAllTable`・`scrollToCurrentRound`〕・追加4〔`describeRoundEntry`・`formatRoundPosition`・`renderRound`・`renderRoundNav`〕で18件のまま。ほかにアプリケーション層の関数2件〔`resolveRoundNavigation`・`settlePinnedRound`。3.4 参照〕が増え、function-spec-viewer-page.md の関数一覧は18件から20件）と一致する。変更WF 202612041255 の数え直し: viewer の `src/presentation/viewer/` は、`main`（export なし）を含めて18件、export 関数は17件（`parseHash`・`describeFailure`・`footerTexts`・`slotText`・`describeNextMatch`・`describeRoundEntry`・`formatRoundPosition`・`h`・`renderApp`・`renderStaleBanner`・`renderConfigError`・`renderHome`・`renderRound`・`renderRoundNav`・`renderPickerSheet`・`renderStateScreen`・`bindHandlers`）。以下の「ソースでの数え直し（変更WF 202612021415 の最終確認）」の viewer の数は、変更WF 202612041255 の時点でも同じ（18件・export 17件）。**ソースでの数え直し（変更WF 202612021415 の最終確認）**: 本表の関数は、`main`（`main.ts`。export なし）を含めて viewer 18件・admin 22件で、すべてソースに存在する（viewer は `src/presentation/viewer/` の export 関数17件＋`main`、admin は本表の22件）。これとは別に、本書の「実装WFでの設計同期（フェーズ7: 運営ページ プレゼンテーション）」の節の追加ファイル（`handler-*.ts`・`ui-state.ts`・`focus-memory.ts`）と `settings-form.ts` の `settingsValuesOf`・`render-admin-app.ts` の `renderAdminConfigError`・`render-progress.ts` の `pairElement`・`renderOverviewBody` などの補助関数があり、`src/presentation/admin/` の export 関数は `main` を除いて合計75件（viewer は17件）である。補助関数は関数仕様書の「関数件一覧」の件数に含めない。
 
 | ファイル | 関数 | 役割 |
 |---|---|---|
 | `viewer/main.ts` | `main` | 具象クラスの組み立て（コンポジションルート）・同期開始・初回描画。設定不備は `renderConfigError` |
-| `viewer/routing.ts` | `parseHash` | ハッシュから画面IDを決める |
-| `viewer/view-text.ts` | `describeFailure`・`footerTexts`・`slotText`・`describeNextMatch`・`decideAutoScroll` | 表示文字列・表示判断の純粋関数 |
+| `viewer/routing.ts` | `parseHash` | ハッシュから画面IDを決める。画面IDは `home`・`round`（`#/round`。旧リンク `#/all` は `round` の別名。変更WF 202612041255） |
+| `viewer/view-text.ts` | `describeFailure`・`footerTexts`・`slotText`・`describeNextMatch`・`describeRoundEntry`・`formatRoundPosition` | 表示文字列・表示判断の純粋関数（`decideAutoScroll` は変更WF 202612041255 で廃止し、`describeRoundEntry`・`formatRoundPosition` に入れ替え） |
 | `viewer/dom.ts` | `h` | `textContent` で安全に要素を作る（`innerHTML` 禁止） |
 | `viewer/render-app.ts` | `renderApp`・`renderStaleBanner`・`renderConfigError` | 画面全体・警告バナー・設定エラーの描画 |
-| `viewer/render-home.ts` | `renderHome` | V-HOME |
-| `viewer/render-all.ts` | `renderAll` | V-ALL（行列表を `renderAllTable` で描画し、移動ボタンを付ける。ラッパー `.all-view`） |
-| `viewer/render-all-table.ts` | `renderAllTable` | V-ALL の行列表（領域・見出し行・固定列・休憩列）の描画（変更WF 202612021415 で新規） |
+| `viewer/render-home.ts` | `renderHome` | V-HOME（ラウンドカードを含む。変更WF 202612041255） |
+| `viewer/render-round.ts`（変更WF 202612041255 で新規） | `renderRound` | V-ROUND（ラウンド1つ分の全コート・休憩者・現在ラウンドの印・未開始の表示）。旧 `render-all.ts`（`renderAll`）・`render-all-table.ts`（`renderAllTable`）を削除し、名前・OPEN の表示部品をここへ移した |
+| `viewer/render-round-nav.ts`（同） | `renderRoundNav` | ラウンド切替部品（← 位置 →・戻るボタン）。V-ROUND と V-HOME のラウンドカードで共用 |
 | `viewer/render-picker.ts` | `renderPickerSheet` | V-PICK |
 | `viewer/render-state.ts` | `renderStateScreen` | V-STATE |
-| `viewer/handlers.ts` | `bindHandlers`・`scrollToCurrentRound` | 操作ハンドラ登録と自動スクロール |
+| `viewer/handlers.ts` | `bindHandlers` | 操作ハンドラ登録（名前選択・再読み込み・ラウンド切替・タブ切替・Escape）。`scrollToCurrentRound`（自動スクロール）は変更WF 202612041255 で廃止 |
 | `admin/main.ts` | `main` | 具象クラスの組み立て・セッション復元・初回描画。SheetJSの動的import関数をパーサーに注入する（下記第5章） |
 | `admin/routing.ts` | `parseAdminHash` | ハッシュと認証状態から画面を決める |
 | `admin/messages.ts` | `messageOfOperationError`・`messageOfIssue`・`messageOfImportIssue` | 利用者向けの日本語メッセージへの変換 |
@@ -568,7 +570,7 @@ tests/
 
 | 項目 | 規約 |
 |---|---|
-| 場所 | リポジトリルートの `mockups/`（既存の14ファイル：画面ごとのHTML 11枚（閲覧4・運営7）＋`index.html`（モック一覧）＋`style.css`・`admin.css`。この規約にすでに合っている） |
+| 場所 | リポジトリルートの `mockups/`（既存の14ファイル：画面ごとのHTML 11枚（閲覧4・運営7）＋`index.html`（モック一覧）＋`style.css`・`admin.css`。この規約にすでに合っている）。変更WF 202612041255: 閲覧4画面は `viewer-home`・`viewer-round`・`viewer-name-picker`・`viewer-state`（旧 `viewer-all.html` を削除し、同じ命名規則で `viewer-round.html` を追加。ファイル数は14のまま） |
 | 命名 | 画面を表す小文字ケバブケース（閲覧は `viewer-` 、運営は `admin-` で始める）の HTML（`viewer-home.html`・`admin-edit.html`）。共通CSSは `mockups/` 直下の `style.css`（閲覧・共通）と `admin.css`（運営）。サブフォルダは作らない |
 | 実コードとの分離 | (1) `src/` から `mockups/` をimport・参照しない。(2) `mockups/` は Viteのエントリ（`build.input`）に含めない。Viteはエントリからたどれるファイルと `public/` しか `dist/` に出さないため、`mockups/` は公開（GitHub Pages）に含まれない。(3) TypeScript・ESLint・Vitestの対象外。(4) モックのスタイルを実装に流用する場合は `src/presentation/styles/` へ**コピー**する（参照・リンクしない） |
 | ライフサイクル | gui-design.md で「使い捨て」と定義された設計確認用モック。実装WFのモック確認（fs-impl-phase3-gui-mockup）で実機確認に使い、実装完了後の残し方（削除または保存）は実装WFで判断する |
@@ -611,7 +613,7 @@ tests/
 
 | # | プログラム成果物 | 確定構成（layered-architecture.md） | クラス化部分の配置 | 関数部分の配置 |
 |---|---|---|---|---|
-| 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（18関数・10ファイル。`main.ts` を除く。変更WF 202612021415 で `render-all-table.ts` を追加）、`index.html` |
+| 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（18関数・10ファイル。`main.ts` を除く。変更WF 202612021415 で `render-all-table.ts` を追加し、変更WF 202612041255 で `render-all.ts`・`render-all-table.ts` を削除して `render-round.ts`・`render-round-nav.ts` を追加〔10ファイルのまま〕）、`src/application/viewer/round-navigation.ts`（関数2。変更WF 202612041255）、`index.html` |
 | 2 | admin-page | 混合 | `src/application/admin/`（クラス・型とUndo）、`src/infrastructure/admin/`（7クラス） | `src/presentation/admin/`（22関数・24ファイル。`main.ts` を除く。実数は `main.ts` を含めて25ファイル。変更WF 202612021415 で `splitRosterText` を削除し、実数に揃えた）、`admin/index.html` |
 | 3 | shared-logic | 混合 | `src/domain/`（ドメイン層全体、ポート3種を含む）、`src/infrastructure/supabase/`（6クラス） | `src/shared/`（6関数・5ファイル） |
 | 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（8ファイル）、`supabase/tests/database/`（7ファイル）、`supabase/config.toml` |
@@ -620,7 +622,7 @@ tests/
 
 ### 11.2 クラス・関数の配置漏れチェック
 
-- 各 object-design-*.md の「クラス一覧」・定義済みクラス・ポートを、1つずつ第3章のファイル表と照合した（照合の結果、配置漏れは検出されなかった。ゲート4でも再照合する）。関数は function-spec-shared-logic.md（6件）・function-spec-viewer-page.md（17件）・function-spec-admin-page.md（23件）の関数一覧をすべて第3章に割り当てた。
+- 各 object-design-*.md の「クラス一覧」・定義済みクラス・ポートを、1つずつ第3章のファイル表と照合した（照合の結果、配置漏れは検出されなかった。ゲート4でも再照合する）。関数は function-spec-shared-logic.md（6件）・function-spec-viewer-page.md（17件。変更WF 202612021415 の時点の記述。**変更WF 202612041255 で20件**〔presentation 18＋アプリケーション層 2〕）・function-spec-admin-page.md（23件）の関数一覧をすべて第3章に割り当てた。
 - 1ファイル複数クラスとした例外（小さなヘルパー・型として、いずれも1ファイル200行以下を目安）: `domain-errors.ts`（7例外）、`ports/event-change-notifier.ts`（ポート＋リスナー・通知型）、`viewer-sync-service.ts` 等の各 `*Service` ファイル（クラス＋そのモデル型）。クラス本体が200行を超えそうな場合は実装時に型を別ファイル（`*-model.ts`）へ分けてよい（同じフォルダ内でのファイル分割は依存ルールに影響しない）。
 
 ### 11.3 phase8 で「確定判定と差分を持つ」設計の配置（申し送りへの対応）
@@ -680,3 +682,14 @@ tests/
 | 2 | 10章のマイグレーションは8本（7・8を追加）、pgTAP は7ファイル。関数一覧は 15 → 20（番号 16〜20 を追加。function-spec-supabase-schema-and-rpc.md） |
 | 3 | 件数の更新: 11.1 の viewer-page は 18関数・10ファイル、admin-page は 22関数・24ファイル（`main.ts` を除く。実数は `main.ts` を含めて25ファイルで、従来の「18ファイル／24ファイル」の食い違いを実数に揃えた）、supabase は migrations 8・tests 7 |
 | 4 | 環境変数（7.2）に `scripts/smoke-prod-rpc.mjs` 用の `SUPABASE_URL`・`SUPABASE_PUBLISHABLE_KEY`・`ADMIN_PIN` を追加（その場の環境変数のみ。リポジトリ・Actions Secrets・ファイルに置かない）。`scripts/smoke-prod-rpc.mjs` は `npm run lint`（`eslint .`）の対象で、実装WFで通ることを確認した |
+
+## 実装WFでの設計同期（変更WF 202612041255: 閲覧ページのラウンド切替）
+
+差分設計（changes/202612041255-viewer-round-navigation/delta-program-structure.md）の内容を本書へ反映した。import ルール（5章）・ファイル命名規則（4章）・CI（9章）・supabase（10章）は変更しない（新しいファイルの import は、`presentation/viewer/**` → `application/viewer/**`・`domain/**`、`application/viewer/**` → `domain/**` の許可の範囲内。`check-dist.mjs` の検査対象も変わらない）。
+
+| # | 内容 |
+|---|---|
+| 1 | 削除したファイル: `src/presentation/viewer/render-all.ts`・`render-all-table.ts`、`tests/presentation/viewer/render-all.browser.test.ts`・`render-all-table.browser.test.ts`、`mockups/viewer-all.html`。追加したファイル: `src/application/viewer/round-navigation.ts`、`src/presentation/viewer/render-round.ts`・`render-round-nav.ts`、`tests/application/viewer/round-navigation.test.ts`、`tests/presentation/viewer/render-round.browser.test.ts`・`render-round-nav.browser.test.ts`、`mockups/viewer-round.html`。ほかに変更したファイル（`next-match-finder.ts`・`viewer-home-query.ts`・`routing.ts`・`view-text.ts`・`render-app.ts`・`render-home.ts`・`handlers.ts`・`main.ts`・`viewer.css`・`base.css` ほか）はファイル構成を変えない（1章・3章の説明文のみ更新） |
+| 2 | 第6章（テスト）: 新しい試験3本はすべて `src/` と1対1（例外表は増やさない）。`tests/domain/query/next-match-finder.test.ts` に `scheduleOf` の試験を追記した。`tests/presentation/viewer/` の `render-app`・`render-home`・`handlers.browser`・`handlers.integration.browser`・`view-text`・`routing` の各試験、`tests/presentation/all-screens-theme.browser.test.ts`、`tests/application/viewer/viewer-home-query.test.ts` を書き換えた |
+| 3 | 件数: viewer-page の presentation は 18関数・10ファイルのまま（廃止4・追加4）。function-spec-viewer-page.md の関数一覧は 18件 → 20件（アプリケーション層の関数2件を追加）。他の成果物の件数は変更なし。11.2 の「function-spec-viewer-page.md（17件）」は変更WF 202612021415 時点の履歴的な記述で、現在は20件 |
+| 4 | `view-text.ts` は 200行を超える（実装後 231行。既存の文言一覧表の超過。分割すると文言の所在が分かれて読みにくくなるため、設計どおり維持した。design-sync-log.md の備考） |
