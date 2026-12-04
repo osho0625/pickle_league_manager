@@ -7,8 +7,10 @@
 -- 試験用PINは pgTAP 内だけの仮の値。トランザクション内で設定し、最後に rollback される。
 -- 変更WF ui-roster-open-propagation（D-055）: マイグレーション8で admin_* が3本増えたため、権限・件数の確認を13関数に更新した。
 --   旧RPC admin_replace_roster は旧フロント互換として残す。動作は変わらず、保存すると欠席者の記録（absent_from_round）は消える。
+-- 変更WF 202612042124-rename-member-propagation（D-019）: マイグレーション9で admin_* が2本（admin_rename_member・
+--   admin_restore_rename_member）増えたため、権限の確認を15関数×2ロールに、件数の期待値を15に更新した（plan 148→152）。
 begin;
-select plan(148);
+select plan(152);
 set local timezone = 'UTC';
 
 -- 画面と同じ「状態の指紋」: 公開テーブル全行のハッシュ。失敗した呼び出しで何も変わらないことの確認に使う。
@@ -49,7 +51,9 @@ select ok(has_function_privilege(r, f, 'EXECUTE'), r || ' は ' || f || ' を実
                     'public.admin_assign_rest_player(text, uuid, int, text, int, text)',
                     'public.admin_import_match_table(text, uuid, jsonb, jsonb)',
                     'public.admin_open_slot_from_round(text, uuid, int, text, int)',
-                    'public.admin_restore_open_slots(text, uuid, text, jsonb, int)']) as f
+                    'public.admin_restore_open_slots(text, uuid, text, jsonb, int)',
+                    'public.admin_rename_member(text, uuid, int, text, int, text, text)',
+                    'public.admin_restore_rename_member(text, uuid, text, text, jsonb, text, int, boolean, int)']) as f
  order by r, f;
 select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
                        where p.pronamespace = 'public'::regnamespace and a.grantee = 0),
@@ -58,7 +62,7 @@ select ok((select bool_and(prosecdef and proconfig = array['search_path=""'])
              from pg_proc where pronamespace = 'public'::regnamespace and proname like 'admin\_%'),
           'admin_* はすべて SECURITY DEFINER かつ search_path が空');
 select is((select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'admin\_%'),
-          13::bigint, 'admin_* は13関数（旧10本＋新3本）');
+          15::bigint, 'admin_* は15関数（旧10本＋新5本）');
 
 -- anon（公開キー）から RPC を呼ぶと、PIN が正しければ書き込める。表への直接の書き込みは拒否される
 set local role anon;

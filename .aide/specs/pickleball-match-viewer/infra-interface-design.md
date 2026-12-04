@@ -8,7 +8,7 @@
 
 | # | 種別 | 対象 | 該当 | 設計箇所 |
 |---|---|---|---|---|
-| 1 | API（RPC） | Supabase の運営用RPC 13種（`admin_*`。変更WF 202612021415 で新規3種を追加。旧3種〔`admin_replace_roster`・`admin_replace_match_table`・`admin_open_slot`〕は旧フロント互換のため残すが新しいフロントは呼ばない）と読み取りRPC `get_snapshot` | 該当 | 1章 |
+| 1 | API（RPC） | Supabase の運営用RPC 15種（`admin_*`。変更WF 202612021415 で新規3種、変更WF 202612042124 で新規2種〔`admin_rename_member`・`admin_restore_rename_member`〕を追加。旧3種〔`admin_replace_roster`・`admin_replace_match_table`・`admin_open_slot`〕は旧フロント互換のため残すが新しいフロントは呼ばない）と読み取りRPC `get_snapshot` | 該当 | 1章 |
 | 2 | API（テーブル直接読み取り） | `events`・`app_state` のSELECT（一覧用）、公開キーはSELECTのみ | 該当 | 1.1・2.4 |
 | 3 | データストア（RDB） | Supabase PostgreSQL（`events`・`roster_members`（列 `absent_from_round` を追加）・`matches`・`app_state`・`private.admin_pin`） | 該当 | 2章 |
 | 4 | データストア（ブラウザ） | localStorage（参加者の選択名）、sessionStorage（運営PIN）。サーバーに送らない端末内のみ | 該当（小） | 2.8 |
@@ -40,14 +40,16 @@
 | W5 | `admin_replace_roster(p_pin, p_event_id, p_team1, p_team2)` | 同上 | PIN | 名簿置換（**新しいフロントは呼ばない**。旧フロント互換のため残置。保存すると `absent_from_round` は消える〔全削除→再挿入〕。変更WF 202612021415） | （なし） |
 | W6 | `admin_set_current_round(p_pin, p_event_id, p_round)` | 同上 | PIN | 現在ラウンド設定 | `setCurrentRound` |
 | W7 | `admin_replace_match_table(p_pin, p_event_id, p_matches)` | 同上 | PIN | 試合表置換（**新しいフロントは呼ばない**。旧フロント互換のため残置。名簿に触れない従来の動作。変更WF 202612021415） | （なし） |
-| W8 | `admin_rename_slot(p_pin, p_event_id, p_round, p_court, p_position, p_name)` | 同上 | PIN | 枠の名前変更 | `renameSlot` |
+| W8 | `admin_rename_slot(p_pin, p_event_id, p_round, p_court, p_position, p_name)` | 同上 | PIN | 枠の名前変更（**新しいフロントの通常の名前変更は W14 を呼ぶ**。旧フロント互換のため残置。ゲートウェイの `renameSlot` は残る。変更WF 202612042124） | `renameSlot` |
 | W9 | `admin_open_slot(p_pin, p_event_id, p_round, p_court, p_position)` | 同上 | PIN | 枠をOPENに（**新しいフロントは呼ばない**。1枠だけを OPEN にする従来の動作を残置。変更WF 202612021415） | （なし） |
 | W10 | `admin_assign_rest_player(p_pin, p_event_id, p_round, p_court, p_position, p_name)` | 同上 | PIN | OPEN枠へ休憩者割当（欠席者〔`absent_from_round` が割当ラウンド以下〕も `NOT_REST_PLAYER`。変更WF 202612021415 で再定義。引数・戻りは同じ） | `assignRestPlayer` |
 | W11 | `admin_import_match_table(p_pin, p_event_id, p_matches, p_roster default null)` | 同上 | PIN | 試合表の検証・置換と、名簿の再作成を同一トランザクションで行う（変更WF 202612021415 で新規） | `importMatchTable` |
 | W12 | `admin_open_slot_from_round(p_pin, p_event_id, p_round, p_court, p_position)` | 同上 | PIN | 起点の枠の名前を、そのラウンド以降の同名の枠すべてで OPEN にし、欠席者を記録する（新規） | `openSlotFromRound` |
 | W13 | `admin_restore_open_slots(p_pin, p_event_id, p_name, p_slots, p_previous_absent_from_round)` | 同上 | PIN | OPEN 伝播の取り消し（枠の名前と欠席者の記録を戻す。新規） | `restoreOpenSlots` |
+| W14 | `admin_rename_member(p_pin, p_event_id, p_round, p_court, p_position, p_name, p_scope)` | 同上 | PIN | 範囲を指定した名前の変更（枠・名簿・欠席の記録を1トランザクションで。変更WF 202612042124 で新規） | `renameMember` |
+| W15 | `admin_restore_rename_member(p_pin, p_event_id, p_old_name, p_new_name, p_slots, p_scope, p_previous_absent_from_round, p_roster_added, p_roster_removed_index)` | 同上 | PIN | 名前変更の取り消し（枠・名簿・欠席の記録を戻す。新規） | `restoreRenameMember` |
 
-- 書き込みは W1〜W13 のみ（変更WF 202612021415 で W11〜W13 を追加）。公開キーでのテーブルへの INSERT/UPDATE/DELETE は拒否される（2.4）。仕様の詳細（検証・戻り）は function-spec-supabase-schema-and-rpc.md と本章1.2で同一に定義している。
+- 書き込みは W1〜W15 のみ（変更WF 202612021415 で W11〜W13、変更WF 202612042124 で W14・W15 を追加）。公開キーでのテーブルへの INSERT/UPDATE/DELETE は拒否される（2.4）。仕様の詳細（検証・戻り）は function-spec-supabase-schema-and-rpc.md と本章1.2で同一に定義している。
 - バージョニング方針（AI判断）: URLにバージョンを持たない（独自APIではなくRPC関数名）。互換は 2.3 の方針（追加は互換、破壊的変更は新名のRPCを並置）で保つ。`get_snapshot` の戻りには `api_version`（整数、現在1）を含める。
 
 #### 共通規約（全W系RPC）
@@ -56,9 +58,9 @@
 | エンベロープ | 戻りは常に `jsonb`。成功 `{"ok": true, ...}`、期待される失敗 `{"ok": false, "code": "...", ...}`。期待される失敗に例外を使わない（失敗回数のロールバック防止。function-spec 共通規約） |
 | 先頭手順 | 第1引数 `p_pin` を最初に検証。失敗なら以降を実行しない |
 | 原子性 | 1RPC=1トランザクション。失敗時は何も書き込まない（PIN失敗の記録を除く） |
-| 冪等性（通信断後の再送に備える。UC-032） | W2: 同じ `p_event_id` は作成済みとして成功。W3・W6: 設定値の指定（同じ値の再送は同じ結果）。W4・W5・W7・W11: 置換（同じ内容の再送は同じ結果）。W8・W9: 状態の指定。W10: 枠が既に同じ名前なら成功。W12: 起点が既に OPEN なら変更なしで成功（再送後の**状態**は冪等〔欠席者の開始ラウンドは `least` で小さい方を保つ〕だが**戻り値**は初回と同じにならない〔`name: null` 等〕。結果不明のときは再送せず再読み込みで確認する）。W13: 枠が既に元の名前なら復元済みとして成功。いずれも再送で二重の効果を生まない |
-| 直列化（排他制御） | W2を除くW系RPC（W11〜W13を含む）は、対象イベントの `events` 行を `FOR UPDATE` で取得して同一イベントへの書き込みを直列化する（コート数検証と試合表置換の競合などを防ぐ。revisionが単調増加になる）。W1はPIN行のロックのみ（常に「PIN行→イベント行」の順） |
-| revision | 成功したW2（作成直後は初期値1）・W4〜W13 で `events.revision` を+1し `updated_at` を更新（Realtimeの通知源）。W3 は `app_state.revision` を+1。試合表を変えるW7〜W13 は `matches_updated_at` も更新（W11〜W13 は `touch_event(p_event_id, true)`）。変更なしで成功する W12（起点が OPEN）は revision を進めない |
+| 冪等性（通信断後の再送に備える。UC-032） | W2: 同じ `p_event_id` は作成済みとして成功。W3・W6: 設定値の指定（同じ値の再送は同じ結果）。W4・W5・W7・W11: 置換（同じ内容の再送は同じ結果）。W8・W9: 状態の指定。W10: 枠が既に同じ名前なら成功。W12: 起点が既に OPEN なら変更なしで成功（再送後の**状態**は冪等〔欠席者の開始ラウンドは `least` で小さい方を保つ〕だが**戻り値**は初回と同じにならない〔`name: null` 等〕。結果不明のときは再送せず再読み込みで確認する）。W13: 枠が既に元の名前なら復元済みとして成功。W14: 起点がすでに新しい名前（または旧名＝新しい名前）なら変更なしで成功（再送後の**状態**は冪等だが**戻り値**は初回と同じにならない〔`name: null`・`slots: []`〕。結果不明のときは再送せず再読み込みで確認する）。W15: 枠がすでに旧名なら復元済みとして成功し、名簿の戻しも再送で変わらない。いずれも再送で二重の効果を生まない |
+| 直列化（排他制御） | W2を除くW系RPC（W11〜W15を含む）は、対象イベントの `events` 行を `FOR UPDATE` で取得して同一イベントへの書き込みを直列化する（コート数検証と試合表置換の競合などを防ぐ。revisionが単調増加になる）。W1はPIN行のロックのみ（常に「PIN行→イベント行」の順） |
+| revision | 成功したW2（作成直後は初期値1）・W4〜W13 で `events.revision` を+1し `updated_at` を更新（Realtimeの通知源）。W3 は `app_state.revision` を+1。試合表を変えるW7〜W15 は `matches_updated_at` も更新（W11〜W15 は `touch_event(p_event_id, true)`）。変更なしで成功する W12（起点が OPEN）・W14（新しい名前が旧名と同じ）は revision を進めない |
 | 同時編集 | 後勝ち（確定事項）。W10 だけは先に埋められた枠への割当を `SLOT_NOT_OPEN` で拒否する（二重割当の防止）。W13 は「まだ OPEN の枠だけ戻す」（他の操作で埋まった枠は上書きしない） |
 | PINの扱い | `p_pin` は通信上は平文（HTTPS）。サーバーはログ・戻り値・エラーメッセージに含めない。ブラウザ側も `redactSecrets` を通す |
 
@@ -69,7 +71,7 @@
 | V-PICK 名前タップ | `ParticipantSelection.select` | なし（localStorageのみ） |
 | A-LOGIN ログイン | `AdminSession.login` | W1 |
 | A-PROGRESS 次へ/前へ/ラウンドチップ/元に戻す | `RoundSwitchService.next/previous/jumpTo`、`UndoRegistry.undoLast` | W6 |
-| A-EDIT 名前変更/OPEN化/休憩者割当/Undo | `MatchTableEditService.renameSlot/openSlot/assignRestPlayer` | W8/**W12**/W10。OPEN 化の Undo → W13 |
+| A-EDIT 名前変更/OPEN化/休憩者割当/Undo | `MatchTableEditService.renameSlot/planRename/openSlot/assignRestPlayer` | **W14**（名前変更。W8 は呼ばない）/**W12**/W10。OPEN 化の Undo → W13。名前変更の Undo（`RestoreRenameOperation`）→ **W15** |
 | A-IMPORT ファイル選択 | `MatchTableImportService.analyze` | なし（ブラウザ内解析）。上書き判定用に既存を R1 で取得済み |
 | A-IMPORT 取込確定/取込Undo | `MatchTableImportService.commit`、`RestoreMatchTableOperation` | R1（commit 直前に上書き前の試合表と名簿・欠席者を取得）→ **W11**（Undo は `p_roster` を指定） |
 | A-SETTINGS 保存（設定） | `EventAdminService.saveSettings` | W4（名簿の保存は廃止。`saveRoster` の W5 呼び出しは削除） |
@@ -133,6 +135,18 @@ JSON Schema形式（要点）。`uuid` は小文字ハイフン付き36文字。
 - リクエスト: `{ "p_pin", "p_event_id", "p_name": string(player 規則), "p_slots": [ { "round", "court", "position" } ]（0〜720件）, "p_previous_absent_from_round": int(1〜30)|null }`
 - レスポンス: 成功 `{"ok": true, "restored_count": int, "skipped_count": int}`。枠が OPEN → `p_name` に戻す（restored）。すでに `p_name` → 復元済みとして restored に数える（冪等）。別の名前が入っている・枠が無い → 変更せず skipped に数える。名簿の `absent_from_round` を `p_previous_absent_from_round` に戻す（null なら記録を消す。名簿に名前が無ければ何もしない）。失敗: `NOT_FOUND`・`VALIDATION`（`field: "name"`・`"slots"`・`"previousAbsentFromRound"`）。
 
+#### W14 `admin_rename_member`（変更WF 202612042124 で新規）
+- リクエスト: `{ "p_pin", "p_event_id": uuid, "p_round": int, "p_court": "A"〜"F", "p_position": 0〜3, "p_name": string(player 規則), "p_scope": "SLOT" | "FROM_ROUND" | "ALL" }`（起点の枠と新しい名前と範囲。`SLOT`＝この枠だけ／`FROM_ROUND`＝起点のラウンド以降の旧名の枠／`ALL`＝すべてのラウンドの旧名の枠）
+- 判定順: PIN → イベント不存在 `NOT_FOUND` → 範囲が3値以外 `VALIDATION`（`field: "scope"`）→ 位置が範囲外 `VALIDATION`（`field: "position"`）→ 名前 `VALIDATION`（`field: "name"`）→ 試合なし `NOT_FOUND` → 変更なし → 衝突判定（`FROM_ROUND`・`ALL` のみ）→ 名簿の上限 → 書き込み。**書き込みの前にすべての失敗判定を終える**（失敗は何も書かない）。
+- 旧名: 起点の枠の現在の名前（DB の現在値が正）。起点が OPEN（他端末が先に OPEN にした競合）なら範囲に関わらず `SLOT` として扱う。
+- レスポンス: 成功 `{"ok": true, "name": string|null（旧名。変更なしは null）, "new_name": string, "scope": 有効な範囲, "slots": [ { "round", "court", "position" } ]（変更した枠。起点を含む。昇順。変更なしは空）, "previous_absent_from_round": int|null（旧名の更新前の欠席の開始ラウンド）, "roster_added": boolean, "roster_removed_index": int|null（旧名を名簿から外したときの除外前の通し番号）, "absent_recorded": boolean}`。失敗: `NOT_FOUND`・`VALIDATION`・`NAME_ALREADY_IN_ROUND`（`name`・`rounds`〔昇順〕。新しい名前が対象のラウンドの変更する枠以外にいる）・`NAME_ABSENT_IN_ROUND`（`name`・`rounds`。新しい名前が対象のラウンドで欠席）・`ROSTER_FULL`（`max: 100`。除外後の人数＋追加が100を超える。`SLOT` でも判定）。**失敗時は試合表も名簿も変更しない。**
+- 名簿の扱い: 新しい名前が名簿に無ければ末尾に追加（名簿が空のときは追加しない。D-C02）。`FROM_ROUND` は旧名の `absent_from_round = least(coalesce(更新前, p_round), p_round)`。`ALL` は旧名を名簿から外す（欠席の記録も消える。残りは詰めて `team = 1 + i/50`・`position = i%50` で再配置）。`SLOT` は旧名に触れない。
+- 補助: `private.rewrite_roster(p_event_id, p_members jsonb)`（API非公開）が名簿を全削除→並びどおりに再挿入する。
+
+#### W15 `admin_restore_rename_member`（変更WF 202612042124 で新規）
+- リクエスト: `{ "p_pin", "p_event_id", "p_old_name": string, "p_new_name": string, "p_slots": [ { "round", "court", "position" } ]（0〜720件）, "p_scope": "SLOT"|"FROM_ROUND"|"ALL", "p_previous_absent_from_round": int(1〜30)|null, "p_roster_added": boolean, "p_roster_removed_index": int(0〜99)|null }`（W14 の戻り値をそのまま渡す）
+- レスポンス: 成功 `{"ok": true, "restored_count": int, "skipped_count": int, "roster_restored": boolean}`。枠が新しい名前 → 旧名へ戻す（restored）、すでに旧名 → restored（冪等）、それ以外（別の名前・OPEN・試合なし）は変更せず skipped。名簿: 追加した新しい名前を（全試合のどの枠にも残っていなければ）外す／除外した旧名を `min(p_roster_removed_index, 現在の人数)` の位置へ戻す（欠席の記録は `p_previous_absent_from_round`。人数が100のときは戻さず `roster_restored = false`）／`FROM_ROUND` の欠席の記録を戻す。失敗: `NOT_FOUND`・`VALIDATION`（`field`: `oldName`・`newName`・`slots`・`scope`・`previousAbsentFromRound`・`rosterAdded`・`rosterRemovedIndex`）。
+
 #### W10 `admin_assign_rest_player`（再定義）
 - リクエスト・戻りは変更なし。失敗コード `NOT_REST_PLAYER` の条件に「`roster_members.absent_from_round` が `p_round` 以下」を追加（欠席者は休憩者でない）。
 
@@ -149,6 +163,9 @@ JSON Schema形式（要点）。`uuid` は小文字ハイフン付き36文字。
 | `SLOT_NOT_OPEN`・`NOT_REST_PLAYER` | 同名 → `Conflict` | 「他の運営者の変更により操作できませんでした。最新の内容を表示しています」。ダイアログを閉じて再取得 |
 | `COURT_IN_USE` | `COURT_IN_USE` → `Conflict` → 設定画面の `courtCount` 欄のエラーへ変換 | 「試合表で使用中のコートがあるため、N面未満にはできません」 |
 | `ROUND_OUT_OF_RANGE` | 同名 → `Conflict` | 最新を表示（他端末が試合表を差し替えた可能性） |
+| `NAME_ALREADY_IN_ROUND`（`name`・`rounds`） | 同名 → `Conflict`（`conflict` を付ける） | 「R{n} にはすでに{名前}さんがいます（ほかNラウンド）」。何も保存されない（変更WF 202612042124） |
+| `NAME_ABSENT_IN_ROUND`（`name`・`rounds`） | 同名 → `Conflict`（同上） | 「{名前}さんはR{n}で欠席として記録されています（ほかNラウンド）」 |
+| `ROSTER_FULL`（`max`） | 同名 → `Conflict` | 「名簿がいっぱい（100名）のため、新しい名前に変更できません。試合表・名簿は変わっていません」 |
 
 #### HTTP・通信レベルの失敗（`SupabaseErrorTranslator`・ゲートウェイが分類）
 | 事象 | `GatewayErrorCode` | 備考 |
@@ -296,6 +313,7 @@ erDiagram
 | 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加（2.6） |
 | 7 | `roster_absent_column` | `roster_members.absent_from_round` の追加と、`get_snapshot` の再定義（`roster.members`・`roster.absent` の追加）。ファイル名 `20261202100000_roster_absent_column.sql`（変更WF 202612021415） |
 | 8 | `rpc_import_and_open_propagation` | 新RPC3本（W11〜W13）と補助関数（`private.match_table_issues`・`private.roster_names_of_matches`）、`admin_assign_rest_player` の再定義、実行権限（revoke → anon・authenticated に grant）。ファイル名 `20261202100100_rpc_import_and_open_propagation.sql` |
+| 9 | `rpc_rename_member` | 補助関数 `private.rewrite_roster`（名簿の全削除→並びどおりの再挿入。`team = 1 + i/50`・`position = i%50`）と新RPC2本（W14 `admin_rename_member`・W15 `admin_restore_rename_member`）、実行権限（revoke all → RPC2本のみ anon・authenticated に grant。`rewrite_roster` には付けない）。ファイル名 `20261204220000_rpc_rename_member.sql`（変更WF 202612042124。テーブル・列・制約・RLS・Realtime の変更なし。既存8本・既存RPC・`get_snapshot` は編集しない）。**適用順序は DB を先、フロントを後**（既存方針のとおり。旧フロントは旧RPC `admin_rename_slot` で動き続ける）。本番への適用はリリース作業（オーケストレータ）で、ローカル Supabase での pgTAP は PENDING-001 で保留 |
 - 変更WF 202612021415 のマイグレーション7・8は、既存6本を編集せず追加した（追加のみ互換: 新列は NULL 可、新RPC は新名で並置、`get_snapshot` はフィールド追加のみで `api_version` は 1 のまま）。**適用順序は DB（7→8）を先に適用し、フロントを後から配信する**。旧フロントのタブが残っても、`get_snapshot` の `team1`・`team2` と旧RPC が残るため動き続ける。**例外（ユーザー判断）**: 今回に限り、ローカル Supabase での `npm run test:db`・`npm run test:integration` を実行せずに本番へ適用した（本節の既存方針〔試験環境→本番〕からの逸脱。代替の安全策として本番データの dump・試験用イベントでの動作確認 `scripts/smoke-prod-rpc.mjs`・旧フロントへ戻す手順を用い、後日の実行を PENDING-001 に記録した）。
 
 - テスト: `supabase/tests/` にpgTAPのテストを置く（実行はローカル Supabase（`supabase start`）に対して、`supabase test db` または、1ファイルずつ `begin … rollback` で実行する `npm run test:db`（`scripts/run-db-tests.mjs`）。pgTAP 拡張はローカルDBにだけ有効化する（本番には入れない。マイグレーションに含めない）。dev-environment.md 10章）。許可と拒否の両方を検証する（RLS・RPC・PINロック・原子性・冪等性。function-spec-supabase-schema-and-rpc.md の各テスト観点）。テストデータはテスト内のトランザクションで作成し終了時にロールバックする。**`seed.sql` は作らない**（PIN・実データをリポジトリに含めないため。UC-039）。
@@ -327,7 +345,7 @@ erDiagram
 | INSERT/UPDATE/DELETEポリシー | **作らない**（公開キーからの書き込みは全て拒否） |
 | テーブルの権限（GRANT） | `anon`・`authenticated` から全権限を剥奪（`revoke all`）したうえで、4テーブルに `grant select` のみ付与。RLSに加えて権限の面でも書き込みを塞ぐ（二重防御。「ポリシーを足しても権限は消えない」というSupabase公式の注意に従う） |
 | 既定権限 | `public` スキーマの今後作られるテーブルが自動で公開されないよう、`alter default privileges in schema public revoke all on tables from anon, authenticated` を設定（新規テーブルの権限付与忘れによる公開を防ぐ）。シーケンス・関数にも同じ設定を行い、`private` スキーマにも適用する（実装WFで確定。pgTAP が新規オブジェクトで実証） |
-| 関数の実行権限 | 全関数で `revoke execute from public` のうえ、`get_snapshot` と `admin_*` の14関数（既存11＋新3。変更WF 202612021415）のみ `anon`・`authenticated` に `grant execute`。`private` の関数（補助関数 `match_table_issues`・`roster_names_of_matches` を含む）は付与しない |
+| 関数の実行権限 | 全関数で `revoke execute from public` のうえ、`get_snapshot` と `admin_*` の16関数（既存11＋新3〔変更WF 202612021415〕＋新2〔変更WF 202612042124。W14・W15〕）のみ `anon`・`authenticated` に `grant execute`。`private` の関数（補助関数 `match_table_issues`・`roster_names_of_matches`・`rewrite_roster` を含む）は付与しない |
 | `private` スキーマ | API公開しない（Supabaseの公開スキーマ設定 `api.schemas` は `public` のみ。`config.toml` で明示）。`anon`・`authenticated` から `usage` と全権限を剥奪。試験用プロジェクトで、公開キーのHTTPで `Accept-Profile: private` が PGRST106（公開スキーマは `public`・`graphql_public`）になり到達不能であることを確認済み（`graphql_public` は Supabase の既定。`pg_graphql` 拡張は未導入のため実害なし。本番プロジェクト作成時もダッシュボードの Data API 設定で確認する） |
 | `get_snapshot` | `SECURITY INVOKER`（公開キーの権限＝RLSのSELECTで動作）。`SECURITY DEFINER` にしない（読み取り用に権限を広げない） |
 | `admin_*` | `SECURITY DEFINER`＋`set search_path = ''`（関数内の参照は `public.`・`private.`・`extensions.` を明示） |
@@ -452,7 +470,7 @@ erDiagram
 | `EventRepository.listSummaries` | 同上 | R2（`events` から `id,name,updated_at,matches_updated_at,round_count` を `created_at` 降順、上限100件）とR3（`app_state.current_event_id`）を並行取得し `toSummaries` で結合 |
 | `MatchTableRepository.findByEventId` | `SupabaseMatchTableRepository` | R1（`p_event_id=id`）の `matches` から `MatchTable` を生成（空ならnull） |
 | `EventChangeNotifier.start / connectionState` | `SupabaseEventChangeNotifier` | 2.6の購読。`events` 変更→`EventUpdated`、`app_state` 変更→`CurrentEventChanged`。状態は `SUBSCRIBED`→`Connected` ほか |
-| `AdminCommandGateway`（全10メソッド） | `SupabaseAdminCommandGateway` | 10メソッドのまま（`replaceRoster`・`replaceMatchTable`・`openSlot` の3つを削除し、`importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` の3つを追加。変更WF 202612021415）。W1〜W4・W6・W8・W10 は従来どおり1対1、W11〜W13 を新メソッドと1対1で呼ぶ。引数はドメインオブジェクトから `AdminRpcPayloadSerializer` で変換。戻りは `AdminRpcResultMapper` で `GatewayResult` に変換 |
+| `AdminCommandGateway`（全12メソッド） | `SupabaseAdminCommandGateway` | 変更WF 202612042124 で `renameMember`（W14）・`restoreRenameMember`（W15）を追加して12メソッド（既存の `renameSlot`〔W8〕ほかは残す）。それ以前は10メソッドのまま（`replaceRoster`・`replaceMatchTable`・`openSlot` の3つを削除し、`importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` の3つを追加。変更WF 202612021415）。W1〜W4・W6・W8・W10 は従来どおり1対1、W11〜W13 を新メソッドと1対1で呼ぶ。引数はドメインオブジェクトから `AdminRpcPayloadSerializer` で変換。戻りは `AdminRpcResultMapper` で `GatewayResult` に変換 |
 
 - AI判断: 試合表のみの読み取り（`findByEventId`）も専用RPCを作らず `get_snapshot` を共用する。理由: 取込上書き直前の1回限りの用途で、RPCを増やすと権限・RLS確認の対象が増える（YAGNI・安全側）。
 - object-design-*.md との整合: object-design-shared-logic-domain.md のポート3種の全メソッド（`loadCurrent`・`loadById`・`listSummaries`・`findByEventId`・`start`・`connectionState`）と、object-design-admin-page-application.md の `AdminCommandGateway` 全メソッド（10）に対する実装方針を上表で定義した（漏れなし）。
@@ -471,7 +489,7 @@ DDD採用のため、ドメインオブジェクトと永続化スキーマ（DB
 | `Event.settings.matchMinutes` | `match_minutes` | smallint ↔ number |
 | `Event.settings.courtCount` | `court_count` | smallint ↔ number |
 | `Event.currentRound: CurrentRound` | `current_round`（0=未開始） | 0 ↔ `NOT_STARTED`、n ↔ `CurrentRound.of(n, round_count)` |
-| `Event.roster: Roster` | `roster_members`（`team`・`position`・`name`・`absent_from_round`） | 読み取り: `roster.members`（なければ team1＋team2）と `roster.absent` → `Roster.of(members, absent)`。書き込み: `Roster` → `p_roster = { members, absent }`（W11 の復元用。通常の取込は `p_roster` を送らず DB が試合表から作る）。保存区画: `members` の先頭50名 → `team=1`、51人目以降 → `team=2`（`position` は 0〜49） |
+| `Event.roster: Roster` | `roster_members`（`team`・`position`・`name`・`absent_from_round`） | 名前の変更（W14・W15。変更WF 202612042124）でも名簿を同じ保存区画の規則（i 番目 → `team = 1 + i/50`・`position = i%50`）で全削除→再挿入して並べ直す（`private.rewrite_roster`）。読み取り: `roster.members`（なければ team1＋team2）と `roster.absent` → `Roster.of(members, absent)`。書き込み: `Roster` → `p_roster = { members, absent }`（W11 の復元用。通常の取込は `p_roster` を送らず DB が試合表から作る）。保存区画: `members` の先頭50名 → `team=1`、51人目以降 → `team=2`（`position` は 0〜49） |
 | `Event.revision` | `events.revision` | bigint ↔ number（2^53以内。本件の更新回数では到達しない） |
 | `Event.updatedAt` / `matchTableUpdatedAt` | `updated_at` / `matches_updated_at` | ISO 8601 ↔ `Date`。nullは `null` |
 | `round_count`（DB列） | `events.round_count` | ドメインでは持たず、`MatchTable.roundCount()` と整合する非正規化列（W7が更新）。`EventSummary.roundCount` に使用 |
@@ -503,7 +521,7 @@ DDD採用のため、ドメインオブジェクトと永続化スキーマ（DB
 | 確認項目 | 結果 |
 |---|---|
 | object-design-*.md の全ポートに具象実装方針があるか | あり（4.1。ポート8種のうちインフラ実装はSupabase系4クラス＋ブラウザ保存領域2クラス＋パーサー。後者は各 object-design-*-infrastructure.md に記載） |
-| object-design-admin-page-application.md の `AdminCommandGateway` 10メソッドとRPC引数の一致 | 一致（1.1の対応表と1.2。`createEvent` の `p_event_id`、`updateEventSettings` の7引数、`replaceMatchTable` の戻り `round_count`・`current_round_reset` を確認） |
+| object-design-admin-page-application.md の `AdminCommandGateway` 12メソッド（変更WF 202612042124 で10→12）とRPC引数の一致 | 一致（1.1の対応表と1.2。W14・W15 を追加。`createEvent` の `p_event_id`、`updateEventSettings` の7引数、`replaceMatchTable` の戻り `round_count`・`current_round_reset` を確認） |
 | `GatewayErrorCode` とRPCの失敗コードの対応 | 一致（1.3） |
 | `get_snapshot` のJSONと `SnapshotMapper` の入力、`AdminRpcPayloadSerializer.matches` の出力の形式 | 一致（2.5・4.2。`slots` の並びと null=OPEN が両方向で同じ） |
 | 名称の制約値（20/20/40・50名・30ラウンド・コート1〜6・分1〜60）がドメインとSQLのCHECK・RPC検証で同一か | 同一（共通の制約値表と2.1のCHECK、function-spec共通規約） |
@@ -530,7 +548,7 @@ DDD採用のため、ドメインオブジェクトと永続化スキーマ（DB
 6. supabase-js の `abortSignal` によるタイムアウト指定方法。**（確認済み・実装WF）** クエリビルダーの `.abortSignal(AbortSignal.timeout(ms))` で指定でき、中断はエラー値（`message: "AbortError: ..."`・status 0）で返る（型定義と postgrest-js 2.119.2 のソースで確認。実サービスでの動作確認は統合試験で行う）。
 7. SQL Editorの実行履歴にPINが残る場合の削除手順。
 8. `get_snapshot` の応答時間・サイズ（最大規模のデータで）。
-9. （変更WF 202612021415）新RPC3本の許可・拒否・原子性・冪等性（pgTAP 07 と更新した 01・03・04・05・06。後日、ローカル Supabase で実行＝PENDING-001）。10. 名簿100名・欠席者を含む `get_snapshot` の応答サイズ。11. 本番の動作確認（試験用イベントで W11〜W13・W10 を1回ずつ。本番適用時に実施）。
+9. （変更WF 202612021415）新RPC3本の許可・拒否・原子性・冪等性（pgTAP 07 と更新した 01・03・04・05・06。後日、ローカル Supabase で実行＝PENDING-001）。10. 名簿100名・欠席者を含む `get_snapshot` の応答サイズ。11. 本番の動作確認（試験用イベントで W11〜W13・W10 を1回ずつ。本番適用時に実施）。12.（変更WF 202612042124）新RPC2本（W14・W15）の許可・拒否・原子性・冪等性（pgTAP 08 と更新した 01・04・06。後日、ローカル Supabase で実行＝PENDING-001）。本番適用後の確認は PIN を使わない範囲（新RPCが誤PINで `PIN_INVALID`・anon の直接書き込みが拒否・`get_snapshot` の応答の形が従来と同じ）で、運営操作の確認は公開後にユーザーがスマホで行う（PENDING-008）。
 
 ### 5.4 phase10（プログラム構成）への申し送り
 | # | 事項 |

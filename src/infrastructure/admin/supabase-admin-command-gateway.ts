@@ -5,12 +5,16 @@ import type {
   GatewayResult,
   ImportMatchTableOutcome,
   OpenFromRoundOutcome,
+  RenameMemberOutcome,
   RestoreOpenSlotsOutcome,
+  RestoreRenameOutcome,
+  RestoreRenameRequest,
 } from '@/application/admin/ports/admin-command-gateway';
 import type { DataAccessErrorKind } from '@/domain/errors/data-access-error';
 import type { Event } from '@/domain/event/event';
 import type { Roster } from '@/domain/event/roster';
 import type { MatchTable } from '@/domain/match-table/match-table';
+import type { RenameScope } from '@/domain/match-table/rename-plan';
 import { SlotPosition } from '@/domain/match-table/slot-position';
 import { SlotRef } from '@/domain/match-table/slot-ref';
 import type { EventId } from '@/domain/names/event-id';
@@ -110,6 +114,55 @@ function pickRestoreOutcome(envelope: RpcEnvelope): RestoreOpenSlotsOutcome {
   const rpc = 'admin_restore_open_slots';
   return { restoredCount: pickInteger(envelope, 'restored_count', rpc), skippedCount: pickInteger(envelope, 'skipped_count', rpc) };
 }
+
+/** 戻りの真偽値を読む。真偽値でなければ形式エラー。 */
+function pickBoolean(envelope: RpcEnvelope, key: string, rpc: string): boolean {
+  const value = envelope[key];
+  if (typeof value !== 'boolean') {
+    throw new Error(`${rpc} の戻りの形式が正しくありません`);
+  }
+  return value;
+}
+
+/** 戻りの範囲（`SLOT`・`FROM_ROUND`・`ALL`）を読む。 */
+function pickScope(envelope: RpcEnvelope, rpc: string): RenameScope {
+  const value = envelope['scope'];
+  if (value !== 'SLOT' && value !== 'FROM_ROUND' && value !== 'ALL') {
+    throw new Error(`${rpc} の戻りの形式が正しくありません`);
+  }
+  return value;
+}
+
+/** 名前変更成功の戻りから、旧名（変更なし・起点が OPEN は null）・変えた枠・名簿と欠席の記録の変化を読む。 */
+function pickRenameOutcome(envelope: RpcEnvelope): RenameMemberOutcome {
+  const rpc = 'admin_rename_member';
+  const name = envelope['name'];
+  const newName = envelope['new_name'];
+  const removedIndex = envelope['roster_removed_index'];
+  if ((name !== null && typeof name !== 'string') || typeof newName !== 'string') {
+    throw new Error(`${rpc} の戻りの形式が正しくありません`);
+  }
+  return {
+    name: name === null ? null : PlayerName.of(name),
+    newName: PlayerName.of(newName),
+    scope: pickScope(envelope, rpc),
+    slots: pickSlotRefs(envelope, rpc),
+    previousAbsentFromRound: pickAbsentRound(envelope, rpc),
+    rosterAdded: pickBoolean(envelope, 'roster_added', rpc),
+    rosterRemovedIndex: removedIndex === null ? null : pickInteger(envelope, 'roster_removed_index', rpc),
+    absenceRecorded: pickBoolean(envelope, 'absent_recorded', rpc),
+  };
+}
+
+/** 名前変更の取り消し成功の戻りから、戻した枠の数・戻さなかった枠の数・名簿を戻せたかを読む。 */
+function pickRestoreRenameOutcome(envelope: RpcEnvelope): RestoreRenameOutcome {
+  const rpc = 'admin_restore_rename_member';
+  return {
+    restoredCount: pickInteger(envelope, 'restored_count', rpc),
+    skippedCount: pickInteger(envelope, 'skipped_count', rpc),
+    rosterRestored: pickBoolean(envelope, 'roster_restored', rpc),
+  };
+}
 /**
  * `AdminCommandGateway` の Supabase 実装。各メソッドは `client.rpc()` を1回だけ呼ぶ（リトライしない。再送は利用者の再操作＝冪等なRPC）。
  * 例外を送出せず、通信失敗・想定外の例外も `GatewayResult` の失敗で返す。
@@ -188,6 +241,28 @@ export class SupabaseAdminCommandGateway implements AdminCommandGateway {
       p_previous_absent_from_round: previousAbsentFromRound?.value ?? null,
     };
     return this.call('admin_restore_open_slots', args, pickRestoreOutcome);
+  }
+
+  /** `admin_rename_member`。範囲を指定して名前を変更する（枠・名簿・欠席の記録を1回で）。拒否は `NAME_*`・`ROSTER_FULL` の失敗で返る。 */
+  renameMember(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName, scope: RenameScope): Promise<GatewayResult<RenameMemberOutcome>> {
+    const args = { p_pin: pin, p_event_id: eventId.value, ...slotArgs(ref), p_name: name.value, p_scope: scope };
+    return this.call('admin_rename_member', args, pickRenameOutcome);
+  }
+
+  /** `admin_restore_rename_member`。名前変更を元に戻す。別の名前に変わった枠は戻さず件数に数え、名簿を戻せなければ `rosterRestored` が偽。 */
+  restoreRenameMember(pin: string, eventId: EventId, request: RestoreRenameRequest): Promise<GatewayResult<RestoreRenameOutcome>> {
+    const args = {
+      p_pin: pin,
+      p_event_id: eventId.value,
+      p_old_name: request.oldName.value,
+      p_new_name: request.newName.value,
+      p_slots: request.slots.map(slotRefPayload),
+      p_scope: request.scope,
+      p_previous_absent_from_round: request.previousAbsentFromRound?.value ?? null,
+      p_roster_added: request.rosterAdded,
+      p_roster_removed_index: request.rosterRemovedIndex,
+    };
+    return this.call('admin_restore_rename_member', args, pickRestoreRenameOutcome);
   }
   /** `admin_assign_rest_player`。 */
   assignRestPlayer(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>> {

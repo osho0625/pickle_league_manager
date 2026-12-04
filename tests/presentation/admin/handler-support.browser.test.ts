@@ -90,6 +90,15 @@ describe('openDialog・closeDialog・showDialogError', () => {
     expect(renders.count).toBe(1);
   });
 
+  it('openDialog_withRenameScopeContext_keepsOriginSlotAndNewNameUntilClosed', () => {
+    const { ctx, ui } = createHandlerKit('test/support');
+    const origin = ref(2, 'B', 1);
+    openDialog(ctx, { kind: 'DLG-8' }, { kind: 'rename-scope', ref: origin, newName: '佐々木' }, '[data-action="slot-rename"]');
+    expect(ui.dialogContext).toEqual({ kind: 'rename-scope', ref: origin, newName: '佐々木' });
+    closeDialog(ctx);
+    expect(ui.dialogContext).toBeNull();
+  });
+
   it('openDialog_withEmptyFocusKey_storesNull', () => {
     const { ctx, ui } = createHandlerKit('test/support');
     openDialog(ctx, { kind: 'DLG-8' }, null, '');

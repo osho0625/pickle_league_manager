@@ -101,6 +101,9 @@ describe('AuthorizedCommandExecutor.run（失敗コードの分類）', () => {
     ['NOT_REST_PLAYER', 'Conflict'],
     ['COURT_IN_USE', 'Conflict'],
     ['ROUND_OUT_OF_RANGE', 'Conflict'],
+    ['NAME_ALREADY_IN_ROUND', 'Conflict'],
+    ['NAME_ABSENT_IN_ROUND', 'Conflict'],
+    ['ROSTER_FULL', 'Conflict'],
     ['COMMUNICATION', 'Communication'],
     ['TIMEOUT', 'Communication'],
     ['SERVICE_UNAVAILABLE', 'ServiceUnavailable'],
@@ -119,6 +122,20 @@ describe('AuthorizedCommandExecutor.run（失敗コードの分類）', () => {
     const issues = [{ field: 'matchMinutes', code: 'OUT_OF_RANGE', params: { min: 1, max: 60 } }];
     const error = await errorOf(executor.run(() => failure('VALIDATION', { issues })));
     expect(error.issues).toEqual(issues);
+  });
+
+  it('run_withNameConflict_carriesConflictOnError', async () => {
+    const { executor } = newFixture();
+    const conflict = { name: '佐々木', rounds: [5, 7] };
+    const error = await errorOf(executor.run(() => failure('NAME_ALREADY_IN_ROUND', { conflict })));
+    expect(error.kind).toBe('Conflict');
+    expect(error.conflict).toEqual(conflict);
+  });
+
+  it('run_withConflictCodeWithoutConflictDetail_leavesConflictUndefined', async () => {
+    const { executor } = newFixture();
+    const error = await errorOf(executor.run(() => failure('ROSTER_FULL')));
+    expect(error.conflict).toBeUndefined();
   });
 
   it('run_withPinInvalid_carriesRemainingAttempts', async () => {

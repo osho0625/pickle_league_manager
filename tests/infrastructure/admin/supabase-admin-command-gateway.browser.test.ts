@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AdminCommandGateway, GatewayResult } from '@/application/admin/ports/admin-command-gateway';
+import type { AdminCommandGateway, GatewayResult, RestoreRenameRequest } from '@/application/admin/ports/admin-command-gateway';
 import { EventName } from '@/domain/names/event-name';
 import { PlayerName } from '@/domain/names/player-name';
 import { CurrentRound } from '@/domain/schedule/current-round';
@@ -21,6 +21,17 @@ import { RecordingSink } from '../../support/recording-sink';
 const PIN = 'unreachable-secret-pin-9876';
 const kits: UnreachableKit[] = [];
 
+/** 名前変更の取り消しの依頼（すべてのラウンドで山田→小林。山田は名簿の3番目から外れ、R2 から欠席だった）。 */
+const RESTORE_REQUEST: RestoreRenameRequest = {
+  oldName: PlayerName.of('山田'),
+  newName: PlayerName.of('小林'),
+  slots: [ref(1, 'A', 0), ref(2, 'A', 0)],
+  scope: 'ALL',
+  previousAbsentFromRound: RoundNumber.of(2),
+  rosterAdded: false,
+  rosterRemovedIndex: 2,
+};
+
 function newKit(): UnreachableKit {
   const kit = createUnreachableKit('test/supabase-admin-command-gateway');
   kits.push(kit);
@@ -31,7 +42,7 @@ afterEach(async () => {
   await Promise.all(kits.splice(0).map((kit) => kit.client.removeAllChannels()));
 });
 
-/** 10メソッドを同じ引数で呼ぶ一覧（メソッド名・呼び出し）。 */
+/** 12メソッドを同じ引数で呼ぶ一覧（メソッド名・呼び出し）。 */
 function allCalls(gateway: AdminCommandGateway): readonly (readonly [string, () => Promise<GatewayResult<unknown>>])[] {
   const table = buildMatchTable();
   return [
@@ -45,6 +56,8 @@ function allCalls(gateway: AdminCommandGateway): readonly (readonly [string, () 
     ['openSlotFromRound', () => gateway.openSlotFromRound(PIN, EVENT_ID, ref(1, 'A', 0))],
     ['restoreOpenSlots', () => gateway.restoreOpenSlots(PIN, EVENT_ID, PlayerName.of('山田'), [ref(2, 'A', 0), ref(3, 'A', 0)], RoundNumber.of(2))],
     ['assignRestPlayer', () => gateway.assignRestPlayer(PIN, EVENT_ID, ref(2, 'B', 3), PlayerName.of('小林'))],
+    ['renameMember', () => gateway.renameMember(PIN, EVENT_ID, ref(2, 'A', 0), PlayerName.of('小林'), 'FROM_ROUND')],
+    ['restoreRenameMember', () => gateway.restoreRenameMember(PIN, EVENT_ID, RESTORE_REQUEST)],
   ];
 }
 
@@ -83,6 +96,8 @@ describe('SupabaseAdminCommandGateway（接続できないとき）', () => {
     'openSlotFromRound',
     'restoreOpenSlots',
     'assignRestPlayer',
+    'renameMember',
+    'restoreRenameMember',
   ])('%s_whenHostUnreachable_returnsCommunicationFailureWithoutThrowing', async (method) => {
     const kit = newKit();
     const call = allCalls(kit.gateway).find(([name]) => name === method);
@@ -172,5 +187,48 @@ describe('SupabaseAdminCommandGateway（送信する引数の形）', () => {
     await recording.gateway.restoreOpenSlots(PIN, EVENT_ID, PlayerName.of('山田'), [], null);
     await recording.close();
     expect(recording.bodies[0]!['p_slots']).toEqual([]);
+  });
+
+  it.each([['SLOT'], ['FROM_ROUND'], ['ALL']] as const)('renameMember_scope%s_sendsSlotNameAndScopeArguments', async (scope) => {
+    const recording = newRecordingGateway();
+    await recording.gateway.renameMember(PIN, EVENT_ID, ref(2, 'A', 0), PlayerName.of('小林'), scope);
+    await recording.close();
+    expect(recording.bodies[0]).toEqual({
+      p_pin: PIN,
+      p_event_id: EVENT_ID.value,
+      p_round: 2,
+      p_court: 'A',
+      p_position: 0,
+      p_name: '小林',
+      p_scope: scope,
+    });
+  });
+
+  it('restoreRenameMember_sendsAllRequestFieldsWithSnakeCaseNames', async () => {
+    const recording = newRecordingGateway();
+    await recording.gateway.restoreRenameMember(PIN, EVENT_ID, RESTORE_REQUEST);
+    await recording.close();
+    expect(recording.bodies[0]).toEqual({
+      p_pin: PIN,
+      p_event_id: EVENT_ID.value,
+      p_old_name: '山田',
+      p_new_name: '小林',
+      p_slots: [
+        { round: 1, court: 'A', position: 0 },
+        { round: 2, court: 'A', position: 0 },
+      ],
+      p_scope: 'ALL',
+      p_previous_absent_from_round: 2,
+      p_roster_added: false,
+      p_roster_removed_index: 2,
+    });
+  });
+
+  it('restoreRenameMember_withoutPreviousAbsenceAndRemovedIndex_sendsNulls', async () => {
+    const recording = newRecordingGateway();
+    const request: RestoreRenameRequest = { ...RESTORE_REQUEST, scope: 'SLOT', previousAbsentFromRound: null, rosterAdded: true, rosterRemovedIndex: null };
+    await recording.gateway.restoreRenameMember(PIN, EVENT_ID, request);
+    await recording.close();
+    expect(recording.bodies[0]).toMatchObject({ p_scope: 'SLOT', p_previous_absent_from_round: null, p_roster_added: true, p_roster_removed_index: null });
   });
 });

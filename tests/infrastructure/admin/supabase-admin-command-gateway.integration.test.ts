@@ -15,8 +15,8 @@ import { createAdminStack } from '../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
 
 /**
- * 運営ゲートウェイの10メソッド（取込・OPEN化・取り消しを含む）を、試験用 Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
- * 事前条件: 試験用DBにマイグレーション8本が適用済みで、試験用PINが登録済み（testing/test-db-pin-registration.md）。
+ * 運営ゲートウェイの12メソッド（取込・OPEN化・名前変更・取り消しを含む）を、試験用 Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
+ * 事前条件: 試験用DBにマイグレーション9本が適用済みで、試験用PINが登録済み（testing/test-db-pin-registration.md）。
  * 失敗ロックを起こす試験は admin-session.integration.test.ts にあり、ここでは誤PINを1回だけ使う（直後の成功で回数は戻る）。
  */
 const context = createIntegrationContext();
@@ -329,6 +329,96 @@ describe('SupabaseAdminCommandGateway（試験用Supabase）', () => {
       expect(await gateway.restoreOpenSlots(WRONG_PIN, id, opened.name!, opened.slots, null)).toMatchObject({ ok: false, code: 'PIN_INVALID' });
       expect((await reload()).matchTable!.slotAt(ORIGIN).isOpen()).toBe(true);
       expectOk(await gateway.verifyPin(PIN));
+    });
+  });
+
+  describe('renameMember / restoreRenameMember', () => {
+    const ORIGIN = ref(2, 'A', 0);
+    const NINE = ['山田', '佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '中村', '小林'];
+
+    async function freshTable(roster: ReturnType<typeof buildRoster> | null = null): Promise<void> {
+      expectOk(await gateway.importMatchTable(PIN, id, buildMatchTable(SAMPLE_SPECS, id), roster));
+    }
+
+    it('renameMember_fromRound_renamesLaterSlotsAddsNewNameAndRecordsAbsence', async () => {
+      await freshTable();
+      const outcome = expectOk(await gateway.renameMember(PIN, id, ORIGIN, name('新人'), 'FROM_ROUND'));
+      expect(outcome.name?.value).toBe('山田');
+      expect(outcome.newName.value).toBe('新人');
+      expect(outcome.scope).toBe('FROM_ROUND');
+      expect(outcome.slots.map((slot) => `${slot.round.value}${slot.court.letter}${slot.position.index}`)).toEqual(['2A0', '3A0']);
+      expect(outcome).toMatchObject({ previousAbsentFromRound: null, rosterAdded: true, rosterRemovedIndex: null, absenceRecorded: true });
+      const snapshot = await reload();
+      expect(snapshot.matchTable!.slotAt(ref(1, 'A', 0)).name()?.value).toBe('山田');
+      expect(snapshot.event.roster.absentFromRoundOf(name('山田'))?.value).toBe(2);
+      expect(snapshot.event.roster.members.map((player) => player.value).at(-1)).toBe('新人');
+    });
+
+    it('renameMember_allThenRestore_putsOldNameBackAtSameRosterPositionAndRemovesAddedName', async () => {
+      await freshTable();
+      const before = (await reload()).event.roster.members.map((player) => player.value);
+      const outcome = expectOk(await gateway.renameMember(PIN, id, ORIGIN, name('新人'), 'ALL'));
+      expect(outcome).toMatchObject({ scope: 'ALL', rosterAdded: true, rosterRemovedIndex: 0, absenceRecorded: false });
+      expect(outcome.slots).toHaveLength(3);
+      const restored = expectOk(
+        await gateway.restoreRenameMember(PIN, id, {
+          oldName: outcome.name!,
+          newName: outcome.newName,
+          slots: outcome.slots,
+          scope: outcome.scope,
+          previousAbsentFromRound: outcome.previousAbsentFromRound,
+          rosterAdded: outcome.rosterAdded,
+          rosterRemovedIndex: outcome.rosterRemovedIndex,
+        }),
+      );
+      expect(restored).toEqual({ restoredCount: 3, skippedCount: 0, rosterRestored: true });
+      expect((await reload()).event.roster.members.map((player) => player.value)).toEqual(before);
+    });
+
+    it('renameMember_sameName_returnsNoChangeWithNullNameAndEmptySlots', async () => {
+      await freshTable();
+      const before = (await reload()).event.revision;
+      const outcome = expectOk(await gateway.renameMember(PIN, id, ORIGIN, name('山田'), 'ALL'));
+      expect(outcome.name).toBeNull();
+      expect(outcome.slots).toEqual([]);
+      expect((await reload()).event.revision).toBe(before);
+    });
+
+    it('renameMember_fromRoundToNameAlreadyInRound_returnsConflictWithNameAndRounds', async () => {
+      await freshTable();
+      const result = await gateway.renameMember(PIN, id, ORIGIN, name('田中'), 'FROM_ROUND');
+      expect(result).toEqual({ ok: false, code: 'NAME_ALREADY_IN_ROUND', conflict: { name: '田中', rounds: [2, 3] } });
+      expect((await reload()).matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
+    });
+
+    it('renameMember_fromRoundToAbsentName_returnsAbsentConflict', async () => {
+      await freshTable(buildRoster(NINE, [['小林', 3]]));
+      const result = await gateway.renameMember(PIN, id, ORIGIN, name('小林'), 'FROM_ROUND');
+      expect(result).toEqual({ ok: false, code: 'NAME_ABSENT_IN_ROUND', conflict: { name: '小林', rounds: [3] } });
+    });
+
+    it('renameMember_slotToNewNameWhenRosterHas100_returnsRosterFullWithoutConflict', async () => {
+      const members = Array.from({ length: 100 }, (_unused, index) => (index < NINE.length ? NINE[index]! : `選手${index}`));
+      await freshTable(buildRoster(members));
+      expect(await gateway.renameMember(PIN, id, ORIGIN, name('新人'), 'SLOT')).toEqual({ ok: false, code: 'ROSTER_FULL' });
+    });
+
+    it('renameMember_withWrongPin_returnsPinInvalidAndChangesNothing', async () => {
+      await freshTable();
+      expect(await gateway.renameMember(WRONG_PIN, id, ORIGIN, name('新人'), 'SLOT')).toMatchObject({ ok: false, code: 'PIN_INVALID' });
+      expect((await reload()).matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
+      expectOk(await gateway.verifyPin(PIN));
+    });
+
+    it('restoreRenameMember_whenOneSlotWasChanged_skipsItAndReportsCount', async () => {
+      await freshTable();
+      const outcome = expectOk(await gateway.renameMember(PIN, id, ORIGIN, name('新人'), 'FROM_ROUND'));
+      expectOk(await gateway.renameSlot(PIN, id, ref(3, 'A', 0), name('別の人')));
+      const restored = expectOk(
+        await gateway.restoreRenameMember(PIN, id, { ...outcome, oldName: outcome.name! }),
+      );
+      expect(restored).toMatchObject({ restoredCount: 1, skippedCount: 1 });
+      expect((await reload()).event.roster.absentFromRoundOf(name('山田'))).toBeNull();
     });
   });
 

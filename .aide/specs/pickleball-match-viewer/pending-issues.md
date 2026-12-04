@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -54,6 +54,10 @@
 - 追記 2026-12-04（変更WF 202612041255-viewer-round-navigation。実装 Step10・W5〜W7 の D-026。既存の記述は変更していない。この PENDING は閉じない。対応状況は「未対応」のまま）:
   - 対象3（統合試験）に追加: `tests/presentation/viewer/handlers.integration.browser.test.ts`（変更WF 202612041255-viewer-round-navigation で更新。実ブラウザ＋ローカル Supabase。`npm run test:integration` の `integration-browser` プロジェクトで実行）。旧 `allCourts_*` 3件（自動スクロール・行列表）を削除し、現在ラウンド画面の追従と固定表示（AC-014・015・016。固定なしの追従・固定ありで動かない・戻るで新しい現在ラウンドへ・固定が基準に追いついたら追従に戻る・タブ移動で初期表示）、自分の試合のラウンドカード（AC-021・025・026。次の試合への追従・固定ありで動かない・名前の選び直しで次の試合に戻る）の統合試験を追加した。作成とレビューまでを行い、run_test は保留（工程チェック表 changes/202612041255-viewer-round-navigation/impl-process-checklist.md の D-019::run_test は `⏸ 保留`）。解消条件（ローカル Supabase で全件成功）は従来どおり。
   - 補う手段（この変更の範囲）: 固定表示の整理 `ViewerHomeQuery.settlePins` と `resolveRoundNavigation`・`settlePinnedRound` の単体試験（`tests/application/viewer/viewer-home-query.test.ts`・`round-navigation.test.ts`）、`show-round` の操作の実ブラウザ試験（`tests/presentation/viewer/handlers.browser.test.ts`）、`render-app`・`render-home`・`render-round` の実ブラウザ試験、動作確認 Step で作る MT-027（運営が現在ラウンドを進めたときの追従の実機確認）。取得済みスナップショットに対する `refresh` から `settlePins` が呼ばれる経路は、統合試験の実行までは実ブラウザ単体では確かめられない。
+- 追記 2026-12-04（変更WF 202612042124-rename-member-propagation。実装 Step10・Step11。既存の記述は変更していない。この PENDING は閉じない。対応状況は「未対応」のまま）:
+  - 対象1（pgTAP）に追加: 新規 `supabase/tests/database/08_rpc_rename_member.test.sql`（plan 103。新RPC `admin_rename_member`・`admin_restore_rename_member` と補助関数 `private.rewrite_roster`）。更新した既存の試験: `01_rls_and_grants.test.sql`（plan 150。新RPC2本の実行権限・`private.rewrite_roster` の到達不能）・`04_rpc_admin_event_and_settings.test.sql`（plan 152。`admin_*` が15関数になった件数）・`06_atomicity_and_idempotency.test.sql`（plan 68。ロック順の検査を新RPCにも拡張）。新規マイグレーション9は `supabase/migrations/20261204220000_rpc_rename_member.sql`。構文は libpg-query で確認したのみで、DBでは実行していない。TS 側 `RenamePlan` と SQL の判定の乖離は、共通ケース表（C1〜C18）を `rename-plan.test.ts` と 08 で同じ番号・期待値で検証する設計だが、08 の実行は保留。
+  - 対象3（統合試験）に追加・更新（作成・レビューまで。実行は保留）: `tests/application/admin/undo/restore-rename-operation.integration.test.ts`（新規・8件）・`tests/application/admin/match-table-edit-service.integration.test.ts`（6件追加）・`tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts`・`tests/presentation/admin/handlers.integration.browser.test.ts`（3件更新）。
+  - 今回の実行では検証されない振る舞い: 新RPCの成功応答の形（`admin_rename_member`・`admin_restore_rename_member` の戻り）と実DBでの保存・取り消し。補う手段: ローカルの開発サーバー＋Chrome＋偽サーバー（SQL の判定を JS に写したもの。実DBではない）での画面の確認（変更WF の testing/ 配下の試験書。15件OK）と、リリース時にオーケストレータが本番で行う確認（PINを使わない範囲）、公開後のスマホ実機（PENDING-008。MT-030〜032）。
 
 ### PENDING-002: mockups/admin-login.html の区切り線に暗い色（#3A4552）が残っている
 - 発生日時: 2026-12-03
@@ -141,3 +145,38 @@
 - 推奨対応ワークフロー: 変更（問題が見つかった場合の修正）。実施自体はユーザーが画面の公開後に行う
 - 対応状況: 未対応
 - 備考: PENDING-001（DB試験・統合試験の保留）・PENDING-003・PENDING-004（前の変更WFのユーザー実施項目）とは別の項目。本項目の成功は、それらの解消条件を満たさない。
+### PENDING-007: 実ブラウザ試験 handler-actions.browser.test.ts の saveQrImage_withCanvas_downloadsPngNamedForViewer が、全試験を一度に実行したときだけ不安定に失敗する
+- 発生日時: 2026-12-04 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl の Step10。変更WF 202612042124-rename-member-propagation の W1〜W4 完了時の `npm run test:browser`）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612042124-rename-member-propagation
+- 発見フェーズ: フェーズ2 Step10（W4 完了時のまとめ実行）
+- 種別: 不具合（試験の不安定。本変更とは無関係）
+- 重要度: 低（単独で実行すると全件合格する。プログラムの動作の不具合ではなく試験のタイミング）
+- 詳細: 全 42 ファイルを並列で実行した1回目に `saveQrImage_withCanvas_downloadsPngNamedForViewer` が「ダウンロードされたファイルの一覧が空（期待は pickle-league-viewer-qr.png の1件）」で失敗した。同じファイル（90件）を単独で実行すると全件合格した。QR 画像のダウンロード（Blob の非同期処理）を待つ時間が、他の試験と同時に実行して負荷が高いときに足りないと推測している（未調査）。本変更（DLG-9・名前変更）が触れていない箇所。
+- 再現手順: `npm run test:browser < nul` を全件で実行する（毎回は再現しない）
+- 期待動作: 全件実行でも安定して合格する
+- 実際の動作: 全件実行で1回失敗した（単独実行では合格）
+- 関連ファイル: tests/presentation/admin/handler-actions.browser.test.ts（copyUrl・saveQrImage）、src/presentation/admin/handler-actions.ts（saveQrImage）
+- 推奨対応ワークフロー: バグ修正（待ち方を、固定時間でなく「ダウンロードの完了を待つ」条件に改める）
+- 対応状況: 未対応
+- 備考: 本変更の W5 以降の `npm run test:browser` で再発した場合は、この項目の頻度を更新する。2026-12-04 23:2x の Step11 工程①（全件実行）では再発せず、43ファイル・1153件が全件合格した。
+
+### PENDING-008: ユーザー実施の動作確認（スマホ実機での DLG-9 の3択・取り消し・拒否の知らせ・欠席表示など）を、リリースと公開の後に実施する
+- 発生日時: 2026-12-04 23:40
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl の Step11。fs-change-phase3-final-check で状態を確認）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612042124-rename-member-propagation
+- 発見フェーズ: フェーズ2 Step11（動作確認。ユーザー承認はユーザーの委任指示『私の判断で最後まで進めてよい』による。SKILL の完了条件からの逸脱としてフェーズ2レポートに明記済み）
+- 種別: その他（動作確認の実施保留。ユーザー判断）
+- 重要度: 中（リリース・公開後すぐに実施する。問題があれば変更WFで対応）
+- 詳細: 運営PIN（ユーザーだけが知る）・実DB・スマホ実機が要る動作確認は AI では実施できないため未実施。AI 実施の15件（ローカルの開発サーバー＋Chrome＋偽サーバー）は全件 OK。偽サーバーは SQL の判定を JS に写したもので、実DBの確認の代わりにはならない。
+  - 試験書（`.aide/specs/pickleball-match-viewer/changes/202612042124-rename-member-propagation/testing/` 配下）: `test-function-list.md`、`test-範囲を選んで名前を変更-test-plan.md`、`test-名前変更の拒否-test-plan.md`、`test-名前変更の取り消し-test-plan.md`、`test-保存の安全性と既存機能-test-plan.md`。手順書は `testing/manual-test-plan.md`（MT-030〜032）と `testing/procedures/MT-030.md`。
+  - ユーザー実施の項目ID: RM-10（閲覧ページで、旧名の本人の画面が R2 以降「欠席」・名前一覧から山田が消える・休憩者の一覧と割当候補の変化）、RM-12（スマホ実機で3択を押せる）、RM-07 の手順3（新しい名前が休憩者・割当候補に出る）、SF-07（運営の既存操作と新しい名前変更をスマホ実機で一通り）。あわせて MT-030〜032 の手順をスマホ実機で行う（範囲の確認画面の3択・取り消し・拒否の知らせ・欠席表示）。
+  - リリース時にオーケストレータが AI で行う確認（PINを使わない範囲。SF-02〜04）: 新RPC2本に誤ったPINを渡すと PIN_INVALID になる／公開キーでの直接書き込みが permission denied になる／`get_snapshot` の応答の形が従来と同じ。
+  - 保留（PENDING-001）: pgTAP（01・04・06・08）と統合試験（SF-01）。
+- 再現手順: 該当なし（動作確認の実施）
+- 期待動作: 試験書・MT-030〜032 の期待結果どおりになる
+- 実際の動作: 未実施
+- 関連ファイル: 上記の試験書、`supabase/migrations/20261204220000_rpc_rename_member.sql`、`src/presentation/admin/handler-rename.ts`・`render-dialog.ts`、`.aide/specs/pickleball-match-viewer/testing/manual-test-plan.md`（MT-030〜032）
+- 推奨対応ワークフロー: 変更（問題が見つかった場合の修正）。実施自体はユーザーがリリース・公開後に行う
+- 対応状況: 未対応
+- 備考: PENDING-001・PENDING-003・PENDING-004・PENDING-006 とは別の項目。本項目の成功はそれらの解消条件を満たさない。

@@ -17,6 +17,17 @@ const context = createIntegrationContext();
 const PIN = context.environment.adminPin;
 const T0 = new Date('2026-12-03T10:00:00.000Z');
 
+/** 変更なしの編集結果（7項目）。 */
+const NO_CHANGE_OUTCOME = {
+  warnings: [],
+  undoAvailable: false,
+  openedSlotCount: 0,
+  renamedSlotCount: 0,
+  rosterAdded: false,
+  rosterRemoved: false,
+  absenceRecorded: false,
+};
+
 interface Scene {
   readonly stack: AdminIntegrationStack;
   readonly service: MatchTableEditService;
@@ -49,8 +60,9 @@ describe('MatchTableEditService.renameSlot（試験用Supabase）', () => {
   it('renameSlot_rosterMember_savesWithoutWarnings', async () => {
     const scene = await prepare();
     const outcome = await scene.service.renameSlot(await snapshotOf(scene), ref(3, 'A', 0), '小林');
-    expect(outcome).toEqual({ warnings: [], undoAvailable: false, openedSlotCount: 0 });
+    expect(outcome).toEqual({ ...NO_CHANGE_OUTCOME, undoAvailable: true, renamedSlotCount: 1 });
     expect(await savedName(scene, ref(3, 'A', 0))).toBe('小林');
+    expect(scene.undo.pending(T0)).toEqual({ label: '名前の変更', remainingMs: 5_000 });
   }, 60_000);
 
   it('renameSlot_nameNotInRoster_savesWithNotInRosterWarning', async () => {
@@ -90,7 +102,7 @@ describe('MatchTableEditService.openSlot（試験用Supabase）', () => {
   it('openSlot_namedSlot_opensAndRegistersFiveSecondUndo', async () => {
     const scene = await prepare();
     const outcome = await scene.service.openSlot(await snapshotOf(scene), ref(3, 'A', 0));
-    expect(outcome).toEqual({ warnings: [], undoAvailable: true, openedSlotCount: 1 });
+    expect(outcome).toEqual({ ...NO_CHANGE_OUTCOME, undoAvailable: true, openedSlotCount: 1 });
     expect(await savedName(scene, ref(3, 'A', 0))).toBeNull();
     expect(scene.undo.pending(T0)).toEqual({ label: '枠のOPEN化', remainingMs: 5_000 });
   }, 60_000);
@@ -112,7 +124,7 @@ describe('MatchTableEditService.openSlot（試験用Supabase）', () => {
   it('openSlot_alreadyOpenSlot_changesNothingAndRegistersNoUndo', async () => {
     const scene = await prepare();
     const outcome = await scene.service.openSlot(await snapshotOf(scene), ref(2, 'B', 3));
-    expect(outcome).toEqual({ warnings: [], undoAvailable: false, openedSlotCount: 0 });
+    expect(outcome).toEqual(NO_CHANGE_OUTCOME);
     expect(scene.undo.pending(T0)).toBeNull();
   }, 60_000);
 });
@@ -121,7 +133,7 @@ describe('MatchTableEditService.openSlot の伝播（試験用Supabase）', () =
   it('openSlot_fromRound2_opensSameNameInRound2AndLaterOnlyAndRecordsAbsence', async () => {
     const scene = await prepare();
     const outcome = await scene.service.openSlot(await snapshotOf(scene), ref(2, 'A', 0));
-    expect(outcome).toEqual({ warnings: [], undoAvailable: true, openedSlotCount: 2 });
+    expect(outcome).toEqual({ ...NO_CHANGE_OUTCOME, undoAvailable: true, openedSlotCount: 2 });
     expect(await savedName(scene, ref(1, 'A', 0))).toBe('山田');
     expect(await savedName(scene, ref(2, 'A', 0))).toBeNull();
     expect(await savedName(scene, ref(3, 'A', 0))).toBeNull();
@@ -143,7 +155,8 @@ describe('MatchTableEditService.openSlot の伝播（試験用Supabase）', () =
     const scene = await prepare();
     const skipped: number[] = [];
     await scene.service.openSlot(await snapshotOf(scene), ref(2, 'A', 0), (count) => skipped.push(count));
-    await scene.service.renameSlot(await snapshotOf(scene), ref(3, 'A', 0), '小林');
+    // 名前変更サービスは取り消しを登録して OPEN 化の取り消しを置き換えるため、他の操作をゲートウェイで直接行う。
+    await scene.stack.executor.run((pin) => scene.stack.gateway.renameSlot(pin, scene.eventId, ref(3, 'A', 0), name('小林')));
     expect(await scene.undo.undoLast(new Date(T0.getTime() + 1_000))).toBe('Undone');
     expect(skipped).toEqual([1]);
     expect(await savedName(scene, ref(2, 'A', 0))).toBe('山田');
@@ -155,7 +168,7 @@ describe('MatchTableEditService.openSlot の伝播（試験用Supabase）', () =
     const stale = await snapshotOf(scene);
     await scene.stack.executor.run((pin) => scene.stack.gateway.openSlotFromRound(pin, scene.eventId, ref(2, 'A', 0)));
     const outcome = await scene.service.openSlot(stale, ref(2, 'A', 0));
-    expect(outcome).toEqual({ warnings: [], undoAvailable: false, openedSlotCount: 0 });
+    expect(outcome).toEqual(NO_CHANGE_OUTCOME);
     expect(scene.undo.pending(T0)).toBeNull();
   }, 60_000);
 
@@ -206,5 +219,68 @@ describe('MatchTableEditService.assignRestPlayer（試験用Supabase）', () => 
       kind: 'NotLoggedIn',
     });
     expect(await savedName(scene, ref(2, 'B', 3))).toBeNull();
+  }, 60_000);
+});
+
+describe('MatchTableEditService.renameSlot の範囲指定（試験用Supabase）', () => {
+  it('renameSlot_fromRound2_renamesRound2AndLaterRecordsAbsenceAndAddsNewName', async () => {
+    const scene = await prepare();
+    const outcome = await scene.service.renameSlot(await snapshotOf(scene), ref(2, 'A', 0), '新人', 'FROM_ROUND');
+    expect(outcome).toEqual({ ...NO_CHANGE_OUTCOME, warnings: ['NOT_IN_ROSTER'], undoAvailable: true, renamedSlotCount: 2, rosterAdded: true, absenceRecorded: true });
+    expect(await savedName(scene, ref(1, 'A', 0))).toBe('山田');
+    expect(await savedName(scene, ref(2, 'A', 0))).toBe('新人');
+    expect(await savedName(scene, ref(3, 'A', 0))).toBe('新人');
+    const roster = (await snapshotOf(scene)).event.roster;
+    expect(roster.absentFromRoundOf(name('山田'))?.value).toBe(2);
+    expect(roster.contains(name('新人'))).toBe(true);
+  }, 60_000);
+
+  it('renameSlot_all_renamesEverySlotAndRemovesOldNameFromRoster', async () => {
+    const scene = await prepare();
+    const outcome = await scene.service.renameSlot(await snapshotOf(scene), ref(2, 'A', 0), '小林', 'ALL');
+    expect(outcome).toMatchObject({ undoAvailable: true, renamedSlotCount: 3, rosterAdded: false, rosterRemoved: true, absenceRecorded: false });
+    expect(await savedName(scene, ref(1, 'A', 0))).toBe('小林');
+    expect((await snapshotOf(scene)).event.roster.contains(name('山田'))).toBe(false);
+  }, 60_000);
+
+  it('renameSlot_allThenUndo_restoresSlotsAndOldNameAtOriginalRosterPosition', async () => {
+    const scene = await prepare();
+    const before = (await snapshotOf(scene)).event.roster.allNames().map((player) => player.value);
+    await scene.service.renameSlot(await snapshotOf(scene), ref(2, 'A', 0), '小林', 'ALL');
+    expect(await scene.undo.undoLast(new Date(T0.getTime() + 4_999))).toBe('Undone');
+    expect(await savedName(scene, ref(3, 'A', 0))).toBe('山田');
+    expect((await snapshotOf(scene)).event.roster.allNames().map((player) => player.value)).toEqual(before);
+  }, 60_000);
+
+  it('renameSlot_fromRoundThenUndoWhenOneSlotWasChanged_callsOnUndoSkippedOnce', async () => {
+    const scene = await prepare();
+    const skipped: number[] = [];
+    await scene.service.renameSlot(await snapshotOf(scene), ref(2, 'A', 0), '新人', 'FROM_ROUND', (count) => skipped.push(count));
+    await scene.stack.executor.run((pin) => scene.stack.gateway.renameSlot(pin, scene.eventId, ref(3, 'A', 0), name('小林')));
+    expect(await scene.undo.undoLast(new Date(T0.getTime() + 1_000))).toBe('Undone');
+    expect(skipped).toEqual([1]);
+    expect(await savedName(scene, ref(2, 'A', 0))).toBe('山田');
+    expect(await savedName(scene, ref(3, 'A', 0))).toBe('小林');
+  }, 60_000);
+
+  it('renameSlot_fromRoundToNameAlreadyThere_isRejectedByServiceAndSavesNothing', async () => {
+    const scene = await prepare();
+    await expect(scene.service.renameSlot(await snapshotOf(scene), ref(2, 'A', 0), '田中', 'FROM_ROUND')).rejects.toMatchObject({
+      kind: 'Conflict',
+      code: 'NAME_ALREADY_IN_ROUND',
+    });
+    expect(await savedName(scene, ref(2, 'A', 0))).toBe('山田');
+  }, 60_000);
+
+  it('renameSlot_whenAnotherTerminalAddedTheNameAfterSnapshot_isRejectedByDatabaseWithConflictDetail', async () => {
+    const scene = await prepare();
+    const stale = await snapshotOf(scene);
+    await scene.stack.executor.run((pin) => scene.stack.gateway.renameSlot(pin, scene.eventId, ref(3, 'B', 0), name('小林')));
+    await expect(scene.service.renameSlot(stale, ref(2, 'A', 0), '小林', 'FROM_ROUND')).rejects.toMatchObject({
+      kind: 'Conflict',
+      code: 'NAME_ALREADY_IN_ROUND',
+      conflict: { name: '小林', rounds: [3] },
+    });
+    expect(scene.undo.pending(T0)).toBeNull();
   }, 60_000);
 });

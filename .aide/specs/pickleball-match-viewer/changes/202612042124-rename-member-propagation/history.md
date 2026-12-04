@@ -1,0 +1,8 @@
+# 変更・不具合対応履歴
+
+## 初回変更
+- 日付: 2026-12-04
+- 依頼内容: 運営が交流戦の途中で参加者の入れ替え（例: 山口さんが佐々木さんに変わる）に対応できるようにする。名前を変更したとき、新しい名前が名簿に自動で入り（REQ-C-001）、同じ名前の枠がほかにもあるときは「この枠だけ」「このラウンド以降」「すべてのラウンド」から範囲を選べる（REQ-C-002）。旧名の扱いを範囲に合わせる（このラウンド以降＝そのラウンドからの欠席者、すべてのラウンド＝名簿から外す。REQ-C-003）。同じ人が1ラウンドに2回出る変更・欠席と矛盾する変更・名簿が100名で足せない変更は止めてラウンドを示して知らせる（REQ-C-004）。名前の変更を5秒の取り消しで、枠・名簿・欠席の記録ごと1回で戻せる（REQ-C-005）。保存は新しい運営RPC1回で原子的にし、DBへの変更は追加のみ（既存のマイグレーション・既存RPC・`get_snapshot` の形は変えない。REQ-C-006）。
+- 変更概要: DB に新マイグレーション9（`private.rewrite_roster`・`admin_rename_member`〔W14〕・`admin_restore_rename_member`〔W15〕）を追加。ドメインに値オブジェクト `RenamePlan`（`RenameScope`・`RenameRejection`）と `MatchTable.slotRefsOf` を追加。アプリケーション層にゲートウェイの2操作・失敗コード3種（`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL`）・`MatchTableEditService.planRename`・`renameSlot` の範囲引数・`EditOutcome` の4項目・`RestoreRenameOperation` を追加。プレゼンテーションに DLG-9「どこまで変更しますか」・`handler-rename.ts`・通知とメッセージ・DLG-5 の警告文言（「名簿にない名前です。保存すると名簿に加わります」）を追加。UR-017 を改訂し UR-035・036 に追記し UR-041〜043 を新設。名簿が空のときは新しい名前を名簿に加えない（D-C02。REQ-C-001 の例外）、起点の枠が OPEN のときは範囲に関わらず「この枠だけ」で扱う（DS-8）。
+- 動作確認: リグレッション全パス（単体 1556・実ブラウザ 1153。typecheck・lint・build・check:dist 成功）。AI 実施の画面試験 15 件（ローカルの開発サーバー＋Chrome＋偽サーバー。接続先は本番でも実DBでもない）は全件 OK。pgTAP（01・04・06・08）と統合試験は PENDING-001（ローカル Supabase が無い）。スマホ実機・運営PINを使う確認は PENDING-008。
+- 関連ドキュメント: change-requirements.md, delta-design.md（分割: delta-design-db-rpc.md・delta-design-domain-application.md・delta-design-presentation.md）, delta-user-requirements.md, delta-system-requirements.md, delta-gui-design.md, delta-ddd-modeling.md, delta-object-design.md, delta-infra-interface.md, delta-program-structure.md, impact-analysis.md, approach.md, design-sync-log.md, delta-task-list.md, impl-process-checklist.md, testing/

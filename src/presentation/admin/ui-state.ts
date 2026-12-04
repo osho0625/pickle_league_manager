@@ -29,6 +29,7 @@ export type DialogContext =
   | { readonly kind: 'jump'; readonly target: number }
   | { readonly kind: 'make-current'; readonly eventId: string; readonly eventName: string }
   | { readonly kind: 'slot'; readonly ref: SlotRef }
+  | { readonly kind: 'rename-scope'; readonly ref: SlotRef; readonly newName: string }
   | { readonly kind: 'create-event'; readonly eventId: string }
   | { readonly kind: 'unsaved'; readonly destination: string };
 

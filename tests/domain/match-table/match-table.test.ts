@@ -281,3 +281,39 @@ describe('MatchTable: 欠席者の扱い', () => {
     expect('namesNotIn' in table).toBe(false);
   });
 });
+﻿
+describe('MatchTable.slotRefsOf', () => {
+  const table = buildMatchTable();
+  const labels = (refs: readonly { round: RoundNumber; court: { letter: string }; position: { index: number } }[]): string[] =>
+    refs.map((r) => `${r.round.value}${r.court.letter}${r.position.index}`);
+
+  it('slotRefsOf_withNameInEveryRound_returnsRefsInRoundCourtPositionOrder', () => {
+    expect(labels(table.slotRefsOf(name('山田')))).toEqual(['1A0', '2A0', '3A0']);
+  });
+
+  it('slotRefsOf_withNameAtVariousPositions_returnsAscendingPositions', () => {
+    // 伊藤: R1B ペア1の2人目(1)・R2B ペア2の1人目(2)・R3A ペア1の2人目(1)
+    expect(labels(table.slotRefsOf(name('伊藤')))).toEqual(['1B1', '2B2', '3A1']);
+  });
+
+  it('slotRefsOf_withNameTwiceInSameMatch_returnsBothPositions', () => {
+    const doubled = buildMatchTable([[1, 'A', ['山田', '佐藤'], ['山田', '高橋']]]);
+    expect(labels(doubled.slotRefsOf(name('山田')))).toEqual(['1A0', '1A2']);
+  });
+
+  it('slotRefsOf_withNameNotInTable_returnsEmptyArray', () => {
+    expect(table.slotRefsOf(name('小林'))).toEqual([]);
+  });
+
+  it('slotRefsOf_afterRenameSlot_followsTheNewTable', () => {
+    const renamed = table.renameSlot(ref(2, 'A', 0), name('小林'));
+    expect(labels(renamed.slotRefsOf(name('山田')))).toEqual(['1A0', '3A0']);
+    expect(labels(renamed.slotRefsOf(name('小林')))).toEqual(['2A0']);
+  });
+
+  it('slotRefsOf_doesNotChangeExistingQueries', () => {
+    table.slotRefsOf(name('山田'));
+    expect(table.appears(name('山田'))).toBe(true);
+    expect(values(table.participantsOf(round(1)))).toContain('山田');
+  });
+});

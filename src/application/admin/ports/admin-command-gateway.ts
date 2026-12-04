@@ -2,6 +2,7 @@ import type { ValidationIssue } from '@/domain/common/validation-issue';
 import type { Event } from '@/domain/event/event';
 import type { Roster } from '@/domain/event/roster';
 import type { MatchTable } from '@/domain/match-table/match-table';
+import type { RenameScope } from '@/domain/match-table/rename-plan';
 import type { SlotRef } from '@/domain/match-table/slot-ref';
 import type { EventId } from '@/domain/names/event-id';
 import type { EventName } from '@/domain/names/event-name';
@@ -20,6 +21,9 @@ export type GatewayErrorCode =
   | 'NOT_REST_PLAYER'
   | 'COURT_IN_USE'
   | 'ROUND_OUT_OF_RANGE'
+  | 'NAME_ALREADY_IN_ROUND'
+  | 'NAME_ABSENT_IN_ROUND'
+  | 'ROSTER_FULL'
   | 'COMMUNICATION'
   | 'TIMEOUT'
   | 'SERVICE_UNAVAILABLE'
@@ -35,6 +39,8 @@ export interface GatewayFailure {
   readonly retryAfterSeconds?: number;
   /** `VALIDATION` のとき、サーバー側検証の指摘。 */
   readonly issues?: readonly ValidationIssue[];
+  /** `NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND` のとき、該当する名前とラウンド（昇順）。 */
+  readonly conflict?: { readonly name: string; readonly rounds: readonly number[] };
 }
 
 /** ゲートウェイの戻り値。例外を送出せず、成功も失敗もこの型で返す。 */
@@ -64,6 +70,46 @@ export interface RestoreOpenSlotsOutcome {
   readonly restoredCount: number;
   /** すでに別の名前に変わっていたため戻さなかった枠の数。 */
   readonly skippedCount: number;
+}
+
+/** 範囲指定の名前変更の結果。変更なし・起点が OPEN だったときは `name` が null（変更なしでは `slots` も空）。 */
+export interface RenameMemberOutcome {
+  /** 変更前の名前。 */
+  readonly name: PlayerName | null;
+  readonly newName: PlayerName;
+  /** 有効な範囲（起点が OPEN だった場合は `SLOT`）。 */
+  readonly scope: RenameScope;
+  /** 名前を変えた枠（昇順。起点を含む）。 */
+  readonly slots: readonly SlotRef[];
+  /** 変更前の欠席の開始ラウンド。欠席でなければ null。 */
+  readonly previousAbsentFromRound: RoundNumber | null;
+  /** 新しい名前を名簿に追加したか。 */
+  readonly rosterAdded: boolean;
+  /** 旧名を名簿から外したときの、除外前の通し番号（外さなければ null）。 */
+  readonly rosterRemovedIndex: number | null;
+  /** 旧名の欠席の記録を書いたか。 */
+  readonly absenceRecorded: boolean;
+}
+
+/** 名前変更の取り消しの依頼。`RenameMemberOutcome` の値をそのまま渡す。 */
+export interface RestoreRenameRequest {
+  readonly oldName: PlayerName;
+  readonly newName: PlayerName;
+  readonly slots: readonly SlotRef[];
+  readonly scope: RenameScope;
+  readonly previousAbsentFromRound: RoundNumber | null;
+  readonly rosterAdded: boolean;
+  readonly rosterRemovedIndex: number | null;
+}
+
+/** 名前変更の取り消しの結果。 */
+export interface RestoreRenameOutcome {
+  /** 名前を戻した枠の数。 */
+  readonly restoredCount: number;
+  /** すでに別の名前に変わっていたため戻さなかった枠の数。 */
+  readonly skippedCount: number;
+  /** 名簿を計画どおり戻せたか（戻す必要がなければ真）。 */
+  readonly rosterRestored: boolean;
 }
 
 /**
@@ -109,6 +155,16 @@ export interface AdminCommandGateway {
     slots: readonly SlotRef[],
     previousAbsentFromRound: RoundNumber | null,
   ): Promise<GatewayResult<RestoreOpenSlotsOutcome>>;
+
+  /**
+   * 範囲を指定して名前を変更する（枠・名簿・欠席の記録を1回の操作で）。重複・欠席・名簿の上限は
+   * `NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL` の失敗で返し、何も保存しない。
+   * 新しい名前が旧名と同じ（変更なし）なら何も保存せず成功する（`name` は null・`slots` は空）。
+   */
+  renameMember(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName, scope: RenameScope): Promise<GatewayResult<RenameMemberOutcome>>;
+
+  /** `renameMember` の結果を元に戻す。すでに別の名前に変わっていた枠は戻さず、件数に数える。 */
+  restoreRenameMember(pin: string, eventId: EventId, request: RestoreRenameRequest): Promise<GatewayResult<RestoreRenameOutcome>>;
 
   /** OPEN枠に休憩者を割り当てる。 */
   assignRestPlayer(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>>;

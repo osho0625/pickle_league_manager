@@ -144,3 +144,32 @@ describe('fromDomainError', () => {
     expect(error.cause).toBe(cause);
   });
 });
+﻿
+describe('AdminOperationError.conflict', () => {
+  it('constructor_withConflictDetail_keepsNameAndRounds', () => {
+    const error = new AdminOperationError('Conflict', {
+      code: 'NAME_ALREADY_IN_ROUND',
+      conflict: { name: '佐々木', rounds: [5, 7, 9] },
+    });
+    expect(error.kind).toBe('Conflict');
+    expect(error.code).toBe('NAME_ALREADY_IN_ROUND');
+    expect(error.conflict).toEqual({ name: '佐々木', rounds: [5, 7, 9] });
+  });
+
+  it('constructor_withoutConflictDetail_leavesConflictUndefinedAndKeepsOtherDetails', () => {
+    const error = new AdminOperationError('Conflict', { code: 'NOT_FOUND', retryAfterSeconds: 0 });
+    expect(error.conflict).toBeUndefined();
+    expect(error.code).toBe('NOT_FOUND');
+    expect(error.retryAfterSeconds).toBe(0);
+  });
+
+  it('constructor_withEmptyRounds_keepsConflictInsteadOfDroppingIt', () => {
+    const error = new AdminOperationError('Conflict', { conflict: { name: '山田', rounds: [] } });
+    expect(error.conflict).toEqual({ name: '山田', rounds: [] });
+  });
+
+  it('constructor_withConflictDetail_doesNotCopyNameIntoMessage', () => {
+    const error = new AdminOperationError('Conflict', { conflict: { name: '山田', rounds: [1] } });
+    expect(error.message).not.toContain('山田');
+  });
+});

@@ -33,7 +33,7 @@ import { createServiceKit, disposeServiceKits } from '../support/admin-service-k
 /**
  * 全画面の白テーマと「今ここ」の不在を、実ブラウザで確かめる（D-066。DB 接続なし）。
  * CSS（base・viewer・admin）は実際のファイルを読み込む。閲覧（V-HOME・V-ROUND・V-PICK・V-STATE）と
- * 運営（A-LOGIN〜A-EVENTS・ダイアログ DLG-1〜8・トースト）を描き、文字（隠した文字を含む）と全要素の属性に「今ここ」が無いこと、
+ * 運営（A-LOGIN〜A-EVENTS・ダイアログ DLG-1〜9・トースト）を描き、文字（隠した文字を含む）と全要素の属性に「今ここ」が無いこと、
  * 暗い配色が残っていないことを走査する。閲覧の V-ROUND・ラウンドカードは、基準・別のラウンド（固定表示）・端のラウンドも描いて走査する。
  */
 
@@ -375,6 +375,7 @@ describe('運営ページの全画面', () => {
     ['DLG-6（候補なし）', { kind: 'DLG-6', slotLabel: 'R2 コートA ペア1', candidates: [], selected: null, busy: false }],
     ['DLG-7', { kind: 'DLG-7', draft: '', error: '入力してください', busy: false }],
     ['DLG-8', { kind: 'DLG-8' }],
+    ['DLG-9', { kind: 'DLG-9', slotLabel: 'R2 コートA ペア1', originalName: '山田', newName: '佐々木', originRound: 2, fromRoundCount: 2, allCount: 3, busy: false }],
   ])('adminDialog_%s_hasNoPhraseAndIsWhite', (_label, dialog) => {
     const ui = createAdminUiState();
     ui.dialog = dialog;
