@@ -13,22 +13,39 @@ const MANIFEST = {
   'admin/index.html': { file: 'assets/admin.js', src: 'admin/index.html', isEntry: true, imports: ['_common.js'] },
 };
 
-function makeDist(extra: Record<string, string> = {}, manifest: object = MANIFEST): string {
+const BASE = '/pickle_league_manager/';
+const ICON_FILES = ['viewer', 'admin'].flatMap((kind) => [32, 180, 192].map((size) => `icons/${kind}-${size}.png`));
+
+/** アイコンの `<link>`（タブ用2・ホーム画面用1）を持つ HTML。 */
+function pageWith(kind: string, base = BASE): string {
+  return [
+    '<html><head>',
+    `<link rel="icon" type="image/png" sizes="32x32" href="${base}icons/${kind}-32.png">`,
+    `<link rel="icon" type="image/png" sizes="192x192" href="${base}icons/${kind}-192.png">`,
+    `<link rel="apple-touch-icon" sizes="180x180" href="${base}icons/${kind}-180.png">`,
+    '</head></html>',
+  ].join('\n');
+}
+
+/** 疑似 dist を作る。アイコンの6ファイル（サイズだけを見るので小さな固定バイト列）と HTML の参照を既定で持つ。 */
+function makeDist(extra: Record<string, string | Buffer> = {}, manifest: object = MANIFEST, withoutFiles: readonly string[] = []): string {
   const dir = mkdtempSync(join(tmpdir(), 'check-dist-'));
   dirs.push(dir);
-  const files: Record<string, string> = {
-    'index.html': '<html></html>',
-    'admin/index.html': '<html></html>',
+  const files: Record<string, string | Buffer> = {
+    'index.html': pageWith('viewer'),
+    'admin/index.html': pageWith('admin'),
     'assets/main.js': 'console.log("viewer")',
     'assets/common.js': 'console.log("shared")',
     'assets/admin.js': 'console.log("admin")',
     '.vite/manifest.json': JSON.stringify(manifest),
+    ...Object.fromEntries(ICON_FILES.map((name) => [name, Buffer.alloc(64, 1)])),
     ...extra,
   };
-  for (const [name, text] of Object.entries(files)) {
+  for (const [name, content] of Object.entries(files)) {
+    if (withoutFiles.includes(name)) continue;
     const path = join(dir, name);
     mkdirSync(join(path, '..'), { recursive: true });
-    writeFileSync(path, text, 'utf8');
+    writeFileSync(path, content);
   }
   return dir;
 }
@@ -47,6 +64,7 @@ describe('scripts/check-dist.mjs', () => {
     const { status, out } = run(makeDist());
     expect(status).toBe(0);
     expect(out).toContain('check:dist');
+    expect(out).toContain('アイコンの参照OK');
   });
 
   it('秘密情報を含む配信物は終了コード1で、値を出力しない', () => {
@@ -68,5 +86,38 @@ describe('scripts/check-dist.mjs', () => {
     const dir = makeDist();
     rmSync(join(dir, '.vite'), { recursive: true });
     expect(run(dir).status).toBe(2);
+  });
+
+  it('アイコンの参照先のファイルが無ければ終了コード1', () => {
+    const { status, out } = run(makeDist({}, MANIFEST, ['icons/viewer-180.png']));
+    expect(status).toBe(1);
+    expect(out).toContain('icon_file_missing');
+  });
+
+  it('アイコンの href が base で始まらなければ終了コード1', () => {
+    const { status, out } = run(makeDist({ 'index.html': pageWith('viewer', '/') }));
+    expect(status).toBe(1);
+    expect(out).toContain('icon_href_without_base');
+  });
+
+  it('apple-touch-icon の link が無ければ終了コード1', () => {
+    const withoutApple = pageWith('viewer').replace(/<link rel="apple-touch-icon"[^>]*>/, '');
+    const { status, out } = run(makeDist({ 'index.html': withoutApple }));
+    expect(status).toBe(1);
+    expect(out).toContain('apple_touch_icon_missing');
+  });
+
+  it('アイコン1枚が50KBを超えれば終了コード1', () => {
+    const { status, out } = run(makeDist({ 'icons/admin-192.png': Buffer.alloc(51201, 1) }));
+    expect(status).toBe(1);
+    expect(out).toContain('icon_too_large');
+  });
+
+  it('1枚は50KB以下でも合計が200KBを超えれば終了コード1', () => {
+    const big = Buffer.alloc(40 * 1024, 1);
+    const { status, out } = run(makeDist(Object.fromEntries(ICON_FILES.map((name) => [name, big]))));
+    expect(status).toBe(1);
+    expect(out).toContain('icons_total_too_large');
+    expect(out).not.toContain('icon_too_large');
   });
 });

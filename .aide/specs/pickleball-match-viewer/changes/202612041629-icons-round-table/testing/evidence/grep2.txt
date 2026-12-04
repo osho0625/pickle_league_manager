@@ -1,0 +1,228 @@
+=== round-court
+src\presentation\styles\viewer.css:113: .round-courts {
+src\presentation\styles\viewer.css:119: .round-court {
+src\presentation\styles\viewer.css:127: .round-court:first-child {
+src\presentation\viewer\render-round.ts:56: return h('li', { class: 'round-court', attrs: { 'data-court': court.letter } }, [badge, h('span', { class: 'round-pairs' }, pairs)]);
+src\presentation\viewer\render-round.ts:107: h('ul', { class: 'round-courts' }, courts),
+tests\presentation\viewer\render-round.browser.test.ts:50: const courtRows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('li.round-court')];
+tests\presentation\viewer\render-round.browser.test.ts:165: expect(selves[0]!.closest('li.round-court')).not.toBeNull();
+mockups\style.css:54: .round-courts{margin:12px 0;padding:0;list-style:none}
+mockups\style.css:55: .round-court{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+mockups\style.css:56: .round-court:first-child{border-top:0}
+mockups\viewer-round.html:18: <ul class="round-courts">
+mockups\viewer-round.html:19: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:20: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:21: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:34: <ul class="round-courts">
+mockups\viewer-round.html:35: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:36: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:37: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:49: <ul class="round-courts">
+mockups\viewer-round.html:50: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:51: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:52: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:65: <ul class="round-courts">
+mockups\viewer-round.html:66: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:67: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:68: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+=== round-pairs
+src\presentation\styles\viewer.css:131: .round-pairs {
+src\presentation\styles\viewer.css:136: .round-pairs .pair {
+src\presentation\viewer\render-round.ts:56: return h('li', { class: 'round-court', attrs: { 'data-court': court.letter } }, [badge, h('span', { class: 'round-pairs' }, pairs)]);
+tests\presentation\viewer\render-round.browser.test.ts:82: expect(rows.slice(2).map((row) => must(row, '.round-pairs').textContent)).toEqual(['—', '—', '—', '—']);
+tests\presentation\viewer\render-round.browser.test.ts:93: expect(must(rows[0]!, '.round-pairs').textContent).toBe('—');
+mockups\style.css:57: .round-pairs{min-width:0;flex:1 1 auto}
+mockups\style.css:59: .round-pairs .pair{display:inline-block;max-width:100%;white-space:normal}
+mockups\viewer-round.html:19: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:20: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:21: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:35: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:36: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:37: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:50: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:51: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:52: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:66: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:67: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:68: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+=== vsText
+src\presentation\viewer\render-round.ts:55: : [pairNode(match.pair1, selected), h('span', { class: 'vs', text: M.vsText }), pairNode(match.pair2, selected)];
+src\presentation\viewer\view-text.ts:40: vsText: '対',
+tests\presentation\viewer\view-text.test.ts:69: ['vsText', '対'],
+=== \.pair\b
+src\domain\match-table-import\match-table-import-validator.ts:129: return result.pair;
+src\presentation\styles\admin.css:258: .pair {
+src\presentation\styles\admin.css:285: .pair {
+src\presentation\styles\viewer.css:136: .round-pairs .pair {
+src\presentation\styles\viewer.css:246: .pair {
+tests\presentation\admin\render-progress.browser.test.ts:143: expect(root.querySelector('.pair')?.innerHTML).toContain('&amp;amp;');
+tests\presentation\viewer\render-round.browser.test.ts:51: const pairsOf = (row: HTMLElement): (string | null)[] => [...row.querySelectorAll('.pair')].map((pair) => pair.textContent);
+tests\presentation\viewer\render-round.browser.test.ts:83: expect(rows[0]!.querySelector('.pair')).not.toBeNull();
+tests\presentation\viewer\render-round.browser.test.ts:252: expect(root.querySelectorAll('.pair')).toHaveLength(12);
+mockups\style.css:58: .pair{display:inline-block}
+mockups\style.css:59: .round-pairs .pair{display:inline-block;max-width:100%;white-space:normal}
+=== class="pair
+mockups\admin-progress.html:13: <div class="court"><span class="cb">A</span><div class="pairs"><span>山田 太郎・田中 花子</span><span class="vs">VS</span><span>佐藤 一郎・鈴木 次郎</span></d
+mockups\admin-progress.html:14: <div class="court"><span class="cb">B</span><div class="pairs"><span class="open">OPEN</span><span class="vs">VS</span><span>高橋 三郎・伊藤 四郎</sp
+mockups\viewer-round.html:19: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:20: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:21: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:35: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:36: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:50: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:51: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:66: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+=== court-badge
+src\presentation\admin\render-edit.ts:53: h('h3', {}, [h('span', { class: 'court-badge', text: match.court.letter }), document.createTextNode(` コート${match.court.letter}`)]),
+src\presentation\admin\render-progress.ts:36: h('span', { class: 'court-badge', text: match.court.letter }),
+src\presentation\styles\admin.css:233: .court-badge {
+src\presentation\styles\viewer.css:232: .court-badge {
+src\presentation\viewer\render-home.ts:44: head.append(document.createTextNode(`　${M.court} `), h('span', { class: 'court-badge', text: lines.court }));
+src\presentation\viewer\render-round.ts:48: const badge = h('span', { class: 'court-badge' }, [
+tests\presentation\viewer\render-home.browser.test.ts:75: expect(root.querySelectorAll('.court-badge')).toHaveLength(2);
+tests\presentation\viewer\render-home.browser.test.ts:304: expect(card.querySelector('.court-badge')).toBeNull();
+tests\presentation\viewer\render-home.browser.test.ts:316: expect(card.querySelector('.court-badge')).not.toBeNull();
+tests\presentation\viewer\render-round.browser.test.ts:73: const badge = must(courtRows(root)[0]!, '.court-badge');
+=== \.vs\b
+src\presentation\styles\admin.css:261: .vs {
+src\presentation\styles\admin.css:288: .vs {
+src\presentation\styles\viewer.css:250: .vs {
+tests\presentation\viewer\render-round.browser.test.ts:67: expect(must(rows[0]!, '.vs').textContent).toBe('対');
+mockups\style.css:30: .vs{color:var(--sub);font-size:16px;margin:0 8px}
+=== class="vs
+mockups\admin-edit.html:11: <div class="slots"><button class="chip">山田 太郎</button><button class="chip">田中 花子</button></div><p class="vs" style="margin:2px 0">VS</p>
+mockups\admin-edit.html:14: <div class="slots"><button class="chip open">OPEN ＋割当</button><button class="chip">田中 花子</button></div><p class="vs" style="margin:2px 0">VS
+mockups\admin-progress.html:13: <div class="court"><span class="cb">A</span><div class="pairs"><span>山田 太郎・田中 花子</span><span class="vs">VS</span><span>佐藤 一郎・鈴木 次郎</span></d
+mockups\admin-progress.html:14: <div class="court"><span class="cb">B</span><div class="pairs"><span class="open">OPEN</span><span class="vs">VS</span><span>高橋 三郎・伊藤 四郎</sp
+mockups\viewer-round.html:19: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:20: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:21: <li class="round-court" data-court="C"><span class="cb"><span class="visually-hidden">コート </span>C</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:35: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:36: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:50: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:51: <li class="round-court" data-court="B"><span class="cb"><span class="visually-hidden">コート </span>B</span><span class="round-pairs"><span cla
+mockups\viewer-round.html:66: <li class="round-court" data-court="A"><span class="cb"><span class="visually-hidden">コート </span>A</span><span class="round-pairs"><span cla
+=== round-courts
+src\presentation\styles\viewer.css:113: .round-courts {
+src\presentation\viewer\render-round.ts:107: h('ul', { class: 'round-courts' }, courts),
+mockups\style.css:54: .round-courts{margin:12px 0;padding:0;list-style:none}
+mockups\viewer-round.html:18: <ul class="round-courts">
+mockups\viewer-round.html:34: <ul class="round-courts">
+mockups\viewer-round.html:49: <ul class="round-courts">
+mockups\viewer-round.html:65: <ul class="round-courts">
+=== nameList
+src\presentation\viewer\render-round.ts:26: function nameList(entries: readonly Entry[], separator: string, className: string): HTMLElement {
+src\presentation\viewer\render-round.ts:43: return nameList(entries, NAME_SEPARATOR, 'pair');
+src\presentation\viewer\render-round.ts:68: nameList(entries, REST_SEPARATOR, 'rest-names'),
+=== nameNode
+src\presentation\viewer\render-home.ts:22: function nameNodes(text: string): Node[] {
+src\presentation\viewer\render-home.ts:45: return [head, detailLine(M.partner, nameNodes(lines.partner)), detailLine(M.opponents, nameNodes(lines.opponents))];
+src\presentation\viewer\render-round.ts:18: function nameNode(entry: Entry): HTMLElement {
+src\presentation\viewer\render-round.ts:32: nodes.push(nameNode(entry));
+=== pairNode
+src\presentation\viewer\render-round.ts:37: function pairNode(slots: readonly Slot[], selected: PlayerName | null): HTMLElement {
+src\presentation\viewer\render-round.ts:55: : [pairNode(match.pair1, selected), h('span', { class: 'vs', text: M.vsText }), pairNode(match.pair2, selected)];
+=== courtRow
+src\presentation\viewer\render-round.ts:47: function courtRow(court: CourtId, match: MatchOverview | undefined, selected: PlayerName | null): HTMLElement {
+src\presentation\viewer\render-round.ts:102: courtRow(court, overview.matches.find((match) => match.court.letter === court.letter), selected),
+tests\presentation\admin\handler-forms.browser.test.ts:95: it('analyzeImport_invalidCourtRow_reportsRowNumberedError', async () => {
+tests\presentation\viewer\render-round.browser.test.ts:50: const courtRows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('li.round-court')];
+tests\presentation\viewer\render-round.browser.test.ts:62: it('renderRound_courtRows_showPair1VersusPair2PerCourt', () => {
+tests\presentation\viewer\render-round.browser.test.ts:64: const rows = courtRows(root);
+tests\presentation\viewer\render-round.browser.test.ts:73: const badge = must(courtRows(root)[0]!, '.court-badge');
+tests\presentation\viewer\render-round.browser.test.ts:80: const rows = courtRows(root);
+tests\presentation\viewer\render-round.browser.test.ts:92: const rows = courtRows(root);
+tests\presentation\viewer\render-round.browser.test.ts:102: expect(courtRows(root)[1]!.contains(opens[0]!)).toBe(true);
+tests\presentation\viewer\render-round.browser.test.ts:160: it('renderRound_withSelectedName_marksNameInCourtRows', () => {
+tests\presentation\viewer\render-round.browser.test.ts:231: expect(courtRows(root)).toHaveLength(4);
+tests\presentation\viewer\render-round.browser.test.ts:251: expect(courtRows(root)).toHaveLength(6);
+=== restRow
+src\presentation\viewer\render-round.ts:60: function restRow(players: RoundOverview['restPlayers'], selected: PlayerName | null): HTMLElement {
+src\presentation\viewer\render-round.ts:108: restRow(overview.restPlayers, selected),
+tests\presentation\viewer\render-round.browser.test.ts:168: it('renderRound_withSelectedRestPlayer_marksNameInRestRow', () => {
+=== rest-names
+src\presentation\styles\viewer.css:146: .rest-names > span {
+src\presentation\viewer\render-round.ts:68: nameList(entries, REST_SEPARATOR, 'rest-names'),
+mockups\style.css:61: .rest-names>span{color:var(--info);white-space:nowrap}
+mockups\viewer-round.html:23: <p class="round-rest"><span class="sub">休憩:</span> <span class="rest-names"><span>中村 五郎</span>、<span>小林 六子</span></span></p>
+mockups\viewer-round.html:39: <p class="round-rest"><span class="sub">休憩:</span> <span class="rest-names"><span><span class="me" data-self="true">山田 太郎</span></span>、<spa
+mockups\viewer-round.html:70: <p class="round-rest"><span class="sub">休憩:</span> <span class="rest-names"><span>小林 六子</span></span></p>
+=== M\.vs
+src\presentation\viewer\render-round.ts:55: : [pairNode(match.pair1, selected), h('span', { class: 'vs', text: M.vsText }), pairNode(match.pair2, selected)];
+=== renderRound
+src\presentation\viewer\render-app.ts:10: import { renderRound } from '@/presentation/viewer/render-round';
+src\presentation\viewer\render-app.ts:97: return { info: view, body: renderRound(view, selected) };
+src\presentation\viewer\render-home.ts:3: import { renderRoundNav } from '@/presentation/viewer/render-round-nav';
+src\presentation\viewer\render-home.ts:83: return card(roundCardTitle(roundCard), [...matchBody(lines), renderRoundNav(roundCard.navigation, backLabel)], {
+src\presentation\viewer\render-round-nav.ts:23: export function renderRoundNav(navigation: RoundNavigation, backLabel: string): HTMLElement {
+src\presentation\viewer\render-round.ts:7: import { renderRoundNav } from '@/presentation/viewer/render-round-nav';
+src\presentation\viewer\render-round.ts:92: export function renderRound(view: RoundView, selected: PlayerName | null): HTMLElement {
+src\presentation\viewer\render-round.ts:106: renderRoundNav(navigation, M.backToCurrentRound),
+tests\presentation\viewer\handlers.browser.test.ts:159: /** ラウンド切替ボタンを root に置いてクリックする（renderRoundNav が作るボタンと同じ属性）。 */
+tests\presentation\viewer\render-round-nav.browser.test.ts:3: import { renderRoundNav } from '@/presentation/viewer/render-round-nav';
+tests\presentation\viewer\render-round-nav.browser.test.ts:16: root.append(renderRoundNav(navigation, BACK_LABEL));
+tests\presentation\viewer\render-round-nav.browser.test.ts:23: describe('renderRoundNav: 先頭・途中・最後・ラウンド数1', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:24: it('renderRoundNav_atFirstRound_disablesPreviousOnly', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:30: it('renderRoundNav_atMiddleRound_enablesBothButtons', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:36: it('renderRoundNav_atLastRound_disablesNextOnly', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:42: it('renderRoundNav_withSingleRound_disablesBothButtons', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:49: describe('renderRoundNav: ボタンの属性', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:50: it('renderRoundNav_withEnabledButtons_setsShowRoundActionRoundAndPin', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:60: it('renderRoundNav_whenTargetIsBaseRound_hasEmptyPin', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:70: it('renderRoundNav_withDisabledButton_usesAriaDisabledWithoutActionOrDisabledAttribute', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:80: it('renderRoundNav_buttons_areTypeButtonWithAccessibleNames', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:91: it('renderRoundNav_group_hasRoleGroupAndLabel', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:99: describe('renderRoundNav: 無効のボタンの操作', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:100: it('renderRoundNav_clickingDisabledButton_doesNothingAndKeepsFocus', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:116: it('renderRoundNav_disabledButton_canReceiveFocus', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:123: it('renderRoundNav_enabledButton_clickReachesActionDelegation', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:137: describe('renderRoundNav: 位置の表示', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:138: it('renderRoundNav_position_showsRoundOfCountWithHiddenLabel', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:145: it('renderRoundNav_withPinnedRound_showsDisplayedRoundNotBase', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:151: describe('renderRoundNav: 戻るボタン', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:152: it('renderRoundNav_atBaseRound_hasNoBackButton', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:157: it('renderRoundNav_awayFromBase_hasBackButtonWithGivenNameAndAction', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:167: it('renderRoundNav_backButton_usesGivenLabel', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:169: root.append(renderRoundNav(navigationOf(3, 9, 14), '次の試合に戻る'));
+tests\presentation\viewer\render-round-nav.browser.test.ts:174: describe('renderRoundNav: 大きさ・間隔・レイアウト', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:175: it.each([360, 320])('renderRoundNav_at%spx_buttonsAreAtLeast48pxTall', (width) => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:182: it.each([360, 320])('renderRoundNav_at%spx_hasAtLeast8pxBetweenButtonsAndPosition', (width) => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:191: it.each([360, 320])('renderRoundNav_at%spx_hasNoHorizontalScroll', (width) => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:196: it('renderRoundNav_buttonsAreAtLeast48pxWide', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:203: describe('renderRoundNav: 文言と白テーマ', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:204: it('renderRoundNav_text_neverContainsImaKoko', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:210: it('renderRoundNav_enabledButtons_haveAtLeast4_5ContrastAgainstWhiteBackground', () => {
+tests\presentation\viewer\render-round-nav.browser.test.ts:218: it('renderRoundNav_disabledButton_looksDimmedByOpacity', () => {
+tests\presentation\viewer\render-round.browser.test.ts:9: import { renderRound } from '@/presentation/viewer/render-round';
+tests\presentation\viewer\render-round.browser.test.ts:46: root.append(renderRound(view, selected === null ? null : name(selected)));
+tests\presentation\viewer\render-round.browser.test.ts:53: describe('renderRound: 構造', () => {
+tests\presentation\viewer\render-round.browser.test.ts:54: it('renderRound_withCurrentRound_showsHeadingWithRoundNumberAndStartTime', () => {
+tests\presentation\viewer\render-round.browser.test.ts:62: it('renderRound_courtRows_showPair1VersusPair2PerCourt', () => {
+tests\presentation\viewer\render-round.browser.test.ts:71: it('renderRound_courtBadge_hasCourtLetterWithHiddenCourtWord', () => {
+tests\presentation\viewer\render-round.browser.test.ts:78: it('renderRound_withDefaultCourtCount_showsUnusedCourtsWithDash', () => {
+tests\presentation\viewer\render-round.browser.test.ts:86: it('renderRound_whenFirstCourtIsUnusedInRound_keepsCourtOrderWithDash', () => {
+tests\presentation\viewer\render-round.browser.test.ts:97: it('renderRound_openSlot_showsOpenTextInOpenElement', () => {
+tests\presentation\viewer\render-round.browser.test.ts:106: describe('renderRound: 休憩者', () => {
+tests\presentation\viewer\render-round.browser.test.ts:107: it('renderRound_restPlayers_areListedSeparatedByJapaneseComma', () => {
+tests\presentation\viewer\render-round.browser.test.ts:112: it('renderRound_withoutRestPlayers_showsNoRestText', () => {
+tests\presentation\viewer\render-round.browser.test.ts:118: describe('renderRound: 現在ラウンドの印と未開始', () => {
+tests\presentation\viewer\render-round.browser.test.ts:119: it('renderRound_displayingCurrentRound_marksSectionWithAttributesAndTriangle', () => {
+tests\presentation\viewer\render-round.browser.test.ts:130: it('renderRound_displayingPinnedOtherRound_hasNoCurrentMark', () => {
+tests\presentation\viewer\render-round.browser.test.ts:139: it('renderRound_whenNotStarted_showsRound1WithNotStartedBadgeAndNoCurrentMark', () => {
+tests\presentation\viewer\render-round.browser.test.ts:148: it('renderRound_whenNotStartedAndRound2IsPinned_hasNoNotStartedBadge', () => {
+tests\presentation\viewer\render-round.browser.test.ts:154: it('renderRound_whenStarted_hasNoNotStartedBadge', () => {
+tests\presentation\viewer\render-round.browser.test.ts:159: describe('renderRound: 自分の名前の強調', () => {
+tests\presentation\viewer\render-round.browser.test.ts:160: it('renderRound_withSelectedName_marksNameInCourtRows', () => {
+tests\presentation\viewer\render-round.browser.test.ts:168: it('renderRound_withSelectedRestPlayer_marksNameInRestRow', () => {
+tests\presentation\viewer\render-round.browser.test.ts:173: it('renderRound_selectedName_isBoldUnderlinedAndHighContrast', () => {
+tests\presentation\viewer\render-round.browser.test.ts:182: it('renderRound_withoutSelection_marksNothing', () => {
+tests\presentation\viewer\render-round.browser.test.ts:187: describe('renderRound: 空状態と切替部品', () => {
+tests\presentation\viewer\render-round.browser.test.ts:188: it('renderRound_withoutMatchTable_showsOnlyEmptyMessage', () => {
+tests\presentation\viewer\render-round.browser.test.ts:197: it('renderRound_atBaseRound_hasRoundNavWithoutBackButton', () => {
+tests\presentation\viewer\render-round.browser.test.ts:204: it('renderRound_atOtherRound_hasBackToCurrentRoundButton', () => {
+tests\presentation\viewer\render-round.browser.test.ts:213: it('renderRound_followsNavigationValuesWithoutRecalculating', () => {
+tests\presentation\viewer\render-round.browser.test.ts:221: describe('renderRound: 規模・レイアウト・安全性', () => {
+tests\presentation\viewer\render-round.browser.test.ts:222: it.each([360, 320])('renderRound_at%spx_withLongNames_hasNoHorizontalScroll', (width) => {
+tests\presentation\viewer\render-round.browser.test.ts:235: it.each([360, 320])('renderRound_at%spx_withStandardData_hasNoHorizontalScroll', (width) => {
+tests\presentation\viewer\render-round.browser.test.ts:240: it('renderRound_thirtyRoundsAndSixCourts_rendersDisplayedRoundWithEveryCourt', () => {
+tests\presentation\viewer\render-round.browser.test.ts:257: it('renderRound_withMarkupInNames_rendersAsText', () => {

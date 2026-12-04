@@ -51,12 +51,18 @@ a{color:var(--accent)}
 .round-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0 0 8px;font-size:1.5rem}
 .now-mark{color:var(--accent);font-weight:700}
 .round-heading .round-time{color:var(--sub);font-size:1.125rem;font-weight:400}
-.round-courts{margin:12px 0;padding:0;list-style:none}
-.round-court{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
-.round-court:first-child{border-top:0}
-.round-pairs{min-width:0;flex:1 1 auto}
-.pair{display:inline-block}
-.round-pairs .pair{display:inline-block;max-width:100%;white-space:normal}
+.round-table{width:calc(100% + 12px);margin:12px -6px;table-layout:fixed;border-collapse:collapse;font-size:1rem}
+.round-table col.col-court{width:30px}
+.round-table col.col-vs{width:22px}
+.round-table th,.round-table td{height:48px;padding:4px 0;border:1px solid var(--line);text-align:center;vertical-align:middle;overflow:hidden}
+.round-table thead th{height:0;padding:0;border:0;line-height:0}
+.round-table caption{padding:0;line-height:0}
+.round-table .name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;line-height:1.25}
+.round-table .vs-cell{color:var(--sub)}
+.round-table .unused-cell{text-align:left;padding-left:6px}
+.round-table .court-cell{width:30px;padding:0 1px}
+.round-table .cb{width:28px;height:28px;line-height:28px;font-size:1rem}
+.round-table .open{display:block;padding:0;white-space:nowrap}
 .round-rest{margin:8px 0 0}
 .rest-names>span{color:var(--info);white-space:nowrap}
 /* ラウンド切替部品: ← 位置 →。端のボタンは disabled 属性ではなく aria-disabled で無効を示す。 */

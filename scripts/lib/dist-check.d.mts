@@ -36,3 +36,21 @@ export function checkViewerBundle(
   readChunk: (file: string) => string,
   entryKey?: string,
 ): Finding[];
+
+/** vite.config.ts の base と同じ公開パス。 */
+export const DIST_BASE: string;
+/** アイコン1枚の容量の上限（バイト）。 */
+export const ICON_MAX_BYTES: number;
+/** アイコン全体の容量の上限（バイト）。 */
+export const ICON_TOTAL_MAX_BYTES: number;
+
+export interface IconFileInfo {
+  readonly exists: boolean;
+  readonly bytes: number;
+}
+
+export function checkIconLinks(
+  pages: readonly { path: string; text: string }[],
+  fileInfo: (distPath: string) => IconFileInfo,
+  base?: string,
+): Finding[];

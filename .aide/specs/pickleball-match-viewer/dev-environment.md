@@ -53,6 +53,7 @@
 | TypeScript コンパイラ（tsc） | 型チェック | Viteに同梱の設定を使用 |
 | ESLint（採用確定。設計WFフェーズ10で変更） | 静的解析。層の依存方向（禁止import）の自動検査 | 追加プラグインなしの標準ルール中心（program-structure.md 5.5）。当初は「実装WFで導入判断」としたが、層の依存方向を自動検査する必要があるため採用を確定した（AI判断） |
 | Vitest | テスト実行（単体・実ブラウザ・試験用Supabase） | program-structure.md 6章。実ブラウザ試験の手段は実装WFで確定 |
+| Playwright（`playwright`。既存の devDependency）＋ Google Chrome | 実ブラウザ試験（Vitest の browser プロバイダ）に加え、アプリのアイコン画像（PNG）の作成（`npm run make:icons`。Windows のフォント Yu Gothic UI または Meiryo が要る）。ビルド・CI・公開物には含めない（変更WF 202612041629） | 新しいパッケージは増えない。Chrome が無い PC・Windows 以外の PC ではアイコンを作り直せない（コミット済みの PNG は誰でも使える） |
 | Supabase CLI | 本番DBへのマイグレーション適用（手動。`supabase db push --db-url`）。試験用のローカルSupabaseの起動・初期化（`supabase start`・`supabase db reset`）。pgTAP は `supabase test db` または `npm run test:db`（10章） | 本番DBへの適用は開発者が手動で実行（CIに資格情報を渡さない） |
 | Docker Desktop（または互換ランタイム） | ローカル Supabase（`supabase start`）の実行に必要。試験を実行する PC にのみ入れる | **Docker Desktop は従業員250人以上の企業の業務利用で有料ライセンスが必要。** 利用前に社内のライセンス状況を確認する（互換ランタイムを使う場合はその条件も確認する） |
 | gitleaks または Trivy（secretスキャナ） | CIでの秘密情報スキャン | infra-interface-design.md 2.7 |
@@ -93,7 +94,8 @@ dist/
 | 型チェック | `npm run typecheck`（`npm run build` でも `tsc` が実行される） |
 | 静的解析（import依存方向） | `npm run lint` |
 | 単体テスト | `npm test`（実ブラウザ: `npm run test:browser`、ローカルSupabase: `npm run test:integration`、DB: `npm run test:db`） |
-| 配信物の検査 | `npm run check:dist`（ビルド後） |
+| 配信物の検査 | `npm run check:dist`（ビルド後。禁止パターン・閲覧ページのバンドル分離に加え、`dist/index.html`・`dist/admin/index.html` のアイコンの参照先・実在・容量を検査する） |
+| アプリのアイコン画像の作成 | `npm run make:icons`（Windows のフォントと Google Chrome が必要。`public/icons/` の PNG 6枚を作り直す。作った PNG をコミットする。ビルド・CI では実行しない。`--preview <dir>`・`--out <dir>`・`--dry-run` あり。変更WF 202612041629） |
 | DBの同時実行確認 | `npm run verify:db-concurrency`（ローカルDBのみ。10章） |
 | マイグレーションの適用（ローカルDB） | `supabase db reset`（`supabase/migrations/` を全件適用してDBを作り直す。10章） |
 | プレビュー（ビルド後の確認） | `npm run preview` |

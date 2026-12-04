@@ -8,7 +8,7 @@ import { EventSettings } from '@/domain/schedule/event-settings';
 import { TimeOfDay } from '@/domain/schedule/time-of-day';
 import { renderRound } from '@/presentation/viewer/render-round';
 import { buildEvent, buildMatchTable, buildRoster, buildSnapshot, name, type MatchSpec } from '../../support/domain-builders';
-import { cleanupDom, contrastRatio, hasNoHorizontalOverflow, mountRoot, must } from '../../support/browser-dom';
+import { cleanupDom, contrastRatio, hasNoHorizontalOverflow, heightOf, mountRoot, must } from '../../support/browser-dom';
 
 afterEach(() => {
   cleanupDom();
@@ -47,8 +47,40 @@ function draw(view: RoundView, selected: string | null = null, width = 360): HTM
   return root;
 }
 
-const courtRows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('li.round-court')];
-const pairsOf = (row: HTMLElement): (string | null)[] => [...row.querySelectorAll('.pair')].map((pair) => pair.textContent);
+/** 実際の画面と同じ構造（左右16pxの余白を持つ main.viewer-main の中）に描く。幅に関わる試験で使う。 */
+function drawLikeApp(view: RoundView, selected: string | null, width: number): HTMLElement {
+  const root = mountRoot(width);
+  const main = document.createElement('main');
+  main.className = 'viewer-main';
+  main.append(renderRound(view, selected === null ? null : name(selected)));
+  root.append(main);
+  return root;
+}
+
+const courtRows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('tr.round-court')];
+const cellTexts = (row: HTMLElement): (string | null)[] => [...row.children].map((cell) => cell.textContent);
+const nameCells = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('td.name-cell')];
+const longName = (index: number): string => `${'あ'.repeat(18)}${String(index).padStart(2, '0')}`;
+
+/** 長い名前（20文字）が4人×4コート並ぶ表示データ。 */
+function longNamesView(): RoundView {
+  const specs: readonly MatchSpec[] = [
+    [1, 'A', [longName(1), longName(2)], [longName(3), longName(4)]],
+    [1, 'B', [longName(5), longName(6)], [longName(7), longName(8)]],
+    [1, 'C', [longName(9), longName(10)], [longName(11), longName(12)]],
+    [1, 'D', [longName(13), longName(14)], [longName(15), longName(16)]],
+  ];
+  return viewOf({ courtCount: 4, specs, currentRound: 1, roster: [longName(1)] });
+}
+
+/** 祖先に、横にスクロールできる領域（overflow-x が auto・scroll）が無いこと。 */
+function hasNoScrollableAncestor(element: HTMLElement, stopAt: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node !== null && node !== stopAt.parentElement; node = node.parentElement) {
+    const overflowX = getComputedStyle(node).overflowX;
+    if (overflowX === 'auto' || overflowX === 'scroll') return false;
+  }
+  return true;
+}
 
 describe('renderRound: 構造', () => {
   it('renderRound_withCurrentRound_showsHeadingWithRoundNumberAndStartTime', () => {
@@ -63,14 +95,13 @@ describe('renderRound: 構造', () => {
     const root = draw(viewOf({ currentRound: 1, courtCount: 2 }));
     const rows = courtRows(root);
     expect(rows.map((row) => row.dataset['court'])).toEqual(['A', 'B']);
-    expect(pairsOf(rows[0]!)).toEqual(['山田・佐藤', '鈴木・高橋']);
-    expect(must(rows[0]!, '.vs').textContent).toBe('対');
-    expect(pairsOf(rows[1]!)).toEqual(['田中・伊藤', '渡辺・中村']);
+    expect(cellTexts(rows[0]!)).toEqual(['コート A', '山田', '佐藤', 'vs', '鈴木', '高橋']);
+    expect(cellTexts(rows[1]!)).toEqual(['コート B', '田中', '伊藤', 'vs', '渡辺', '中村']);
   });
 
   it('renderRound_courtBadge_hasCourtLetterWithHiddenCourtWord', () => {
     const root = draw(viewOf({ currentRound: 1, courtCount: 2 }));
-    const badge = must(courtRows(root)[0]!, '.court-badge');
+    const badge = must(courtRows(root)[0]!, 'th .court-badge');
     expect(badge.textContent).toBe('コート A');
     expect(must(badge, '.visually-hidden').textContent).toBe('コート ');
   });
@@ -79,8 +110,9 @@ describe('renderRound: 構造', () => {
     const root = draw(viewOf({ currentRound: 1 }));
     const rows = courtRows(root);
     expect(rows).toHaveLength(6);
-    expect(rows.slice(2).map((row) => must(row, '.round-pairs').textContent)).toEqual(['—', '—', '—', '—']);
-    expect(rows[0]!.querySelector('.pair')).not.toBeNull();
+    expect(rows.slice(2).map((row) => must(row, 'td.unused-cell').textContent)).toEqual(['—', '—', '—', '—']);
+    expect(rows.slice(2).map((row) => must(row, 'td.unused-cell').getAttribute('colspan'))).toEqual(['5', '5', '5', '5']);
+    expect(rows[0]!.querySelector('td.name-cell')).not.toBeNull();
   });
 
   it('renderRound_whenFirstCourtIsUnusedInRound_keepsCourtOrderWithDash', () => {
@@ -90,8 +122,8 @@ describe('renderRound: 構造', () => {
     ];
     const root = draw(viewOf({ courtCount: 2, specs, currentRound: 2 }));
     const rows = courtRows(root);
-    expect(must(rows[0]!, '.round-pairs').textContent).toBe('—');
-    expect(pairsOf(rows[1]!)).toEqual(['山田・鈴木', '田中・渡辺']);
+    expect(must(rows[0]!, 'td.unused-cell').textContent).toBe('—');
+    expect(cellTexts(rows[1]!)).toEqual(['コート B', '山田', '鈴木', 'vs', '田中', '渡辺']);
   });
 
   it('renderRound_openSlot_showsOpenTextInOpenElement', () => {
@@ -99,7 +131,46 @@ describe('renderRound: 構造', () => {
     const opens = root.querySelectorAll('.open');
     expect(opens).toHaveLength(1);
     expect(opens[0]!.textContent).toBe('OPEN');
+    expect(opens[0]!.closest('td')).not.toBeNull();
     expect(courtRows(root)[1]!.contains(opens[0]!)).toBe(true);
+  });
+
+  it('renderRound_courtList_isOneTableWithCaptionAndColumnHeaders', () => {
+    const root = draw(viewOf({ currentRound: 1, courtCount: 2 }));
+    expect(root.querySelectorAll('table')).toHaveLength(1);
+    const table = must(root, 'table.round-table');
+    expect(must(table, 'caption').textContent).toBe('コートごとの組み合わせ');
+    const headings = [...table.querySelectorAll('thead th[scope="col"]')].map((heading) => heading.textContent);
+    expect(headings).toEqual(['コート', 'ペア1の1人目', 'ペア1の2人目', 'vs', 'ペア2の1人目', 'ペア2の2人目']);
+    expect(table.querySelectorAll('tbody th[scope="row"]')).toHaveLength(2);
+  });
+
+  it('renderRound_courtRow_hasSixCellsWithOneNameEach', () => {
+    const root = draw(viewOf({ currentRound: 2, courtCount: 2 }));
+    const rows = courtRows(root);
+    expect(rows.map((row) => row.dataset['court'])).toEqual(['A', 'B']);
+    for (const row of rows) {
+      expect(row.children).toHaveLength(6);
+      expect(row.querySelectorAll('td.name-cell')).toHaveLength(4);
+      for (const cell of row.querySelectorAll('td.name-cell')) {
+        expect(cell.textContent).not.toMatch(/[・、]/);
+      }
+    }
+  });
+
+  it('renderRound_vsCell_isVsAndNeverShowsTai', () => {
+    const root = draw(viewOf({ currentRound: 1, courtCount: 2 }));
+    expect([...root.querySelectorAll('td.vs-cell')].map((cell) => cell.textContent)).toEqual(['vs', 'vs']);
+    expect(root.textContent).not.toContain('対');
+  });
+
+  it.each([360, 320])('renderRound_at%spx_unusedCourtRowHasSameHeightAsMatchRows', (width) => {
+    const root = drawLikeApp(viewOf({ currentRound: 1 }), null, width);
+    const heights = courtRows(root).map(heightOf);
+    expect(heights).toHaveLength(6);
+    for (const height of heights) {
+      expect(Math.abs(height - heights[0]!)).toBeLessThanOrEqual(0.5);
+    }
   });
 });
 
@@ -162,7 +233,8 @@ describe('renderRound: 自分の名前の強調', () => {
     const selves = [...root.querySelectorAll<HTMLElement>('[data-self="true"]')];
     expect(selves.map((element) => element.textContent)).toEqual(['山田']);
     expect(selves[0]!.classList.contains('me')).toBe(true);
-    expect(selves[0]!.closest('li.round-court')).not.toBeNull();
+    expect(selves[0]!.closest('tr.round-court')).not.toBeNull();
+    expect(selves[0]!.closest('td.name-cell')).not.toBeNull();
   });
 
   it('renderRound_withSelectedRestPlayer_marksNameInRestRow', () => {
@@ -219,17 +291,88 @@ describe('renderRound: 空状態と切替部品', () => {
 });
 
 describe('renderRound: 規模・レイアウト・安全性', () => {
-  it.each([360, 320])('renderRound_at%spx_withLongNames_hasNoHorizontalScroll', (width) => {
-    const long = (index: number): string => `${'あ'.repeat(18)}${String(index).padStart(2, '0')}`;
-    const specs: readonly MatchSpec[] = [
-      [1, 'A', [long(1), long(2)], [long(3), long(4)]],
-      [1, 'B', [long(5), long(6)], [long(7), long(8)]],
-      [1, 'C', [long(9), long(10)], [long(11), long(12)]],
-      [1, 'D', [long(13), long(14)], [long(15), long(16)]],
-    ];
-    const root = draw(viewOf({ courtCount: 4, specs, currentRound: 1, roster: [long(1)] }), long(1), width);
+  it.each([360, 320])('renderRound_at%spx_withLongNames_hasNoHorizontalScrollAndNoScrollableTable', (width) => {
+    const root = drawLikeApp(longNamesView(), longName(1), width);
     expect(courtRows(root)).toHaveLength(4);
     expect(hasNoHorizontalOverflow(root)).toBe(true);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    const table = must(root, 'table.round-table');
+    expect(table.scrollWidth).toBeLessThanOrEqual(table.clientWidth);
+    expect(hasNoScrollableAncestor(table, root)).toBe(true);
+  });
+
+  it.each([360, 320])('renderRound_at%spx_openCellKeepsOpenBoxInsideCellOnOneLine', (width) => {
+    const root = drawLikeApp(viewOf({ currentRound: 2, courtCount: 2 }), null, width);
+    const open = must(root, '.open');
+    const cell = must(root, 'td.name-cell:has(.open)');
+    const style = getComputedStyle(open);
+    expect(open.textContent).toBe('OPEN');
+    expect(style.borderTopStyle).toBe('dashed');
+    expect(Number.parseFloat(style.borderTopWidth)).toBeGreaterThanOrEqual(3);
+    expect(style.whiteSpace).toBe('nowrap');
+    expect(open.scrollHeight).toBeLessThanOrEqual(open.clientHeight);
+    const box = open.getBoundingClientRect();
+    const cellBox = cell.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(cellBox.left - 0.5);
+    expect(box.right).toBeLessThanOrEqual(cellBox.right + 0.5);
+    expect(hasNoHorizontalOverflow(root)).toBe(true);
+  });
+
+  it.each([360, 320])('renderRound_at%spx_longNamesKeepColumnWidthsAndRowHeightsAndFullText', (width) => {
+    const root = drawLikeApp(longNamesView(), null, width);
+    const rows = courtRows(root);
+    const heights = rows.map(heightOf);
+    for (const height of heights) {
+      expect(Math.abs(height - heights[0]!)).toBeLessThanOrEqual(0.5);
+    }
+    const columnsOf = (row: HTMLElement): number[][] =>
+      [...row.children].map((cell) => [cell.getBoundingClientRect().left, cell.getBoundingClientRect().right]);
+    const first = columnsOf(rows[0]!);
+    for (const row of rows) {
+      columnsOf(row).forEach(([left, right], index) => {
+        expect(Math.abs(left! - first[index]![0]!)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(right! - first[index]![1]!)).toBeLessThanOrEqual(0.5);
+      });
+    }
+    const texts = nameCells(root).map((cell) => cell.textContent);
+    expect(texts).toEqual(Array.from({ length: 16 }, (_, index) => longName(index + 1)));
+    for (const name of root.querySelectorAll<HTMLElement>('.name')) {
+      const style = getComputedStyle(name);
+      expect(style.getPropertyValue('-webkit-line-clamp')).toBe('2');
+      expect(style.overflow).toBe('hidden');
+      expect(name.getBoundingClientRect().height).toBeLessThanOrEqual(Number.parseFloat(style.lineHeight) * 2 + 1);
+    }
+  });
+
+  it('renderRound_nameCells_haveFullNameAsTitleExceptOpen', () => {
+    const root = draw(viewOf({ currentRound: 2, courtCount: 2 }));
+    const cells = nameCells(root);
+    expect(cells).toHaveLength(8);
+    for (const cell of cells) {
+      if (cell.querySelector('.open') !== null) {
+        expect(cell.hasAttribute('title')).toBe(false);
+      } else {
+        expect(cell.getAttribute('title')).toBe(cell.textContent);
+      }
+    }
+    const long = nameCells(draw(longNamesView()));
+    expect(long.map((cell) => cell.getAttribute('title'))).toEqual(long.map((cell) => cell.textContent));
+  });
+
+  it('renderRound_tableText_isAtLeast16pxAndHighContrast', () => {
+    const root = draw(viewOf({ currentRound: 2, courtCount: 2 }));
+    const targets = [...root.querySelectorAll<HTMLElement>('td.name-cell .name, td.vs-cell, .open')];
+    expect(targets.length).toBeGreaterThan(0);
+    for (const target of targets) {
+      expect(Number.parseFloat(getComputedStyle(target).fontSize)).toBeGreaterThanOrEqual(16);
+    }
+    const surface = getComputedStyle(must(root, 'section.round-view')).backgroundColor;
+    const name = getComputedStyle(must(root, 'td.name-cell .name'));
+    expect(contrastRatio(name.color, surface)).toBeGreaterThanOrEqual(4.5);
+    const vs = getComputedStyle(must(root, 'td.vs-cell'));
+    expect(contrastRatio(vs.color, surface)).toBeGreaterThanOrEqual(4.5);
+    const cell = getComputedStyle(must(root, 'td.name-cell'));
+    expect(contrastRatio(cell.borderTopColor, surface)).toBeGreaterThanOrEqual(3);
   });
 
   it.each([360, 320])('renderRound_at%spx_withStandardData_hasNoHorizontalScroll', (width) => {
@@ -249,7 +392,7 @@ describe('renderRound: 規模・レイアウト・安全性', () => {
     const snapshot = buildSnapshot({ currentRound: 15, specs, roster: buildRoster(['山田']) });
     const root = draw(query.buildRound(snapshot, 30));
     expect(courtRows(root)).toHaveLength(6);
-    expect(root.querySelectorAll('.pair')).toHaveLength(12);
+    expect(nameCells(root)).toHaveLength(24);
     expect(must(root, 'output.round-nav-position').textContent).toBe('ラウンド 30 / 30');
     expect(must(root, 'section.round-view').dataset['round']).toBe('30');
   });
@@ -262,6 +405,6 @@ describe('renderRound: 規模・レイアウト・安全性', () => {
     const root = draw(viewOf({ courtCount: 1, specs, currentRound: 1 }));
     expect(root.querySelector('svg')).toBeNull();
     expect(root.querySelector('img')).toBeNull();
-    expect(root.textContent).toContain(`${svgName}・佐藤`);
+    expect(nameCells(root).map((cell) => cell.textContent)).toEqual([svgName, '佐藤', imgName, '高橋']);
   });
 });

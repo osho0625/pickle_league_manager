@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkIconLinks,
   checkViewerBundle,
   collectStaticClosure,
+  DIST_BASE,
+  ICON_MAX_BYTES,
+  ICON_TOTAL_MAX_BYTES,
   scanForbiddenPatterns,
+  type IconFileInfo,
   type Manifest,
 } from '../../scripts/lib/dist-check.mjs';
 
@@ -119,5 +124,131 @@ describe('checkViewerBundle', () => {
 
   it('運営ページ側のチャンク本文は検査対象外（閲覧の閉包に入らない）', () => {
     expect(bundle(MANIFEST, { 'assets/admin.js': 'admin_verify_pin SheetJS' })).toEqual([]);
+  });
+});
+
+const BASE = '/pickle_league_manager/';
+
+/** 3つの `<link>`（タブ用2・ホーム画面用1）を持つ HTML。 */
+function pageWith(kind: string, base = BASE): string {
+  return [
+    '<html><head>',
+    `<link rel="icon" type="image/png" sizes="32x32" href="${base}icons/${kind}-32.png" />`,
+    `<link rel="icon" type="image/png" sizes="192x192" href="${base}icons/${kind}-192.png" />`,
+    `<link rel="apple-touch-icon" sizes="180x180" href="${base}icons/${kind}-180.png" />`,
+    '</head></html>',
+  ].join('\n');
+}
+
+const GOOD_PAGES = [
+  { path: 'index.html', text: pageWith('viewer') },
+  { path: 'admin/index.html', text: pageWith('admin') },
+];
+
+/** 指定した名前だけが存在し、容量が `bytes` のファイル情報。 */
+function filesOf(existing: readonly string[] | 'all', bytes = 1000): (distPath: string) => IconFileInfo {
+  return (distPath) => (existing === 'all' || existing.includes(distPath) ? { exists: true, bytes } : { exists: false, bytes: 0 });
+}
+
+const icons = (pages: { path: string; text: string }[], info = filesOf('all'), base?: string): string[] =>
+  checkIconLinks(pages, info, base).map((finding) => finding.rule);
+
+describe('checkIconLinks', () => {
+  it('定数（base・容量の上限）が設計どおり', () => {
+    expect(DIST_BASE).toBe('/pickle_league_manager/');
+    expect(ICON_MAX_BYTES).toBe(50 * 1024);
+    expect(ICON_TOTAL_MAX_BYTES).toBe(200 * 1024);
+  });
+
+  it('3つの link・2ページがそろっていれば指摘なし', () => {
+    expect(icons(GOOD_PAGES)).toEqual([]);
+  });
+
+  it('属性の順・引用符（" と \'）・タグの大文字小文字が違っても読める', () => {
+    const text = `<LINK HREF='${BASE}icons/viewer-32.png' REL='icon'><link href="${BASE}icons/viewer-180.png" rel="apple-touch-icon">`;
+    expect(icons([{ path: 'index.html', text }])).toEqual([]);
+  });
+
+  it('rel="shortcut icon" もタブ用として数える', () => {
+    const text = `<link rel="shortcut icon" href="${BASE}icons/viewer-32.png"><link rel="apple-touch-icon" href="${BASE}icons/viewer-180.png">`;
+    expect(icons([{ path: 'index.html', text }])).toEqual([]);
+  });
+
+  it('href の ?v=1 と # は除いてファイルを探す', () => {
+    const text = `<link rel="icon" href="${BASE}icons/viewer-32.png?v=1"><link rel="apple-touch-icon" href="${BASE}icons/viewer-180.png#x">`;
+    const seen: string[] = [];
+    const info = (distPath: string): IconFileInfo => {
+      seen.push(distPath);
+      return { exists: true, bytes: 10 };
+    };
+    expect(icons([{ path: 'index.html', text }], info)).toEqual([]);
+    expect(seen).toEqual(['icons/viewer-32.png', 'icons/viewer-180.png']);
+  });
+
+  it('タブ用・ホーム画面用の link が無ければ指摘する', () => {
+    expect(icons([{ path: 'index.html', text: '<html></html>' }])).toEqual(['icon_link_missing', 'apple_touch_icon_missing']);
+    const onlyTab = `<link rel="icon" href="${BASE}icons/viewer-32.png">`;
+    expect(icons([{ path: 'index.html', text: onlyTab }])).toEqual(['apple_touch_icon_missing']);
+  });
+
+  it('href が無い・空なら icon_href_missing', () => {
+    const text = `<link rel="icon"><link rel="icon" href=""><link rel="apple-touch-icon" href="${BASE}icons/viewer-180.png">`;
+    expect(icons([{ path: 'index.html', text }])).toEqual(['icon_href_missing', 'icon_href_missing']);
+  });
+
+  it('base で始まらない href（base なし・外部 URL）は icon_href_without_base', () => {
+    const text = [
+      '<link rel="icon" href="/icons/viewer-32.png">',
+      '<link rel="icon" href="https://example.test/viewer-192.png">',
+      `<link rel="apple-touch-icon" href="${BASE}icons/viewer-180.png">`,
+    ].join('');
+    expect(icons([{ path: 'index.html', text }])).toEqual(['icon_href_without_base', 'icon_href_without_base']);
+  });
+
+  it('参照先のファイルが無ければ icon_file_missing', () => {
+    expect(icons(GOOD_PAGES, filesOf(['icons/viewer-32.png']))).toEqual(
+      Array.from({ length: 5 }, () => 'icon_file_missing'),
+    );
+  });
+
+  it('.. を含む参照は存在しない扱い', () => {
+    const text = `<link rel="icon" href="${BASE}../secret.png"><link rel="apple-touch-icon" href="${BASE}icons/viewer-180.png">`;
+    expect(icons([{ path: 'index.html', text }])).toEqual(['icon_file_missing']);
+  });
+
+  it('1枚が上限を超えれば icon_too_large、上限ちょうどは指摘なし', () => {
+    expect(icons(GOOD_PAGES, filesOf('all', ICON_MAX_BYTES + 1))).toContain('icon_too_large');
+    expect(icons([GOOD_PAGES[0]!], filesOf('all', ICON_MAX_BYTES))).toEqual([]);
+  });
+
+  it('同じファイルは合計に二重に数えない', () => {
+    const perFile = Math.floor(ICON_TOTAL_MAX_BYTES / 6);
+    expect(icons(GOOD_PAGES, filesOf('all', perFile))).toEqual([]);
+    const twice = [GOOD_PAGES[0]!, GOOD_PAGES[0]!];
+    // 3ファイル×上限ちょうど（153600）は合計上限以内。二重に数えると 307200 で超える。
+    expect(icons(twice, filesOf('all', ICON_MAX_BYTES))).toEqual([]);
+  });
+
+  it('合計が上限を超えれば icons_total_too_large', () => {
+    const findings = checkIconLinks(GOOD_PAGES, filesOf('all', 40 * 1024));
+    expect(findings.map((finding) => finding.rule)).toEqual(['icons_total_too_large']);
+    expect(findings[0]).toMatchObject({ file: '(アイコン全体)', line: 0 });
+  });
+
+  it('指摘に link の行番号を入れ、href の値は結果に含めない', () => {
+    const text = `<html>\n<link rel="icon" href="/secret-path/viewer-32.png">\n<link rel="apple-touch-icon" href="${BASE}icons/viewer-180.png">`;
+    const findings = checkIconLinks([{ path: 'index.html', text }], filesOf('all'));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ file: 'index.html', rule: 'icon_href_without_base', line: 2 });
+    expect(JSON.stringify(findings)).not.toContain('secret-path');
+  });
+
+  it('base を引数で変えられる', () => {
+    expect(icons([{ path: 'index.html', text: pageWith('viewer', '/x/') }], filesOf('all'), '/x/')).toEqual([]);
+  });
+
+  it('pages が空・base が空なら RangeError', () => {
+    expect(() => checkIconLinks([], filesOf('all'))).toThrow(RangeError);
+    expect(() => checkIconLinks(GOOD_PAGES, filesOf('all'), '')).toThrow(RangeError);
   });
 });

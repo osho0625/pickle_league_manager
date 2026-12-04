@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -122,3 +122,22 @@
 - 推奨対応ワークフロー: 変更（次に設計書を触る変更WFの Step12 でまとめて追記する。単独の対応は不要）
 - 対応状況: 未対応
 - 備考: 前の変更WF（202612021415）では同種の履歴注記を追加している（doc-index.md の handover-notes.md の行を参照）。
+
+### PENDING-006: ユーザー実施の動作確認6項目（スマホ実機・マウスでの title の吹き出し・運営PINが必要なもの）を、画面の公開後に実施する
+- 発生日時: 2026-12-04 18:58
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl の Step11。fs-change-phase3-final-check で登録）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612041629-icons-round-table
+- 発見フェーズ: フェーズ2 Step11（動作確認。ユーザー承認はユーザーの委任指示『私の判断で最後まで進めてよい』による。SKILL の完了条件〔ユーザー承認・動作確認が全てOK〕からの逸脱としてフェーズ2レポートに明記済み）
+- 種別: その他（動作確認の実施保留。ユーザー判断）
+- 重要度: 中（公開後すぐに実施する。問題があれば変更WFで対応）
+- 詳細: 実機（iPhone・Android）・パソコンのマウス・運営PINが必要な動作確認6項目は、AI では実施できないため未実施。試験書の確認結果欄は「ユーザー実施待ち（公開後に実施）」。全体38項目のうち AI 実施32項目は実施済み（OK 32・NG 0・実施不可0）。アイコンの見え方はオーケストレータも画像で目視確認済み（運営用＝濃い紺に白い「運」、閲覧用＝青に黄色いピックルボール）。
+  - 試験書（`.aide/specs/pickleball-match-viewer/changes/202612041629-icons-round-table/testing/` 配下）: `test-function-list.md`、`test-現在ラウンドの表-test-plan.md`、`test-省略した名前の全文確認-test-plan.md`、`test-アプリのアイコン-test-plan.md`、`test-配信物の検査とビルド-test-plan.md`、`test-閲覧と運営の既存機能リグレッション-test-plan.md`。エビデンスは `testing/evidence/`（スクリーンショット・ai-results.json・dc-results.json・実行スクリプト ai-run.mjs・dc-run.mjs）。
+  - ユーザー実施の項目ID（6項目）: RT-12（スマホ実機で現在ラウンドの表が読みやすく、横にずれないこと）、NF-04（パソコンのマウスを名前のマスに合わせると全文の吹き出しが出る）、IC-07（iPhone Safari で「ホーム画面に追加」したときに閲覧用アイコンが出る）、IC-08（Android Chrome で同じ確認）、IC-09（スマホで運営ページをホーム画面に追加して「運」のアイコンが出る）、IC-10（運営PINでログインした状態のタブのアイコン）。
+  - 注意点: iOS は apple-touch-icon のキャッシュが強い。表示が古い場合は、ホーム画面のアイコンを削除して追加し直す。title の吹き出し（NF-04）はタッチ・キーボードでは出ない（設計で記録済みの制約。gui-design.md 4.7）。公開後の CI（ubuntu の Chrome）で `npm run test:browser` が通ることもあわせて確認する（delta-design.md 懸念事項 #1）。
+- 再現手順: 該当なし（動作確認の実施）
+- 期待動作: 6項目すべてが試験書の期待結果どおりになる
+- 実際の動作: 未実施
+- 関連ファイル: 上記の試験書、`public/icons/*.png`、`index.html`、`admin/index.html`、`src/presentation/viewer/render-round.ts`、`src/presentation/styles/viewer.css`、`.aide/specs/pickleball-match-viewer/gui-design.md`（4.7・4.10）
+- 推奨対応ワークフロー: 変更（問題が見つかった場合の修正）。実施自体はユーザーが画面の公開後に行う
+- 対応状況: 未対応
+- 備考: PENDING-001（DB試験・統合試験の保留）・PENDING-003・PENDING-004（前の変更WFのユーザー実施項目）とは別の項目。本項目の成功は、それらの解消条件を満たさない。

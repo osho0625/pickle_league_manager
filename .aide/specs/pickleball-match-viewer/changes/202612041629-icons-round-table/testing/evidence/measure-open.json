@@ -1,0 +1,74 @@
+[
+ {
+  "width": 320,
+  "r": {
+   "open": {
+    "w": 53,
+    "h": 30,
+    "scrollW": 47,
+    "cellInner": 53,
+    "cellW": 55
+   },
+   "n1": {
+    "w": 53,
+    "h": 40,
+    "scrollW": 53,
+    "cellInner": 53,
+    "cellW": 55
+   },
+   "n2": {
+    "w": 53,
+    "h": 40,
+    "scrollW": 53,
+    "cellInner": 53,
+    "cellW": 55
+   },
+   "n3": {
+    "w": 53,
+    "h": 40,
+    "scrollW": 53,
+    "cellInner": 53,
+    "cellW": 55
+   },
+   "docScrollW": 320,
+   "docClientW": 320,
+   "font": "system-ui, -apple-system, \"Hiragino Sans\", \"Noto Sans JP\", \"Yu Gothic UI\", Meiryo, sans-serif"
+  }
+ },
+ {
+  "width": 360,
+  "r": {
+   "open": {
+    "w": 63,
+    "h": 30,
+    "scrollW": 57,
+    "cellInner": 63,
+    "cellW": 65
+   },
+   "n1": {
+    "w": 63,
+    "h": 40,
+    "scrollW": 63,
+    "cellInner": 63,
+    "cellW": 65
+   },
+   "n2": {
+    "w": 63,
+    "h": 40,
+    "scrollW": 63,
+    "cellInner": 63,
+    "cellW": 65
+   },
+   "n3": {
+    "w": 63,
+    "h": 40,
+    "scrollW": 63,
+    "cellInner": 63,
+    "cellW": 65
+   },
+   "docScrollW": 360,
+   "docClientW": 360,
+   "font": "system-ui, -apple-system, \"Hiragino Sans\", \"Noto Sans JP\", \"Yu Gothic UI\", Meiryo, sans-serif"
+  }
+ }
+]

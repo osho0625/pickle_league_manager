@@ -7,7 +7,6 @@ import { h } from '@/presentation/viewer/dom';
 import { renderRoundNav } from '@/presentation/viewer/render-round-nav';
 import { slotText, VIEWER_MESSAGES as M } from '@/presentation/viewer/view-text';
 
-const NAME_SEPARATOR = '・';
 const REST_SEPARATOR = '、';
 /** 現在ラウンドの見出しの記号。 */
 const NOW_MARK = '▶';
@@ -34,26 +33,68 @@ function nameList(entries: readonly Entry[], separator: string, className: strin
   return h('span', { class: className }, nodes);
 }
 
-function pairNode(slots: readonly Slot[], selected: PlayerName | null): HTMLElement {
-  const entries = slots.map((slot) => ({
+/** 1枠（名前または OPEN）を表示用の値にする。 */
+function entryOf(slot: Slot, selected: PlayerName | null): Entry {
+  return {
     text: slotText(slot),
     isOpen: slot.isOpen(),
     isSelf: selected !== null && slot.name()?.equals(selected) === true,
-  }));
-  return nameList(entries, NAME_SEPARATOR, 'pair');
+  };
 }
 
-/** 1コート分の行。試合があれば「ペア1 対 ペア2」、無ければ「—」。 */
-function courtRow(court: CourtId, match: MatchOverview | undefined, selected: PlayerName | null): HTMLElement {
+/** 名前のマス。OPEN 以外は、省略された名前の全文を `title` で確認できるようにする（OPEN は省略されない）。 */
+function nameCell(entry: Entry): HTMLElement {
+  if (entry.isOpen) {
+    return h('td', { class: 'name-cell' }, [nameNode(entry)]);
+  }
+  return h('td', { class: 'name-cell', attrs: { title: entry.text } }, [h('span', { class: 'name' }, [nameNode(entry)])]);
+}
+
+/** 「vs」のマス。 */
+function vsCell(): HTMLElement {
+  return h('td', { class: 'vs-cell', text: M.vsText });
+}
+
+/** 行見出し（コート記号のバッジ。視覚的に隠した「コート 」を前置する）。 */
+function courtHead(court: CourtId): HTMLElement {
   const badge = h('span', { class: 'court-badge' }, [
     h('span', { class: 'visually-hidden', text: `${M.court} ` }),
     document.createTextNode(court.letter),
   ]);
-  const pairs =
-    match === undefined
-      ? [h('span', { class: 'sub', text: M.courtUnused })]
-      : [pairNode(match.pair1, selected), h('span', { class: 'vs', text: M.vsText }), pairNode(match.pair2, selected)];
-  return h('li', { class: 'round-court', attrs: { 'data-court': court.letter } }, [badge, h('span', { class: 'round-pairs' }, pairs)]);
+  return h('th', { class: 'court-cell', attrs: { scope: 'row' } }, [badge]);
+}
+
+/** 1コート分の行。試合があれば6マス（コート・名前×2・vs・名前×2）、無ければコートと「—」。 */
+function courtRow(court: CourtId, match: MatchOverview | undefined, selected: PlayerName | null): HTMLElement {
+  const attrs = { 'data-court': court.letter };
+  if (match === undefined) {
+    const unused = h('td', { class: 'unused-cell', attrs: { colspan: '5' } }, [h('span', { class: 'sub', text: M.courtUnused })]);
+    return h('tr', { class: 'round-court', attrs }, [courtHead(court), unused]);
+  }
+  const [first1, second1] = match.pair1.map((slot) => nameCell(entryOf(slot, selected)));
+  const [first2, second2] = match.pair2.map((slot) => nameCell(entryOf(slot, selected)));
+  return h('tr', { class: 'round-court', attrs }, [courtHead(court), first1!, second1!, vsCell(), first2!, second2!]);
+}
+
+/** コートごとの組み合わせの表。題と列見出しは視覚的に隠し、支援技術に表として伝える。 */
+function courtTable(rows: readonly HTMLElement[]): HTMLElement {
+  const hidden = (text: string): HTMLElement => h('span', { class: 'visually-hidden', text });
+  const heading = (text: string): HTMLElement => h('th', { attrs: { scope: 'col' } }, [hidden(text)]);
+  const columns = [
+    h('col', { class: 'col-court' }),
+    h('col'),
+    h('col'),
+    h('col', { class: 'col-vs' }),
+    h('col'),
+    h('col'),
+  ];
+  const headings = [M.colCourt, M.colPair1First, M.colPair1Second, M.vsText, M.colPair2First, M.colPair2Second].map(heading);
+  return h('table', { class: 'round-table' }, [
+    h('caption', {}, [hidden(M.roundTableCaption)]),
+    h('colgroup', {}, columns),
+    h('thead', {}, [h('tr', {}, headings)]),
+    h('tbody', {}, rows),
+  ]);
 }
 
 /** 休憩者の行。休憩者は読点で区切る（試合のペアの「・」と区別する）。いなければ「休憩者なし」。 */
@@ -104,7 +145,7 @@ export function renderRound(view: RoundView, selected: PlayerName | null): HTMLE
   return h('section', { class: 'round-view', attrs }, [
     headingOf(overview, view.isNotStarted && navigation.displayRound === 1),
     renderRoundNav(navigation, M.backToCurrentRound),
-    h('ul', { class: 'round-courts' }, courts),
+    courtTable(courts),
     restRow(overview.restPlayers, selected),
   ]);
 }
