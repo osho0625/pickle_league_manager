@@ -558,3 +558,9 @@
 - 方法: 機械走査（空の catch・any・eslint-disable・TODO/ダミー語・vi.mock/fn/spyOn・skip/only・変更経緯コメント・コメントアウトしたコード・層をまたぐ import・JSDoc 欠落・未参照の export・200行超・試験の無い公開名）と、catch 全箇所の目視。
 - 結果: ERROR 0件。新たな指摘なし（工程行の変更なし）。import 違反0件・モック/skip/only 0件。catch は全て原因を保持して変換（`fromDataAccessError`・`fromDomainError`・`DataAccessError`）またはログして失敗結果に変換しており、握りつぶしは無い。
 - WARNING（既知。設計に分割先が無く、前の Wave の判断を維持）: 200行超 `view-text.ts`（203行。文言定数の列挙）・`snapshot-mapper.ts`（216）・`render-dialog.ts`（216）・`match-table-import-validator.ts`（245）・`supabase-admin-command-gateway.ts`（230）・`base.css`（220）・`admin.css`（528）・SQL 2本（635行・pgTAP 07 は429行。同形の検査の繰り返し）。`match-table-import-service.ts` の `loadPrevious` は、既存の規約（`event-admin-service.ts` も同形）に合わせてログのあとに変換して送出する（中間層の二重計上は WARNING）。
+
+## W1〜W6 再点検の記録（W13 作業時。2026-12-03）
+- 対象: delta-task-list.md の W1〜W6 の36タスクの変更ファイル（src・tests・CSS・SQL の72件）。観点: code-quality-review・test-review・error-handling-review・import-review。
+- 方法: 機械走査（空の catch・any・eslint-disable・TODO/ダミー語・vi.mock/fn/spyOn・skip/only・変更経緯コメント・コメントアウトしたコード・層をまたぐ import・JSDoc 欠落・未参照の export・200行超・試験の無い公開名）と、catch 全箇所の目視。
+- 結果: ERROR 0件。新たな指摘なし（工程行の変更なし）。import 違反0件・モック/skip/only 0件。catch は全て原因を保持して変換（`fromDataAccessError`・`fromDomainError`・`DataAccessError`）またはログして失敗結果に変換しており、握りつぶしは無い。
+- WARNING（既知。設計に分割先が無く、前の Wave の判断を維持）: 200行超 `view-text.ts`（203行。文言定数の列挙）・`snapshot-mapper.ts`（216）・`render-dialog.ts`（216）・`match-table-import-validator.ts`（245）・`supabase-admin-command-gateway.ts`（230）・`base.css`（220）・`admin.css`（528）・SQL 2本（635行・pgTAP 07 は429行。同形の検査の繰り返し）。`match-table-import-service.ts` の `loadPrevious` は、既存の規約（`event-admin-service.ts` も同形）に合わせてログのあとに変換して送出する（中間層の二重計上は WARNING）。

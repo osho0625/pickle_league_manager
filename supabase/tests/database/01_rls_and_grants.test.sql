@@ -8,9 +8,11 @@
 --   (5) 名簿の欠席列（absent_from_round）と新RPC3本の権限（変更WF ui-roster-open-propagation の D-054）。
 --       変更WF 202612042124-rename-member-propagation（D-018）のマイグレーション9: 新RPC2本の権限・PUBLIC 非付与・
 --       private.rewrite_roster の権限と呼び出し拒否を追加（plan 140→150）
+--   (6) 変更WF 202612051511-practice-pairing（D-003）: マイグレーション10の practice_sessions の RLS・権限・関数の実行権限・
+--       private 補助関数3本の拒否を追加（plan 150→195）
 -- テストデータはこのトランザクション内で作り、最後に rollback する。
 begin;
-select plan(150);
+select plan(195);
 
 -- ---------------------------------------------------------------- (1) 構造
 select has_schema('private', 'private スキーマが存在する');
@@ -246,6 +248,90 @@ select throws_ok(v.sql, '42501', null, 'authenticated: 拒否 ' || v.label)
     ('private.match_table_issues', $q$select private.match_table_issues('[]'::jsonb, 3)$q$),
     ('private.roster_names_of_matches', $q$select private.roster_names_of_matches('[]'::jsonb)$q$),
     ('private.rewrite_roster', $q$select private.rewrite_roster('00000000-0000-4000-8000-0000000000e1', '[]'::jsonb)$q$)
+  ) as v(label, sql);
+reset role;
+
+-- ---------------------------------------------------------------- (6) 練習会（マイグレーション10。変更WF 202612051511-practice-pairing の D-003）
+-- 構造: 表・RLS・SELECT のみのポリシー・権限は SELECT のみ。振る舞い: 読めるが書けない。関数: 公開5本は実行でき PUBLIC には付かない、private 3本は実行不可。
+select has_table('public', 'practice_sessions', 'テーブルが存在する: public.practice_sessions');
+select ok((select relrowsecurity from pg_class where oid = 'public.practice_sessions'::regclass), 'RLS有効: public.practice_sessions');
+select policies_are('public', 'practice_sessions', array['practice_sessions_select_all'], 'practice_sessions のポリシーは SELECT 用のみ');
+select policy_cmd_is('public', 'practice_sessions', 'practice_sessions_select_all', 'SELECT', 'practice_sessions ポリシーは SELECT');
+select policy_roles_are('public', 'practice_sessions', 'practice_sessions_select_all', array['anon', 'authenticated'], 'practice_sessions ポリシーの対象ロール');
+select table_privs_are('public', 'practice_sessions', r, array['SELECT'], r || ' の権限は SELECT のみ: public.practice_sessions')
+  from unnest(array['anon', 'authenticated']) as r
+ order by r;
+
+insert into public.practice_sessions (id, name, session_date, payload, member_count, round_count)
+  values ('00000000-0000-4000-8000-0000000000f1', '試験の練習会', '2026-12-05', '{}'::jsonb, 0, 0);
+
+set local role anon;
+select is((select count(*) from public.practice_sessions where id = '00000000-0000-4000-8000-0000000000f1'), 1::bigint, 'anon: practice_sessions を読める');
+select throws_ok(v.sql, '42501', null, 'anon: 拒否 ' || v.label)
+  from (values
+    ('practice_sessions INSERT', $q$insert into public.practice_sessions (id, name, session_date, payload, member_count, round_count) values (gen_random_uuid(), 'x', '2026-12-05', '{}'::jsonb, 0, 0)$q$),
+    ('practice_sessions UPDATE', $q$update public.practice_sessions set name = 'x'$q$),
+    ('practice_sessions DELETE', $q$delete from public.practice_sessions$q$),
+    ('practice_sessions TRUNCATE', $q$truncate public.practice_sessions$q$)
+  ) as v(label, sql);
+reset role;
+set local role authenticated;
+select is((select count(*) from public.practice_sessions where id = '00000000-0000-4000-8000-0000000000f1'), 1::bigint, 'authenticated: practice_sessions を読める');
+select throws_ok(v.sql, '42501', null, 'authenticated: 拒否 ' || v.label)
+  from (values
+    ('practice_sessions INSERT', $q$insert into public.practice_sessions (id, name, session_date, payload, member_count, round_count) values (gen_random_uuid(), 'x', '2026-12-05', '{}'::jsonb, 0, 0)$q$),
+    ('practice_sessions UPDATE', $q$update public.practice_sessions set name = 'x'$q$),
+    ('practice_sessions DELETE', $q$delete from public.practice_sessions$q$),
+    ('practice_sessions TRUNCATE', $q$truncate public.practice_sessions$q$)
+  ) as v(label, sql);
+reset role;
+select is((select name from public.practice_sessions where id = '00000000-0000-4000-8000-0000000000f1'), '試験の練習会', '拒否後も practice_sessions は変わらない');
+
+-- 公開5本: anon・authenticated は実行でき、PUBLIC（全員）には付いていない
+select function_privs_are('public', v.name, v.args, r, array['EXECUTE'], r || ': ' || v.name || ' を実行できる')
+  from (values
+    ('list_practice_sessions', array[]::text[]),
+    ('get_practice_session', array['uuid']),
+    ('get_practice_records', array[]::text[]),
+    ('admin_upload_practice_session', array['text', 'uuid', 'jsonb']),
+    ('admin_delete_practice_session', array['text', 'uuid'])
+  ) as v(name, args),
+  unnest(array['anon', 'authenticated']) as r
+ order by v.name, r;
+select ok((select not exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0)
+             from pg_proc p where p.oid = v.fn::regprocedure),
+          v.fn || ': PUBLIC（全員）への実行権限は付いていない')
+  from (values
+    ('public.list_practice_sessions()'),
+    ('public.get_practice_session(uuid)'),
+    ('public.get_practice_records()'),
+    ('public.admin_upload_practice_session(text, uuid, jsonb)'),
+    ('public.admin_delete_practice_session(text, uuid)')
+  ) as v(fn);
+
+-- private の補助関数3本: anon・authenticated は実行権限を持たず、呼び出しも拒否される
+select function_privs_are('private', v.name, v.args, r, array[]::text[], r || ': private.' || v.name || ' を実行できない')
+  from (values
+    ('practice_payload_issue', array['uuid', 'jsonb']),
+    ('practice_member_name', array['jsonb', 'integer']),
+    ('practice_score_records', array['jsonb'])
+  ) as v(name, args),
+  unnest(array['anon', 'authenticated']) as r
+ order by v.name, r;
+set local role anon;
+select throws_ok(v.sql, '42501', null, 'anon: 拒否 ' || v.label)
+  from (values
+    ('private.practice_payload_issue', $q$select private.practice_payload_issue('00000000-0000-4000-8000-0000000000f1', '{}'::jsonb)$q$),
+    ('private.practice_member_name', $q$select private.practice_member_name('{}'::jsonb, 1)$q$),
+    ('private.practice_score_records', $q$select private.practice_score_records('{}'::jsonb)$q$)
+  ) as v(label, sql);
+reset role;
+set local role authenticated;
+select throws_ok(v.sql, '42501', null, 'authenticated: 拒否 ' || v.label)
+  from (values
+    ('private.practice_payload_issue', $q$select private.practice_payload_issue('00000000-0000-4000-8000-0000000000f1', '{}'::jsonb)$q$),
+    ('private.practice_member_name', $q$select private.practice_member_name('{}'::jsonb, 1)$q$),
+    ('private.practice_score_records', $q$select private.practice_score_records('{}'::jsonb)$q$)
   ) as v(label, sql);
 reset role;
 

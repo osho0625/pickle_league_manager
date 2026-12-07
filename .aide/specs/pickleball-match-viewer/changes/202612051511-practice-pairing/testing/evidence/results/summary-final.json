@@ -1,0 +1,65 @@
+{
+  "summary": [
+    {
+      "plan": "test-アップロードと読み込みと削除-test-plan.md",
+      "OK": 16,
+      "NG": 0,
+      "未実施": 0,
+      "list": ""
+    },
+    {
+      "plan": "test-ペア決めの条件と優先順位-test-plan.md",
+      "OK": 23,
+      "NG": 0,
+      "未実施": 0,
+      "list": ""
+    },
+    {
+      "plan": "test-名簿-test-plan.md",
+      "OK": 13,
+      "NG": 0,
+      "未実施": 0,
+      "list": ""
+    },
+    {
+      "plan": "test-手直しと点数の記録-test-plan.md",
+      "OK": 20,
+      "NG": 0,
+      "未実施": 0,
+      "list": ""
+    },
+    {
+      "plan": "test-既存機能への影響と本番の保護-test-plan.md",
+      "OK": 8,
+      "NG": 0,
+      "未実施": 0,
+      "list": ""
+    },
+    {
+      "plan": "test-練習画面の入口と端末への保存-test-plan.md",
+      "OK": 16,
+      "NG": 0,
+      "未実施": 0,
+      "list": ""
+    },
+    {
+      "plan": "test-試合開始とラウンド進行-test-plan.md",
+      "OK": 12,
+      "NG": 0,
+      "未実施": 0,
+      "list": ""
+    },
+    {
+      "plan": "test-閲覧ページの練習タブと通算成績-test-plan.md",
+      "OK": 16,
+      "NG": 0,
+      "未実施": 0,
+      "list": ""
+    }
+  ],
+  "total": {
+    "OK": 124,
+    "NG": 0,
+    "未実施": 0
+  }
+}

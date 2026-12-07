@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
+import type { PracticeViewerModel } from '@/application/viewer/practice/practice-viewer-model';
 import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import type { FailureReason, SyncModel } from '@/application/viewer/viewer-sync-service';
@@ -42,8 +43,21 @@ function selectionOf(selected: string | null = null): ParticipantSelection {
   return selection;
 }
 
+/** 練習タブの表示データ（読み込み済み・0件）。 */
+const PRACTICE_MODEL: PracticeViewerModel = { status: 'Loaded', sessions: [], standings: [], loadedAt: FETCHED_AT, failure: null, detail: { kind: 'None' } };
 function depsOf(overrides: Partial<RenderDeps> = {}): RenderDeps {
-  return { query, selection: selectionOf(), route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, ...overrides };
+  return {
+    query,
+    selection: selectionOf(),
+    route: 'home',
+    pickerOpen: false,
+    saveFailed: false,
+    loadingSlow: false,
+    pinned: NO_PINNED_ROUNDS,
+    practice: PRACTICE_MODEL,
+    practiceView: 'list',
+    ...overrides,
+  };
 }
 
 function draw(model: SyncModel, deps: RenderDeps = depsOf(), width = 360): HTMLElement {
@@ -194,6 +208,7 @@ describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
     expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('href'), tab.getAttribute('aria-selected')])).toEqual([
       ['自分の試合', '#/', 'true'],
       ['現在ラウンド', '#/round', 'false'],
+      ['練習', '#/practice', 'false'],
     ]);
     cleanupDom();
     const round = draw(modelOf(), depsOf({ route: 'round' }));
@@ -321,5 +336,67 @@ describe('renderConfigError', () => {
     expect(must(root, '[role="alert"] h2').textContent).toBe(message);
     expect(root.querySelector('span')).toBeNull();
     expect(root.textContent).not.toMatch(/https?:|sb_publishable/);
+  });
+});
+
+describe('renderApp: 練習タブ', () => {
+  const failedModel = (): SyncModel => modelOf({ status: 'Failed', snapshot: null, failure: 'FetchFailed' });
+  const loadingModel = (): SyncModel => modelOf({ status: 'Loading', snapshot: null });
+  const practiceOf = (overrides: Partial<PracticeViewerModel> = {}): PracticeViewerModel => ({ ...PRACTICE_MODEL, ...overrides });
+  it('renderApp_anyRoute_showsThreeTabsWithPracticeLast', () => {
+    const root = draw(modelOf(), depsOf({ route: 'home' }));
+    const tabs = [...root.querySelectorAll<HTMLAnchorElement>('nav.tabs a')];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['自分の試合', '現在ラウンド', '練習']);
+    expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual(['#/', '#/round', '#/practice']);
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+  });
+  it('renderApp_practiceRoute_marksPracticeTabSelectedAndShowsPracticeScreen', () => {
+    const root = draw(modelOf(), depsOf({ route: 'practice' }));
+    const tabs = [...root.querySelectorAll<HTMLAnchorElement>('nav.tabs a')];
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'false', 'true']);
+    expect(root.querySelector('.practice-title')?.textContent).toBe('練習');
+    expect(root.querySelector('#practice-refresh')).not.toBeNull();
+    expect(root.querySelector('section.round-view, section.round-card')).toBeNull();
+  });
+  it.each([
+    ['Failed', failedModel],
+    ['Loading', loadingModel],
+    ['snapshot が無い Live', () => modelOf({ snapshot: null })],
+  ])('renderApp_practiceRouteWithSyncState%s_stillRendersPracticeTabs', (_label, makeModel) => {
+    const root = draw(makeModel(), depsOf({ route: 'practice' }));
+    expect(root.querySelector('nav.tabs')).not.toBeNull();
+    expect(root.querySelector('.practice-title')).not.toBeNull();
+    expect(root.querySelector('.state-screen')).toBeNull();
+  });
+  it('renderApp_otherRouteWithFailedSync_stillShowsStateScreenWithoutTabs', () => {
+    const root = draw(failedModel(), depsOf({ route: 'home' }));
+    expect(root.querySelector('.state-screen')).not.toBeNull();
+    expect(root.querySelector('nav.tabs')).toBeNull();
+  });
+  it('renderApp_practiceRoute_passesModelAndViewToPracticeScreen', () => {
+    const loading = draw(modelOf(), depsOf({ route: 'practice', practice: practiceOf({ status: 'Loading' }) }));
+    expect(loading.querySelector('.skeleton')).not.toBeNull();
+    const failed = draw(modelOf(), depsOf({ route: 'practice', practice: practiceOf({ status: 'Failed', failure: 'Communication' }) }));
+    expect(failed.querySelector('[role="alert"]')?.textContent).toBe('読み込めませんでした。通信を確認して、もう一度お試しください');
+    const total = draw(modelOf(), depsOf({ route: 'practice', practiceView: 'total' }));
+    expect(total.querySelector('#practice-show-total')?.getAttribute('aria-pressed')).toBe('true');
+    expect(total.querySelector('#practice-show-list')?.getAttribute('aria-pressed')).toBe('false');
+  });
+  it('renderApp_practiceRouteWithPickerOpen_doesNotOpenNameSheet', () => {
+    const root = draw(modelOf(), depsOf({ route: 'practice', pickerOpen: true }));
+    expect(root.querySelector('dialog')).toBeNull();
+  });
+  it('renderApp_homeRouteWithPickerOpen_stillOpensNameSheet', () => {
+    const root = draw(modelOf(), depsOf({ route: 'home', pickerOpen: true }));
+    expect(root.querySelector('dialog[open]')).not.toBeNull();
+  });
+  it('renderApp_practiceRoute_fitsAt320pxWithoutHorizontalOverflow', () => {
+    expect(hasNoHorizontalOverflow(draw(modelOf(), depsOf({ route: 'practice' }), 320))).toBe(true);
+  });
+  it('renderApp_existingRoutes_areUnchangedByPracticeDeps', () => {
+    const home = draw(modelOf(), depsOf({ route: 'home', selection: selectionOf('中村') }));
+    expect(home.querySelector('section.round-card')).not.toBeNull();
+    const round = draw(modelOf(), depsOf({ route: 'round' }));
+    expect(round.querySelector('section.round-view')).not.toBeNull();
   });
 });

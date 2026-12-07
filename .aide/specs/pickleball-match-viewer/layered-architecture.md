@@ -289,3 +289,41 @@ DDD採用（軽量な戦術パターンのみ。ドメイン層に限定）
 > 変更WF 202612041255（閲覧ページのラウンド切替）: 確定構成の種別（混合構成）・DDD採用判断・ポート・依存ルールは変更しない。viewer-page の関数部分に「アプリケーション層の関数」（`round-navigation.ts`）が加わり、ドメイン層は `NextMatchFinder` に問い合わせ `scheduleOf` を追加した（クラスの追加なし。ドメインサービスの構成は同じ3つ）。`ViewerHomeQuery` の `buildAll` を `buildRound`・`settlePins` に置き換えた。新しい依存は、プレゼンテーション層→アプリケーション層（許可済み）とアプリケーション層→ドメイン層（許可済み）だけ。
 
 > 変更WF 202612021415（名簿の自動作成・OPEN の伝播）: 上記の確定構成・依存ルール・ポートは変更しない。ドメイン層に値オブジェクト `AbsentEntry`・`OpenPropagationPlan`、ドメインサービス `RosterExtractor` を追加し、アプリケーション層（admin）に `RestoreOpenSlotsOperation` を追加した（`RestoreSlotNameOperation` は削除）。DDD採用判断・アーキテクチャパターン・テスト用ダミー方針は変更なし。
+
+---
+
+## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+
+> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-ddd-modeling.md 1・2章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+
+### 1. 影響箇所の特定
+| 観点 | 判定 | 内容 |
+|---|---|---|
+| レイヤー構成 | 変更なし | 既存の4層（domain / application / infrastructure / presentation）と、成果物3つ（shared-logic・viewer-page・admin-page）の構成のまま。新しい成果物は作らない（approach.md 1） |
+| 依存ルール | 変更なし（確認のみ） | 新しいフォルダ（`domain/practice/`・`application/admin/practice/`・`application/viewer/practice/`）はすべて既存の許可リスト（eslint.config.js の `files` パターン）の範囲内。ドメイン層の禁止（`Math.random`・`Date.now`・引数なしの `new Date()`・DOM・通信）は練習のドメインにも効く |
+| ドメインモデル | 追加 | 「練習会」の集約を新設（shared-logic のドメイン層。閲覧・運営の両方が使う） |
+| ポート | 追加 | `domain/ports/practice-session-repository.ts`（読み取り）。運営側の `application/admin/ports/` に保存・アップロード・CSV読み取りの3つ |
+| ユビキタス言語 | 追加 | 下の3章 |
+
+### 2. 差分設計: ドメインモデル（`src/domain/practice/`）
+before: ドメイン層は `event`・`match-table`・`match-table-import`・`names`・`schedule`・`query`・`errors`・`common`・`ports`（交流戦の知識）。
+after: `practice/` を追加する。DDD の採否は既存の判断（shared-logic はDDD採用）に従い、次の分類にする。
+
+| 種別 | 型 | 不変条件・責務 |
+|---|---|---|
+| 集約ルート | `PracticeSession` | 1つの練習会。名簿・参加者・コート数・試合全体の設定・人ごとの設定・ラウンド列を持つ。すべての更新は新しい `PracticeSession` を返す（不変）。ラウンド作成・作り直し・入れ替え・点数の記録で、点数の消去規則（AC-091・AC-092）を持つ。**組み合わせの生成そのものは持たない**（`PairingPlanner` が作った `RoundPlan` を受け取る。閲覧ページのバンドルにペア決めを入れないため） |
+| エンティティ（集約内） | `PracticeMember` | 名簿の1人。練習会の中で一意なメンバーID・名前・性別・名簿に残っているか（削除済みの印）を持つ。ラウンド・設定は名前でなくメンバーIDで参照する（名前を直しても過去のラウンドが壊れない。approach.md 4） |
+| エンティティ（集約内） | `PracticeRound`・`PracticeMatch` | ラウンド（番号・そのラウンド作成時の参加者・試合・休み）と試合（コート番号・ペアA・ペアB・点数） |
+| 値オブジェクト | `PracticeSessionId`・`PracticeSessionName`・`PracticeDate`・`PracticeMemberName`・`MemberId`・`Gender`・`PairKind`・`MatchupKind`・`MatchScore`・`ScoreValue` | 形式・範囲の検証と値による比較。名前は正規化しない（完全一致。AC-063） |
+| 値オブジェクト（集合） | `PracticeRoster`・`MatchupRules`・`MemberSettingsBook` | 名簿（同名・上限100・修正・削除）、6通りの対戦種類のON/OFF、人ごとの設定（相互に効く正規化と矛盾の拒否） |
+| ドメインサービス | `PairingPlanner`（＋`PairingCost`・`PairingContext`） | 乱数（`PairingRandom`）を注入して、条件と履歴から `RoundPlan` を作る。純粋（時刻・乱数・通信を直接読まない） |
+| ドメインサービス | `PracticeStandings` | 点数入りの試合の一覧（名前×4＋点数×2）から、人ごとの成績と並び順を作る。練習会1件にも、複数件の合算（通算）にも使う（規則を1か所に置く。UR-048・UR-051） |
+| ドメインサービス | `RosterCsvParser` | CSV の文字列を、追加できる人・飛ばした行に分ける（純粋） |
+| 変換 | `PracticeSessionJson` | 練習会と JSON の相互変換（`schemaVersion` 付き。ローカル保存・アップロード・DB 読み取りで共有） |
+| ポート | `PracticeSessionRepository`、`PairingRandom` | 読み取りの契約（実装はインフラ層）、乱数の入口（実装は運営のインフラ層。試験では種つきの実クラス） |
+
+- 集約境界: 練習会1件が1つの整合性の単位（保存・アップロード・読み込みの単位と一致）。練習会どうしは参照し合わない（通算は件ごとの結果を `PracticeStandings` で合算するだけ）。
+- 品質チェック: (1) 貧血症の回避 — 点数の消去規則・名簿の規則・設定の相互性を、サービスでなく集約・値オブジェクトの内部に持つ。(2) インフラ浸食なし — JSON 変換は純粋関数で、`localStorage`・通信に触れない。(3) ユビキタス言語の統一 — 下の3章の語を、クラス名・メソッド名・画面の文言で一致させる。(4) 集約の肥大 — 組み合わせの生成・成績の集計は別のドメインサービスに出した。
+- 依存の向き: `PracticeSession` は `PairingPlanner` を import しない。`PairingPlanner`・`PairingContext` が `PracticeSession` を読む（`pairing-context.ts` が `PracticeSession` から生成に必要な値を取り出す）。閲覧ページが import するのは `PracticeSession`・`PracticeSessionJson`・`PracticeStandings` と値オブジェクトだけにする（check:dist の運営コード混入検査と、バンドルの小ささのため）。
+
+

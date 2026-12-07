@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createPracticeUiState } from '@/presentation/admin/practice-ui-state';
 import { createAdminUiState } from '@/presentation/admin/ui-state';
 import { ref } from '../../support/domain-builders';
 
@@ -22,7 +23,28 @@ describe('createAdminUiState', () => {
       dialog: null,
       dialogContext: null,
       returnFocusKey: null,
+      practice: createPracticeUiState(),
     });
+  });
+  it('createAdminUiState_practice_startsOnPlayViewWithNoDialog', () => {
+    const { practice } = createAdminUiState();
+    expect(practice.view).toBe('play');
+    expect(practice.dialog).toBeNull();
+    expect(practice.dialogPin).toBe('');
+  });
+  it('createAdminUiState_calledTwice_hasIndependentPracticeStates', () => {
+    const first = createAdminUiState();
+    first.practice.view = 'roster';
+    first.practice.memberNameInput = '山口';
+    const second = createAdminUiState();
+    expect(second.practice.view).toBe('play');
+    expect(second.practice.memberNameInput).toBe('');
+  });
+  it('createAdminUiState_practiceInput_doesNotTouchExistingFields', () => {
+    const state = createAdminUiState();
+    state.practice.dialogPin = '1234';
+    expect(state.pinInput).toBe('');
+    expect(state.dialog).toBeNull();
   });
 
   it('createAdminUiState_dialogContext_acceptsRenameScopeKindWithoutChangingInitialValue', () => {

@@ -13,6 +13,7 @@ export const VIEWER_MESSAGES = {
   loadingSlow: '通信状況を確認しています',
   tabHome: '自分の試合',
   tabRound: '現在ラウンド',
+  tabPractice: '練習',
   nowLabel: '現在ラウンド',
   /** バナーの先頭に付ける、視覚的に隠した文字（末尾に空白1つ）。 */
   nowBannerLabel: '現在ラウンド ',

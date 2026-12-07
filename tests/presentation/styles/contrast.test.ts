@@ -209,9 +209,11 @@ const ACCENT_PARTS: readonly (readonly [StyleName, string])[] = [
   ['viewer', ".name-button[aria-pressed='true']"],
   ['admin', ".name-button[aria-pressed='true']"],
   ['admin', '.tabbar a.on'],
+  ['admin', ".practice-tabs .chip[aria-selected='true']"],
+  ['viewer', ".practice-toggles .btn.practice-toggle[aria-pressed='true']"],
 ];
 
-describe('主色の面の白文字（6部品＋.btn。CSS の規則から取り出して検査）', () => {
+describe('主色の面の白文字（練習の2部品を含む8部品＋.btn。CSS の規則から取り出して検査）', () => {
   it.each(ACCENT_PARTS)('contrastRatio_%s_%s_usesAccentBackgroundAndWhiteText', (style, selector) => {
     const declarations = declarationsOf(readStyle(style), selector);
     const background = resolve(declarations.get('background'), VARIABLES);

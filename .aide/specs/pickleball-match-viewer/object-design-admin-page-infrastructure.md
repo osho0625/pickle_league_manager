@@ -161,3 +161,57 @@
 ## 実装WFでの設計同期（変更WF 202612042124: 名前の変更の範囲選択と名簿・欠席の伝播）
 
 `SupabaseAdminCommandGateway` に `renameMember`・`restoreRenameMember` を追加した（上の「メソッドとRPCの対応」表。既存10メソッドは残す）。戻りの読み取り（`pickRenameOutcome`・`pickRestoreRenameOutcome`・`pickScope`・`pickBoolean`）はゲートウェイファイル内の非公開関数で、`slots` は既存の `pickSlotRefs`、変更前の欠席は `pickAbsentRound` を再利用する。`AdminRpcResultMapper` は既知コードを13から16種へ、`toFailure` が `name`・`rounds` を読む（`NAME_*` のときだけ）。`AdminRpcPayloadSerializer` は変更しない（引数は数値・文字列・真偽値・枠の配列のみで、枠の整形はゲートウェイ内の `slotRefPayload`）。`SnapshotMapper` ほか読み取り側も変更しない（`get_snapshot` の形が不変）。成功の戻りの形式の読み取りと実DBでの動作は統合試験（保留。PENDING-001）でだけ確かめられる。詳細: changes/202612042124-rename-member-propagation/delta-design-domain-application.md D・delta-infra-interface.md。
+
+---
+
+## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+
+> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-infrastructure.md 3〜5章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+
+### 3. 運営のインフラ（`src/infrastructure/admin/`）
+
+#### `LocalStoragePracticeSessionStore`（`local-storage-practice-session-store.ts`）— `PracticeSessionStore` の localStorage 実装
+- `constructor(storage: Storage | null, logger: Logger)`（取得時に例外が出る環境では呼び出し側が null を渡す。`LocalStorageNameStore` と同じ）。
+- キー（版数つき。既存の `pickle.viewer.*`・`pickle.admin.*` と衝突しない接頭辞。approach.md 5）:
+  - 一覧と最後に開いた練習会: `pickle.practice.index.v1`＝`{ "schemaVersion": 1, "lastOpenedId": "<uuid>"|null, "entries": [{ "id", "name", "date", "memberCount", "roundCount", "scoredMatchCount", "savedAt": "<ISO>"|null }] }`
+  - 練習会の本体: `pickle.practice.session.<練習会ID>.v1`＝`PracticeSessionJson.toText` の文字列（アップロードと同じ形式）
+- `list()`: 一覧を読み、日付の新しい順（同じ日は `savedAt` の新しい順）で返す。一覧が壊れている（JSON として読めない・形が違う）ときは、空の一覧として扱いログに警告を出す（本体は消さない）。保存領域がないときは `UNAVAILABLE`。
+- `load(id)`: 本体を読み `PracticeSessionJson.parseText` で復元。キーがなければ `NOT_FOUND`、読めなければ `CORRUPT`。
+- `save(session, savedAt)`: ①本体を `setItem` ②**保存の時点の一覧を読み直して**、該当項目だけを置き換え（なければ追加）、`lastOpenedId` を更新して `setItem`（読み取りと書き込みの間に他のタブが加えた項目を消さないため。複数タブの同時使用。AC-099）。例外は種別に分類する: `QuotaExceededError`（名前・コード22・1014）は `QUOTA`、保存領域なしは `UNAVAILABLE`、その他は `FAILED`。どれも例外を送出せず値で返す。**毎回、その練習会の本体全体を書く**（最後に保存した内容が残る。AC-099。他タブ・他端末の変更の検知・統合はしない）。
+- `markOpened(id)`・`lastOpenedId()`: 一覧の `lastOpenedId` を更新・読み取り。
+- 容量: 1練習会は数十KB（名簿100名＋ラウンド20程度で約50KB）。複数の練習会を残せる（AC-110）が、超えたときは `QUOTA` を返して画面に知らせる（AC-098）。端末内の練習会を消す専用の操作は設けない（YAGNI。必要ならブラウザのサイトデータの削除で消える）。
+- 試験: 実ブラウザ（実際の `localStorage`・容量超過は `tests/support/storage-quota.ts` の既存の方法）。
+
+#### `SupabasePracticeUploadGateway`（`supabase-practice-upload-gateway.ts`）— `PracticeUploadGateway` の実装
+- `constructor(client: SupabaseClient, mapper: PracticeUploadResultMapper, translator: SupabaseErrorTranslator, logger: Logger, options: { requestTimeoutMs: number })`
+- `upload(pin, session)`: `client.rpc('admin_upload_practice_session', { p_pin: pin, p_session_id: session.id.value, p_payload: PracticeSessionJson.toJson(session) })` を、タイムアウト（15秒。既存の書き込みと同じ）つきで実行。応答は `mapper.toUploadResult(data)`。通信・HTTP の失敗は `translator.translate` の種別から `COMMUNICATION`／`TIMEOUT`／`SERVICE_UNAVAILABLE`／`UNEXPECTED` に変換する（`SupabaseAdminCommandGateway` の `CODE_OF_KIND` と同じ対応）。例外を送出しない。**PIN・本文をログに出さない**。
+- `remove(pin, id)`: `client.rpc('admin_delete_practice_session', { p_pin: pin, p_session_id: id.value })`。同様。
+
+#### `PracticeUploadResultMapper`（`practice-upload-result-mapper.ts`。純粋）
+- `toUploadResult(data: unknown): PracticeUploadResult<{ created: boolean }>`、`toRemoveResult(data: unknown): PracticeUploadResult<{ deleted: boolean }>`。応答の形（`{ ok: true, created: boolean }`・`{ ok: true, deleted: boolean }`・`{ ok: false, code, remaining_attempts?, retry_after_seconds? }`）を読み、既知のコード以外・形の不正は `UNEXPECTED`。既知のコードは `PIN_INVALID`・`LOCKED`・`PIN_NOT_SET`・`VALIDATION`・`LIMIT_EXCEEDED`。
+- 変更理由: `AdminRpcResultMapper` は `GatewayErrorCode` を網羅する `Record` で作られており、新しいコードを足すと既存の型検査・分岐が壊れる。別のマッパーを作り、既存を変更しない。
+
+#### `TextDecoderRosterCsvReader`（`text-decoder-roster-csv-reader.ts`）— `RosterCsvReader` の実装
+- `constructor(decoder: ImportTextDecoder, options: { maxBytes: number })`（`maxBytes` の既定は 1MB＝1,048,576）。
+- `read(bytes)`: `bytes.byteLength` が上限を超えたら `TOO_LARGE`。`decoder.decode(bytes)` が null（UTF-8 でも Shift_JIS でも読めない、または環境が Shift_JIS 非対応）なら `UNREADABLE`。成功なら `{ ok: true, text }`（UTF-8 の BOM は `TextDecoder` が除く）。AC-071（UTF-8 と Shift_JIS で同じ名簿）。
+- 試験: 実ブラウザで、実際のバイト列（UTF-8 と Shift_JIS で保存した同じ内容）を読む（既存の `ImportTextDecoder` の試験と同じ方法）。
+
+#### `MathPairingRandom`（`math-pairing-random.ts`）— `PairingRandom` の実装
+- `nextInt(maxExclusive: number): number`: `Math.floor(Math.random() * maxExclusive)`。`maxExclusive` が1以上の整数でなければ `RangeError`。ドメイン層の外（インフラ）に置く（ESLint のドメインの `Math.random` 禁止）。試験では `tests/support/seeded-pairing-random.ts` の `SeededPairingRandom`（同じ種から同じ列を返す実クラス。線形合同法）を使う。
+
+### 4. テスト用の実クラス（`tests/support/`）
+- `SeededPairingRandom`（種つきの `PairingRandom`）、`InMemoryPracticeSessionStore`（`PracticeSessionStore` の実装。メモリ上の `Map` に保存し、失敗を注入できる `failNext(reason)` を持つ。ダミーでなく実際に保存・復元する）、`RecordingPracticeUploadGateway`（`PracticeUploadGateway` の実装。呼ばれた引数を記録し、固定の応答を返す。ネットワークは使わない）、`InMemoryPracticeSessionRepository`（`PracticeSessionRepository` の実装。メモリ上の練習会と記録を返す）。これらは「接続できない相手」ではなく、振る舞いを持つ実クラスである（layered-architecture.md「テスト用ダミー実装の設計方針」と同じ流儀。実サービスとの確認は統合試験）。
+
+### 5. 実装時の補足（変更WF Step10。design-sync-log.md の DS-7）
+- `InMemoryPracticeSessionStore` は `failNext` の理由に `QUOTA`・`UNAVAILABLE`・`FAILED` を受け、`setUnavailable(boolean)`（保存領域なし）と `corrupt(id)`（保存済みの本体を壊す）を持つ。
+- `InMemoryPracticeSessionRepository` は `put`・`delete`、呼び出し回数 `callCounts`、`failNext(method, error)`、`holdNext(method)`（次の1回の応答を解除関数を呼ぶまで保留。応答の順序を試験で決める）を持つ。通算の元データは練習会の点数入りの試合から作る。
+
+### 実装時の補足（変更WF 202612051511 の design-sync-log.md より。実装の最終形）
+
+> 差分設計の記述と実装の最終形が異なる箇所は、本表の「対応（実装）」が正である。全件は program-design-index.md の「実装時の設計補足一覧」と changes/202612051511-practice-pairing/design-sync-log.md にある。（DS-12 の原本は消失しており、復元版の推定を含む。PENDING-009）
+
+| ID | 日付 | 対象タスク | 種別 | 食い違いの内容 | 対応（実装） | 反映（設計書） |
+|---|---|---|---|---|---|---|
+| DS-7 | 2026-12-05 | D-046・D-051 | 設計の不足（試験用の実クラスの機能） | 設計は `InMemoryPracticeSessionStore` に `failNext`（QUOTA・UNAVAILABLE）を、`InMemoryPracticeSessionRepository` に「呼び出し回数の記録・失敗の注入」を決めているが、後続の試験（D-047 の「壊れていれば restoreIssue」、保存領域なし、D-055 の「古い応答で上書きしない」）に必要な操作が足りない | ストアに `setUnavailable(boolean)`・`corrupt(id)`、`failNext` の理由に `FAILED` を追加。リポジトリに `put`・`delete`・`failNext(method, error)`・`holdNext(method)`（応答を保留して順序を試験で決める）を追加。いずれも `tests/support/` 内の実クラスの機能で、本番コードに影響しない | delta-design-infrastructure.md 4章に追記（未反映の場合は Step12 で反映） |
+| DS-14 | 2026-12-05 | D-058・D-080・D-076 | 設計の不足・ファイル分割 | (a) `local-storage-practice-session-store.ts` が229行になり「1ファイル200行以下」の目安を超えた。(b) 描画（D-070）が出す `practice-member-edit-cancel`（修正の取消）の処理が D-076 の関数一覧にない。(c) `dispatchPracticeAction` の戻り値（未知の `practice-*` を true にするか）、チェック欄・ファイル欄の入力の値の渡し方、名前・日付の入力欄を空にして保存したときの扱いが未定。入力が空文字のままだと「まだ触っていない」と区別できず、「空にして保存」の拒否（AC-108）に届かない | (a) 一覧の保存形式（検査・直列化・要約との変換）を `src/infrastructure/admin/practice-store-index.ts`（新規・約110行・同じフォルダ内の分割で依存方向に影響しない）へ分けた。(b) `handler-practice-roster.ts` に `cancelEditMember(ctx)` を追加（D-076 の補足。試験1件を追加）。(c) `dispatchPracticeAction` は `practice-` で始まる操作を（未知のものも）扱ったとして true を返し、既存の振り分けへ進ませない。`practice-carry-roster` の値は `'true'`／`'false'`（D-086 が `String(checked)` を渡す）、`practice-roster-file`（ファイル欄）は D-086 が `importCsv(ctx, file)` へ渡す。名前・日付の入力欄が空になったときは空白1つを入れて「空にした」ことを表し、確定時に REQUIRED／INVALID_FORMAT で拒否する（空文字は「触っていない」＝今の値のまま）。人の ID の属性は安全な整数だけ受け付ける | delta-design-presentation-admin.md 3章・delta-program-structure.md に追記（Step12 で反映） |
+

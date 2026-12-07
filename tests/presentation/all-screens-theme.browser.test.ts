@@ -11,14 +11,17 @@ import type { ImportPreview } from '@/application/admin/match-table-import-servi
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
 import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
+import type { PracticeViewerModel } from '@/application/viewer/practice/practice-viewer-model';
 import type { FailureReason, SyncModel } from '@/application/viewer/viewer-sync-service';
 import type { EventSummary } from '@/domain/event/event-summary';
 import { MatchTableImportReport } from '@/domain/match-table-import/match-table-import-report';
 import { EventId } from '@/domain/names/event-id';
 import { EventName } from '@/domain/names/event-name';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
+import { PracticeStandings } from '@/domain/practice/practice-standings';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { LocalStorageNameStore } from '@/infrastructure/viewer/local-storage-name-store';
+import type { PracticeDialogProps, PracticeView } from '@/presentation/admin/practice-ui-state';
 import type { DialogProps } from '@/presentation/admin/render-dialog';
 import { renderAdminApp, renderAdminConfigError, type AdminRenderContext } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
@@ -29,6 +32,8 @@ import { renderApp, renderConfigError, type RenderDeps } from '@/presentation/vi
 import { createLogger } from '@/shared/logger';
 import { buildMatchTable, buildRoster, buildSnapshot, EVENT_ID, name, SAMPLE_ROSTER_NAMES } from '../support/domain-builders';
 import { createServiceKit, disposeServiceKits } from '../support/admin-service-kit';
+import { buildSession } from '../support/practice-builders';
+import { createPracticeServicesKit } from '../support/practice-services-kit';
 
 /**
  * 全画面の白テーマと「今ここ」の不在を、実ブラウザで確かめる（D-066。DB 接続なし）。
@@ -142,12 +147,14 @@ function modelOf(overrides: Partial<SyncModel> = {}): SyncModel {
   return { status: 'Live', snapshot: buildSnapshot({ currentRound: 2 }), lastFetchedAt: FETCHED_AT, failure: null, consecutiveFailures: 0, connection: 'Connected', ...overrides };
 }
 
+const IDLE_PRACTICE: PracticeViewerModel = { status: 'Idle', sessions: [], standings: [], loadedAt: null, failure: null, detail: { kind: 'None' } };
+
 function viewerDeps(overrides: Partial<RenderDeps> & { selected?: string | null } = {}): RenderDeps {
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
   if (overrides.selected !== undefined && overrides.selected !== null) {
     selection.select(name(overrides.selected));
   }
-  return { query, selection, route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, ...overrides };
+  return { query, selection, route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, practice: IDLE_PRACTICE, practiceView: 'list', ...overrides };
 }
 
 describe('閲覧ページの全画面', () => {
@@ -296,6 +303,7 @@ function adminContext(overrides: Partial<AdminRenderContext> = {}): AdminRenderC
     now: NOW,
     pending: null,
     ui: createAdminUiState(),
+    practice: createPracticeServicesKit(kit.logger).practice.workspace.model(),
     publicUrl: 'https://example.github.io/pickle_league_manager/',
     previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
     drawQr: renderQrCode,
@@ -309,7 +317,7 @@ function drawAdmin(overrides: Partial<AdminRenderContext> = {}): HTMLElement {
   return root;
 }
 
-const ROUTES: readonly AdminRoute[] = ['progress', 'edit', 'import', 'settings', 'share', 'events'];
+const ROUTES: readonly AdminRoute[] = ['progress', 'edit', 'import', 'settings', 'share', 'events', 'practice'];
 
 describe('運営ページの全画面', () => {
   it('adminLogin_loggedOut_hasNoPhraseAndIsWhite', () => {
@@ -397,5 +405,135 @@ describe('HTML の color-scheme', () => {
   ])('colorSchemeMeta_%s_isLight', (_file, html) => {
     expect(html).toContain('<meta name="color-scheme" content="light" />');
     expect(html).not.toContain('content="dark"');
+  });
+});
+
+// ---------------------------------------------------------------- 練習（閲覧）
+const PRACTICE_ID_2 = '22222222-2222-4222-8222-222222222222';
+
+/** 点数まで入った練習会 2 件（日付違い）と、その通算成績を持つ、読み込み済みの練習タブの状態。 */
+function loadedPractice(overrides: Partial<PracticeViewerModel> = {}): PracticeViewerModel {
+  const first = buildSession({ members: 8, rounds: 2, scored: true, name: '水曜の練習', date: '2026-12-02' });
+  const second = buildSession({ members: 6, rounds: 1, scored: true, id: PRACTICE_ID_2, name: '土曜の練習', date: '2026-12-05' });
+  return {
+    status: 'Loaded',
+    sessions: [second.summarize(new Date(2026, 11, 5, 21, 0)), first.summarize(new Date(2026, 11, 2, 21, 0))],
+    standings: PracticeStandings.of([...first.scoredRecords(), ...second.scoredRecords()]).rows,
+    loadedAt: FETCHED_AT,
+    failure: null,
+    detail: { kind: 'None' },
+    ...overrides,
+  };
+}
+
+describe('練習タブの全画面（閲覧）', () => {
+  it.each<[string, PracticeViewerModel, 'list' | 'total']>([
+    ['初回（未読み込み）', IDLE_PRACTICE, 'list'],
+    ['読み込み中', { ...IDLE_PRACTICE, status: 'Loading' }, 'list'],
+    ['0件', { ...loadedPractice(), sessions: [], standings: [] }, 'list'],
+    ['0件の通算', { ...loadedPractice(), sessions: [], standings: [] }, 'total'],
+    ['一覧', loadedPractice(), 'list'],
+    ['通算成績', loadedPractice(), 'total'],
+    ['読み込み失敗（通信）', { ...IDLE_PRACTICE, status: 'Failed', failure: 'Communication' }, 'list'],
+    ['読み込み失敗（想定外）', { ...IDLE_PRACTICE, status: 'Failed', failure: 'Unexpected' }, 'list'],
+    ['日別（読み込み中）', loadedPractice({ detail: { kind: 'Loading', id: PRACTICE_ID_2 } }), 'list'],
+    ['日別（見つからない）', loadedPractice({ detail: { kind: 'Failed', id: PRACTICE_ID_2, reason: 'NotFound' } }), 'list'],
+    ['日別（通信失敗）', loadedPractice({ detail: { kind: 'Failed', id: PRACTICE_ID_2, reason: 'Communication' } }), 'list'],
+  ])('viewerPractice_%s_hasNoPhraseAndIsWhite', (_label, practice, practiceView) => {
+    const root = mount();
+    renderApp(root, modelOf(), viewerDeps({ route: 'practice', practice, practiceView }));
+    expect(root.querySelector('a[href="#/practice"]')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('viewerPractice_dayDetailWithResults_showsTheDayAndHasNoPhraseAndIsWhite', () => {
+    const session = buildSession({ members: 8, rounds: 2, scored: true, name: '水曜の練習', date: '2026-12-02' });
+    const detail = { kind: 'Loaded', session, standings: PracticeStandings.of(session.scoredRecords()).rows } as const;
+    const root = mount();
+    renderApp(root, modelOf(), viewerDeps({ route: 'practice', practice: loadedPractice({ detail }) }));
+    expect(root.textContent).toContain('水曜の練習');
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it.each<FailureReason>(['NoCurrentEvent', 'FetchFailed', 'ServiceSuspected'])('viewerPractice_whenEventSyncFailed_%s_stillOpensAndHasNoPhraseAndIsWhite', (failure) => {
+    const root = mount();
+    renderApp(root, modelOf({ status: 'Failed', snapshot: null, failure }), viewerDeps({ route: 'practice', practice: loadedPractice() }));
+    expect(root.textContent).toContain('土曜の練習');
+    expectWhiteThemeWithoutPhrase();
+  });
+});
+
+// ---------------------------------------------------------------- 練習（運営）
+const PRACTICE_VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings', 'standings', 'sessions'];
+
+/** 練習の作業場（端末の保存先は実クラスの試験用）。結果ありのときは、点数まで入った練習会を開いておく。 */
+function practiceModel(withResults: boolean): AdminRenderContext['practice'] {
+  const kit = createPracticeServicesKit(createLogger('test/all-screens-theme-practice', { level: 'ERROR' }));
+  if (withResults) {
+    kit.practice.workspace.importRemote(buildSession({ members: 8, rounds: 2, scored: true, id: PRACTICE_ID_2, name: '土曜の練習', date: '2026-12-05' }));
+  }
+  return kit.practice.workspace.model();
+}
+
+describe('練習の画面の全画面（運営）', () => {
+  it.each(PRACTICE_VIEWS.flatMap((view) => [true, false].map((loggedIn) => [view, loggedIn] as const)))(
+    'adminPractice_%s_loggedIn_%s_withResults_hasNoPhraseAndIsWhite',
+    (view, loggedIn) => {
+      const ui = createAdminUiState();
+      ui.practice.view = view;
+      const root = drawAdmin({ route: 'practice', session: loggedIn ? LOGGED_IN : LOGGED_OUT, practice: practiceModel(true), ui });
+      expect(root.querySelector('#practice-panel')).not.toBeNull();
+      expect(root.querySelector('nav.tabbar') !== null).toBe(loggedIn);
+      expectWhiteThemeWithoutPhrase();
+    },
+  );
+
+  it.each(PRACTICE_VIEWS)('adminPractice_%s_noMatchesYet_hasNoPhraseAndIsWhite', (view) => {
+    const ui = createAdminUiState();
+    ui.practice.view = view;
+    drawAdmin({ route: 'practice', session: LOGGED_OUT, practice: practiceModel(false), ui });
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it.each<[string, PracticeDialogProps]>([
+    ['PRACTICE-PIN-UPLOAD', { kind: 'PRACTICE-PIN-UPLOAD' }],
+    ['PRACTICE-PIN-DELETE', { kind: 'PRACTICE-PIN-DELETE', sessionName: '水曜の練習', sessionDate: '2026-12-02' }],
+    ['PRACTICE-OVERWRITE', { kind: 'PRACTICE-OVERWRITE', sessionName: '水曜の練習' }],
+  ])('adminPracticeDialog_%s_beforeLoginAndAfterLogin_hasNoPhraseAndIsWhite', (_label, dialog) => {
+    for (const session of [LOGGED_OUT, LOGGED_IN]) {
+      const ui = createAdminUiState();
+      ui.practice.view = 'sessions';
+      ui.practice.dialog = dialog;
+      ui.practice.dialogError = '運営PINを入力してください';
+      const root = drawAdmin({ route: 'practice', session, practice: practiceModel(true), ui });
+      expect(root.querySelector('dialog[open]')).not.toBeNull();
+      expectWhiteThemeWithoutPhrase();
+      document.body.replaceChildren();
+    }
+  });
+
+  it('adminPracticeSessions_remoteListLoadedAndFailed_hasNoPhraseAndIsWhite', () => {
+    const summaries = [buildSession({ members: 8, rounds: 2, scored: true, name: '水曜の練習', date: '2026-12-02' }).summarize(new Date(2026, 11, 2, 21, 0))];
+    const states = [
+      { status: 'Loaded', sessions: summaries, failure: null },
+      { status: 'Loaded', sessions: [], failure: null },
+      { status: 'Loading', sessions: [], failure: null },
+      { status: 'Failed', sessions: [], failure: { kind: 'Communication' } },
+    ] as const;
+    for (const remote of states) {
+      const ui = createAdminUiState();
+      ui.practice.view = 'sessions';
+      ui.practice.remote = { ...remote, sessions: [...remote.sessions] };
+      drawAdmin({ route: 'practice', session: LOGGED_OUT, practice: practiceModel(true), ui });
+      expectWhiteThemeWithoutPhrase();
+      document.body.replaceChildren();
+    }
+  });
+
+  it('adminPractice_saveFailed_showsAlertAndHasNoPhraseAndIsWhite', () => {
+    const base = practiceModel(true);
+    const root = drawAdmin({ route: 'practice', session: LOGGED_OUT, practice: { ...base, saveStatus: 'Failed', saveFailure: 'QUOTA' } });
+    expect(root.querySelector('#practice-save-status[role="alert"]')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
   });
 });

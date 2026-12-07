@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
 import type { WorkspaceModel } from '@/application/admin/admin-workspace-model';
 import { EventAdminService } from '@/application/admin/event-admin-service';
+import type { PracticeWorkspaceModel } from '@/application/admin/practice/practice-workspace-model';
 import { findByFocusKey, focusKeyOf } from '@/presentation/admin/focus-memory';
 import { renderAdminApp, renderAdminConfigError, renderUndoToast, type AdminRenderContext } from '@/presentation/admin/render-admin-app';
 import { createAdminUiState } from '@/presentation/admin/ui-state';
@@ -9,6 +10,7 @@ import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { settingsValuesOf } from '@/presentation/admin/settings-form';
 import type { AdminRoute } from '@/presentation/admin/routing';
 import { buildSnapshot, EVENT_ID } from '../../support/domain-builders';
+import { buildSession } from '../../support/practice-builders';
 import { createServiceKit, disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot, noHorizontalOverflow, pick, sizeOf } from '../../support/admin-browser-dom';
 
@@ -35,6 +37,11 @@ function workspaceOf(overrides: Partial<WorkspaceModel> = {}): WorkspaceModel {
   };
 }
 
+/** 練習会が開かれている作業場の状態。 */
+function practiceModelOf(overrides: Partial<PracticeWorkspaceModel> = {}): PracticeWorkspaceModel {
+  const session = buildSession({ members: 8, rounds: 1, name: '土曜練習', date: '2026-12-05' });
+  return { session, localSessions: [session.summarize(null)], saveStatus: 'Saved', saveFailure: null, storageAvailable: true, restoreIssue: null, ...overrides };
+}
 function contextOf(overrides: Partial<AdminRenderContext> = {}): AdminRenderContext {
   const kit = createServiceKit('test/render-admin-app', true);
   const eventAdmin = new EventAdminService(kit.repository, kit.gateway, kit.executor, kit.logger);
@@ -45,6 +52,7 @@ function contextOf(overrides: Partial<AdminRenderContext> = {}): AdminRenderCont
     now: NOW,
     pending: null,
     ui: createAdminUiState(),
+    practice: practiceModelOf(),
     publicUrl: 'https://example.github.io/pickle_league_manager/',
     previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
     drawQr: renderQrCode,
@@ -126,10 +134,10 @@ describe('renderAdminApp: ヘッダー・ステータス行・タブバー', () 
   ] as const)('renderAdminApp_route_%s_marksTabIndex_%i_selected', (route, index) => {
     const root = draw({ route, ui: route === 'settings' ? settingsUi() : createAdminUiState() });
     const tabs = [...root.querySelectorAll<HTMLAnchorElement>('nav.tabbar a')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶進行', '✎編集', '⇪取込', '⚙設定', '▣共有']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶進行', '✎編集', '⇪取込', '⚙設定', '▣共有', '◎練習']);
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs.map((_, tabIndex) => String(tabIndex === index)));
     expect(tabs[index]?.classList.contains('on')).toBe(true);
-    expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual(['#/progress', '#/edit', '#/import', '#/settings', '#/share']);
+    expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual(['#/progress', '#/edit', '#/import', '#/settings', '#/share', '#/practice']);
   });
 
   it('renderAdminApp_eventsRoute_selectsNoTab', () => {
@@ -521,5 +529,95 @@ describe('renderAdminApp: レイアウト', () => {
 
   it('renderAdminApp_settingsRoute_at320px_hasNoHorizontalOverflow', () => {
     expect(noHorizontalOverflow(draw({ route: 'settings', ui: settingsUi() }, 320))).toBe(true);
+  });
+});
+
+describe('renderAdminApp: 練習', () => {
+  it('renderAdminApp_practiceRouteLoggedOut_showsPracticeWithGuestHeaderAndLoginLink_AC001', () => {
+    const root = draw({ session: LOGGED_OUT, route: 'practice' });
+    expect(root.querySelector('form[data-form="login"]')).toBeNull();
+    expect(root.querySelector('.practice')).not.toBeNull();
+    const link = root.querySelector<HTMLAnchorElement>('header a');
+    expect(link?.textContent).toBe('← ログイン画面へ');
+    expect(link?.getAttribute('href')).toBe('#/login');
+    expect(root.querySelector('header .status-row')?.textContent).toBe('練習（運営PINなしで使えます）');
+  });
+  it('renderAdminApp_practiceRouteLoggedOut_hasNoTabbarLogoutOrToast', () => {
+    const root = draw({ session: LOGGED_OUT, route: 'practice' });
+    expect(root.querySelector('nav.tabbar')).toBeNull();
+    expect(root.querySelector('[data-action="logout"]')).toBeNull();
+    expect(root.querySelector('.toast')).toBeNull();
+  });
+  it('renderAdminApp_practiceRouteLoggedIn_showsEventHeaderAndSixTabsWithPracticeSelected', () => {
+    const root = draw({ route: 'practice' });
+    expect(root.querySelector('header [data-action="logout"]')).not.toBeNull();
+    const tabs = [...root.querySelectorAll<HTMLAnchorElement>('nav.tabbar a')];
+    expect(tabs.length).toBe(6);
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'false', 'false', 'false', 'false', 'true']);
+    expect(root.querySelector('.practice')).not.toBeNull();
+  });
+  it('renderAdminApp_practiceRouteLoggedIn_showsUndoToastWhenPending', () => {
+    const pending = { label: '名前の変更', remainingMs: 4000 } as unknown as AdminRenderContext['pending'];
+    expect(draw({ route: 'practice', pending }).querySelector('.toast')).not.toBeNull();
+  });
+  it.each(['LoggedOut', 'Verifying', 'Locked'] as const)('renderAdminApp_practiceRouteWithSessionState_%s_isGuestView', (state) => {
+    const root = draw({ session: { ...LOGGED_OUT, state }, route: 'practice' });
+    expect(root.querySelector('nav.tabbar')).toBeNull();
+    expect(root.querySelector('.practice')).not.toBeNull();
+  });
+  it('renderAdminApp_practiceRoute_rendersSelectedViewFromUiState', () => {
+    const ui = createAdminUiState();
+    ui.practice.view = 'roster';
+    expect(draw({ session: LOGGED_OUT, route: 'practice', ui }).querySelector('.practice-roster')).not.toBeNull();
+  });
+  it('renderAdminApp_practiceRouteWithoutSession_showsSkeleton', () => {
+    const root = draw({ session: LOGGED_OUT, route: 'practice', practice: practiceModelOf({ session: null, localSessions: [] }) });
+    expect(root.querySelector('.practice-skeleton')).not.toBeNull();
+  });
+  it('renderAdminApp_practiceRouteLoggedIn_doesNotDrawQrCanvas', () => {
+    expect(draw({ route: 'practice' }).querySelector('canvas')).toBeNull();
+  });
+  it('renderAdminApp_practiceDialogOpen_isShownModalWithPinFieldFocused', () => {
+    const ui = createAdminUiState();
+    ui.practice.dialog = { kind: 'PRACTICE-PIN-UPLOAD' };
+    const root = draw({ session: LOGGED_OUT, route: 'practice', ui });
+    const dialog = root.querySelector<HTMLDialogElement>('dialog#practice-dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(document.activeElement?.id).toBe('practice-dialog-pin');
+  });
+  it('renderAdminApp_practiceDialogOpen_showsErrorAsAlertAndKeepsOneOpenDialogAcrossRedraw', () => {
+    const ui = createAdminUiState();
+    ui.practice.dialog = { kind: 'PRACTICE-PIN-UPLOAD' };
+    ui.practice.dialogError = 'PINが正しくありません（あと2回で60秒間ロックされます）';
+    const root = mountAdminRoot();
+    renderAdminApp(root, contextOf({ session: LOGGED_OUT, route: 'practice', ui }));
+    renderAdminApp(root, contextOf({ session: LOGGED_OUT, route: 'practice', ui }));
+    expect(root.querySelectorAll('dialog').length).toBe(1);
+    expect(root.querySelector('dialog [role="alert"]')?.textContent).toBe('PINが正しくありません（あと2回で60秒間ロックされます）');
+    expect(root.querySelector<HTMLDialogElement>('dialog')!.open).toBe(true);
+  });
+  it('renderAdminApp_practiceOverwriteDialogOpen_keepsFocusInsideDialog_AC102', () => {
+    const ui = createAdminUiState();
+    ui.returnFocusKey = 'practice-upload-ask';
+    ui.practice.dialog = { kind: 'PRACTICE-OVERWRITE', sessionName: '前回' };
+    const root = draw({ route: 'practice', ui });
+    expect(root.querySelector<HTMLDialogElement>('dialog')!.open).toBe(true);
+    expect(root.querySelector('dialog')!.contains(document.activeElement)).toBe(true);
+  });
+  it('renderAdminApp_practiceDialogOnOtherRoute_isNotDrawn', () => {
+    const ui = createAdminUiState();
+    ui.practice.dialog = { kind: 'PRACTICE-PIN-UPLOAD' };
+    expect(draw({ route: 'progress', ui }).querySelector('dialog')).toBeNull();
+  });
+  it.each(['LoggedOut', 'LoggedIn'] as const)('renderAdminApp_practiceRoute_at320pxWithSession_%s_hasNoHorizontalOverflow', (state) => {
+    const session = state === 'LoggedIn' ? LOGGED_IN : LOGGED_OUT;
+    expect(noHorizontalOverflow(draw({ session, route: 'practice' }, 320))).toBe(true);
+  });
+  it('renderAdminApp_nonPracticeRoutes_areUnchangedWhenPracticeStateExists', () => {
+    const ui = createAdminUiState();
+    ui.practice.view = 'sessions';
+    const root = draw({ route: 'progress', ui });
+    expect(root.querySelector('.practice')).toBeNull();
+    expect(root.querySelectorAll('nav.tabbar a').length).toBe(6);
   });
 });

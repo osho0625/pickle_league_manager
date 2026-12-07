@@ -144,3 +144,38 @@
 | D | すべての外部アクセスをポート化し、コンストラクタで注入。`main` が具象を組み立てる |
 | テスタビリティ | `ViewerHomeQuery` は純粋。`ViewerSyncService` は実サービス・実タイマーで試験（短い間隔を設定値で指定）。スタブ・ダミー不使用 |
 | ユビキタス言語 | ubiquitous-language.md の `ViewerSyncService.refresh`・`ParticipantNameStore.save` と一致 |
+
+---
+
+## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+
+> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-application.md 3章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+
+### 3. 閲覧: `application/viewer/practice/`
+
+#### `PracticeViewerService`（`practice-viewer-service.ts`。「練習」タブの表示データの取得と保持）
+- 型（`practice-viewer-model.ts`）:
+  ```
+  type PracticeViewerStatus = 'Idle' | 'Loading' | 'Loaded' | 'Failed';
+  type PracticeDetailModel =
+    | { readonly kind: 'None' }
+    | { readonly kind: 'Loading'; readonly id: string }
+    | { readonly kind: 'Loaded'; readonly session: PracticeSession; readonly standings: readonly PlayerStanding[] }
+    | { readonly kind: 'Failed'; readonly id: string; readonly reason: 'NotFound' | 'Communication' | 'Unexpected' };
+  interface PracticeViewerModel {
+    readonly status: PracticeViewerStatus;
+    readonly sessions: readonly PracticeSessionSummary[];      // 練習日の一覧（日付の新しい順。同じ日は更新の新しい順）
+    readonly standings: readonly PlayerStanding[];             // 通算成績（全練習会を合算）
+    readonly loadedAt: Date | null;                            // 最後に読み込めた時刻
+    readonly failure: 'Communication' | 'Unexpected' | null;
+    readonly detail: PracticeDetailModel;
+  }
+  ```
+- `constructor(repository: PracticeSessionRepository, logger: Logger, now: () => Date)`
+- `model(): PracticeViewerModel`、`subscribe(listener): () => void`。
+- `load(): Promise<void>`: 練習日の一覧と通算の元データを並行して取得し（`repository.listSessions()`・`loadScoredRecords()`）、`PracticeStandings.of(records).rows` を通算成績にする（AC-062〜067・104）。読み込み中は `Loading`、成功は `Loaded`（0件でも `Loaded`。AC-061）、失敗は `Failed`（取得済みの一覧は残さず、再度の `load` で回復）。**呼ばれるのは、練習タブを開いたときと手動の更新のときだけ**（定期更新・Realtime・画面復帰の再取得の対象にしない。AC-103）。連続して呼ばれたときは、後の呼び出しの結果だけを採用する（世代番号。古い応答で上書きしない）。
+- `openSession(id: string): Promise<void>`: 練習日を選んだとき、`repository.loadSession(PracticeSessionId.of(id))` で本体を読み、`detail` を `Loaded`（その練習会の `PracticeStandings` つき）にする（AC-059）。無ければ `NotFound`、失敗は `Communication`／`Unexpected`。ID の形式が不正なら `Unexpected`（画面の属性が書き換えられても状態を壊さない）。
+- `closeSession(): void`: `detail` を `None` にする（一覧へ戻る）。
+- 変更理由: 交流戦の同期（`ViewerSyncService`）と独立した状態にして、イベント未選択・取得失敗でも練習タブを開けるようにする（approach.md 9）。
+
+

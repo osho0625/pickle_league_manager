@@ -346,3 +346,260 @@ ubiquitous-language.md の用語・型名を本書のクラス名・メソッド
 | 16 | `Roster`・`AbsentEntry`・`RosterExtractor`・`OpenPropagationPlan` ほか（変更WF 202612021415 の設計同期） | 名簿をチーム別から1つの一覧＋欠席者へ。`Roster.parse`・`teamOf`・`team1`・`team2`・`MatchTable.namesNotIn` を削除。`ParticipantRound` に `Absent` を追加（D-080）。`MatchTableImportValidator.validate` から名簿の引数を削除し、`ROSTER_TOO_LARGE` を追加。詳細・before/after は changes/202612021415-ui-roster-open-propagation/delta-object-design.md・delta-design-roster-domain.md | 名簿の自動作成（REQ-C-004）・OPEN の伝播（REQ-C-005）・欠席者の表示（D-080） |
 | 17 | `NextMatchFinder.scheduleOf`（変更WF 202612041255 の設計同期） | `scheduleOf(snapshot, name): ParticipantRound[]` を追加（追加のみ。`find`・`NextMatchResult`・`ParticipantRound` は不変）。詳細・before/after は changes/202612041255-viewer-round-navigation/delta-design-navigation-logic.md・delta-object-design.md | 閲覧ページの自分の試合で、現在より前のラウンドへも移れるようにするため（`find` の `upcoming` は現在ラウンド以降だけ） |
 | 18 | `RenamePlan`・`RenameScope`・`RenameRejection`・`RenameScopeCounts`・`MatchTable.slotRefsOf`（変更WF 202612042124 の設計同期） | `RenamePlan` を追加（純粋な値オブジェクト。`countsOf`・`of`・`isNoChange`・`originalName`・`scope`・`slots`・`rosterAdds`・`rosterRemovesOriginal`・`recordsAbsence`・`absentFromRound`・`rejection`）。`MatchTable.slotRefsOf(name)` を追加（追加のみ。既存メソッドは不変）。実装で確定した補足: 変更なしの計画の `scope` は渡された範囲を持つ・拒否のときの名簿・欠席の項目は参考値・`isNoChange()` は `slots` が空で判定する（design-sync DS-1・DS-2）。TS の `RenamePlan` と DB の `admin_rename_member` が同じ規則を持つため、共通ケース表（C1〜C18）を `rename-plan.test.ts` と pgTAP 08 が同じ番号・期待値で検証する。詳細・before/after は changes/202612042124-rename-member-propagation/delta-design-domain-application.md A・B | 名前の変更の範囲選択と名簿・欠席の伝播（UR-041〜043） |
+
+---
+
+## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+
+> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-practice-domain.md・delta-design-pairing-planner.md・delta-design-infrastructure.md 1章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+
+### A. 練習のドメイン（`src/domain/practice/`）
+
+#### 1. 値オブジェクト（メソッドのない・または小さなもの）
+
+| ファイル | 型 | 定義 |
+|---|---|---|
+| `practice-session-id.ts` | `PracticeSessionId` | `static of(raw: string): PracticeSessionId`（小文字・ハイフン付き36文字の UUID。違反は `DomainValidationError([{field:'practiceSessionId', code:'INVALID_FORMAT'}])`）、`readonly value: string`、`equals(other)`。生成（UUID 採番）はドメインの外（運営ページのハンドラ）。`EventId` と同じ形 |
+| `practice-session-name.ts` | `PracticeSessionName` | `static readonly DEFAULT = '練習'`、`static parse(raw): Result<PracticeSessionName, ValidationIssue>`（前後の空白を除去 → 空は `REQUIRED` → 40コードポイント超は `TOO_LONG`（`params:{max:40,actual}`）→ 制御文字・書式文字・`<`・`>` は `INVALID_CHAR`。field は `practiceSessionName`）、`static of(raw)`、`value`、`equals` |
+| `practice-date.ts` | `PracticeDate` | `static parse(raw: string): Result<PracticeDate, ValidationIssue>`（`YYYY-MM-DD` の形で、実在する暦の日付。field `practiceDate`。違反は `INVALID_FORMAT`）、`static of(raw)`、`value: string`、`equals`、`compareDesc(other): number`（新しい順の並べ替え用。文字列の比較） |
+| `practice-member-name.ts` | `PracticeMemberName` | `static parse(raw): Result<PracticeMemberName, ValidationIssue>`（前後の空白を除去。**NFKC・連続空白の畳み込み・区切り文字・予約語 OPEN の拒否はしない**（approach.md 3。AC-063）。空は `REQUIRED`、20コードポイント超は `TOO_LONG`（`max:20`）、`hasForbiddenChar` は `INVALID_CHAR`。field `practiceMemberName`）、`static of(raw)`、`value`、`equals`。`text-rules.ts` の `countCodePoints`・`hasForbiddenChar` を使う（`normalizeText` は使わない） |
+| `member-id.ts` | `MemberId` | `static of(n: number): MemberId`（1以上の整数。違反は `DomainValidationError([{field:'memberId', code:'OUT_OF_RANGE'}])`）、`readonly value: number`、`equals`、`static compare(a, b): number` |
+| `gender.ts` | `Gender`（型）・関数 | `type Gender = 'MALE' \| 'FEMALE' \| 'UNSET'`。`effectiveGender(g: Gender): 'MALE' \| 'FEMALE'`（`UNSET` は `MALE`。AC-009・AC-027）。`parseGenderToken(raw: string): Gender \| 'INVALID'`（CSV・手動入力の表記。「男」「男性」「M」→`MALE`、「女」「女性」「F」→`FEMALE`、空文字（空白のみを含む）→`UNSET`、それ以外→`INVALID`。M・F は大文字小文字を問わない。AC-008・AC-070）。前後の空白は除いて判定する |
+| `pair-kind.ts` | `PairKind`（型）・関数 | `type PairKind = 'MM' \| 'FF' \| 'MX'`。`const PAIR_KINDS: readonly PairKind[] = ['MM','FF','MX']`。`pairKindOf(a: Gender, b: Gender): PairKind`（`effectiveGender` を通す。男男=MM、女女=FF、男女=MX） |
+| `matchup-kind.ts` | `MatchupKind`（型）・関数 | `type MatchupKind = 'MM_MM' \| 'FF_FF' \| 'MX_MX' \| 'MM_FF' \| 'MM_MX' \| 'FF_MX'`。`const MATCHUP_KINDS`（この順）。`matchupKindOf(a: PairKind, b: PairKind): MatchupKind`（順序によらない。例 `('FF','MM')` → `MM_FF`） |
+| `match-score.ts` | `ScoreValue`・`MatchScore` | `ScoreValue`: `static of(n): ScoreValue`（0〜99の整数。違反は `OUT_OF_RANGE`）、`value`、`static clamp(n: number): ScoreValue`（範囲外は端へ丸める）。`MatchScore`: `static empty(): MatchScore`（両ペア未入力）、`static of(a: number \| null, b: number \| null)`、`readonly a: ScoreValue \| null`・`b`、`isRecorded(): boolean`（両方が入っている。AC-045）、`hasAny(): boolean`（どちらかが入っている。AC-091・092 の消去判定）、`step(side: 'A' \| 'B', delta: number): MatchScore`（その側が未入力なら0を基準に `delta` を足し、0〜99に丸める。もう片方は変えない。AC-093〜095）、`winner(): 'A' \| 'B' \| 'DRAW' \| null`（未記録は null。同点は `DRAW`。AC-042・096） |
+| `practice-error.ts` | `PracticeErrorCode`・`PracticeError` | 操作の失敗を値で返すための型。`type PracticeErrorCode = 'NAME_REQUIRED' \| 'NAME_TOO_LONG' \| 'NAME_INVALID_CHAR' \| 'NAME_DUPLICATE' \| 'ROSTER_FULL' \| 'MEMBER_NOT_FOUND' \| 'NOT_PARTICIPANT' \| 'ALREADY_PARTICIPANT' \| 'COURT_COUNT_INVALID' \| 'SELF_REFERENCE' \| 'FIXED_PARTNER_TAKEN' \| 'FIXED_AND_AVOID_PAIR' \| 'NO_ROUND' \| 'ROUND_LIMIT' \| 'NOT_ENOUGH_PARTICIPANTS' \| 'SESSION_NOT_FOUND' \| 'MATCH_NOT_FOUND' \| 'SWAP_INVALID'`。`interface PracticeError { readonly code: PracticeErrorCode; readonly params?: Readonly<Record<string, string \| number>> }`。`type PracticeResult<T> = Result<T, PracticeError>`。`fromIssue(issue: ValidationIssue, prefix: 'NAME'): PracticeError`（`REQUIRED`→`NAME_REQUIRED` など）。表示文言は持たない（プレゼンテーション層が日本語にする） |
+
+#### 2. 名簿（`practice-roster.ts`・`practice-member.ts`）
+
+##### `PracticeMember`（エンティティ。集約内）
+- フィールド: `readonly id: MemberId`、`readonly name: PracticeMemberName`、`readonly gender: Gender`、`readonly active: boolean`（名簿に残っているか。削除済みは `false`。AC-076・approach.md 4）。
+- メソッド（すべて新しいインスタンスを返す）: `static of(id, name, gender): PracticeMember`（`active=true`）、`withName(name)`、`withGender(gender)`、`withActive(active)`。
+
+##### `PracticeRoster`（値オブジェクト。名簿）
+- 定数: `static readonly MAX_ACTIVE = 100`、`static readonly MAX_TOTAL = 300`（削除済みを含む記録の上限。無制限の増加を防ぐ）。
+- 生成: `static empty(): PracticeRoster`、`static restore(members: readonly PracticeMember[], nextId: number): PracticeRoster`（JSON からの復元。呼び出し側が整合を検証済み。メンバー ID の重複は `DomainValidationError`）。
+- 参照: `readonly members: readonly PracticeMember[]`（追加順。削除済みを含む）、`active(): readonly PracticeMember[]`（`active=true` のみ・追加順）、`find(id: MemberId): PracticeMember | undefined`、`nameOf(id: MemberId): string`（削除済みも名前を返す。存在しなければ `DomainValidationError`）、`activeCount(): number`、`nextId: number`。
+- 更新（`PracticeResult<{ roster: PracticeRoster; member: PracticeMember }>`）: `add(name: string, gender: Gender)`（`PracticeMemberName.parse`→空・長さ・文字の違反は `NAME_*`。名簿（`active` のみ）に同じ名前があれば `NAME_DUPLICATE`（AC-072）、`activeCount() >= 100` なら `ROSTER_FULL`（AC-074）、`members.length >= 300` も `ROSTER_FULL`。ID は `nextId` を割り当てて `nextId+1`）。
+- 更新（`PracticeResult<PracticeRoster>`）: `rename(id, name: string)`（同じ検証。自分自身と同じ名前への変更は成功＝変更なし。他の `active` の人と同名なら `NAME_DUPLICATE`。AC-075）、`changeGender(id, gender)`（AC-075）、`remove(id)`（`active=false` にする。AC-076。すでに削除済みなら `MEMBER_NOT_FOUND`）。
+- 変更理由・互換: すべて新規。交流戦の `Roster`（`src/domain/event/roster.ts`）は変更しない。
+
+##### `RosterCsvParser`（ドメインサービス。`roster-csv-parser.ts`。純粋）
+- `parse(text: string): RosterCsvParseResult`。
+  - `RosterCsvParseResult = { readonly entries: readonly RosterCsvEntry[]; readonly skippedLines: readonly RosterCsvSkip[] }`、`RosterCsvEntry = { readonly name: string; readonly gender: Gender }`（名前は未検証の生の文字列。検証・同名・上限は名簿の `add` が行う）、`RosterCsvSkip = { readonly lineNumber: number; readonly reason: 'EMPTY_NAME' \| 'INVALID_GENDER' }`。
+  - 規則: BOM（`\uFEFF`）を除く。改行は CRLF・LF・CR。空行は無視（飛ばした件数に数えない）。ダブルクォートで囲んだセル（`""` は引用符1つ・クォート内のカンマ・改行を許す）に対応する。列は1列または2列以上（3列目以降は無視）。**1行目の先頭セルが「名前」で始まるとき**（前後の空白を除く。AC-007）はその行を見出しとして飛ばす（飛ばした件数に数えない）。名前が空の行は `EMPTY_NAME`、性別セルが `parseGenderToken` で `INVALID` の行は `INVALID_GENDER`（AC-073）。1列だけの行の性別は `UNSET`（AC-006）、2列で空の性別は `UNSET`（AC-008）。
+  - 追加できなかった行（同名・長さ・上限）の集計は `PracticeRosterImportService`（アプリケーション層）が `add` の結果から数える（AC-073「飛ばした件数」は、読み取れない行＋同名等で追加されなかった行の合計）。
+- テスト観点: 見出しあり・なし、2列・1列、クォート・改行を含むセル、`m`・`F` など表記、空の性別、空の名前、不正な性別、BOM、CRLF、空行、`名前,性別` 以外の見出し（例「氏名」）は見出しにならず1人として読む（AC-007 は「名前」で始まる場合に限る）。
+
+#### 3. 試合全体・人ごとの設定
+
+##### `MatchupRules`（`matchup-rules.ts`）
+- `static allAllowed(): MatchupRules`（6通りすべて許可。AC-082）、`static restore(allowed: Readonly<Record<MatchupKind, boolean>>)`、`isAllowed(kind: MatchupKind): boolean`、`with(kind, allowed: boolean): MatchupRules`（新しいインスタンス）、`toRecord(): Readonly<Record<MatchupKind, boolean>>`。AC-024。
+
+##### `MemberSetting`・`MemberSettingsBook`（`member-settings.ts`）
+- `interface MemberSetting { readonly allowedPairKinds: readonly PairKind[]; readonly avoidPair: readonly MemberId[]; readonly avoidOpponent: readonly MemberId[]; readonly fixedPartner: MemberId \| null }`。既定は3種類すべて許可・相手指定なし（AC-083）。
+- `MemberSettingsBook`（人ごとの設定の集まり。値オブジェクト）:
+  - `static empty()`、`static restore(entries: ReadonlyArray<{ id: MemberId; setting: MemberSetting }>)`（JSON から。整合は呼び出し側で検証済み）。
+  - `get(id: MemberId): MemberSetting`（登録がなければ既定値）、`entries(): ReadonlyArray<{ id; setting }>`（既定値と異なる人だけ。JSON 用）。
+  - `withPairKindAllowed(id, kind: PairKind, allowed: boolean): MemberSettingsBook`（AC-028）。
+  - `withAvoidPair(a, b, on: boolean): PracticeResult<MemberSettingsBook>`（**お互いに効く**: `a` の集合に `b`、`b` の集合に `a` を同時に入れる／外す。AC-030・AC-084。`a == b` は `SELF_REFERENCE`。`on` で `a`・`b` が固定ペアなら `FIXED_AND_AVOID_PAIR`。AC-086）。
+  - `withAvoidOpponent(a, b, on): PracticeResult<MemberSettingsBook>`（同上の相互。`SELF_REFERENCE` のみ拒否。AC-031）。
+  - `withFixedPartner(a, b: MemberId \| null): PracticeResult<MemberSettingsBook>`（相互。`b` を指定: `a == b` は `SELF_REFERENCE`、`a`・`b` が「ペアにしない」同士なら `FIXED_AND_AVOID_PAIR`（AC-086）、`a` か `b` がすでに別の人と固定なら `FIXED_PARTNER_TAKEN`（1人につき1人まで。approach の設計事項「複数の固定ペア相手」の決定）、同じ相手への再指定は変更なしで成功。`null`: `a` の固定ペアを解除し、相手側も解除。AC-032）。
+  - `dropMember(id): MemberSettingsBook`（名簿から削除された人の設定と、他の人の集合・固定ペアの参照を外す。AC-076）。
+- 変更理由: 新規。矛盾する設定を保存させない不変条件（AC-086）と相互性（AC-084）を、設定の集まり自身が持つ。
+
+#### 4. ラウンド・試合
+
+| ファイル | 型 | 定義 |
+|---|---|---|
+| `practice-match.ts` | `PracticeMatch` | `static of(courtNumber: number, pairA: readonly [MemberId, MemberId], pairB: readonly [MemberId, MemberId], score = MatchScore.empty()): PracticeMatch`（コート番号は1以上の整数。4人が重複しないこと。違反は `DomainValidationError`）。`members(): readonly MemberId[]`（A1,A2,B1,B2 の順）、`has(id): boolean`、`withScore(score): PracticeMatch`、`sameLineupAs(other): boolean`（ペアAの2人集合・ペアBの2人集合が同じ。ペア内の順は問わない） |
+| `practice-round.ts` | `PracticeRound` | `static of(number: number, participants: readonly MemberId[], matches: readonly PracticeMatch[], resting: readonly MemberId[]): PracticeRound`（番号は1以上。試合の人は `participants` に含まれ、試合の人どうしは重複せず、`resting` は `participants` のうち試合に出ない人と一致すること。違反は `DomainValidationError`）。`playing(): readonly MemberId[]`、`withMatches(matches, resting)`、`matchAt(courtNumber): PracticeMatch \| undefined` |
+| `round-plan.ts` | `RoundPlan` | `interface RoundPlan { readonly matches: ReadonlyArray<{ readonly pairA: readonly [MemberId, MemberId]; readonly pairB: readonly [MemberId, MemberId] }>; readonly resting: readonly MemberId[] }`。`PairingPlanner` が作り、`PracticeSession.appendRound`・`replaceLatestRound` が受け取る値（コート番号は試合の並び順＝1から順に付ける） |
+
+#### 5. 集約 `PracticeSession`（`practice-session.ts`）
+
+- 目的: 1つの練習会。更新は常に新しいインスタンスを返す（不変）。失敗は例外でなく `PracticeResult` で返す（入力の誤りは通常の事象のため）。
+- フィールド（`readonly`）: `id: PracticeSessionId`、`name: PracticeSessionName`、`date: PracticeDate`、`roster: PracticeRoster`、`participants: readonly MemberId[]`（名簿の `active` の部分集合。名簿の追加順に並べる）、`courtCount: number`（1〜25。初期値2）、`matchupRules: MatchupRules`、`settings: MemberSettingsBook`、`rounds: readonly PracticeRound[]`（番号は1から連番）。
+- 生成: `static create(input: { id: PracticeSessionId; name: PracticeSessionName; date: PracticeDate }): PracticeSession`（空の名簿・参加者なし・コート数2・対戦種類すべて許可・ラウンドなし。AC-082）、`static restore(parts)`（JSON から。整合は `PracticeSessionJson` が検証済み）。`carryRosterTo(input: { id; name; date }): PracticeSession`（「新しい練習会を始める」で名簿の引き継ぎを選んだとき。`active` の人の名前・性別だけを新しい ID 1.. で引き継ぎ、参加者・設定・ラウンドは空。AC-111）。
+- 練習会の情報: `withName(name: PracticeSessionName)`、`withDate(date: PracticeDate)`（AC-107・108。ID は変わらない。AC-109）。
+- 名簿: `addMember(name: string, gender: Gender): PracticeResult<PracticeSession>`（追加した人の ID は画面が使わないため返さない。名簿の `PracticeRoster.add` は人も返す）、`addMembers(entries: ReadonlyArray<{ name: string; gender: Gender }>): { session: PracticeSession; added: number; skipped: number }`（CSV の一括。1人ずつ `add` を試し、失敗は飛ばして数える。AC-073。1件も失敗で止まらない）、`renameMember(id, name: string): PracticeResult<PracticeSession>`、`changeGender(id, gender): PracticeResult<PracticeSession>`、`removeMember(id): PracticeResult<PracticeSession>`（名簿から外し、参加者・設定からも外す。作成済みのラウンドは変えない。AC-076）。
+- 参加者: `withParticipants(ids: readonly MemberId[]): PracticeResult<PracticeSession>`（すべて `active` であること。違反は `MEMBER_NOT_FOUND`。重複は除く）、`addParticipant(id): PracticeResult<PracticeSession>`（`ALREADY_PARTICIPANT`・`MEMBER_NOT_FOUND`）、`removeParticipant(id): PracticeResult<PracticeSession>`（`NOT_PARTICIPANT`）。作成済みラウンドと点数は変えない（AC-018）。`withCourtCount(n: number): PracticeResult<PracticeSession>`（1〜25の整数。違反は `COURT_COUNT_INVALID`）。
+- 設定: `withMatchupAllowed(kind, allowed): PracticeSession`、`withPairKindAllowed(id, kind, allowed): PracticeSession`、`withAvoidPair(a, b, on)`・`withAvoidOpponent(a, b, on)`・`withFixedPartner(a, b \| null)`（それぞれ `PracticeResult<PracticeSession>`。両方が名簿にいること＝`MEMBER_NOT_FOUND` を追加で検査し、`MemberSettingsBook` に委ねる）。
+- ラウンド:
+  - `appendRound(plan: RoundPlan): PracticeResult<PracticeSession>`: 新しいラウンドを `rounds` の末尾に加える。ラウンドの `participants` は呼び出し時点の `this.participants`。`plan` の人がすべて参加者に含まれ、重複がないこと（違反は `MEMBER_NOT_FOUND`）。ラウンドが100を超えるなら `ROUND_LIMIT`（`PracticeErrorCode` に追加）。
+  - `replaceLatestRound(plan: RoundPlan): PracticeResult<PracticeSession>`: 最新のラウンドの試合・休みを `plan` で置き換える。ラウンドの `participants` は変えない。**そのラウンドの全試合の点数は未入力に戻る**（AC-092）。ラウンドがなければ `NO_ROUND`。
+  - `swapInLatestRound(a: MemberId, b: MemberId): PracticeResult<PracticeSession>`: 最新のラウンドで2人を入れ替える（試合中どうし・休みと試合中。AC-037・038）。2人とも最新ラウンドの参加者であること、2人とも休みの組は不可、`a == b` は不可（違反は `SWAP_INVALID`）。条件に反する入れ替えも受け付ける（AC-090）。入れ替え後に、2人のどちらかが入っていた試合のうち**ペアA・ペアBの顔ぶれが変わった試合**の点数は未入力に戻し、顔ぶれが変わらない試合（同じペア内の入れ替えなど）と過去のラウンドの点数は変えない（AC-091）。
+  - `recordScore(roundNumber: number, courtNumber: number, side: 'A' \| 'B', delta: number): PracticeResult<PracticeSession>`: 試合の点数を、`MatchScore.step` で増減する（過去のラウンドも修正できる。AC-040）。試合がなければ `MATCH_NOT_FOUND`。
+- 参照: `latestRound(): PracticeRound \| undefined`、`isParticipant(id)`、`scoredRecords(): readonly ScoredMatchRecord[]`（点数が両方入った試合ごとに、4人の**現在の名前**と2つの点数。削除済みの人の名前も出す）、`summarize(updatedAt: Date \| null): PracticeSessionSummary`。
+- `ScoredMatchRecord`（`scored-match-record.ts`）: `interface ScoredMatchRecord { readonly names: readonly [string, string, string, string]; readonly scoreA: number; readonly scoreB: number }`。`PracticeSessionSummary`（`practice-session-summary.ts`）: `{ id: PracticeSessionId; name: PracticeSessionName; date: PracticeDate; memberCount: number; roundCount: number; scoredMatchCount: number; updatedAt: Date \| null }`。
+- 不変条件: ラウンド番号は1から連番。ラウンド内の人はそのラウンドの `participants` の部分集合。設定が参照する ID は名簿に存在する。名簿の `active` は100名以内。
+- テスト観点: AC-016〜018（参加者の追加・抜けでラウンド・点数が不変）、AC-036〜039・089〜092（作り直し・入れ替えと点数の消去）、AC-040〜045（点数）、AC-072〜076（名簿）、AC-084〜086（設定）、`restore`/`carryRosterTo`。
+
+#### 6. 成績 `PracticeStandings`（`practice-standings.ts`。純粋）
+- `interface PlayerStanding { readonly name: string; readonly wins: number; readonly losses: number; readonly draws: number; readonly pointsFor: number; readonly pointsAgainst: number; readonly pointDiff: number }`。
+- `static of(records: readonly ScoredMatchRecord[]): PracticeStandings`、`readonly rows: readonly PlayerStanding[]`。
+  - 試合ごとに、ペアAの2人は得点＝`scoreA`・失点＝`scoreB`、ペアBの2人は逆。`scoreA > scoreB` ならペアAが勝ち・ペアBが負け、同点は2人とも `draws` に数え勝敗には数えない。得点・失点は同点でも加える（AC-096）。名前は**完全一致で合算**（AC-063）。
+  - 並び: 勝数の多い順 → 得失点差の大きい順 → 名前の昇順（コードポイントの順。**日本語の読み順ではない**。AC-097 の例で「山口（U+5C71）」が「田中（U+7530）」より前になる）。
+- 検証例（AC-064）: X で山口が2勝1敗（30-25）、Y で山口が1勝1敗（18-17）→ 3勝2敗・得点48・失点42・差＋6。AC-097・AC-104 の並び。
+- 変更理由: 運営の「人ごとの成績」（練習会1件）と閲覧の「通算成績」（複数件の合算）が同じ実装を使う（規則を1か所に置く。UR-048・UR-051）。
+
+#### 7. 保存形式 `PracticeSessionJson`（`practice-session-json.ts`。純粋）
+- `static toJson(session: PracticeSession): PracticeSessionJsonValue`、`static toText(session: PracticeSession): string`（`JSON.stringify`）、`static fromJson(value: unknown): Result<PracticeSession, PracticeJsonIssue>`、`static parseText(text: string): Result<PracticeSession, PracticeJsonIssue>`（JSON として不正は `FORMAT`）。
+- `PracticeJsonIssue = { readonly path: string; readonly code: 'FORMAT' \| 'VERSION' \| 'REFERENCE' \| 'RANGE' \| 'DUPLICATE' }`。値は含めない（ログに名前が出ないように、パスだけ）。
+- **形式（`schemaVersion: 1`）**:
+  ```
+  { "schemaVersion": 1, "id": "<uuid>", "name": "練習", "date": "2026-12-05", "courtCount": 2,
+    "members": [{ "id": 1, "name": "山口", "gender": "M"|"F"|"U", "active": true }],
+    "nextMemberId": 2, "participants": [1, 2, …],
+    "matchupRules": { "MM_MM": true, "FF_FF": true, "MX_MX": true, "MM_FF": true, "MM_MX": true, "FF_MX": true },
+    "memberSettings": [{ "id": 1, "pairKinds": ["MM","FF","MX"], "avoidPair": [2], "avoidOpponent": [], "fixedPartner": null }],
+    "rounds": [{ "number": 1, "participants": [1,2,…], "resting": [5],
+                 "matches": [{ "court": 1, "a": [1,2], "b": [3,4], "scoreA": 11, "scoreB": null }] }] }
+  ```
+  `memberSettings` は既定値と異なる人だけを出す。`gender` は `M`（男）・`F`（女）・`U`（未設定）。未知のキーは無視する（前方互換）。
+- 検証（`fromJson`）: `schemaVersion` が1でなければ `VERSION`。型・必須キーの不足は `FORMAT`。ID の重複は `DUPLICATE`。ラウンド・試合・設定が名簿にない ID を参照するときは `REFERENCE`。名前の長さ・点数 0〜99・コート数・件数の上限（名簿300・ラウンド100・1ラウンドの試合25）の超過は `RANGE`。名前は `PracticeMemberName.parse`・`PracticeSessionName.parse` を通す。
+- 変更理由: ローカル保存・アップロード・DB 読み取りで同じ形式を使い、読み込んだものをそのまま続きの編集に使えるようにする（AC-101。approach.md 5）。形式を1か所に置き、DB の検査（delta-design-db-rpc.md）はこの形式の最小限の写しにする。
+
+#### 8. 実装時の補足（変更WF Step10。design-sync-log.md の DS-2〜4）
+- コート数・ラウンド数の定数（DS-2）: `PracticeSession` は `static readonly DEFAULT_COURT_COUNT = 2`・`MAX_COURT_COUNT = 25`・`MAX_ROUNDS = 100` を持つ。集約は `pairing-*` を import しないため `pairing-limits.ts` の `MAX_COURT_COUNT` と同じ値を重ねて持ち、試験で一致を確かめる。`withCourtCount` と `appendRound` の上限はこの定数を使う。
+- 補助型（DS-3）: `RosterAddition`・`MemberPair`・`PracticeSessionInput`・`PracticeSessionParts`・`BulkAddResult`・`MatchWinner`・`GenderToken`・`MemberSettingEntry`。`PairingCost` は型と同名の定数オブジェクトで実装する。
+- 解釈（DS-4）: `fromIssue` は `REQUIRED`・`TOO_LONG` 以外を `NAME_INVALID_CHAR` にする。`PracticeRound.of` の整合違反は `{field:'round', code:'DUPLICATE'}`。`appendRound`・`replaceLatestRound` の取りこぼし・重複・参加者外は `MEMBER_NOT_FOUND`。`withPairKindAllowed` は名簿に残っていない人なら変更しない。CSV の `lineNumber` はレコード開始の物理行（1始まり）で、見出しは空行を除いた最初のレコードで判定する。
+- 保存形式の読み取り（DS-6）: `practice-session-json.ts` は `PracticeSessionJson` と名簿・設定・対戦種類の読み取りを持ち、共通の読み取り部品とラウンド・試合の読み取りは `practice-session-json-reader.ts` に分けた（200行以下の目安）。公開の形は変わらない。
+
+
+### B. 自動ペア決め（`src/domain/practice/pairing-*`）
+
+#### 1. ファイル一覧
+
+| ファイル | 型 | 役割 |
+|---|---|---|
+| `pairing-limits.ts` | 定数 | 探索の上限と重み（下の2章）。1か所に置き、試験が同じ値を参照する |
+| `pairing-random.ts` | `PairingRandom`（インターフェース） | `nextInt(maxExclusive: number): number`（0以上 `maxExclusive` 未満の整数。`maxExclusive >= 1`）。実装は運営のインフラ層（`MathPairingRandom`）、試験では種つきの実クラス（`SeededPairingRandom`。`tests/support/`） |
+| `pairing-context.ts` | `PairingContext`・`PairingParticipant`・`PairingContextBuilder` | ペア決めの入力（純粋なデータ）。`PracticeSession` から作る |
+| `pairing-cost.ts` | `PairingCost` | 費用の組（辞書順）と比較 |
+| `pairing-evaluator.ts` | `PairingEvaluator` | 1つの配置（誰がどのコートのどのペアか）の費用を計算する。人数が多くても速いよう、人を0〜n-1の番号に置き換えた表（型付き配列）を使う |
+| `pairing-search.ts` | `PairingSearch` | 全探索と山登り（回数上限つき）で、費用が最小の配置を探す |
+| `pairing-planner.ts` | `PairingPlanner` | 出場者の候補（①）を決め、探索を呼び、`RoundPlan` を組み立てる。作り直し（別の候補）も担う |
+
+import の向き: `pairing-planner` → `pairing-search` → `pairing-evaluator` → `pairing-cost`・`pairing-context`。`PracticeSession`（集約）は `pairing-*` を import しない。`pairing-context.ts` だけが `PracticeSession` の型を import する（読み取りのみ）。
+
+#### 2. 定数（`pairing-limits.ts`）
+| 名前 | 値 | 意味・根拠 |
+|---|---|---|
+| `EXHAUSTIVE_LIMIT` | 200,000 | 配置の総数（出場者の選び方×ペア・コートの割り付け）がこの数以下なら、すべて調べる。8人・2コートは315通り、12人・3コートは155,925通り。条件を満たす配置が存在するなら必ず見つける保証の範囲（AC-020・026・033・087・088 の検証例は4〜8人） |
+| `HILL_CLIMB_RESTARTS` | 10 | 全探索できないときの、乱数による初期配置の数 |
+| `HILL_CLIMB_STEPS` | 2,500 | 初期配置ごとの改善の試行回数。合計の評価回数の上限は 25,000 回（時間をドメインで読めないため、回数で区切る） |
+| `PAIR_REPEAT_WEIGHT` | 8 | 過去に同じペアだった組が再びペアになるとき、1回の繰り返しにつき加える費用。AC-081（同じペアの繰り返し1回は、同じ相手との対戦の繰り返し1回より重い）を満たす |
+| `OPPONENT_REPEAT_WEIGHT` | 1 | 過去に対戦した2人が再び敵側になるとき、1回の繰り返しにつき加える費用。1試合に敵側の組が4つあるため、同じ4人の対戦の繰り返しは 4 で、同じペアの繰り返し1回（8）より軽い |
+| `MAX_COURT_COUNT` | 25 | コート数の上限（名簿100名の実質上限。`PracticeSession.withCourtCount` が使う） |
+
+#### 3. 入力 `PairingContext`（`pairing-context.ts`）
+
+```
+interface PairingParticipant {
+  readonly id: MemberId;
+  readonly gender: 'MALE' | 'FEMALE';              // 未設定は男に置き換え済み（AC-009・027）
+  readonly allowedPairKinds: readonly PairKind[];
+  readonly avoidPair: readonly MemberId[];          // 相互化済み
+  readonly avoidOpponent: readonly MemberId[];      // 相互化済み
+  readonly fixedPartner: MemberId | null;           // 相互化済み
+}
+interface PairingContext {
+  readonly participants: readonly PairingParticipant[];       // 名簿の追加順（人の並びの基準）
+  readonly courtCount: number;                                // 指定のコート数
+  readonly matchupRules: MatchupRules;
+  readonly windowGames: ReadonlyMap<number, number>;          // メンバーID.value → 試合数の窓（下記）
+  readonly totalGames: ReadonlyMap<number, number>;           // メンバーID.value → これまでの全試合数
+  readonly newcomers: readonly MemberId[];                    // 直前のラウンドに参加者でなかった人
+  readonly pairCounts: ReadonlyMap<string, number>;           // "小さいID-大きいID" → これまでにペアだった回数
+  readonly opponentCounts: ReadonlyMap<string, number>;       // 同上 → これまでに敵側だった回数
+  readonly previous: RoundPlan | null;                        // 作り直しのときだけ。直前の配置（これと同じものを避ける）
+}
+```
+
+##### `PairingContextBuilder`
+- `static forNextRound(session: PracticeSession): PairingContext`
+  - `participants` = `session.participants` の各人（名簿から性別を取り、`effectiveGender` を通す。設定は `session.settings.get(id)`。欠けた参照は作らない）。
+  - 履歴 = `session.rounds` のすべて。`previous` = null。
+  - `newcomers`: ラウンドがまだ無いときは空（最初のラウンドは全員が同じ状態。AC-012）。あるときは、`session.participants` のうち最新ラウンドの `participants` に含まれない人（遅刻した人・外れて戻った人。AC-079）。
+  - `windowGames`: **試合数の窓**（AC-019・AC-080）。`newcomers` が空でないときは窓が新しく始まるため全員0。空のときは、各ラウンド r（0始まり）について「r が最初のラウンド、または r の参加者に r-1 の参加者でない人がいる」を満たす最大の r を窓の開始 s とし、s 以降のラウンドでその人が出場した回数を数える。
+  - `totalGames`: 全ラウンドでの出場回数。`pairCounts`・`opponentCounts`: 全ラウンドの試合から数える（ペアAの2人、ペアBの2人は `pairCounts`。A側×B側の4組は `opponentCounts`）。
+- `static forRedo(session: PracticeSession): PairingContext | null`: 最新ラウンドを作り直す入力。ラウンドがなければ null。`participants` は**最新ラウンドの `participants`**（作り直しは「同じ参加者」。AC-036）で、名簿に削除済みの人が含まれていても性別は名簿の記録から取り、設定は既定値にする。履歴は最新ラウンドを除いたもの。`newcomers` は最新ラウンドとその1つ前のラウンドの参加者の差（1つ前がなければ空）。`previous` は最新ラウンドの `RoundPlan`。
+- テスト観点: 窓の開始（追加なし・追加あり・追加後の外れ・外れて戻る）、最初のラウンドの `newcomers` が空、履歴の数え方、作り直しの履歴から最新を除く。
+
+#### 4. 費用 `PairingCost`（`pairing-cost.ts`）と評価 `PairingEvaluator`（`pairing-evaluator.ts`）
+
+##### `PairingCost`
+- 5つの整数の組を辞書順で比べる。左ほど強い。`type PairingCost = readonly [fixedPair: number, memberSetting: number, matchupKind: number, repeat: number, totalGames: number]`。
+- `PairingCost.compare(a, b): number`（負＝a が良い）、`PairingCost.compareConditions(a, b): number`（先頭の3つ＝条件だけを比べる。作り直しの判定用）。固定ペアの片方だけが出場する配置を好む項は設けない（片方が休みでも、残った人が出場から外される理由にしない。AC-085）、`PairingCost.ZERO`、`PairingCost.isPerfect(cost): boolean`（先頭の4つが0＝条件を満たし、重複なし。山登りの早期終了）。
+- 意味（AC-034 の順序）:
+  1. `fixedPair`: 固定ペアの2人が**ともに出場する**のに同じペアになっていない組の数（AC-032）。片方が休みなら数えない（AC-085）。
+  2. `memberSetting`: 人ごとの設定の違反の数。(a) 入ってよいペア種類でないペアに入った人の数（人ごとに1。AC-029）、(b) 「ペアにしない」の2人が同じペアの組の数（AC-030）、(c) 「対戦させない」の2人が同じ試合の敵側の組の数（AC-031）。
+  3. `matchupKind`: 禁止（OFF）の対戦種類になった試合の数（AC-025）。
+  4. `repeat`: Σ（新しいペアの過去の回数×`PAIR_REPEAT_WEIGHT`）＋Σ（敵側になる組の過去の回数×`OPPONENT_REPEAT_WEIGHT`）（AC-021・081）。
+  5. `totalGames`: 出場する人のこれまでの全試合数の合計（同じ条件なら、これまでの試合数が少ない人を出す最後の決め手）。
+
+##### `PairingEvaluator`
+- `constructor(context: PairingContext)`: 人を0〜n-1の番号に置き換え、型付き配列で次の表を作る: 性別（0=男・1=女）、許可するペア種類のビット（MM=1・FF=2・MX=4）、n×n の「ペアにしない」「対戦させない」の印、固定ペアの相手の番号（なし=-1）、n×n の過去のペア回数・対戦回数、全試合数。
+- `evaluate(slots: ArrayLike<number>, matchCount: number): PairingCost`: `slots` は長さ 4×matchCount の人の番号（4つずつが1試合 `[A1,A2,B1,B2]`）。試合数 25（100人）で1回あたり数百回の配列参照で済む。
+- `costOfPlan(plan: RoundPlan): PairingCost`: `RoundPlan`（メンバーID）を番号に直して評価する（試験・作り直しの比較用。`plan` の人は `participants` に含まれること）。
+- 不変条件・テスト観点: 検証例 AC-087（男4人・固定ペアA・B・Cが「Aとは対戦させない」→ A・B 対 C・D が最小）、AC-088（A の男子ダブルスOFF、全体の MM_FF・MX_MX がOFF → A はミックスの組）、AC-081（ペア繰り返し1回減・対戦繰り返し1回増の候補が良い）。
+
+#### 5. 探索 `PairingSearch`（`pairing-search.ts`）
+- `constructor(evaluator: PairingEvaluator, random: PairingRandom)`
+- `static countArrangements(poolSize: number, pick: number, courts: number): number`: 配置の総数 = C(poolSize, pick) × (4·courts 人を courts 試合に分ける数)。1試合あたり「4人のうち最小番号の人の相棒と相手の組」の選び方 = C(m-1, 3)×3（m は残りの人数）。上限（`EXHAUSTIVE_LIMIT`+1）を超えたら打ち切って返す（大きな数の計算を避ける）。
+- `searchExhaustive(input: SearchInput): SearchOutcome`: 出場者の選び方（`pool` から `pick` 人を辞書順に）×配置を、すべて評価する。費用が最小のものを残し、同じ費用の配置が複数あるときは乱数（リザーバー抽出: k 個目の同費用で 1/k の確率で置き換え）で1つ選ぶ。`forbiddenKey` と同じ配置は評価しない。
+- `searchHillClimb(input: SearchInput): SearchOutcome`: `HILL_CLIMB_RESTARTS` 回、(1) 出場者を `required` ＋ `pool` から乱数で選び、配置を乱数で並べる、(2) `HILL_CLIMB_STEPS` 回、乱数で「出場者2人の位置の入れ替え」（80%）または「出場者1人と、休みの `pool` の人1人の交代」（20%。`pool` に休みの人がいるとき）を試し、費用が同じか良くなれば採用、悪ければ戻す。(3) 費用が `isPerfect` になったら早期に終える。全体で最良のものを返す。`forbiddenKey` と同じ配置になる手は採用しない。
+- `SearchInput = { readonly required: readonly number[]; readonly pool: readonly number[]; readonly pick: number; readonly matchCount: number; readonly forbiddenKey: string \| null }`（番号は `PairingEvaluator` の人の番号）。`SearchOutcome = { readonly slots: readonly number[]; readonly cost: PairingCost } \| null`（`forbiddenKey` を避けると配置が1つも残らないとき null）。
+- `static arrangementKey(slots: ArrayLike<number>, matchCount: number): string`: 試合ごとに「ペアAの2人を昇順・ペアBの2人を昇順、2つのペアを昇順」にそろえ、試合を昇順に並べた文字列（コート順・ペアの左右・ペア内の順によらず同じ配置は同じキー）。
+- テスト観点: 全探索が最小費用を返す（小さな入力で手計算と一致）、同費用の候補から乱数で選ぶ（種を変えると別の候補が出る）、山登りが早期終了する、上限の回数を超えて評価しない（評価回数の記録で検査）、`forbiddenKey`、`countArrangements`（8人・2コート=315、12人・3コート=155,925、打ち切り）。
+
+#### 6. 組み立て `PairingPlanner`（`pairing-planner.ts`）
+- `constructor(random: PairingRandom)`
+- 型: `PairingFailure = { readonly code: 'NOT_ENOUGH_PARTICIPANTS'; readonly participantCount: number }`、`PairingOutcome = { readonly ok: true; readonly plan: RoundPlan; readonly usedCourts: number } \| { readonly ok: false; readonly failure: PairingFailure }`。
+- `plan(context: PairingContext): PairingOutcome`
+  1. 参加者数 n が4未満なら `NOT_ENOUGH_PARTICIPANTS`（AC-078。ラウンドは作らない）。
+  2. 使うコート数 `c = min(context.courtCount, floor(n/4))`、出場人数 `k = 4c`（AC-077）。
+  3. **出場者の候補（①。AC-019・AC-079・AC-080）**: 窓の試合数が最小の人を L（最小+1以上の人を H）とする。`newcomers` が k 人以下なら全員を必須（`required`）、k 人を超えるときは、これまでの全試合数が少ない順（同数なら乱数）に k 人を必須にし、ほかは休みに固定する（出場枠を超える途中参加の扱い。AI決定）。`|L| >= k` なら、必須でない L の人から `pick = k - |required|` 人を選ぶ（H は休み）。`|L| < k` なら L の全員が必須に加わり、不足分を H から選ぶ。これで、どの出場者の選び方でも、ラウンド作成後の窓の試合数の最大と最小の差が1以下に保たれる。
+  4. 配置の総数（`PairingSearch.countArrangements`）が `EXHAUSTIVE_LIMIT` 以下なら `searchExhaustive`、超えるなら `searchHillClimb`。
+  5. 結果の配置から `RoundPlan` を作る。1試合の4人は `[A1,A2,B1,B2]`。ペア内は名簿順、2つのペアは「名簿順が小さい人を含む方」を A に、試合は「試合内の最小の名簿順」の昇順に並べる（コート1から順。見た目が毎回安定する）。`resting` は参加者のうち出場しない人（名簿順）。
+- `redo(context: PairingContext): PairingOutcome`（`context.previous` が非 null のとき。null なら `plan` と同じ）
+  1. `plan` と同じ手順で、`forbiddenKey = arrangementKey(previous)` を指定して探索する。
+  2. 見つかった配置の費用の先頭3つ（条件）が、`previous` の費用の先頭3つ以下（良いか同じ）なら、その配置を返す（AC-036: 条件を満たす別の候補があるとき、直前と異なる組み合わせになる）。
+  3. 別の配置が見つからない、または見つかった配置の条件が悪化するときは、`previous` をそのまま返す（候補が1つしかない、または別の候補が条件を悪化させるとき。AC-036 の「①②を満たす別の候補があるとき」の範囲外）。
+- `costOf(context: PairingContext, plan: RoundPlan): PairingCost`: 試験用に、`PairingEvaluator` で評価する。
+- 失敗の扱い: ドメインの不変条件違反（`context` の矛盾）は `DomainValidationError`。人数不足は例外にせず `PairingOutcome` で返す。
+- 計算量・性能: 評価1回は出場者数（最大100）に比例。評価回数は全探索 ≤ 200,000（出場者12人以下）、山登り ≤ 25,000。100名・25コートで全員が出場する場合は選び方が1通りで、山登りの評価 25,000 回×約400回の配列参照＝約1,000万回で、スマホでも1秒以内の見込み（試験で測る。delta-design-tests.md）。
+- テスト観点（固定乱数で決定的に）: AC-019（人数・コート数を変えて複数ラウンドを作り、窓の試合数の差が常に1以下）、AC-022（8人・2コート・条件なし・3ラウンドで、同じ2人が2回ペアにならず、同じ2組が2回対戦しない）、AC-026（男4・女4・2コート・MM_FF・MM_MX・FF_MX をOFF → MM_MM＋FF_FF か MX_MX＋MX_MX）、AC-033（男4人・1コート・MM_MM をOFF でも4人が入る）、AC-077（10人・3コート→2コート・休み2人）、AC-078（3人は失敗）、AC-079・080（5人・1コート・3ラウンド後に1人参加→最初のラウンドで出場、窓の6人の試合数の差が1以下）、AC-087・088、AC-081、AC-085（固定ペアの片方が休み→残った人が条件なしで組まれる）、AC-036（作り直しで別の配置・点数が消える・候補が1つなら同じ）、乱数を変えても保証が崩れない（種を100通り）、性能（100人・25コート）。
+
+#### 7. 実装時の補足（変更WF Step10。design-sync-log.md の DS-5）
+- `PairingContextBuilder` は、状態を持たない `forNextRound`・`forRedo` の2つを持つ定数オブジェクトで実装した（型と同名。`PairingCost` と同じ流儀）。`pairKey(a, b)`（「小さいID-大きいID」の鍵）を `pairing-context.ts` からエクスポートし、評価・探索が同じ鍵を使う。
+- 窓の試合数（`windowGames`）・全試合数（`totalGames`）は、入力の `participants` の人だけを数える（すでに参加者でない人の出場は入れない）。設定の相手・固定ペアは、参加者に含まれる人だけを残す（含まれない固定ペアの相手は null。AC-085 と同じ扱い）。
+
+
+### C. ドメインのポート
+
+#### 1. ドメインのポート `PracticeSessionRepository`（`src/domain/ports/practice-session-repository.ts`）
+```
+interface PracticeSessionRepository {
+  listSessions(): Promise<PracticeSessionSummary[]>;            // アップロード済みの練習会（最新200件。日付の新しい順）
+  loadSession(id: PracticeSessionId): Promise<PracticeSession | null>;   // 1件の本体。無ければ null
+  loadScoredRecords(): Promise<ScoredMatchRecord[]>;            // 通算成績の元データ（点数が両方入った試合。全練習会分）
+}
+```
+- 全メソッドは失敗時に `DataAccessError` で reject する（`EventRepository` と同じ流儀）。運営ページ（アップロード済みの一覧・読み込み）と閲覧ページ（一覧・日別・通算）の両方が使う。
+
+### 実装時の補足（変更WF 202612051511 の design-sync-log.md より。実装の最終形）
+
+> 差分設計の記述と実装の最終形が異なる箇所は、本表の「対応（実装）」が正である。全件は program-design-index.md の「実装時の設計補足一覧」と changes/202612051511-practice-pairing/design-sync-log.md にある。（DS-12 の原本は消失しており、復元版の推定を含む。PENDING-009）
+
+| ID | 日付 | 対象タスク | 種別 | 食い違いの内容 | 対応（実装） | 反映（設計書） |
+|---|---|---|---|---|---|---|
+| DS-2 | 2026-12-05 | D-027 | 設計の矛盾 | pairing-planner 2章は `MAX_COURT_COUNT`（25）を「`PracticeSession.withCourtCount` が使う」とするが、同 1章は「`PracticeSession`（集約）は `pairing-*` を import しない」。D-027 の依存先にも D-030（pairing-limits）がない | 集約の中に `PracticeSession.MAX_COURT_COUNT = 25`・`DEFAULT_COURT_COUNT = 2`・`MAX_ROUNDS = 100` を持たせ、pairing-limits は import しない。値のずれは試験（`maxCourtCount_equalsPairingLimit`）で検出する | delta-design-practice-domain.md に「8. 実装時の補足」を追加 |
+| DS-3 | 2026-12-05 | D-016・D-017・D-021・D-027・D-014・D-011・D-032 | 設計の不足（補助型） | 設計に型名のない戻り値・入力がある | 次の補助型を追加した（公開の形は設計どおり）: `RosterAddition`（`PracticeRoster.add` の戻り値 `{roster, member}`）、`MemberPair`（`readonly [MemberId, MemberId]`）、`PracticeSessionInput`（`create`・`carryRosterTo` の入力）、`PracticeSessionParts`（`restore` の入力）、`BulkAddResult`（`addMembers` の戻り値）、`MatchWinner`、`GenderToken`、`MemberSettingEntry`。`PairingCost` は型（5つの数の組）と同名の定数オブジェクト（`compare`・`compareConditions`・`isPerfect`・`ZERO`）で実装した（設計の `PairingCost.compare(a, b)` の呼び方のため。クラスにしない） | delta-design-practice-domain.md「8. 実装時の補足」 |
+| DS-4 | 2026-12-05 | D-015・D-018・D-022・D-027・D-011 ほか | 設計の曖昧さの解釈 | (a) `fromIssue` は REQUIRED・TOO_LONG・INVALID_CHAR しか決めていない。(b) `PracticeRound.of` の整合違反に使う `ValidationIssueCode` が未定。(c) `appendRound`・`replaceLatestRound` の「取りこぼし・重複」の失敗コードが未定。(d) `withPairKindAllowed` は `PracticeSession` を返す（結果型でない）が、名簿にいない人の扱いが未定。(e) CSV の `lineNumber` の数え方と「1行目」の定義が未定 | (a) それ以外のコードは `NAME_INVALID_CHAR` にする。(b) `{field:'round', code:'DUPLICATE'}`。(c) `MEMBER_NOT_FOUND`（設計の「参加者に含まれない」と同じコード）。(d) 名簿に残っていない人なら変更せず自分自身を返す。(e) `lineNumber` はレコードの開始位置の1始まりの物理行（クォート内の改行も数える）。見出しの判定は、空行を除いた最初のレコード | delta-design-practice-domain.md「8. 実装時の補足」 |
+| DS-5 | 2026-12-05 | D-033 | 設計の表記（クラス→const） | 設計は `PairingContextBuilder` を「`static` メソッドを持つクラス」とするが、状態を持たない2関数で、既存の `PairingCost`（DS-3）と同じく型と同名の定数オブジェクトの方が一貫する。あわせて `pairKey(a, b)`（「小さいID-大きいID」）をエクスポートした（評価・探索が同じ鍵を使うため）。実装中に見つけた不具合: 試合数の窓の集計が、今は参加者でない人の出場も数えていた（`countGames` は集計対象を `ids` に限定するよう修正） | `PairingContextBuilder` を const オブジェクト（`forNextRound`・`forRedo`）、`pairKey` を関数として `pairing-context.ts` に実装 | delta-design-pairing-planner.md 3章の末尾に注記 |
+| DS-6 | 2026-12-05 | D-028 | ファイル分割（200行目安） | `practice-session-json.ts` が272行になり、1ファイル200行以下の目安を超えた（コード品質レビューの指摘。同一パターンの繰り返しの例外に当たらない） | 読み取りの共通部品（`JsonFailure`・`bad`・`asObject`・`asList`・`asInt`・`unwrapName`・`guarded`・`memberRef`・`idList`）とラウンドの読み取り（`readRound`）を `src/domain/practice/practice-session-json-reader.ts`（109行）へ分けた。公開の形（`PracticeSessionJson`・`PracticeJsonIssue`・`PracticeSessionJsonValue`）は変わらない。同じフォルダ内の分割で依存方向に影響しない | delta-design-practice-domain.md「8. 実装時の補足」と delta-program-structure.md のファイル一覧に追記 |
+| DS-8 | 2026-12-05 | D-035・D-047・D-072・D-093・D-094 | 設計の不足・矛盾（シグネチャ・補助型） | (a) `PairingSearch` の「評価回数の記録」の公開の形が未定。(b) `PracticeWorkspace` のコンストラクタの `deps` の型名が未定。(c) `renderPracticeList(sessions)` は日付の表示に現在時刻が必要（DS-1 で `formatPracticeDate` が `now` を受けるようになった）。(d) `renderStandings(input)` の `input` の形が未定。(e) 成績表の見出し・「8名・3ラウンド」・得失点差の符号付き表示の置き場所が未定 | (a) `PairingSearch.evaluationCount`（直前の探索で評価した配置の数を返す getter）を追加。(b) `PracticeWorkspaceDeps`（`newSessionId`・`today`・`now`）を `practice-workspace.ts` に定義。(c) `renderPracticeList(sessions, now)` にした。(d) `renderStandings(input: { rows: readonly PlayerStanding[] })`（呼び出し側が `PracticeStandings.of(session.scoredRecords()).rows` を渡す）。(e) `practice-view-text.ts` に `STANDINGS_COLUMNS`・`formatSessionCounts`・`formatPointDiff` を追加（運営ページはページ間 import 禁止のためファイル内に同じ見出しを持つ） | delta-design-pairing-planner.md 5章・delta-design-application.md 2章・delta-design-presentation-viewer.md 1章・delta-design-presentation-admin.md 2章に追記（Step12 で反映） |
+| DS-9 | 2026-12-05 | D-035 | ファイル分割（200行目安） | `pairing-search.ts` が214行になり「1ファイル200行以下」の目安を超えた | 組み合わせの生成器 `combinations(values, k)` を `src/domain/practice/pairing-combinations.ts`（新規・27行・試験 `tests/domain/practice/pairing-combinations.test.ts`）へ分けた。同じフォルダ内の分割で依存方向に影響しない | delta-design-pairing-planner.md 1章のファイル一覧と delta-program-structure.md に追記（Step12 で反映） |
+

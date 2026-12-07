@@ -6,6 +6,7 @@ import { buildSnapshot, ref } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom } from '../../support/admin-browser-dom';
+import { createPracticeHandlerKit } from '../../support/practice-handler-kit';
 
 afterEach(async () => {
   cleanupAdminDom();
@@ -196,5 +197,44 @@ describe('dispatchAction', () => {
     const { ctx, ui } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot() });
     dispatchAction(ctx, elementOf({ action: 'commit-import' }), () => undefined);
     expect(ui.dialog).toBeNull();
+  });
+});
+describe('dispatchAction（練習の振り分け。D-084）', () => {
+  it('dispatchAction_practiceView_switchesViewAndRerenders', () => {
+    const { ctx, renders } = createPracticeHandlerKit('test/dispatch');
+    dispatchAction(ctx, elementOf({ action: 'practice-view', view: 'roster' }), () => undefined);
+    expect(ctx.ui.practice.view).toBe('roster');
+    expect(renders.count).toBe(1);
+  });
+  it('dispatchAction_practiceActionWhileLoggedOut_stillWorks_AC001', () => {
+    const { ctx } = createPracticeHandlerKit('test/dispatch', { loggedIn: false });
+    dispatchAction(ctx, elementOf({ action: 'practice-view', view: 'standings' }), () => undefined);
+    expect(ctx.ui.practice.view).toBe('standings');
+  });
+  it.each(['practice-unknown', 'practice-', 'practice-VIEW'])('dispatchAction_unknownPracticeAction_%j_isIgnoredAndNotPassedToExistingActions', (action) => {
+    const { ctx, renders, notices } = createPracticeHandlerKit('test/dispatch');
+    const before = ctx.ui.practice.view;
+    dispatchAction(ctx, elementOf({ action }), () => undefined);
+    expect(ctx.ui.practice.view).toBe(before);
+    expect(renders.count).toBe(0);
+    expect(notices).toEqual([]);
+  });
+  it('dispatchAction_practiceViewWithInvalidView_isIgnored', () => {
+    const { ctx, renders } = createPracticeHandlerKit('test/dispatch');
+    const before = ctx.ui.practice.view;
+    dispatchAction(ctx, elementOf({ action: 'practice-view', view: 'admin' }), () => undefined);
+    expect(ctx.ui.practice.view).toBe(before);
+    expect(renders.count).toBe(0);
+  });
+  it('dispatchAction_practiceMemberRemoveWithTamperedId_isIgnored', () => {
+    const { ctx, renders } = createPracticeHandlerKit('test/dispatch');
+    dispatchAction(ctx, elementOf({ action: 'practice-member-remove', member: '1; DROP' }), () => undefined);
+    expect(renders.count).toBe(0);
+  });
+  it('dispatchAction_existingActionsWithPracticeKit_keepTheirResult', () => {
+    const { ctx, renders } = createPracticeHandlerKit('test/dispatch');
+    dispatchAction(ctx, elementOf({ action: 'toggle-pin' }), () => undefined);
+    expect(ctx.ui.showPin).toBe(true);
+    expect(renders.count).toBe(1);
   });
 });

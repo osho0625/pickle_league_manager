@@ -1,0 +1,12 @@
+{
+  "LC-03": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（LC-03.png）",
+    "result": "OK: 運営PINログイン後、タブ ▶進行・✎編集・⇪取込・⚙設定・▣共有・◎練習 が1行（幅360px）。「練習」を押すと練習の画面が開き選択状態",
+    "at": "2026-12-07 14:09"
+  },
+  "LC-13": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（LC-13.png）",
+    "result": "OK: 名前・日付を変えて再アップロード後も一覧は1件「2026-12-06 朝練（改）（8名・2ラウンド）」",
+    "at": "2026-12-07 14:09"
+  }
+}

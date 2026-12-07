@@ -1,0 +1,82 @@
+{
+  "UP-01": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-01.png）",
+    "result": "OK: ダイアログ「アップロードには運営PINが必要です」→正しい PIN で「アップロードしました」。偽サーバーに2ラウンド・点数11-7/9-11・MM_FF禁止・Aの設定が保存。再度開くと PIN 欄は空。PIN は偽サーバーのログで ok=true、保存 2 ラウンド",
+    "at": "2026-12-07 14:06"
+  },
+  "UP-02": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-02.png）",
+    "result": "OK: 端末の保存を消したあと一覧「2026-12-07 練習（8名・2ラウンド）」を読み込み。名簿・試合・設定・成績の各タブの文字・入力値・選択状態がアップロード前と完全一致",
+    "at": "2026-12-07 14:06"
+  },
+  "UP-03": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-03.png）",
+    "result": "OK: 誤 PIN で「PINが正しくありません（あと4回で60秒間ロックされます）」、ダイアログは開いたまま、偽サーバー0件、一覧0件",
+    "at": "2026-12-07 14:06"
+  },
+  "UP-04": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-04.png）",
+    "result": "OK: ",
+    "at": "2026-12-07 14:06"
+  },
+  "UP-05": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-05.png）",
+    "result": "OK: 一覧1件のまま（アップロード呼び出し 1 回、created=false 相当で更新）。読み込むと3ラウンドで R2 コート2 が 3-4",
+    "at": "2026-12-07 14:06"
+  },
+  "UP-06": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-06.png）",
+    "result": "OK: ",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-07": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-07.png）",
+    "result": "OK: 運営PINなし。読み込み中表示 あり、0件は「アップロード済みの練習会はありません」、2件は [\"2026-12-05 朝練（8名・2ラウンド）\",\"2026-12-04 夕練（8名・2ラウンド）\"]",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-08": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-08.png）",
+    "result": "OK: PIN を求められず読み込み。名簿8人・2ラウンド・点数 11-7/9-11/11-5 を表示。設定タブも表示",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-09": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-09.png）",
+    "result": "OK: 次のラウンド・点数 6-2・設定 MM_FF 禁止の変更→PIN でアップロード。一覧1件のまま、偽サーバーと再読み込みで追加分が入っている",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-10": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-10.png）",
+    "result": "OK: 確認「端末に同じ練習会があります」。キャンセルで端末の点数 7 のまま。「上書きして読み込む」で未入力（—）に置き換わった",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-11": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-11.png）",
+    "result": "OK: ",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-12": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-12.png）",
+    "result": "OK: 削除後、運営の一覧は1件（夕練）、端末内の練習会に「朝練」が残る",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-13": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-13.png）",
+    "result": "OK: 削除後、閲覧ページの一覧は X練のみ、通算の山口は X練分だけ（得点11）",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-14": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-14.png）",
+    "result": "OK: キャンセルでダイアログが閉じ、通知なし、アップロードの送信 0 回、一覧0件のまま",
+    "at": "2026-12-07 14:07"
+  },
+  "UP-15": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-15.png）",
+    "result": "OK: 「アップロード」見出しの下に「アップロードした名前は、閲覧ページで誰でも見られます。ニックネームの使用をおすすめします。」を表示",
+    "at": "2026-12-07 14:08"
+  },
+  "UP-16": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（UP-16.png）",
+    "result": "OK: 失敗中は閲覧ページの一覧が空（練習会はまだありません）、再送成功後に更新すると「朝練」が出た",
+    "at": "2026-12-07 14:08"
+  }
+}

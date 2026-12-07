@@ -21,7 +21,10 @@ export interface RoundNavigation {
   readonly back: RoundMove | null;
 }
 
-/** 画面ごとの固定表示（null は固定なし）。キーは画面ID（`ViewerRoute`）と同じ。 */
+/** ラウンドを持つ画面（固定表示の対象）。ViewerRoute から練習など、ラウンドを持たない画面を除いたもの。 */
+export type RoundScreen = 'home' | 'round';
+
+/** 画面ごとの固定表示（null は固定なし）。キーは RoundScreen と同じ。 */
 export interface PinnedRounds {
   readonly home: number | null;
   readonly round: number | null;

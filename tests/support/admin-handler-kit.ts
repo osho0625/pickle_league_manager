@@ -11,11 +11,14 @@ import { DEFAULT_MAX_IMPORT_BYTES, loadSheetJsModule, SheetJsMatchTableFileParse
 import type { ActionContext, AdminServices } from '@/presentation/admin/handler-support';
 import { createAdminUiState, type AdminNotice, type AdminUiState } from '@/presentation/admin/ui-state';
 import { createServiceKit, type ServiceKit } from './admin-service-kit';
+import { createPracticeServicesKit, type PracticeServicesKit } from './practice-services-kit';
 
 /** 操作ハンドラの試験で使う、実のサービス一式（接続できないホストを向く。Supabase には接続しない）。 */
 export interface HandlerKit {
   readonly kit: ServiceKit;
   readonly services: AdminServices;
+  /** 練習の実のサービス一式と、保存先・読み取り先・アップロード先の試験用の実クラス（`services.practice` と同じもの）。 */
+  readonly practiceKit: PracticeServicesKit;
   readonly ui: AdminUiState;
   readonly ctx: ActionContext;
   /** `notify` に渡された通知の記録。 */
@@ -44,6 +47,7 @@ export function createHandlerKit(
     { maxBytes: DEFAULT_MAX_IMPORT_BYTES },
     kit.logger,
   );
+  const practiceKit = createPracticeServicesKit(kit.logger);
   const services: AdminServices = {
     session: kit.session,
     workspace: new AdminWorkspace(kit.repository, kit.notifier, kit.logger, {}, now),
@@ -52,6 +56,7 @@ export function createHandlerKit(
     editService: new MatchTableEditService(kit.gateway, kit.executor, kit.undo, kit.logger, now),
     roundSwitch: new RoundSwitchService(kit.gateway, kit.executor, kit.undo, kit.logger, now),
     eventAdmin: new EventAdminService(kit.repository, kit.gateway, kit.executor, kit.logger),
+    practice: practiceKit.practice,
   };
   const ui = createAdminUiState();
   const notices: (AdminNotice | null)[] = [];
@@ -80,5 +85,5 @@ export function createHandlerKit(
       ui.notice = notice;
     },
   };
-  return { kit, services, ui, ctx, notices, renders, hashes };
+  return { kit, services, practiceKit, ui, ctx, notices, renders, hashes };
 }

@@ -1,16 +1,19 @@
 import '@/presentation/styles/base.css';
 import '@/presentation/styles/viewer.css';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
+import { PracticeViewerService } from '@/application/viewer/practice/practice-viewer-service';
 import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import { ViewerSyncService } from '@/application/viewer/viewer-sync-service';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
+import { PracticeSessionMapper } from '@/infrastructure/supabase/practice-session-mapper';
 import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
 import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client-factory';
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
+import { SupabasePracticeSessionRepository } from '@/infrastructure/supabase/supabase-practice-session-repository';
 import { BrowserVisibilityNotifier } from '@/infrastructure/viewer/browser-visibility-notifier';
 import { LocalStorageNameStore } from '@/infrastructure/viewer/local-storage-name-store';
 import { bindHandlers, type ViewerUiState } from '@/presentation/viewer/handlers';
@@ -41,14 +44,20 @@ function main(): void {
   const logger = createLogger('presentation/viewer-main');
   try {
     const client = SupabaseClientFactory.create(readConnectionConfig(import.meta.env));
-    const repository = new SupabaseEventRepository(client, new SnapshotMapper(), new SupabaseErrorTranslator(), {
+    const translator = new SupabaseErrorTranslator();
+    const repository = new SupabaseEventRepository(client, new SnapshotMapper(), translator, {
       requestTimeoutMs: REQUEST_TIMEOUT_MS,
     });
+    const practice = new PracticeViewerService(
+      new SupabasePracticeSessionRepository(client, new PracticeSessionMapper(logger), translator, { requestTimeoutMs: REQUEST_TIMEOUT_MS }),
+      logger,
+      () => new Date(),
+    );
     const notifier = new SupabaseEventChangeNotifier(client, { channelName: CHANNEL_NAME });
     const syncService = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger);
     const selection = new ParticipantSelection(new LocalStorageNameStore(resolveStorage(), logger));
     const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
-    const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS };
+    const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, practiceView: 'list' };
     const rerender = (): void =>
       renderApp(root, syncService.model(), {
         query,
@@ -58,8 +67,10 @@ function main(): void {
         saveFailed: ui.saveFailed,
         loadingSlow: ui.loadingSlow,
         pinned: ui.pinned,
+        practice: practice.model(),
+        practiceView: ui.practiceView,
       });
-    bindHandlers({ root, syncService, selection, query, rerender, ui });
+    bindHandlers({ root, syncService, selection, query, practice, rerender, ui });
     syncService.start();
     logger.info('閲覧ページを起動');
   } catch (cause) {

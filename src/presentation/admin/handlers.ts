@@ -2,6 +2,10 @@ import { createLogger } from '@/shared/logger';
 import { changeDialogText, login } from '@/presentation/admin/handler-actions';
 import { confirmDialog, dispatchAction } from '@/presentation/admin/handler-dispatch';
 import { analyzeImport, changeSettingsField, submitSettings, syncSettingsDraft } from '@/presentation/admin/handler-forms';
+import { handlePracticeInput, submitPracticeForm } from '@/presentation/admin/handler-practice';
+import { setCourtCount } from '@/presentation/admin/handler-practice-play';
+import { cancelDialog as cancelPracticeDialog } from '@/presentation/admin/handler-practice-remote';
+import { importCsv } from '@/presentation/admin/handler-practice-roster';
 import { closeDialog, openDialog, type ActionContext, type AdminServices } from '@/presentation/admin/handler-support';
 import { describeLogin } from '@/presentation/admin/login-state';
 import { LOGIN_SUBMIT_ID } from '@/presentation/admin/render-login';
@@ -29,7 +33,11 @@ const logger = createLogger('presentation/admin-handlers');
 const MILLISECONDS_PER_SECOND = 1000;
 const NOTICE_MS = 6_000;
 const ERROR_NOTICE_MS = 10_000;
+/** 押している途中の描き直しを待たせる上限（離したことを検知できなかったときに画面が止まらないようにする）。 */
+const PRESS_GUARD_MS = 1_000;
 const DEFAULT_TAB_HASH = '#/progress';
+/** 練習の入力欄・フォームの data-input・data-form の接頭辞。 */
+const PRACTICE_PREFIX = 'practice-';
 const SETTINGS_FIELDS: ReadonlySet<string> = new Set<keyof SettingsFormValues>([
   'eventName',
   'team1Name',
@@ -39,6 +47,10 @@ const SETTINGS_FIELDS: ReadonlySet<string> = new Set<keyof SettingsFormValues>([
   'courtCount',
 ]);
 
+/** 入力欄の値。チェック欄は 'true'／'false'、それ以外は入力された文字列。 */
+function practiceValueOf(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string {
+  return target instanceof HTMLInputElement && target.type === 'checkbox' ? String(target.checked) : target.value;
+}
 /**
  * 各操作（ログイン・ラウンド切替・名前編集・取込・設定・共有・イベント管理・取り消し）のハンドラを登録し、
  * 認証状態・ワークスペースが変わるたびに描き直す。クリックは `data-action` 属性で委譲する。
@@ -53,9 +65,22 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
   let hadPending = false;
   let lastTabHash = DEFAULT_TAB_HASH;
+  let pressing = false;
+  let redrawAfterPress = false;
+  let pressGuardTimer: ReturnType<typeof setTimeout> | null = null;
   const currentRoute = (): AdminRoute => parseAdminHash(location.hash, services.session.model().state === 'LoggedIn');
 
+  /**
+   * 画面全体を描き直す。ボタンを押している間（押してから離して click が起きるまで）は、描き直しを待たせる。
+   * 欄に入力したまま直接ボタンを押すと、押した瞬間に欄の change が起き、状態の更新から描き直しが走る。
+   * そこで押された要素が作り直されると、離したときの要素が別物になり click が起きない（SG-05）。
+   */
   const refresh = (): void => {
+    if (pressing) {
+      redrawAfterPress = true;
+      return;
+    }
+    redrawAfterPress = false;
     try {
       const route = currentRoute();
       if ((ADMIN_TAB_ROUTES as readonly string[]).includes(route)) {
@@ -113,6 +138,35 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
     }
   };
 
+  /** 押している状態を終える。待たせていた描き直しがあれば 
+edraw が true のときに行う。 */
+  const endPress = (redraw: boolean): void => {
+    pressing = false;
+    if (pressGuardTimer !== null) {
+      clearTimeout(pressGuardTimer);
+      pressGuardTimer = null;
+    }
+    if (redraw && redrawAfterPress) {
+      refresh();
+    }
+  };
+  const onPressStart = (): void => {
+    pressing = true;
+    if (pressGuardTimer !== null) {
+      clearTimeout(pressGuardTimer);
+    }
+    pressGuardTimer = setTimeout(() => endPress(true), PRESS_GUARD_MS);
+  };
+  /** 離した直後は、同じ操作の click が続くため、その後で待たせていた描き直しを行う。 */
+  const onPressEnd = (): void => {
+    setTimeout(() => endPress(true), 0);
+  };
+  /** click の処理（操作による描き直し）の前に、押している状態を終える。 */
+  const onClickCapture = (): void => {
+    endPress(false);
+    setTimeout(() => endPress(true), 0);
+  };
+
   const onClick = (event: Event): void => {
     const element = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-action]') : null;
     if (element === null || !root.contains(element)) {
@@ -137,8 +191,13 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
       case 'dialog-input':
         run(() => confirmDialog(actionContext));
         return;
-      default:
+      default: {
+        const practiceForm = form.dataset['form'] ?? '';
+        if (practiceForm.startsWith(PRACTICE_PREFIX)) {
+          run(() => submitPracticeForm(actionContext, practiceForm));
+        }
         return;
+      }
     }
   };
 
@@ -159,6 +218,8 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
         changeDialogText(actionContext, target.value);
       } else if (SETTINGS_FIELDS.has(field)) {
         changeSettingsField(actionContext, field as keyof SettingsFormValues, target.value);
+      } else if (field.startsWith(PRACTICE_PREFIX)) {
+        handlePracticeInput(actionContext, field, practiceValueOf(target));
       }
     });
   };
@@ -168,6 +229,30 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
     if (target instanceof HTMLInputElement && target.dataset['input'] === 'import-file' && target.files?.[0] !== undefined) {
       const file = target.files[0];
       run(() => analyzeImport(actionContext, file));
+      return;
+    }
+    if ((target instanceof HTMLInputElement || target instanceof HTMLSelectElement) && (target.dataset['input'] ?? '').startsWith(PRACTICE_PREFIX)) {
+      onPracticeChange(target);
+    }
+  };
+  /** 練習の入力欄の確定（コート数・日付・取込ファイル・選択欄）。 */
+  const onPracticeChange = (target: HTMLInputElement | HTMLSelectElement): void => {
+    const field = target.dataset['input'] ?? '';
+    if (target instanceof HTMLInputElement && field === 'practice-roster-file') {
+      const file = target.files?.[0];
+      if (file !== undefined) {
+        run(async () => {
+          await importCsv(actionContext, file);
+          target.value = '';
+        });
+      }
+      return;
+    }
+    handlePracticeInput(actionContext, field, practiceValueOf(target));
+    if (field === 'practice-court-count') {
+      run(() => setCourtCount(actionContext));
+    } else if (field === 'practice-session-date') {
+      run(() => submitPracticeForm(actionContext, 'practice-session-info'));
     }
   };
 
@@ -175,7 +260,7 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
   const onCancel = (event: Event): void => {
     if (event.target instanceof HTMLDialogElement) {
       event.preventDefault();
-      run(() => closeDialog(actionContext));
+      run(() => (ui.practice.dialog !== null ? cancelPracticeDialog(actionContext) : closeDialog(actionContext)));
     }
   };
 
@@ -212,7 +297,13 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
     }
     hadPending = pending;
   };
-
+  root.addEventListener('pointerdown', onPressStart, true);
+  root.addEventListener('mousedown', onPressStart, true);
+  root.addEventListener('pointerup', onPressEnd, true);
+  root.addEventListener('mouseup', onPressEnd, true);
+  root.addEventListener('pointercancel', onPressEnd, true);
+  root.addEventListener('click', onClickCapture, true);
+  root.addEventListener('click', onClick);
   root.addEventListener('click', onClick);
   root.addEventListener('submit', onSubmit);
   root.addEventListener('input', onInput);
@@ -221,16 +312,25 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
   window.addEventListener('hashchange', onHashChange);
   const unsubscribeSession = services.session.subscribe(() => refresh());
   const unsubscribeWorkspace = services.workspace.subscribe(() => refresh());
+  const unsubscribePractice = services.practice.workspace.subscribe(() => refresh());
   const tickTimer = setInterval(onTick, MILLISECONDS_PER_SECOND);
   refresh();
 
   return () => {
     unsubscribeSession();
     unsubscribeWorkspace();
+    unsubscribePractice();
     clearInterval(tickTimer);
     if (noticeTimer !== null) {
       clearTimeout(noticeTimer);
     }
+    endPress(false);
+    root.removeEventListener('pointerdown', onPressStart, true);
+    root.removeEventListener('mousedown', onPressStart, true);
+    root.removeEventListener('pointerup', onPressEnd, true);
+    root.removeEventListener('mouseup', onPressEnd, true);
+    root.removeEventListener('pointercancel', onPressEnd, true);
+    root.removeEventListener('click', onClickCapture, true);
     root.removeEventListener('click', onClick);
     root.removeEventListener('submit', onSubmit);
     root.removeEventListener('input', onInput);

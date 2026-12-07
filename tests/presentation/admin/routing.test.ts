@@ -9,6 +9,7 @@ describe('parseAdminHash: 認証済み', () => {
     ['#/settings', 'settings'],
     ['#/share', 'share'],
     ['#/events', 'events'],
+    ['#/practice', 'practice'],
   ] as const)('parseAdminHash_loggedIn_%s_returns_%s', (hash, expected) => {
     expect(parseAdminHash(hash, true)).toBe(expected);
   });
@@ -30,8 +31,19 @@ describe('parseAdminHash: 未認証', () => {
   );
 });
 
+describe('parseAdminHash: 練習（認証状態によらず開く。AC-001・002）', () => {
+  it.each([true, false])('parseAdminHash_practiceHash_loggedIn%s_returnsPractice', (loggedIn) => {
+    expect(parseAdminHash('#/practice', loggedIn)).toBe('practice');
+  });
+
+  it.each(['#/practice/', '#/PRACTICE', '#/practice/extra', '#practice', '#/practices'])('parseAdminHash_similarHash_%j_isNotPractice', (hash) => {
+    expect(parseAdminHash(hash, true)).toBe('progress');
+    expect(parseAdminHash(hash, false)).toBe('login');
+  });
+});
+
 describe('ADMIN_TAB_ROUTES', () => {
-  it('ADMIN_TAB_ROUTES_listsFiveTabsInDisplayOrder', () => {
-    expect([...ADMIN_TAB_ROUTES]).toEqual(['progress', 'edit', 'import', 'settings', 'share']);
+  it('ADMIN_TAB_ROUTES_listsSixTabsInDisplayOrderWithPracticeLast', () => {
+    expect([...ADMIN_TAB_ROUTES]).toEqual(['progress', 'edit', 'import', 'settings', 'share', 'practice']);
   });
 });

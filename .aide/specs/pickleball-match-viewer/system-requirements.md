@@ -54,6 +54,8 @@ Web（静的サイト、SPA）。GitHub Pagesでホストする閲覧用フロ�
 ### 3.1 データ保存方式
 Supabase PostgreSQL。テーブル全体にRLSを有効化し、公開キーでの直接アクセスはSELECTのみ許可する。書き込みは全てSECURITY DEFINER RPC経由とする（tech-investigation/admin-pin-protection.mdの採用方式に基づく。AI判断: 企画書2.5の確定方式そのものであり変更の余地なし）。
 
+**練習機能の追加（変更WF 202612051511）**: 上記に加え、**練習の内容を端末の localStorage に保存する**（キー接頭辞 `pickle.practice.`。版数つき JSON）。サーバーへ送るのは、運営がアップロードした練習会だけ（新テーブル `practice_sessions`）。ローカルとサーバーは同じ JSON 形式（`schemaVersion` 付き）を使う。ブラウザの保存領域は、参加者の選択名（localStorage）・運営PIN（sessionStorage）に加えて練習の内容（localStorage）になる。ユーザー指定（localstorage で保存する。REQ-C-011）。
+
 ### 3.2 データ構造概要
 企画書3.4の概念を具体化する（詳細な列定義・RPC引数はアーキテクチャ設計フェーズ4で確定するが、本フェーズで主要テーブルの枠組みを定義する）:
 
@@ -64,7 +66,9 @@ Supabase PostgreSQL。テーブル全体にRLSを有効化し、公開キーで�
 | matches（試合） | イベントID・ラウンド番号・コート・ペア1(2名)・ペア2(2名)・OPEN状態 | SELECT のみ |
 | current_event（現在のイベント状態） | 現在選択中のイベントID | SELECT のみ |
 | admin_pin（非公開スキーマ） | PINのbcryptハッシュ・連続失敗回数・ロック解除時刻 | アクセス不可（API非公開スキーマ） |
+| practice_sessions（練習会。変更WF 202612051511） | 練習会ID・名前・日付・本体（JSON）・集計用の列（人数・ラウンド数・点数入りの試合数）・点数入りの試合の一覧（通算成績の元データ `score_records`）・作成/更新時刻 | SELECT のみ（書き込みは PIN付きRPC `admin_upload_practice_session`・`admin_delete_practice_session` のみ） |
 
+- 練習会の上限（無料枠の保護と不正入力の防止。AI決定。変更WF 202612051511）: 1件の本体は 256KiB（262,144 バイト）以下。名簿は1練習会あたり100名（削除済みの記録を含め300人分まで）、ラウンドは100まで、1ラウンドの試合は25まで。保存する練習会は全体で500件まで。上限を超えるアップロードは失敗にする（既存の練習会の上書きは件数に数えない）。
 - revision方式（tech-investigation/supabase-free-tier-and-realtime.md推奨）を採用し、eventsテーブルにrevision列を持たせ、クライアントはrevisionの変化を検知して再取得する。Realtimeメッセージ数を抑制する（AI判断。理由: 公式調査で推奨されており、YAGNIに反しない軽量な対策）。
 
 ## 4. セキュリティ要件
@@ -73,6 +77,7 @@ Supabase PostgreSQL。テーブル全体にRLSを有効化し、公開キーで�
 - 参加者向け認証は行わない（企画書確定事項: 閲覧は認証で絞らないことを受容済み、UR-004）。
 - 運営操作はPIN（合言葉）による認可のみ。Supabase Authは採用しない（tech-investigation/admin-pin-protection.mdで検討済み、PIN共有要件と合わないため見送り済み）。
 - PINは8文字以上の英数字を推奨する（AI判断。理由: tech-investigation/admin-pin-protection.mdの推奨値をそのまま採用。安全側）。
+- 練習会のアップロードと削除は運営用 RPC（`admin_upload_practice_session`・`admin_delete_practice_session`）で行う。**練習の画面そのもの（名簿・ペア決め・点数・端末への保存）はサーバーへ書き込まないため運営PINを要さない**。アップロードと削除は、実行のたびにPINを入力させ、PINを端末内に保持しない（`AdminSession`・sessionStorage を使わない）。失敗回数とロックは既存の `private.admin_pin` を共有する（変更WF 202612051511。REQ-C-001・012・013、Q-15）。
 - 連続失敗5回で60秒ロックする（AI判断。理由: 同上の初期案をそのまま採用。ユーザー確認は企画書で「設計WFのシステム要件定義で確定する」と明記されており、本フェーズで確定する）。
 
 ### 4.2 データ保護
@@ -86,6 +91,7 @@ Supabase PostgreSQL。テーブル全体にRLSを有効化し、公開キーで�
 ### 4.4 脆弱性対策
 - RLSの許可・拒否を検証するテスト（pgTAP等）をアーキテクチャ・実装フェーズで計画する（企画書R1対策）。
 - PIN総当たり対策は4.1の失敗ロックで対応する（R2対策）。
+- 公開キーでの `practice_sessions` への書き込みを拒否する（RLS・権限。既存4テーブルと同じ二重防御）。アップロードの入力を DB 側でも検証する（形・上限・名前の文字・点数の範囲）。練習の名前・名簿の名前は画面に出すとき `textContent` で挿入する（変更WF 202612051511）。
 - 新方式の公開キー`sb_publishable_...`を最初から使用し、2027年初頭のanon/service_role非推奨化に備える（R8対策）。
 
 ## 5. 非機能要件
@@ -94,6 +100,7 @@ Supabase PostgreSQL。テーブル全体にRLSを有効化し、公開キーで�
 - 運営の試合表取込から表示確認までを5分以内（UR成功基準）。
 - 参加者の操作は3タップ以内で次の試合・休憩を確認できること。
 - 「今ここ」切替の反映は最大30秒以内（通常は数秒）。Realtime＋30秒ポーリング＋画面復帰時再取得の併用で達成する。
+- 自動のペア決め（変更WF 202612051511）: 参加者100名・コート25面で、スマホで1秒以内に結果を返す（探索の回数に上限を設ける）。小さな入力（配置の総数が20万通り以下）はすべての配置を調べて最良を選ぶ。閲覧ページの練習タブは、一覧を最新200件まで、1件の本体を 256KiB 以下とし、通算の元データは点数入りの試合ごとの4人と2つの点数だけに絞る。
 - アイコン画像は1枚50KB以下、全画像の合計200KB以下とする。配信前の検査（`npm run check:dist`）で確かめる（UR-039。変更WF 202612041629 AC-013）。スマホで開くたびに取得される画像のため、初回表示を重くしない。
 
 ### 5.2 可用性
@@ -158,6 +165,8 @@ Viteの環境変数 `VITE_LOG_LEVEL`（ビルド時に設定、既定値 `INFO`�
 - SheetJSはnpmレジストリ版(0.18.5)を使わず、CDN配布のtarball(0.20.3)をvendor/に取り込む（npm installの通常フローから外れるため、dev-environment.mdに手順を明記する）。
 - GitHub Pagesはサーバー側のURL書き換え機能を持たないため、画面遷移はハッシュルーティング（`#/...`）で実装する（AI判断。理由: tech-investigation/github-pages-hosting.mdで指摘された制約への対応。SPAフレームワークの導入はYAGNIのため、軽量な自作ハッシュルーティングとする）。
 - Viteの`base`設定をリポジトリ名に合わせた`/pickle_league_manager/`とする。
+- ローカルストレージの容量はオリジン単位で約5MB程度（ブラウザ依存）。閲覧ページと運営ページは同じオリジンで共有するため、キー接頭辞 `pickle.practice.` で衝突を避ける。1練習会は数十KBのため数十件は残せる見込み。容量超過は保存失敗として画面に知らせる（変更WF 202612051511 AC-098）。
+- 練習の名簿の CSV 読み取りは、ブラウザ標準の `TextDecoder`（UTF-8 を厳密に試し、だめなら Shift_JIS）で行う。実行環境が Shift_JIS に対応しないときは「読めない」を知らせる。1ファイル 1MB 以下。新しいパッケージは追加しない（乱数は標準の `Math.random`、日付は標準の `Date`）。
 - アイコン画像は、作成者の Windows の PC にあるフォント（Yu Gothic UI。無ければ Meiryo）で「運」の字を描いて作る。作った PNG はリポジトリにコミットし、ビルド（`npm run build`）・CI・公開の手順では作らない（CI のフォントに依存させず、公開手順に新しい工程と依存を増やさないため）。作り直しは Windows のフォントがある PC で `npm run make:icons` を実行する（UR-039。変更WF 202612041629）。
 - アイコンの参照先は `public/icons/` に置き、HTML では `/icons/...` と書く。ビルドで Vite が `base`（`/pickle_league_manager/`）を付ける（`vite.config.ts` は変えない）。タブ用（32px）・ホーム画面用（`apple-touch-icon` 180px）・Android 向け（192px）の PNG を、閲覧用・運営用の各1組、合計6枚置く。SVG は作らない。
 

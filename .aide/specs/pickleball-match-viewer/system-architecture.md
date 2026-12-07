@@ -217,3 +217,8 @@ graph TB
 | [tech-references/match-time-calculation.md](./tech-references/match-time-calculation.md) | 試合時刻・休憩者の計算ロジック（パラメータ・計算式） |
 | [tech-references/csv-column-format.md](./tech-references/csv-column-format.md) | 取込専用CSVの列構成・区切り文字・OPEN表記のデータ形式 |
 | [tech-references/user-hints.md](./tech-references/user-hints.md) | （フェーズ1で作成済み）一例として分離した技術候補一覧 |
+
+## 5. 変更WF 202612051511（練習用のペア決めと閲覧の練習タブ）による追記
+- 構成図・ブロック図の構造は変えない。追加が中心で、新しい成果物・外部サービス・パッケージはない。shared-logic のドメイン層に `domain/practice/`（練習会の集約・ペア決め・成績・JSON）とポートを足し、運営ページのアプリケーション層・インフラ層に練習の作業場・端末内保存・アップロード用ゲートウェイを、閲覧ページのアプリケーション層に練習タブの表示データを足した。詳細は layered-architecture.md・program-structure.md を参照。
+- データの流れ: 練習の内容は端末の localStorage（`pickle.practice.*`）に保存する。サーバーへ送るのは運営PIN付きのアップロードだけ（`admin_upload_practice_session`・`admin_delete_practice_session`）。閲覧ページは公開キーの読み取りRPC3本で一覧・日別・通算成績を読む（タブを開いたときと手動の更新のときだけ。Realtime・定期更新は使わない）。
+- 設計判断: (1) PIN はアップロード・削除のたびに入力させ保持しない（既存の `AdminCommandGateway`・`AuthorizedCommandExecutor` を使わず、専用の `PracticeUploadGateway`）。(2) 失敗ロックは既存の `private.admin_pin` を共有する。(3) 通算成績の集計規則は TypeScript の `PracticeStandings` の1か所に置く（DB の列は元データだけ）。(4) DB は追加のみ（10本目のマイグレーション。既存のテーブル・RPC は変えない）。

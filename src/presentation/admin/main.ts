@@ -6,13 +6,22 @@ import { AuthorizedCommandExecutor } from '@/application/admin/authorized-comman
 import { EventAdminService } from '@/application/admin/event-admin-service';
 import { MatchTableEditService } from '@/application/admin/match-table-edit-service';
 import { MatchTableImportService } from '@/application/admin/match-table-import-service';
+import { PracticeRemoteService } from '@/application/admin/practice/practice-remote-service';
+import { PracticeRosterImportService } from '@/application/admin/practice/practice-roster-import-service';
+import { PracticeRoundService } from '@/application/admin/practice/practice-round-service';
+import { PracticeWorkspace } from '@/application/admin/practice/practice-workspace';
 import { RoundSwitchService } from '@/application/admin/round-switch-service';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
+import { PairingPlanner } from '@/domain/practice/pairing-planner';
+import { RosterCsvParser } from '@/domain/practice/roster-csv-parser';
 import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payload-serializer';
 import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
 import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
+import { LocalStoragePracticeSessionStore } from '@/infrastructure/admin/local-storage-practice-session-store';
+import { MathPairingRandom } from '@/infrastructure/admin/math-pairing-random';
+import { PracticeUploadResultMapper } from '@/infrastructure/admin/practice-upload-result-mapper';
 import { SessionStorageAdminPinStore } from '@/infrastructure/admin/session-storage-admin-pin-store';
 import {
   DEFAULT_MAX_IMPORT_BYTES,
@@ -20,7 +29,11 @@ import {
   SheetJsMatchTableFileParser,
 } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
 import { SupabaseAdminCommandGateway } from '@/infrastructure/admin/supabase-admin-command-gateway';
+import { SupabasePracticeUploadGateway } from '@/infrastructure/admin/supabase-practice-upload-gateway';
+import { TextDecoderRosterCsvReader } from '@/infrastructure/admin/text-decoder-roster-csv-reader';
+import { PracticeSessionMapper } from '@/infrastructure/supabase/practice-session-mapper';
 import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
+import { SupabasePracticeSessionRepository } from '@/infrastructure/supabase/supabase-practice-session-repository';
 import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client-factory';
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
@@ -31,6 +44,7 @@ import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { buildPublicViewerUrl } from '@/presentation/admin/share-url';
 import { createAdminUiState } from '@/presentation/admin/ui-state';
 import { ConfigurationError, readConnectionConfig } from '@/shared/connection-config';
+import { formatLocalDate } from '@/shared/format-date';
 import { createLogger } from '@/shared/logger';
 
 /** 読み取りのタイムアウト（infra-interface-design.md 3.3: 10秒）。 */
@@ -38,6 +52,18 @@ const READ_TIMEOUT_MS = 10_000;
 /** 書き込み（RPC）のタイムアウト（同: 15秒。PIN検証を含むため読み取りより長い）。 */
 const WRITE_TIMEOUT_MS = 15_000;
 const CHANNEL_NAME = 'pickle-admin-changes';
+
+/** 名簿の CSV を取り込める大きさの上限（1MB。AC-073）。 */
+const MAX_ROSTER_CSV_BYTES = 1_048_576;
+
+/** localStorage を取得する。取得時に例外が出る環境（保存無効など）では null を返す。 */
+function resolveLocalStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /** sessionStorage を取得する。取得時に例外が出る環境（保存無効など）では null を返す。 */
 function resolveSessionStorage(): Storage | null {
@@ -76,16 +102,39 @@ function main(): void {
     const undo = new UndoRegistry();
     const workspace = new AdminWorkspace(eventRepository, notifier, logger);
     const eventAdmin = new EventAdminService(eventRepository, gateway, executor, logger);
+    const practiceWorkspace = new PracticeWorkspace(
+      new LocalStoragePracticeSessionStore(resolveLocalStorage(), logger),
+      { newSessionId: () => crypto.randomUUID(), today: () => formatLocalDate(new Date()), now: () => new Date() },
+      logger,
+    );
+    const practice = {
+      workspace: practiceWorkspace,
+      rounds: new PracticeRoundService(practiceWorkspace, new PairingPlanner(new MathPairingRandom())),
+      rosterImport: new PracticeRosterImportService(
+        practiceWorkspace,
+        new TextDecoderRosterCsvReader(new ImportTextDecoder(), { maxBytes: MAX_ROSTER_CSV_BYTES }),
+        new RosterCsvParser(),
+      ),
+      remote: new PracticeRemoteService(
+        new SupabasePracticeSessionRepository(client, new PracticeSessionMapper(logger), translator, { requestTimeoutMs: READ_TIMEOUT_MS }),
+        new SupabasePracticeUploadGateway(client, new PracticeUploadResultMapper(), translator, logger, { requestTimeoutMs: WRITE_TIMEOUT_MS }),
+        practiceWorkspace,
+        logger,
+      ),
+    };
     const services = {
       session,
       workspace,
       undo,
+      practice,
       eventAdmin,
       importService: new MatchTableImportService(parser, new MatchTableImportValidator(), eventRepository, gateway, executor, undo, logger),
       editService: new MatchTableEditService(gateway, executor, undo, logger),
       roundSwitch: new RoundSwitchService(gateway, executor, undo, logger),
     };
     const ui = createAdminUiState();
+    // 最初の描画で練習会が復元済みになるよう、ハンドラの登録（最初の描画）より前に開始する。
+    practiceWorkspace.start();
     bindAdminHandlers({
       root,
       services,
@@ -101,6 +150,7 @@ function main(): void {
           publicUrl: buildPublicViewerUrl(window.location.href),
           previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
           drawQr: renderQrCode,
+          practice: practiceWorkspace.model(),
         }),
     });
     // ログアウト時は取り消しを破棄する（取り消し対象の試合表・PINを残さない）。

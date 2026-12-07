@@ -33,6 +33,7 @@ import { ADMIN_PIN_STORAGE_KEY } from '@/infrastructure/admin/session-storage-ad
 import { Roster } from '@/domain/event/roster';
 import { buildRoster, buildSnapshot, EVENT_ID, ref, SAMPLE_ROSTER_NAMES } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
+import { buildSession } from '../../support/practice-builders';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot } from '../../support/admin-browser-dom';
 
@@ -41,6 +42,7 @@ afterEach(async () => {
   await disposeServiceKits();
 });
 
+const PRACTICE_SESSION_ID = '33333333-3333-4333-8333-333333333333';
 const COMMUNICATION_TEXT = '保存できませんでした（通信エラー）。もう一度お試しください';
 const ABSENT_TEXT = 'この人は欠席として記録されています';
 const NOT_IN_ROSTER_TEXT = '名簿にない名前です。保存すると名簿に加わります';
@@ -121,6 +123,27 @@ describe('logout', () => {
     expect(services.undo.pending(ctx.now())).toBeNull();
     expect([ui.pinInput, ui.showPin, ui.importState, ui.notice, ui.dialog, ui.settings, ui.reviewing, ui.importPreview]).toEqual(['', false, 'idle', null, null, null, null, null]);
     expect(hashes).toEqual(['#/progress']);
+  });
+
+  it('logout_withPracticeDialogOpen_closesDialogAndEmptiesPinButKeepsPracticeSession', () => {
+    const { ctx, ui, practiceKit } = createHandlerKit('test/actions');
+    practiceKit.practice.workspace.importRemote(buildSession({ members: 3, id: PRACTICE_SESSION_ID, name: '端末の練習', date: '2026-12-01' }));
+    ui.practice.dialog = { kind: 'PRACTICE-PIN-UPLOAD' };
+    ui.practice.dialogContext = { kind: 'upload' };
+    ui.practice.dialogPin = 'practice-pin';
+    ui.practice.dialogError = '運営PINを入力してください';
+    ui.practice.dialogBusy = true;
+    logout(ctx);
+    expect([ui.practice.dialog, ui.practice.dialogContext, ui.practice.dialogPin, ui.practice.dialogError, ui.practice.dialogBusy]).toEqual([null, null, '', null, false]);
+    expect(practiceKit.practice.workspace.model().session?.name.value).toBe('端末の練習');
+  });
+
+  it('logout_withoutPracticeDialog_leavesPracticeUiAsItWas', () => {
+    const { ctx, ui } = createHandlerKit('test/actions');
+    ui.practice.view = 'roster';
+    logout(ctx);
+    expect(ui.practice.dialog).toBeNull();
+    expect(ui.practice.view).toBe('roster');
   });
 });
 

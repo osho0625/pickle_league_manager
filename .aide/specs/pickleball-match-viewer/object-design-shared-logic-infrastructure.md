@@ -133,3 +133,30 @@
 | 5 | `SupabaseEventChangeNotifier.start` | 購読は同時に1つ。再度 `start` すると前の購読を解除する。解除後の `connectionState()` は `Disconnected`。通知の内容が読めない場合は警告ログを出して無視する | 設計は単一購読を前提としつつ明記が無かったため |
 | 6 | `SnapshotMapper` | `api_version` が1以外なら `DataAccessError(Unexpected)`。`start_time` は `HH:MM` も許容（ドメインの `TimeOfDay.parse` の仕様） | infra-interface-design.md 2.5 の互換規定に従う |
 | 7 | `SnapshotMapper.toRoster`（変更WF 202612021415） | 新形（`members`・`absent`）と旧形（`team1`・`team2`）の両方を読む（上の変換ルール）。詳細: delta-design-application-infra.md 変更対象3 | 名簿を1つの一覧＋欠席者へ変更したため。旧形のままの DB・試験用データも読める（互換） |
+
+---
+
+## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+
+> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-infrastructure.md 2章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+
+### 2. `SupabasePracticeSessionRepository`（`src/infrastructure/supabase/supabase-practice-session-repository.ts`）
+- `constructor(client: SupabaseClient, mapper: PracticeSessionMapper, translator: SupabaseErrorTranslator, options: { requestTimeoutMs: number })`
+- `listSessions()`: `client.rpc('list_practice_sessions')` を `executeReadQuery` で実行し、`mapper.toSummaries(data)`。
+- `loadSession(id)`: `client.rpc('get_practice_session', { p_session_id: id.value })` → `mapper.toSession(data)`（`session` が null なら null）。
+- `loadScoredRecords()`: `client.rpc('get_practice_records')` → `mapper.toRecords(data)`。
+- RPC 名は `admin_` で始めない（閲覧ページのバンドルの検査 `\badmin_[a-z_]+` に掛からない）。権限は公開キー（`anon`）の実行。
+
+#### `PracticeSessionMapper`（`practice-session-mapper.ts`。純粋）
+- `toSummaries(data: unknown): PracticeSessionSummary[]`: `{ api_version: 1, sessions: [{ id, name, date, member_count, round_count, scored_match_count, updated_at }] }` を読む。`json-reader.ts` の `asRecord`・`asArray`・`asString`・`asInteger`・`asDate` を使い、`PracticeSessionId.of`・`PracticeSessionName.parse`・`PracticeDate.parse` で検証する。形式不正は `DataAccessError('Unexpected')`（原因に位置だけ。値は含めない）。`api_version` が1でなければ `DataAccessError('Unexpected')`（`SnapshotMapper` と同じ扱い。画面は「ページを再読み込みしてください」）。
+- `toSession(data: unknown): PracticeSession | null`: `{ api_version: 1, session: null | { id, name, date, updated_at, payload } }`。`payload` を `PracticeSessionJson.fromJson` で復元（失敗は `DataAccessError('Unexpected')`）。復元した練習会の ID が `session.id` と異なるときも `Unexpected`。
+- `toRecords(data: unknown): ScoredMatchRecord[]`: `{ api_version: 1, records: [[a1, a2, b1, b2, scoreA, scoreB], …] }`。名前は文字列、点数は0〜99の整数。範囲外の行は読み込み全体を失敗にせず、**その行だけ捨てる**（通算を壊さない。捨てた件数をログに出す）。
+
+### 実装時の補足（変更WF 202612051511 の design-sync-log.md より。実装の最終形）
+
+> 差分設計の記述と実装の最終形が異なる箇所は、本表の「対応（実装）」が正である。全件は program-design-index.md の「実装時の設計補足一覧」と changes/202612051511-practice-pairing/design-sync-log.md にある。（DS-12 の原本は消失しており、復元版の推定を含む。PENDING-009）
+
+| ID | 日付 | 対象タスク | 種別 | 食い違いの内容 | 対応（実装） | 反映（設計書） |
+|---|---|---|---|---|---|---|
+| DS-10 | 2026-12-05 | D-049・D-052・D-056・D-059・D-095 | 設計の不足・矛盾（シグネチャ・補助型） | (a) `PracticeSessionMapper` は「純粋」とされるが、「範囲外の記録行を捨てた件数をログに出す」ためロガーが要る。(b) `renderPracticeDetail(detail)` は日付の表示に現在時刻が要る（DS-1・DS-8 と同じ理由）。(c) `PracticeRemoteService` の戻り値の型名（設計は `LoadRemoteOutcome`・`UploadOutcome`・`RemoveOutcome` の名前だけ）と、`PracticeRosterImportService` の `PracticeImportOutcome` の形。(d) 日別の画面の文言・ラウンド見出し・コート表示の置き場所。(e) 同じフォルダ内の import は別名 `@/` ではなく `./` で書く（ESLint の規則。初回に違反を検出し修正） | (a) `new PracticeSessionMapper(logger)`。(b) `renderPracticeDetail(detail, now)`。(c) `ListRemoteOutcome`・`LoadRemoteOutcome`・`UploadOutcome`・`RemoveOutcome`（`needsConfirm`・`notFound`・`failure` を区別）、`PracticeImportOutcome`（`ok:true` で added/skipped、`ok:false` で TOO_LARGE/UNREADABLE/NO_SESSION）。(d) `practice-view-text.ts` に `loading`・`notFound`・`rest`・`noRounds`・`dayStandings`・`unrecorded`・`versus`、`formatRoundTitle`・`formatCourtLabel` を追加 | delta-design-application.md 2章・delta-design-infrastructure.md 2章・delta-design-presentation-viewer.md 1章に追記（Step12 で反映） |
+

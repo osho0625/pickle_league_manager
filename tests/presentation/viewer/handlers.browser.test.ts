@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
+import { PracticeViewerService } from '@/application/viewer/practice/practice-viewer-service';
 import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import { ViewerSyncService } from '@/application/viewer/viewer-sync-service';
@@ -16,6 +17,8 @@ import { LocalStorageNameStore } from '@/infrastructure/viewer/local-storage-nam
 import { bindHandlers, type ViewerUiState } from '@/presentation/viewer/handlers';
 import { createLogger } from '@/shared/logger';
 import { cleanupDom, mountRoot, must } from '../../support/browser-dom';
+import { InMemoryPracticeSessionRepository } from '../../support/in-memory-practice-session-repository';
+import { buildSession } from '../../support/practice-builders';
 import { sleep, waitUntil } from '../../support/wait-until';
 
 /**
@@ -48,12 +51,14 @@ function createService(): ViewerSyncService {
 }
 
 function newUi(overrides: Partial<ViewerUiState> = {}): ViewerUiState {
-  return { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, ...overrides };
+  return { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, practiceView: 'list', ...overrides };
 }
 
 interface Setup {
   root: HTMLElement;
   service: ViewerSyncService;
+  practice: PracticeViewerService;
+  repository: InMemoryPracticeSessionRepository;
   ui: ViewerUiState;
   renders: { count: number };
 }
@@ -70,8 +75,10 @@ function setup(options: { ui?: Partial<ViewerUiState>; rerender?: () => void } =
       renders.count += 1;
     });
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
-  unbinders.push(bindHandlers({ root, syncService: service, selection, query, rerender, ui }));
-  return { root, service, ui, renders };
+  const repository = new InMemoryPracticeSessionRepository();
+  const practice = new PracticeViewerService(repository, logger, () => new Date());
+  unbinders.push(bindHandlers({ root, syncService: service, selection, query, practice, rerender, ui }));
+  return { root, service, practice, repository, ui, renders };
 }
 
 describe('bindHandlers: クリックの委譲', () => {
@@ -269,11 +276,13 @@ describe('bindHandlers: 再読み込み・読み込み中・解除', () => {
     const ui = newUi();
     const renders = { count: 0 };
     const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
+    const practice = new PracticeViewerService(new InMemoryPracticeSessionRepository(), logger, () => new Date());
     const unbind = bindHandlers({
       root,
       syncService: service,
       selection,
       query,
+      practice,
       rerender: () => {
         renders.count += 1;
       },
@@ -317,5 +326,147 @@ describe('bindHandlers: Escape・タブ切替', () => {
     await waitUntil(() => renders.count > before, 'hashchange の処理');
     expect(ui.pinned).toEqual({ home: null, round: null });
     expect(renders.count).toBe(before + 1);
+  });
+});
+
+describe('bindHandlers: 練習タブ', () => {
+  const PRACTICE_ID = '2222222a-2222-4222-8222-22222222222b';
+  function resetHash(hash: string): void {
+    window.history.replaceState(null, '', hash === '' ? window.location.pathname : hash);
+  }
+  function clickWith(root: HTMLElement, action: string, data: Record<string, string> = {}): void {
+    const button = document.createElement('button');
+    button.dataset['action'] = action;
+    Object.assign(button.dataset, data);
+    root.append(button);
+    button.click();
+  }
+  it('bindHandlers_openingPracticeHash_loadsOnceAndStartsFromList_AC103', async () => {
+    resetHash('');
+    await sleep(100);
+    const { repository, ui, renders } = setup({ ui: { practiceView: 'total' } });
+    const before = renders.count;
+    window.location.hash = '#/practice';
+    await waitUntil(() => repository.callCounts.listSessions >= 1, '練習タブを開いたときの読み込み');
+    await sleep(300);
+    expect(repository.callCounts.listSessions).toBe(1);
+    await waitUntil(() => renders.count > before, '描き直し');
+    expect(ui.practiceView).toBe('list');
+    expect(repository.callCounts).toEqual({ listSessions: 1, loadSession: 0, loadScoredRecords: 1 });
+    resetHash('');
+  });
+  it('bindHandlers_startingOnPracticeHash_loadsAtStart', async () => {
+    resetHash('#/practice');
+    const { repository } = setup();
+    await waitUntil(() => repository.callCounts.listSessions === 1, '起動時の読み込み');
+    expect(repository.callCounts.listSessions).toBe(1);
+    resetHash('');
+  });
+  it('bindHandlers_startingOnOtherHash_doesNotLoadPractice', async () => {
+    resetHash('#/round');
+    const { repository } = setup();
+    await sleep(200);
+    expect(repository.callCounts).toEqual({ listSessions: 0, loadSession: 0, loadScoredRecords: 0 });
+    resetHash('');
+  });
+  it('bindHandlers_practiceTab_doesNotPollAutomatically_AC103', async () => {
+    resetHash('#/practice');
+    const { repository } = setup();
+    await waitUntil(() => repository.callCounts.listSessions === 1, '起動時の読み込み');
+    await sleep(800);
+    expect(repository.callCounts.listSessions).toBe(1);
+    resetHash('');
+  });
+  it('bindHandlers_clickPracticeRefresh_loadsAgain_AC103', async () => {
+    resetHash('#/practice');
+    const { root, repository } = setup();
+    await waitUntil(() => repository.callCounts.listSessions === 1, '起動時の読み込み');
+    clickWith(root, 'practice-refresh');
+    await waitUntil(() => repository.callCounts.listSessions === 2, '更新ボタンの読み込み');
+    expect(repository.callCounts.loadScoredRecords).toBe(2);
+    resetHash('');
+  });
+  it('bindHandlers_leavingAndReturningToPracticeTab_loadsEachTimeAndClosesDetail', async () => {
+    resetHash('#/practice');
+    const { repository, practice } = setup();
+    await waitUntil(() => repository.callCounts.listSessions === 1, '1回目');
+    await practice.openSession(PRACTICE_ID);
+    expect(practice.model().detail.kind).toBe('Failed');
+    window.location.hash = '#/round';
+    await sleep(100);
+    expect(repository.callCounts.listSessions).toBe(1);
+    window.location.hash = '#/practice';
+    await waitUntil(() => repository.callCounts.listSessions === 2, '戻ったときの読み込み');
+    expect(practice.model().detail.kind).toBe('None');
+    resetHash('');
+  });
+  it('bindHandlers_practiceShowToggle_switchesViewAndRerenders', () => {
+    resetHash('#/practice');
+    const { root, ui, renders } = setup();
+    const before = renders.count;
+    clickWith(root, 'practice-show', { view: 'total' });
+    expect(ui.practiceView).toBe('total');
+    expect(renders.count).toBeGreaterThan(before);
+    clickWith(root, 'practice-show', { view: 'other' });
+    expect(ui.practiceView).toBe('total');
+    resetHash('');
+  });
+  it('bindHandlers_practiceOpenWithTamperedId_isIgnoredAndValidIdLoadsDetail', async () => {
+    resetHash('#/practice');
+    const { root, repository } = setup();
+    await waitUntil(() => repository.callCounts.listSessions === 1, '起動時の読み込み');
+    clickWith(root, 'practice-open', { id: 'not-a-uuid' });
+    clickWith(root, 'practice-open', { id: PRACTICE_ID.toUpperCase() });
+    expect(repository.callCounts.loadSession).toBe(0);
+    repository.put(buildSession({ id: PRACTICE_ID, members: 4, rounds: 1 }), new Date(2026, 11, 1));
+    clickWith(root, 'practice-open', { id: PRACTICE_ID });
+    await waitUntil(() => repository.callCounts.loadSession === 1, '日別の読み込み');
+    resetHash('');
+  });
+  it('bindHandlers_showRoundOnPracticeRoute_doesNotCreatePinnedRound', () => {
+    resetHash('#/practice');
+    const { root, ui } = setup();
+    clickWith(root, 'show-round', { round: '2', pin: '2' });
+    expect(ui.pinned).toEqual(NO_PINNED_ROUNDS);
+    resetHash('');
+  });
+  it('bindHandlers_showRoundOnRoundRoute_stillPinsThatScreenOnly', () => {
+    resetHash('#/round');
+    const { root, ui } = setup();
+    clickWith(root, 'show-round', { round: '2', pin: '2' });
+    expect(ui.pinned).toEqual({ home: null, round: 2 });
+    resetHash('');
+  });
+  it('bindHandlers_practiceChange_rerenders', async () => {
+    resetHash('#/practice');
+    const { repository, practice, renders } = setup();
+    await waitUntil(() => repository.callCounts.listSessions === 1, '起動時の読み込み');
+    await waitUntil(() => practice.model().status === 'Loaded', '読み込み完了');
+    const before = renders.count;
+    await practice.load();
+    expect(renders.count).toBeGreaterThan(before);
+    resetHash('');
+  });
+  it('bindHandlers_afterUnbind_practiceChangesDoNotRerender', async () => {
+    resetHash('');
+    const root = mountRoot();
+    const repository = new InMemoryPracticeSessionRepository();
+    const practice = new PracticeViewerService(repository, logger, () => new Date());
+    const renders = { count: 0 };
+    const unbind = bindHandlers({
+      root,
+      syncService: createService(),
+      selection: new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger)),
+      query,
+      practice,
+      rerender: () => {
+        renders.count += 1;
+      },
+      ui: newUi(),
+    });
+    unbind();
+    const after = renders.count;
+    await practice.load();
+    expect(renders.count).toBe(after);
   });
 });
