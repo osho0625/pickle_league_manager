@@ -14,7 +14,7 @@
 --   後継の admin_import_match_table・admin_rename_member・admin_open_slot_from_round に置き換えた。PIN 失敗回数の記録は
 --   02_pin_and_lock に移した。ロック順は「トークン検証（check_token）→イベント行」。
 begin;
-select plan(40);
+select plan(56);
 set local timezone = 'UTC';
 
 -- 内容の指紋（revision・更新時刻は除く）。冪等性（再送で結果が変わらない）の確認に使う
@@ -139,6 +139,7 @@ select is((select revision from public.events where id = '00000000-0000-4000-800
 select ok((select updated_at >= created_at from public.events where id = '00000000-0000-4000-8000-0000000000c1'), 'updated_at は戻らない');
 
 -- ---------------------------------------------------------------- 直列化の仕組み（実際の並列実行は scripts/verify-db-concurrency.mjs）
+-- [+9]
 select matches(pg_get_functiondef(p.oid), 'id = p_event_id and (e\.)?team_id = v_team for update',
                p.proname || ' はイベント行を FOR UPDATE でロックする')
   from pg_proc p
@@ -147,6 +148,7 @@ select matches(pg_get_functiondef(p.oid), 'id = p_event_id and (e\.)?team_id = v
                      'admin_import_match_table', 'admin_open_slot_from_round', 'admin_restore_open_slots',
                      'admin_rename_member', 'admin_restore_rename_member')
  order by p.proname;
+-- [+9]
 select cmp_ok(strpos(pg_get_functiondef(p.oid), 'private.check_token'), '<', strpos(pg_get_functiondef(p.oid), 'for update'),
               p.proname || ' は トークン検証をイベント行ロックより先に行う（ロック順: トークン→イベント行）')
   from pg_proc p

@@ -46,7 +46,7 @@ describe('PracticeRecord members', () => {
 
   it('removeMember_removesRowAndSettingReferences', () => {
     let record = recordWith(3);
-    record = okOf(record.setMemberSetting(id(1), { allowedPairKinds: ['MM', 'MF', 'FF'], avoidPair: [id(2)], avoidOpponent: [], fixedPartner: null }));
+    record = okOf(record.setMemberSetting(id(1), { allowedPairKinds: ['MM', 'MX', 'FF'], avoidPair: [id(2)], avoidOpponent: [], fixedPartner: null }));
     record = okOf(record.removeMember(id(2)));
     expect(record.roster.find(id(2))).toBeUndefined();
     expect(record.settings.get(id(1)).avoidPair).toEqual([]);
@@ -91,7 +91,7 @@ describe('PracticeRecord participation', () => {
   });
 
   it('setMemberSetting_forNotParticipatingMember_isAccepted', () => {
-    const record = okOf(recordWith(2, false).setMemberSetting(id(1), { allowedPairKinds: ['MM', 'MF', 'FF'], avoidPair: [], avoidOpponent: [], fixedPartner: id(2) }));
+    const record = okOf(recordWith(2, false).setMemberSetting(id(1), { allowedPairKinds: ['MM', 'MX', 'FF'], avoidPair: [], avoidOpponent: [], fixedPartner: id(2) }));
     expect(record.settings.get(id(2)).fixedPartner?.equals(id(1))).toBe(true);
   });
 
@@ -189,7 +189,7 @@ describe('RecordPairingContextBuilder', () => {
 
   it('forNextRound_withNotParticipatingFixedPartner_dropsPartnerButKeepsSetting', () => {
     let record = recordWith(5);
-    record = okOf(record.setMemberSetting(id(1), { allowedPairKinds: ['MM', 'MF', 'FF'], avoidPair: [], avoidOpponent: [], fixedPartner: id(2) }));
+    record = okOf(record.setMemberSetting(id(1), { allowedPairKinds: ['MM', 'MX', 'FF'], avoidPair: [], avoidOpponent: [], fixedPartner: id(2) }));
     record = okOf(record.setParticipation(id(2), false));
     const ctx = RecordPairingContextBuilder.forNextRound(record, TODAY, 1);
     expect(ctx.participants.find((p) => p.id.equals(id(1)))?.fixedPartner).toBeNull();

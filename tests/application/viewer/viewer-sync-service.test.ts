@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ViewerSyncService, viewStateOf, type SyncModel } from '@/application/viewer/viewer-sync-service';
-import type { ConnectionState, EventChangeListener, EventChangeNotifier } from '@/domain/ports/event-change-notifier';
+import type { ConnectionState, EventChangeNotifier } from '@/domain/ports/event-change-notifier';
 import type { EventRepository } from '@/domain/ports/event-repository';
 import type { PracticeView, PracticeViewReader } from '@/domain/ports/practice-view-reader';
 import type { TeamId } from '@/domain/team/team-id';
@@ -12,7 +12,7 @@ const logger = createLogger('test/viewer-sync-service', { level: 'ERROR' });
 
 class FakeNotifier implements EventChangeNotifier {
   startedFor: TeamId | null = null;
-  start(team: TeamId, _listener: EventChangeListener): () => void {
+  start(team: TeamId): () => void {
     this.startedFor = team;
     return () => undefined;
   }

@@ -23,6 +23,20 @@ export type Manifest = Record<string, ManifestChunk>;
 export const FORBIDDEN_RULES: readonly RuleDefinition[];
 export const VIEWER_FORBIDDEN_CONTENT: readonly RuleDefinition[];
 export const VIEWER_FORBIDDEN_SOURCES: readonly RuleDefinition[];
+export const ADMIN_FORBIDDEN_CONTENT: readonly RuleDefinition[];
+export const ADMIN_FORBIDDEN_SOURCES: readonly RuleDefinition[];
+export const DEV_FORBIDDEN_CONTENT: readonly RuleDefinition[];
+export const DEV_FORBIDDEN_SOURCES: readonly RuleDefinition[];
+export interface BundleRules {
+  readonly contents: readonly RuleDefinition[];
+  readonly sources: readonly RuleDefinition[];
+}
+/** 3つのページ（閲覧・運営・開発者）の起点キーと禁止の規則。 */
+export const BUNDLE_RULES: {
+  readonly viewer: BundleRules & { readonly entryKey: string };
+  readonly admin: BundleRules & { readonly entryKey: string };
+  readonly dev: BundleRules & { readonly entryKey: string };
+};
 
 export function scanForbiddenPatterns(files: readonly { path: string; text: string }[]): Finding[];
 
@@ -31,6 +45,16 @@ export function collectStaticClosure(
   entryKey: string,
 ): { key: string; file: string; src: string }[];
 
+export function checkBundle(
+  manifest: Manifest,
+  readChunk: (file: string) => string,
+  entryKey: string,
+  rules: BundleRules,
+): Finding[];
+export function checkAdminBundle(manifest: Manifest, readChunk: (file: string) => string): Finding[];
+export function checkDevBundle(manifest: Manifest, readChunk: (file: string) => string): Finding[];
+/** dist の全ファイルの相対パスから、ソースマップ（*.map）を指摘する。 */
+export function checkNoSourceMaps(paths: readonly string[]): Finding[];
 export function checkViewerBundle(
   manifest: Manifest,
   readChunk: (file: string) => string,

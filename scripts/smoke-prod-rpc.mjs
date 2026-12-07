@@ -1,20 +1,29 @@
 /**
- * 本番の動作確認スクリプト（作成のみ。実行は、本番へマイグレーション7・8を適用した直後に開発者が1回だけ行う）。
- * 設計: changes/202612021415-ui-roster-open-propagation/delta-design-rollout-tests.md 変更対象2。
+ * 本番の動作確認スクリプト（チーム化後の新スキーマ専用。実行は、本番へマイグレーション `20261210100000_team_mode` を適用した直後に開発者が1回だけ行う）。
+ * 設計: changes/202612071524-team-mode-redesign/delta-design-release.md 3章・6章（手順6-1）。
  *
- * 目的: 新RPC3本（admin_import_match_table・admin_open_slot_from_round・admin_restore_open_slots）と、再定義した
- *       admin_assign_rest_player・get_snapshot が本番で動くことを、試験用の新しいイベントだけを使って1回ずつ確かめる。
- *       実際のイベント・現在のイベントには触れない（現在イベントを切り替える RPC は呼ばない）。
- * 入力（環境変数。値をファイル・出力・ログに出さない）: SUPABASE_URL・SUPABASE_PUBLISHABLE_KEY・ADMIN_PIN。
+ * 目的: team_login でトークンを取り、試験用の新しいイベントだけを使って admin_* の主要 RPC と get_snapshot(p_team_id, p_event_id) が
+ *       本番で動くことを1回ずつ確かめる。続けて team_logout・旧トークンの拒否（TOKEN_INVALID）・移行前後の一致（AC-007）を確かめる。
+ *       実際のイベント・現在のイベントには触れない（現在イベントを切り替える RPC は呼ばない）。開発者用 RPC（dev_*）は呼ばない。
+ * 入力（環境変数。値をファイル・出力・ログに出さない）: SUPABASE_URL・SUPABASE_PUBLISHABLE_KEY・ADMIN_PIN_VALUE（運営 PIN）・TEAM_ID（例 kpc-yokohama）。
+ *       任意: SNAPSHOT_BEFORE_PATH（snapshot-prod-before.mjs の出力。既定は一時フォルダの snapshot-prod-before.json）。
  *       足りないときは、足りない変数名だけを示して終了する。秘密キー（sb_secret_・service_role）は使わず終了する。
- * 失敗した時点で止め、以降の手順は実行しない。終了コード: すべて成功なら 0、1つでも失敗なら 1。
- * 限界: 1回ずつの実行のため、原子性・同時実行・権限の拒否系（PIN なし・誤 PIN・ロック）は確かめられない（PENDING-001）。
- * 後片付け: 削除用の RPC は無い。終了時に表示する試験用イベント ID を、SQL Editor で削除する（末尾の表示を参照）。
+ *       開発者 PIN（DEV_PIN_VALUE）は受け取らない。
+ * 失敗した時点で止め、以降の手順は実行しない。トークンはログアウトして終える。終了コード: すべて成功なら 0、1つでも失敗なら 1。
+ * 限界: 1回ずつの実行のため、原子性・同時実行・権限の拒否系（誤 PIN・ロック）は確かめられない（db-test の pgTAP で確認する）。
+ * 後片付け: admin_* にイベントの削除 RPC は無い。終了時に表示する削除 SQL を、SQL Editor で手動実行する（末尾の表示を参照）。
  */
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
+import { compareSummaries, isSummary, summarizeSnapshot } from './lib/prod-snapshot.mjs';
 
-const REQUIRED_VARIABLES = ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'ADMIN_PIN'];
+const REQUIRED_VARIABLES = ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'ADMIN_PIN_VALUE', 'TEAM_ID'];
+/** チーム ID の形式（マイグレーションの team_login と同じ。表示する SQL に入れるため、形式を確かめてから使う）。 */
+const TEAM_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;
+const DEFAULT_BEFORE_FILE = 'snapshot-prod-before.json';
 const SECRET_PREFIX = 'sb_secret_';
 const SERVICE_ROLE = 'service_role';
 const JWT_PART_COUNT = 3;
@@ -63,7 +72,12 @@ function readEnvironment(env) {
   if (key.startsWith(SECRET_PREFIX) || readJwtRole(key) === SERVICE_ROLE) {
     throw new SmokeError('SUPABASE_PUBLISHABLE_KEY に秘密キーが設定されています。公開キーを使ってください（実行を中止しました）');
   }
-  return { url, key, pin: env.ADMIN_PIN };
+  const teamId = env.TEAM_ID;
+  if (!TEAM_ID_PATTERN.test(teamId)) {
+    throw new SmokeError('TEAM_ID の形式が正しくありません（小文字英数字とハイフン、3〜30文字）');
+  }
+  const beforePath = (env.SNAPSHOT_BEFORE_PATH ?? '') === '' ? join(tmpdir(), DEFAULT_BEFORE_FILE) : env.SNAPSHOT_BEFORE_PATH;
+  return { url, key, pin: env.ADMIN_PIN_VALUE, teamId, beforePath };
 }
 
 /** 保存・自動更新をしないクライアントを作る。 */
@@ -184,7 +198,7 @@ function buildLimitMatches() {
 
 /** get_snapshot で試験用イベントの現在の状態を読む。 */
 async function fetchSnapshot(ctx) {
-  const snapshot = await callRpc(ctx.client, 'get_snapshot', { p_event_id: ctx.eventId });
+  const snapshot = await callRpc(ctx.client, 'get_snapshot', { p_team_id: ctx.teamId, p_event_id: ctx.eventId });
   check(snapshot?.event?.id === ctx.eventId, 'get_snapshot: 試験用イベントを読めませんでした');
   return snapshot;
 }
@@ -204,7 +218,7 @@ function checkSnapshot(snapshot, expected) {
 
 /** 取込 RPC を呼ぶ。roster が undefined ならキーを省略し、それ以外（null を含む）は p_roster として送る。 */
 function importMatchTable(ctx, matches, roster) {
-  const args = { p_pin: ctx.pin, p_event_id: ctx.eventId, p_matches: matches };
+  const args = { p_token: ctx.token, p_event_id: ctx.eventId, p_matches: matches };
   if (roster !== undefined) {
     args.p_roster = roster;
   }
@@ -213,14 +227,24 @@ function importMatchTable(ctx, matches, roster) {
 
 /** 枠を指す引数。 */
 function slotArgs(ctx, round, court, position) {
-  return { p_pin: ctx.pin, p_event_id: ctx.eventId, p_round: round, p_court: court, p_position: position };
+  return { p_token: ctx.token, p_event_id: ctx.eventId, p_round: round, p_court: court, p_position: position };
 }
 
+// ---------------------------------------------------------------------
+// 手順0 ログイン（team_login。トークンは出力しない）
+// ---------------------------------------------------------------------
+async function login(ctx) {
+  const data = await callRpc(ctx.client, 'team_login', { p_team_id: ctx.teamId, p_pin: ctx.pin });
+  expectOk('team_login', data);
+  check(typeof data.token === 'string' && data.token !== '', 'team_login: トークンが返りませんでした');
+  ctx.token = data.token;
+  return 'ログインしてトークンを取得しました（値は表示しません）';
+}
 // ---------------------------------------------------------------------
 // D-058-2: 手順1 試験用イベントの作成（admin_set_current_event は呼ばない）
 // ---------------------------------------------------------------------
 async function createTestEvent(ctx) {
-  expectOk('admin_create_event', await callRpc(ctx.client, 'admin_create_event', { p_pin: ctx.pin, p_event_id: ctx.eventId, p_name: EVENT_NAME }));
+  expectOk('admin_create_event', await callRpc(ctx.client, 'admin_create_event', { p_token: ctx.token, p_event_id: ctx.eventId, p_name: EVENT_NAME }));
   await fetchSnapshot(ctx);
   return '試験用イベントを作成しました';
 }
@@ -281,7 +305,7 @@ async function assignRestPlayers(ctx) {
 async function restoreOpenSlots(ctx) {
   const { opened } = ctx;
   const args = {
-    p_pin: ctx.pin,
+    p_token: ctx.token,
     p_event_id: ctx.eventId,
     p_name: opened.name,
     p_slots: opened.slots,
@@ -316,9 +340,40 @@ async function rejectOversizedRoster(ctx) {
 }
 
 // ---------------------------------------------------------------------
+// 手順8〜10: ログアウト・旧トークンの拒否・移行前後の一致
+// ---------------------------------------------------------------------
+async function logout(ctx) {
+  expectOk('team_logout', await callRpc(ctx.client, 'team_logout', { p_token: ctx.token }));
+  ctx.loggedOutToken = ctx.token;
+  ctx.token = null;
+  return 'ログアウトしました';
+}
+async function rejectOldToken(ctx) {
+  const data = await callRpc(ctx.client, 'admin_create_event', { p_token: ctx.loggedOutToken, p_event_id: randomUUID(), p_name: EVENT_NAME });
+  expectFailure('admin_create_event（旧トークン）', data, 'TOKEN_INVALID');
+  return 'ログアウト後の旧トークンでの書き込みは TOKEN_INVALID で拒否されました';
+}
+/** 切替前の記録（snapshot-prod-before.mjs の出力）の要約と、切替後の get_snapshot の要約を比べる。 */
+async function compareWithBefore(ctx) {
+  check(existsSync(ctx.beforePath), '切替前の記録（snapshot-prod-before の JSON）がありません。SNAPSHOT_BEFORE_PATH を確認してください');
+  let before;
+  try {
+    before = JSON.parse(readFileSync(ctx.beforePath, 'utf8')).summary;
+  } catch {
+    before = null;
+  }
+  check(isSummary(before), '切替前の記録（JSON）の形式が正しくありません');
+  const snapshot = await callRpc(ctx.client, 'get_snapshot', { p_team_id: ctx.teamId, p_event_id: before.eventId });
+  check(snapshot?.event !== null && snapshot?.event !== undefined, 'get_snapshot: 切替前に記録した大会を読めませんでした（チームの移行を確認）');
+  const differences = compareSummaries(before, summarizeSnapshot(snapshot));
+  check(differences.length === 0, `移行前後の記録が一致しません（異なる項目: ${differences.join('・')}）`);
+  return '移行前後で、ラウンド数・コート数・名簿の人数・現在ラウンド・全試合の名前が一致しました';
+}
+// ---------------------------------------------------------------------
 // D-058-9: 結果の表示と終了コード
 // ---------------------------------------------------------------------
 const STEPS = [
+  { label: '手順0 ログイン', run: login },
   { label: '手順1 試験用イベントの作成', run: createTestEvent },
   { label: '手順2 取込と名簿の自動作成', run: importAndCheckRoster },
   { label: '手順3 OPEN 伝播', run: openFromRound },
@@ -326,10 +381,13 @@ const STEPS = [
   { label: '手順5 OPEN 伝播の復元', run: restoreOpenSlots },
   { label: '手順6 名簿・欠席者を指定した取込', run: importWithRoster },
   { label: '手順7 名簿101名の拒否', run: rejectOversizedRoster },
+  { label: '手順8 ログアウト', run: logout },
+  { label: '手順9 旧トークンでの書き込みの拒否', run: rejectOldToken },
+  { label: '手順10 移行前後の一致', run: compareWithBefore },
 ];
 
-/** 成功/失敗の一覧と、試験用イベント ID・後片付けの案内を表示する（PIN・キー・名簿の名前は出さない）。 */
-function report(results, eventId) {
+/** 成功/失敗の一覧と、試験用イベント ID・後片付けの削除 SQL を表示する（PIN・トークン・キー・名簿の名前は出さない）。 */
+function report(results, eventId, teamId) {
   for (const result of results) {
     console.log(`[${result.ok ? '成功' : '失敗'}] ${result.label}: ${result.detail}`);
   }
@@ -337,11 +395,23 @@ function report(results, eventId) {
   if (notRun.length > 0) {
     console.log(`[未実行] ${notRun.join(' / ')}`);
   }
-  console.log(`試験用イベント ID: ${eventId}`);
-  console.log('後片付け: SQL Editor で app_state.current_event_id が上の ID でないことを確認してから、次を実行してください。');
-  console.log(`  delete from public.events where id = '${eventId}';`);
+  console.log(`試験用イベント ID: ${eventId}（チーム: ${teamId}）`);
+  console.log('後片付け: admin_* にイベントの削除 RPC はありません。SQL Editor で、現在イベントが上の ID でないことを確認してから、次を実行してください。');
+  console.log(`  select current_event_id from public.app_state where team_id = '${teamId}';`);
+  console.log(`  delete from public.events where id = '${eventId}' and team_id = '${teamId}';`);
 }
-
+/** 途中で失敗したときも、取得したトークンを残さないようにログアウトする（失敗しても結果は変えない）。 */
+async function logoutQuietly(ctx) {
+  if (ctx.token === null) {
+    return;
+  }
+  try {
+    await callRpc(ctx.client, 'team_logout', { p_token: ctx.token });
+  } catch {
+    console.error('トークンのログアウトに失敗しました（トークンが残っている可能性があります。運営 PIN の再設定で全トークンが失効します）');
+  }
+  ctx.token = null;
+}
 /**
  * 動作確認を実行して終了コードを返す。
  * @param {Record<string, string | undefined>} env 環境変数
@@ -354,7 +424,16 @@ async function main(env) {
     console.error(error instanceof SmokeError ? error.message : unexpectedMessage('環境変数を検証できませんでした', error));
     return 1;
   }
-  const ctx = { client: createSmokeClient(config), pin: config.pin, eventId: randomUUID(), opened: null };
+  const ctx = {
+    client: createSmokeClient(config),
+    pin: config.pin,
+    teamId: config.teamId,
+    beforePath: config.beforePath,
+    token: null,
+    loggedOutToken: null,
+    eventId: randomUUID(),
+    opened: null,
+  };
   const results = [];
   for (const step of STEPS) {
     try {
@@ -364,7 +443,8 @@ async function main(env) {
       break;
     }
   }
-  report(results, ctx.eventId);
+  await logoutQuietly(ctx);
+  report(results, ctx.eventId, ctx.teamId);
   return results.length === STEPS.length && results.every((result) => result.ok) ? 0 : 1;
 }
 

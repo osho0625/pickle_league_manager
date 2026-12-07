@@ -1,26 +1,26 @@
+import type { PracticeViewMember, PracticeViewRound } from '@/domain/ports/practice-view-reader';
+import type { PlayerName } from '@/domain/names/player-name';
+import type { PlayDate } from '@/domain/practice/play-date';
 import type { PlayerStanding } from '@/domain/practice/practice-standings';
-import type { PracticeSession } from '@/domain/practice/practice-session';
-import type { PracticeSessionSummary } from '@/domain/practice/practice-session-summary';
 
-/** 「練習」タブの読み込み状態。 */
-export type PracticeViewerStatus = 'Idle' | 'Loading' | 'Loaded' | 'Failed';
+/** 選択した人の今日の状態。`None` は名前未選択。 */
+export type PracticeSelectedStatus = 'None' | 'Participating' | 'NotParticipating';
 
-/** 練習日を選んだときの本体の表示状態。 */
-export type PracticeDetailModel =
-  | { readonly kind: 'None' }
-  | { readonly kind: 'Loading'; readonly id: string }
-  | { readonly kind: 'Loaded'; readonly session: PracticeSession; readonly standings: readonly PlayerStanding[] }
-  | { readonly kind: 'Failed'; readonly id: string; readonly reason: 'NotFound' | 'Communication' | 'Unexpected' };
+/** 名前候補の1人（名簿の全員。不参加の人も含め、参加状態を持つ）。 */
+export interface PracticeNameCandidate extends PracticeViewMember {
+  readonly isSelected: boolean;
+}
 
-/** 「練習」タブの表示データ。交流戦の同期状態とは独立している。 */
+/** 練習モードの画面が使う表示データ（`PracticeView` と選択名から作る純粋な値）。 */
 export interface PracticeViewerModel {
-  readonly status: PracticeViewerStatus;
-  /** 練習日の一覧（日付の新しい順。同じ日は更新の新しい順）。 */
-  readonly sessions: readonly PracticeSessionSummary[];
-  /** 通算成績（全練習会を合算）。 */
+  readonly today: PlayDate;
+  /** 今日の最新のラウンド。まだなければ null。 */
+  readonly currentRound: PracticeViewRound | null;
+  readonly todayRounds: readonly PracticeViewRound[];
+  /** 名前候補（名簿の全員）。 */
+  readonly members: readonly PracticeNameCandidate[];
+  /** 通算成績（サーバー集計。引き分けを含む）。 */
   readonly standings: readonly PlayerStanding[];
-  /** 最後に読み込めた時刻。 */
-  readonly loadedAt: Date | null;
-  readonly failure: 'Communication' | 'Unexpected' | null;
-  readonly detail: PracticeDetailModel;
+  readonly selected: PlayerName | null;
+  readonly selectedStatus: PracticeSelectedStatus;
 }

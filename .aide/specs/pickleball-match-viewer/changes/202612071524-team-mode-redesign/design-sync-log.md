@@ -266,3 +266,67 @@
 - 設計: SupabaseEventChangeNotifier の ModeChanged は版数が増えたとき
 - 実装: app_state の UPDATE ごとに（mode が読めれば）出す。mode 変更だけを区別する列が無いため。再取得は版数比較で無駄を省く。PracticeChanged は practice_revision の増加時のみ（初回は基準値を覚えるだけ）
 - 対応: 設計書反映の Step で追記
+## DS-67（2026-12-07。s10p5c。T-068）
+- 設計: 設計 2.1: apply(op: PracticeOperation): PracticeOpResult
+- 実装: apply(compute: (record) => PracticeResult<{record, operation: PracticeOperation | null}>) とした。PracticeOperation は対象だけを指す型でドメイン操作の結果を持てないため。ドメイン操作の実行は呼び出し側（ラウンドサービス・ハンドラ）が compute 内で行い operation を返す。operation が null のときは記録更新のみでキューへ積まない（取り込みで追加0件）
+- 対応: delta-design-practice-v2.md 2.1 に補足を追記済み
+## DS-68（2026-12-07。s10p5c。T-068）
+- 設計: PracticeWorkspace のコンストラクタ (reader, sync, deps, logger)
+- 実装: AuthorizedCommandExecutor を追加し (reader, executor, sync, deps, logger)。reader.read が GatewayResult を返し、トークン失効を executor.run で扱うため
+- 対応: delta-design-practice-v2.md 2.1 に補足を追記済み。ワークスペース組み立ての記述も揃える
+## DS-69（2026-12-07。s10p5c。T-068〜T-071）
+- 設計: クラス名・ファイル名は PracticeWorkspace ほか
+- 実装: 新旧共存のため PracticeRecordWorkspace・PracticeRecordRoundService・PracticeRecordRosterImportService・PracticeRecordServices を新規ファイルで追加（旧画面が旧クラスを使い続けるため）。画面差し替え時に旧名へ戻す
+- 対応: 設計書反映の Step で記述を揃える。PENDING-021 に手順を記載
+## DS-70（2026-12-07。s10p5c。T-068）
+- 設計: PracticeWorkspaceDeps.today
+- 実装: PlayDate を返す。workspace に today()・newId() を公開し、ラウンドサービスが試合 ID の採番に使う
+- 対応: 設計書反映の Step で追記
+## DS-71（2026-12-07。s10p5c。T-070）
+- 設計: PracticeImportOutcome に NO_SESSION
+- 実装: PracticeRecordImportOutcome から NO_SESSION を除いた（セッション概念がないため）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-72（2026-12-07。s10p5c。T-071）
+- 設計: PracticeServices に progress・reader
+- 実装: PracticeRecordServices に progress は持たせず workspace.model().progress を使う。reader は workspace が保持
+- 対応: 設計書反映の Step で記述を揃える
+## DS-73（2026-12-07。s10p7b。T-082）
+- 設計: T-080（PracticeRowMapper）経由の変換
+- 実装: T-080 が未完了のため、get_practice_view の変換（性別 M/F/U→Gender、standings→PlayerStanding、試合の4名）は supabase-practice-view-reader.ts 内の純粋関数 toPracticeView に置いた
+- 対応: T-080 を作る担当が運営側 practice-row-mapper.ts との重複を整理（閲覧バンドルに運営のコードを入れない）
+## DS-74（2026-12-07。s10p7b。T-122）
+- 設計: 差分設計 presentation-viewer 3章の handler-practice.ts
+- 実装: 作らず削除した。「今日の試合／通算成績」の切替は #/today・#/total のハッシュルーティングで行い、名前選択は共通の pick-name（handlers.ts）が練習モードでは練習の名簿の全員で受け付ける
+- 対応: 差分設計 presentation-viewer 3章の handler-practice.ts の行を直す
+## DS-75（2026-12-07。s10p7b。T-119・T-120）
+- 設計: 共通ヘッダーは render-app.ts 内
+- 実装: render-header.ts を追加（render-team-error・render-unpublished からも使うため）。render-state.ts 自体は変更なし。render-app.ts に renderTeamErrorScreen（main 用）を追加
+- 対応: 差分設計 presentation-viewer 3章に追記
+## DS-76（2026-12-07。s10p7b。T-076）
+- 設計: PracticeViewerService のコンストラクタは (logger, now)
+- 実装: 引数なし（純粋変換で logger・now が不要）。ParticipantSelection を受ける reconcileSelection を持つ
+- 対応: 差分設計 presentation-viewer に記述を揃える
+## DS-77（2026-12-07。s10p7b。T-119）
+- 設計: bindPaddle は location.assign(<base>/dev/)
+- 実装: import.meta.env.BASE_URL + 'dev/' で行い、試験用に navigate・devUrl・nowMs を差し替え可能にした
+- 対応: 設計書反映の Step で追記
+## DS-78（2026-12-07。s10p7b。T-117）
+- 設計: ルートはモードに従属
+- 実装: parseHash(hash, family) で実装（モードに合わないハッシュは既定のビュー）。ViewerUiState から practiceView を除いた（ルートが持つ）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-79（2026-12-07。s10p8。T-047）
+- 設計: smoke の「移行前後の一致」は手順1の JSON と比較（必須性は未記載）
+- 実装: snapshot-prod-before の JSON を必須にした（なければ手順10が失敗）
+- 対応: delta-design-release.md に必須の旨を追記
+## DS-80（2026-12-07。s10p8。T-042）
+- 設計: 08 の plan は 104
+- 実装: alike は機械カウンタの対象で like は対象外だったため1件数え漏れ。実際の検査は 105 件。plan を 105 に更新（06 は plan 40→56。pg_proc を from に持つ2本が各9行を出す）
+- 対応: delta-design-tests に件数表記があれば 06=56・08=105 に追従
+## DS-81（2026-12-07。s10p8。T-046）
+- 設計: ビルドログが無い場合の扱いは未記載
+- 実装: check-secret-leak は失敗にせず「未検査」と表示。手順書で Temp\build-log.txt に保存する手順を固定する前提
+- 対応: release-team-cutover.md（T-049）に手順を記載
+## DS-82（2026-12-07。s10p8。T-045）
+- 設計: dev/index.html のアイコン href
+- 実装: /icons/admin-*.png（base なし）。vite のビルドで base 付きに書き換わることを実ビルドの check:dist 成功で確認
+- 対応: 対応なし（確認済み）

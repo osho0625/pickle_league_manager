@@ -11,7 +11,7 @@
 --   02_pin_and_lock と 11_token_and_team_scope に移し、ここでは不正トークン・別チーム（NOT_FOUND）に置き換えた。
 -- 注意: 本ファイルは作成とレビューまで（実行は後日、ローカル Supabase で。PENDING-001）。
 begin;
-select plan(104);
+select plan(105);
 set local timezone = 'UTC';
 
 -- ---------------------------------------------------------------- 準備（補助関数）
@@ -207,7 +207,7 @@ select is(pg_temp.roster_text(), '山田@2,佐藤,鈴木,高橋,田中,伊藤,�
 -- 欠席の開始ラウンドは least(既存, 起点)（既存の OPEN 伝播と同じ）
 select pg_temp.fixture(0, '山田', 3);
 select is(pg_temp.rename(2, 'A', 0, '新人', 'FROM_ROUND')->>'previous_absent_from_round', '3', 'C3b: 既存の欠席の開始ラウンドを戻り値で返す');
-select like(pg_temp.roster_text(), '山田@2,%', 'C3b: 欠席が起点より後なら起点のラウンドへ早まる');
+select alike(pg_temp.roster_text(), '山田@2,%', 'C3b: 欠席が起点より後なら起点のラウンドへ早まる');
 select pg_temp.fixture(0, '山田', 1);
 select is(pg_temp.rename(2, 'A', 0, '新人', 'FROM_ROUND')->>'absent_recorded', 'true', 'C3c: 欠席の記録を書いたことを戻り値で返す');
 select is(pg_temp.roster_text(), '山田@1,佐藤,鈴木,高橋,田中,伊藤,渡辺,中村,小林,新人', 'C3c: 欠席が起点より前なら早い方を保つ');

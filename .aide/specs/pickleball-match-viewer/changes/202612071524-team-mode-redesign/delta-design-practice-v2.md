@@ -67,6 +67,12 @@
 | 廃止 | `PracticeSessionStore`（ポート）・`PracticeWorkspaceDeps.newSessionId`（`newId` に置き換え） | — |
 | 運営の成績の再取得（M-6） | — | `refreshProgress()`: `reader.read(token)` で全期間の `standings` を取り直す。**成績タブを開いたとき**・**キューが空になったとき（`SyncState` が `Saved` に変わった時）**・**成績タブの表示中は30秒ごと**に呼ぶ（タブを離れたら止める）。取得に失敗しても手元の表示は変えず、次の周期で再試行 |
 
+> 補足（実装との差。2026-12-07。DS-67〜DS-72）:
+> - `apply` の引数は `PracticeOperation` ではなく `compute: (record) => PracticeResult<{ record, operation: PracticeOperation | null }>`。`PracticeOperation` は対象だけを指す型でドメイン操作の結果を持てないため、ドメイン操作の実行は呼び出し側（ラウンドサービス・ハンドラ）が `compute` 内で行い、`operation` を返す。`operation` が `null` のときは記録の更新のみでキューへ積まない（取り込みで追加0件）。
+> - コンストラクタに `AuthorizedCommandExecutor` を追加し `(reader, executor, sync, deps, logger)` とする。`reader.read` が `GatewayResult` を返し、トークン失効を `executor.run` で扱うため。
+> - `PracticeWorkspaceDeps.today` は `PlayDate` を返す。`today()`・`newId()` を workspace が公開し、ラウンドサービスが試合 ID の採番に使う。
+> - 新旧共存のため実装は `PracticeRecordWorkspace`・`PracticeRecordRoundService`・`PracticeRecordRosterImportService`・`PracticeRecordServices` の新規ファイル。画面差し替え時に旧名へ戻す。`PracticeRecordImportOutcome` に `NO_SESSION` はない。`progress` は `workspace.model().progress` を使う。
+
 ### 2.2 同期とキュー
 
 | 型 | 内容 |

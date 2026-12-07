@@ -69,7 +69,7 @@ select is((select count(*) from pg_proc where pronamespace = 'public'::regnamesp
 
 -- anon（公開キー）から RPC を呼ぶと、トークンが正しければ書き込める。表への直接の書き込みは拒否される
 set local role anon;
-select is(public.admin_create_event(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c0', 'anon から作成')->>'ok', 'true', 'anon: 正しいトークンで運営RPCを呼べる');
+select is(public.admin_create_event((select t from tokens where k = 'a'), '00000000-0000-4000-8000-0000000000c0', 'anon から作成')->>'ok', 'true', 'anon: 正しいトークンで運営RPCを呼べる');
 select throws_ok($$update public.events set name = 'hack'$$, '42501', null, 'anon: 表への直接の書き込みは拒否される');
 reset role;
 

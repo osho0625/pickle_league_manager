@@ -11,9 +11,6 @@ import { formatClock } from '@/shared/format-clock';
 export const VIEWER_MESSAGES = {
   loading: '読み込み中…',
   loadingSlow: '通信状況を確認しています',
-  tabHome: '自分の試合',
-  tabRound: '現在ラウンド',
-  tabPractice: '練習',
   nowLabel: '現在ラウンド',
   /** バナーの先頭に付ける、視覚的に隠した文字（末尾に空白1つ）。 */
   nowBannerLabel: '現在ラウンド ',
@@ -64,6 +61,12 @@ export const VIEWER_MESSAGES = {
   saveFailed: 'この端末では選択を保存できません',
   configError: '設定が不足しています。運営にお知らせください',
   unexpectedError: '予期しないエラーが発生しました。運営にお知らせください',
+  teamError: {
+    NotSpecified: { title: 'チームが指定されていません', detail: '運営から案内されたリンクまたは QR から開いてください' },
+    NotFound: { title: 'チームが見つかりません', detail: 'リンクが正しいか、運営にご確認ください' },
+    Communication: { title: 'チームを確認できませんでした', detail: '電波の良い場所で再読み込みしてください' },
+  },
+  unpublished: { title: 'まだ公開されていません', detail: '公開されると自動で表示されます' },
   failure: {
     NoCurrentEvent: { title: '現在表示できる交流戦がありません', detail: '運営が交流戦を選択すると表示されます' },
     FetchFailed: { title: '試合表を取得できませんでした', detail: '電波の良い場所で再読み込みしてください' },

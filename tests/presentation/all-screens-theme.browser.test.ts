@@ -11,14 +11,13 @@ import type { ImportPreview } from '@/application/admin/match-table-import-servi
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
 import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
-import type { PracticeViewerModel } from '@/application/viewer/practice/practice-viewer-model';
+import { PracticeViewerService } from '@/application/viewer/practice/practice-viewer-service';
 import type { FailureReason, SyncModel } from '@/application/viewer/viewer-sync-service';
 import type { EventSummary } from '@/domain/event/event-summary';
 import { MatchTableImportReport } from '@/domain/match-table-import/match-table-import-report';
 import { EventId } from '@/domain/names/event-id';
 import { EventName } from '@/domain/names/event-name';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
-import { PracticeStandings } from '@/domain/practice/practice-standings';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { LocalStorageNameStore } from '@/infrastructure/viewer/local-storage-name-store';
 import type { PracticeDialogProps, PracticeView } from '@/presentation/admin/practice-ui-state';
@@ -35,7 +34,10 @@ import { createServiceKit, disposeServiceKits } from '../support/admin-service-k
 import { buildSession } from '../support/practice-builders';
 import { createPracticeServicesKit } from '../support/practice-services-kit';
 import { TeamId } from '@/domain/team/team-id';
-/** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
+import type { TeamSummary } from '@/domain/ports/team-reader';
+import { samplePracticeView } from '../support/practice-view-fixture';
+import { VIEWER_TEST_TEAM } from '../support/viewer-sync-fakes';
+/** 試験用のチームID。 */
 const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
 /**
@@ -146,18 +148,19 @@ describe('走査の自己確認（走査が空振りしないこと）', () => {
 });
 
 // ---------------------------------------------------------------- 閲覧
+const VIEWER_TEAM_SUMMARY: TeamSummary = { id: VIEWER_TEST_TEAM, displayName: '試験チーム', mode: 'match', currentEventId: null, revision: 1, practiceRevision: 1 };
 function modelOf(overrides: Partial<SyncModel> = {}): SyncModel {
-  return { status: 'Live', snapshot: buildSnapshot({ currentRound: 2 }), team: null, practice: null, lastFetchedAt: FETCHED_AT, failure: null, consecutiveFailures: 0, connection: 'Connected', ...overrides };
+  return { status: 'Live', snapshot: buildSnapshot({ currentRound: 2 }), team: VIEWER_TEAM_SUMMARY, practice: null, lastFetchedAt: FETCHED_AT, failure: null, consecutiveFailures: 0, connection: 'Connected', ...overrides };
 }
 
-const IDLE_PRACTICE: PracticeViewerModel = { status: 'Idle', sessions: [], standings: [], loadedAt: null, failure: null, detail: { kind: 'None' } };
+const VIEWER_PRACTICE = new PracticeViewerService();
 
 function viewerDeps(overrides: Partial<RenderDeps> & { selected?: string | null } = {}): RenderDeps {
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
   if (overrides.selected !== undefined && overrides.selected !== null) {
     selection.select(name(overrides.selected));
   }
-  return { query, selection, route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, practice: IDLE_PRACTICE, practiceView: 'list', ...overrides };
+  return { query, selection, route: 'home', pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, practice: VIEWER_PRACTICE, ...overrides };
 }
 
 describe('閲覧ページの全画面', () => {
@@ -413,59 +416,33 @@ describe('HTML の color-scheme', () => {
 
 // ---------------------------------------------------------------- 練習（閲覧）
 const PRACTICE_ID_2 = '22222222-2222-4222-8222-222222222222';
-
-/** 点数まで入った練習会 2 件（日付違い）と、その通算成績を持つ、読み込み済みの練習タブの状態。 */
-function loadedPractice(overrides: Partial<PracticeViewerModel> = {}): PracticeViewerModel {
-  const first = buildSession({ members: 8, rounds: 2, scored: true, name: '水曜の練習', date: '2026-12-02' });
-  const second = buildSession({ members: 6, rounds: 1, scored: true, id: PRACTICE_ID_2, name: '土曜の練習', date: '2026-12-05' });
-  return {
-    status: 'Loaded',
-    sessions: [second.summarize(new Date(2026, 11, 5, 21, 0)), first.summarize(new Date(2026, 11, 2, 21, 0))],
-    standings: PracticeStandings.of([...first.scoredRecords(), ...second.scoredRecords()]).rows,
-    loadedAt: FETCHED_AT,
-    failure: null,
-    detail: { kind: 'None' },
-    ...overrides,
-  };
-}
-
-describe('練習タブの全画面（閲覧）', () => {
-  it.each<[string, PracticeViewerModel, 'list' | 'total']>([
-    ['初回（未読み込み）', IDLE_PRACTICE, 'list'],
-    ['読み込み中', { ...IDLE_PRACTICE, status: 'Loading' }, 'list'],
-    ['0件', { ...loadedPractice(), sessions: [], standings: [] }, 'list'],
-    ['0件の通算', { ...loadedPractice(), sessions: [], standings: [] }, 'total'],
-    ['一覧', loadedPractice(), 'list'],
-    ['通算成績', loadedPractice(), 'total'],
-    ['読み込み失敗（通信）', { ...IDLE_PRACTICE, status: 'Failed', failure: 'Communication' }, 'list'],
-    ['読み込み失敗（想定外）', { ...IDLE_PRACTICE, status: 'Failed', failure: 'Unexpected' }, 'list'],
-    ['日別（読み込み中）', loadedPractice({ detail: { kind: 'Loading', id: PRACTICE_ID_2 } }), 'list'],
-    ['日別（見つからない）', loadedPractice({ detail: { kind: 'Failed', id: PRACTICE_ID_2, reason: 'NotFound' } }), 'list'],
-    ['日別（通信失敗）', loadedPractice({ detail: { kind: 'Failed', id: PRACTICE_ID_2, reason: 'Communication' } }), 'list'],
-  ])('viewerPractice_%s_hasNoPhraseAndIsWhite', (_label, practice, practiceView) => {
+describe('練習モードの全画面（閲覧）', () => {
+  const practiceModel = (view = samplePracticeView()): SyncModel => modelOf({ snapshot: null, team: { ...VIEWER_TEAM_SUMMARY, mode: 'practice' }, practice: view });
+  it.each<[string, SyncModel, 'today' | 'total', string | null]>([
+    ['今日の試合', practiceModel(), 'today', null],
+    ['今日の試合（自分の試合）', practiceModel(), 'today', '太郎'],
+    ['今日の試合（不参加の人を選択）', practiceModel(), 'today', '花子'],
+    ['今日の試合（まだ始まっていない）', practiceModel(samplePracticeView({ currentRound: null, todayRounds: [] })), 'today', null],
+    ['通算成績', practiceModel(), 'total', null],
+    ['通算成績（0件）', practiceModel(samplePracticeView({ standings: [] })), 'total', null],
+  ])('viewerPractice_%s_hasNoPhraseAndIsWhite', (_label, model, route, selected) => {
     const root = mount();
-    renderApp(root, modelOf(), viewerDeps({ route: 'practice', practice, practiceView }));
-    expect(root.querySelector('a[href="#/practice"]')).not.toBeNull();
+    renderApp(root, model, viewerDeps({ route, selected }));
+    expect(root.querySelector('a[href="#/total"]')).not.toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
-
-  it('viewerPractice_dayDetailWithResults_showsTheDayAndHasNoPhraseAndIsWhite', () => {
-    const session = buildSession({ members: 8, rounds: 2, scored: true, name: '水曜の練習', date: '2026-12-02' });
-    const detail = { kind: 'Loaded', session, standings: PracticeStandings.of(session.scoredRecords()).rows } as const;
-    const root = mount();
-    renderApp(root, modelOf(), viewerDeps({ route: 'practice', practice: loadedPractice({ detail }) }));
-    expect(root.textContent).toContain('水曜の練習');
+  it('viewerPractice_pickerOpen_hasNoPhraseAndIsWhite', () => {
+    renderApp(mount(), practiceModel(), viewerDeps({ route: 'today', pickerOpen: true }));
     expectWhiteThemeWithoutPhrase();
   });
-
-  it.each<FailureReason>(['NoCurrentEvent', 'FetchFailed', 'ServiceSuspected'])('viewerPractice_whenEventSyncFailed_%s_stillOpensAndHasNoPhraseAndIsWhite', (failure) => {
-    const root = mount();
-    renderApp(root, modelOf({ status: 'Failed', snapshot: null, failure }), viewerDeps({ route: 'practice', practice: loadedPractice() }));
-    expect(root.textContent).toContain('土曜の練習');
+  it('viewerUnpublishedAndTeamError_hasNoPhraseAndIsWhite', () => {
+    renderApp(mount(), modelOf({ snapshot: null, team: { ...VIEWER_TEAM_SUMMARY, mode: 'unselected' } }), viewerDeps());
+    expectWhiteThemeWithoutPhrase();
+    document.body.replaceChildren();
+    renderApp(mount(), modelOf({ status: 'Failed', snapshot: null, team: null, failure: 'TeamNotFound' }), viewerDeps());
     expectWhiteThemeWithoutPhrase();
   });
 });
-
 // ---------------------------------------------------------------- 練習（運営）
 const PRACTICE_VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings', 'standings', 'sessions'];
 

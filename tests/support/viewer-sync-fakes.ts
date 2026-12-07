@@ -61,3 +61,10 @@ export class MemoryTeamStore implements TeamStore {
     this.cleared += 1;
   }
 }
+/** 固定の練習の表示内容を返す読み取り。 */
+export class FixedPracticeViewReader implements PracticeViewReader {
+  constructor(private readonly view: PracticeView) {}
+  read(): Promise<PracticeView> {
+    return Promise.resolve(this.view);
+  }
+}

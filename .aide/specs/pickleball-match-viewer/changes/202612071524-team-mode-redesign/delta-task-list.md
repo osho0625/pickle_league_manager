@@ -1016,7 +1016,7 @@ graph TD
 - 試験: pgTAP（CI の db-test で実施）
 - 対応 AC: AC-100・AC-101
 - Wave: W3
-- 状態: ✅ 完了（2026-12-07。Wave 3。s10p1c・s10p1d。04 は p_token 化（plan 109）、05 は admin_assign_rest_player のみ（plan 36）。削除した RPC の異常系は 07 の admin_import_match_table の試験（試合表の検証失敗）に置換。実行は CI）
+- 状態: ✅ 完了（2026-12-07。Wave 3。s10p1c・s10p1d。04 は p_token 化（plan 109）、05 は admin_assign_rest_player のみ（plan 36）。削除した RPC の異常系は 07 の admin_import_match_table の試験（試合表の検証失敗）に置換。実行は CI）（追記: s10p8。CI 失敗の修正: 04 は anon に切り替えた行の pg_temp.tok() を (select t from tokens where k = 'a') に置換。plan 109 は変わらず。構文は libpg-query で OK）
 
 ### タスク T-042: pgTAP 06〜08 の更新（p_token・削除した4RPCの除去）
 - 種別: 試験
@@ -1027,7 +1027,7 @@ graph TD
 - 試験: pgTAP（CI の db-test で実施）
 - 対応 AC: AC-100・AC-101
 - Wave: W3
-- 状態: ✅ 完了（2026-12-07。Wave 3。s10p1d。06〜08 を p_token・team_id・チーム別 app_state に更新（plan 40・126・104）。構文は libpg-query で OK。実行は CI の db-test）
+- 状態: ✅ 完了（2026-12-07。Wave 3。s10p1d。06〜08 を p_token・team_id・チーム別 app_state に更新（plan 40・126・104）。構文は libpg-query で OK。実行は CI の db-test）（追記: s10p8。CI 失敗の修正: 06 は plan の数え違いで -- [+9] を2か所に付け plan 40→56。08 は like()→alike() に変更し plan 104→105。構文は libpg-query で OK。実行は CI）
 
 ### タスク T-043: pgTAP 09_rpc_practice_sessions の削除
 - 種別: 削除
@@ -1060,6 +1060,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-085・AC-096・AC-098・AC-099
 - Wave: W6
+- 状態: ✅ 完了（2026-12-07。Wave 6。s10p8。dist-check.mjs・check-dist.mjs（3バンドル検査・禁止語・ソースマップ・A12 照合試験）。tests/scripts PASS。実ビルドで check:dist 成功）
 
 ### タスク T-046: check-secret-leak.mjs（リリース前の混入検査。CI非対象）
 - 種別: スクリプト
@@ -1070,6 +1071,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-085・AC-098
 - Wave: W21
+- 状態: ✅ 完了（2026-12-07。Wave 21。s10p8。check-secret-leak.mjs（新規）。単体 PASS。全体 unit 実行時に1件失敗の報告あり（PENDING-033））
 
 ### タスク T-047: smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs
 - 種別: スクリプト
@@ -1080,6 +1082,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-007・AC-008・AC-100
 - Wave: W7
+- 状態: ⚠ 一部完了（2026-12-07。Wave 7。s10p8。smoke-prod-rpc.mjs・snapshot-prod-before.mjs。単体 PASS。backup-prod-json.mjs は未作成（PENDING-032））
 
 ### タスク T-048: eslint.config.js（dev層・importルール）
 - 種別: 既存変更
@@ -1302,6 +1305,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-036・AC-037・AC-040・AC-042・AC-044・AC-134
 - Wave: W12
+- 状態: ⚠ 一部完了（2026-12-07。Wave 12。s10p5c。PracticeRecordWorkspace として新規ファイルで追加。旧 PracticeWorkspace は画面差し替え（T-105〜T-110）まで残す。試験PASS。旧ファイルの置換が残る）
 
 ### タスク T-069: PracticeRoundService（createNextRound(courtCount)）
 - 種別: 既存変更
@@ -1312,6 +1316,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-049・AC-053・AC-119
 - Wave: W13
+- 状態: ⚠ 一部完了（2026-12-07。Wave 13。s10p5c。PracticeRecordRoundService として新規追加。旧クラスは画面差し替えまで残す。試験PASS）
 
 ### タスク T-070: PracticeRosterImportService（importMembers）
 - 種別: 既存変更
@@ -1322,6 +1327,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-065・AC-135
 - Wave: W14
+- 状態: ⏸ 実装済み・試験未作成（2026-12-07。Wave 14。s10p5c。PracticeRecordRosterImportService を新規追加。試験は未作成（PENDING-029）。旧クラスは画面差し替えまで残す）
 
 ### タスク T-071: PracticeServices（組み立て）
 - 種別: 既存変更
@@ -1332,6 +1338,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-043
 - Wave: W17
+- 状態: ⚠ 一部完了（2026-12-07。Wave 17。s10p5c。PracticeRecordServices を新規追加（型のみ）。旧 remote・store を外す変更は画面差し替えと同時）
 
 ### タスク T-072: ポート TeamStore（型）
 - 種別: 新規
@@ -1386,6 +1393,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-075・AC-076・AC-077・AC-078・AC-079・AC-080・AC-139・AC-140
 - Wave: W11
+- 状態: ✅ 完了（2026-12-07。Wave 11。s10p7b。PracticeViewerService（純粋変換 build・reconcileSelection）と PracticeViewerModel。旧 load/openSession/subscribe を廃止。単体9ケース PASS）
 
 ### タスク T-077: ポート DevGateway・DevOperationError（型）
 - 種別: 新規
@@ -1439,6 +1447,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-011・AC-014
 - Wave: W15
+- 状態: ✅ 完了（2026-12-07。Wave 15。s10p7b。SupabaseTeamReader.find（get_team）。toTeamSummary。単体7ケース PASS。統合試験は未作成（CI の db-test））
 
 ### タスク T-082: SupabasePracticeViewReader
 - 種別: 新規
@@ -1449,6 +1458,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-075・AC-076・AC-078・AC-131
 - Wave: W16
+- 状態: ✅ 完了（2026-12-07。Wave 16。s10p7b。SupabasePracticeViewReader.read（get_practice_view）。toPracticeView。単体10ケース PASS。変換は T-080 未完了のためファイル内（DS-73）。統合試験は CI の db-test）
 
 ### タスク T-083: SupabaseEventRepository（team引数）
 - 種別: 既存変更
@@ -1813,6 +1823,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-019・AC-022
 - Wave: W15
+- 状態: ✅ 完了（2026-12-07。Wave 15。s10p7b。routing.ts・view-text.ts を更新。dom.ts は変更なし）
 
 ### タスク T-118: PaddleTapCounter
 - 種別: 新規
@@ -1834,6 +1845,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-081・AC-082・AC-083・AC-117・AC-143
 - Wave: W13
+- 状態: ✅ 完了（2026-12-07。Wave 13。s10p7b。paddle-icon.ts・paddle-icon.svg（?raw）・render-header.ts。ブラウザ試験7ケース PASS（48px 以上・10回5秒以内・9回・5秒超・再描画後））
 
 ### タスク T-120: 閲覧 render-team-error.ts・render-unpublished.ts・render-state.ts
 - 種別: GUI
@@ -1844,6 +1856,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-013・AC-014・AC-015・AC-124
 - Wave: W15
+- 状態: ✅ 完了（2026-12-07。Wave 15。s10p7b。render-team-error.ts・render-unpublished.ts。ブラウザ試験7ケース PASS）
 
 ### タスク T-121: 閲覧 render-practice-today.ts
 - 種別: GUI
@@ -1854,6 +1867,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-075・AC-076・AC-079・AC-139・AC-140
 - Wave: W12
+- 状態: ✅ 完了（2026-12-07。Wave 12。s10p7b。render-practice-today.ts。ブラウザ試験10ケース PASS）
 
 ### タスク T-122: 閲覧 練習の画面（render-practice.ts・render-practice-standings.ts・practice-view-text.ts・handler-practice.ts）
 - 種別: GUI
@@ -1864,6 +1878,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-075・AC-077・AC-078・AC-080
 - Wave: W16
+- 状態: ✅ 完了（2026-12-07。Wave 16。s10p7b。render-practice.ts・render-practice-standings.ts・practice-view-text.ts。handler-practice.ts は作らず削除（DS-74））
 
 ### タスク T-123: 閲覧 render-app.ts・handlers.ts（タブ廃止・ヘッダー・モード別）
 - 種別: GUI
@@ -1874,6 +1889,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-019・AC-020・AC-076・AC-102・AC-127
 - Wave: W19
+- 状態: ✅ 完了（2026-12-07。Wave 19。s10p7b。render-app.ts・handlers.ts。タブ廃止、共通ヘッダー、名前選択は交流戦・練習の両方。browser 試験更新・PASS）
 
 ### タスク T-124: 閲覧 main.ts（起動順・チーム決定）
 - 種別: 既存変更
@@ -1884,6 +1900,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-011・AC-012・AC-013・AC-015・AC-016・AC-017・AC-018
 - Wave: W21
+- 状態: ✅ 完了（2026-12-07。Wave 21。s10p7b。main.ts（起動順・チーム決定）。provisional-team・Unavailable*Reader を削除。main の専用ブラウザ試験は未作成。実機の確認 ⏸（PENDING-030））
 
 ### タスク T-125: viewer.css（追加のみ）
 - 種別: GUI
@@ -1894,6 +1911,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-099
 - Wave: W23
+- 状態: ✅ 完了（2026-12-07。Wave 23。s10p7b。viewer.css に追加のみ）
 
 ### タスク T-126: 閲覧の廃止ファイル削除（render-practice-list.ts・render-practice-detail.ts）
 - 種別: 削除
@@ -1904,6 +1922,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-045・AC-080
 - Wave: W22
+- 状態: ✅ 完了（2026-12-07。Wave 22。s10p7b。render-practice-list.ts・render-practice-detail.ts と対応する試験を削除）
 
 ### タスク T-127: 開発者 dev-ui-state.ts・messages.ts
 - 種別: 新規

@@ -1,16 +1,20 @@
 import type { ParticipantSelection } from '@/application/viewer/participant-selection';
-import type { PracticeViewerModel } from '@/application/viewer/practice/practice-viewer-model';
+import type { PracticeViewerService } from '@/application/viewer/practice/practice-viewer-service';
 import type { PinnedRounds } from '@/application/viewer/round-navigation';
 import type { CurrentRoundView, HeaderInfo, ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
-import type { SyncModel, SyncStatus } from '@/application/viewer/viewer-sync-service';
+import { viewStateOf, type SyncModel, type SyncStatus } from '@/application/viewer/viewer-sync-service';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import type { PlayerName } from '@/domain/names/player-name';
+import type { PracticeView } from '@/domain/ports/practice-view-reader';
 import { h } from '@/presentation/viewer/dom';
 import { renderHome } from '@/presentation/viewer/render-home';
 import { renderPickerSheet } from '@/presentation/viewer/render-picker';
-import { renderPracticeScreen, type PracticeTabView } from '@/presentation/viewer/render-practice';
+import { renderCommonHeader } from '@/presentation/viewer/render-header';
+import { renderPracticeMain, renderPracticePicker } from '@/presentation/viewer/render-practice';
 import { renderRound } from '@/presentation/viewer/render-round';
 import { renderStateScreen } from '@/presentation/viewer/render-state';
+import { renderTeamError, type TeamErrorKind } from '@/presentation/viewer/render-team-error';
+import { renderUnpublished } from '@/presentation/viewer/render-unpublished';
 import type { ViewerRoute } from '@/presentation/viewer/routing';
 import { footerTexts, VIEWER_MESSAGES as M } from '@/presentation/viewer/view-text';
 import { formatClock } from '@/shared/format-clock';
@@ -28,10 +32,8 @@ export interface RenderDeps {
   readonly loadingSlow: boolean;
   /** 画面ごとの固定表示（前後のラウンドを見ているとき）。固定なしは `NO_PINNED_ROUNDS`。 */
   readonly pinned: PinnedRounds;
-  /** 「練習」タブの表示データ（交流戦の同期状態とは独立）。 */
-  readonly practice: PracticeViewerModel;
-  /** 練習タブの中の切り替え（練習日の一覧／通算成績）。 */
-  readonly practiceView: PracticeTabView;
+  /** 練習モードの表示データを作る純粋な変換。 */
+  readonly practice: PracticeViewerService;
 }
 
 const logger = createLogger('presentation/viewer-render-app');
@@ -61,16 +63,6 @@ function headerElement(info: HeaderInfo, status: SyncStatus): HTMLElement {
   ]);
 }
 
-function tabs(route: ViewerRoute): HTMLElement {
-  const tab = (target: ViewerRoute, text: string, href: string): HTMLElement =>
-    h('a', { class: 'tab', text, attrs: { role: 'tab', href, 'aria-selected': String(route === target) } });
-  return h('nav', { class: 'tabs', attrs: { role: 'tablist', 'aria-label': '表示の切り替え' } }, [
-    tab('home', M.tabHome, '#/'),
-    tab('round', M.tabRound, '#/round'),
-    tab('practice', M.tabPractice, '#/practice'),
-  ]);
-}
-
 function footerElement(model: SyncModel, matchTableUpdatedAt: Date | null): HTMLElement {
   const texts = footerTexts(model, matchTableUpdatedAt);
   const parts = [texts.updated, texts.checked, ...(texts.mode === null ? [] : [texts.mode])];
@@ -85,38 +77,62 @@ function loadingScreen(slow: boolean): HTMLElement {
   return h('main', { class: 'viewer-main' }, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton', attrs: { style: 'width:70%' } }), ...notes]);
 }
 
-/** 取得済みのスナップショットから、ヘッダー・バナー・タブ・本文・フッターを組み立てる。 */
+/** 取得済みのスナップショットから、共通ヘッダー・交流戦ヘッダー・バナー・本文・フッターを組み立てる（タブなし）。 */
 function contentScreen(snapshot: EventSnapshot, model: SyncModel, deps: RenderDeps): HTMLElement[] {
   const selected = deps.selection.current();
   const { info, body } = bodyOf(snapshot, selected, deps);
   const banner = model.status === 'Stale' ? [renderStaleBanner(model.lastFetchedAt)] : [];
-  const main = h('main', { class: 'viewer-main', attrs: { id: 'viewer-main', role: 'tabpanel' } }, [...banner, body]);
-  return [headerElement(info, model.status), tabs(deps.route), main, footerElement(model, info.matchTableUpdatedAt)];
+  const main = h('main', { class: 'viewer-main', attrs: { id: 'viewer-main' } }, [...banner, body]);
+  return [renderCommonHeader(model.team?.displayName ?? null), headerElement(info, model.status), main, footerElement(model, info.matchTableUpdatedAt)];
 }
 
 /** 画面（自分の試合・現在ラウンド）ごとに、表示用データと本文を作る。固定表示は画面ごとのものを使う。 */
 function bodyOf(snapshot: EventSnapshot, selected: PlayerName | null, deps: RenderDeps): { info: HeaderInfo; body: HTMLElement } {
-  if (deps.route === 'home') {
-    const view = deps.query.buildHome(snapshot, selected, deps.pinned.home);
-    return { info: view, body: renderHome(view, { saveFailed: deps.saveFailed }) };
+  if (deps.route === 'round') {
+    const view = deps.query.buildRound(snapshot, deps.pinned.round);
+    return { info: view, body: renderRound(view, selected) };
   }
-  const view = deps.query.buildRound(snapshot, deps.pinned.round);
-  return { info: view, body: renderRound(view, selected) };
+  const view = deps.query.buildHome(snapshot, selected, deps.pinned.home);
+  return { info: view, body: renderHome(view, { saveFailed: deps.saveFailed }) };
 }
 
-/** 同期状態に応じた画面の部品を作る。 */
+/** 練習モードの画面（共通ヘッダー・本文・フッター）。 */
+function practiceScreen(model: SyncModel, view: PracticeView, deps: RenderDeps): HTMLElement[] {
+  const practice = deps.practice.build(view, deps.selection.current());
+  const banner = model.status === 'Stale' ? [renderStaleBanner(model.lastFetchedAt)] : [];
+  const main = renderPracticeMain(practice, deps.route);
+  if (banner.length > 0) {
+    main.prepend(...banner);
+  }
+  return [renderCommonHeader(model.team?.displayName ?? null, SYNC_LABELS[model.status] ?? ''), main, footerElement(model, null)];
+}
+
+/** 同期状態に応じた画面の部品を作る。表示モードの分岐はここ1か所（`viewStateOf`）。 */
 function buildScreen(model: SyncModel, deps: RenderDeps): HTMLElement[] {
-  // 練習タブは同期状態（取得失敗・読み込み中・イベント未選択）によらず描く（交流戦の取得状態に左右されない）。
-  if (deps.route === 'practice') {
-    return renderPracticeScreen({ model: deps.practice, view: deps.practiceView, now: new Date() }, tabs(deps.route));
+  const state = viewStateOf(model);
+  switch (state.kind) {
+    case 'TeamError':
+      return renderTeamError('NotFound');
+    case 'Unpublished':
+      return renderUnpublished(model.team?.displayName ?? '');
+    case 'Match':
+      return contentScreen(state.snapshot, model, deps);
+    case 'Practice':
+      return practiceScreen(model, state.view, deps);
+    case 'Pending':
+      return [renderCommonHeader(model.team?.displayName ?? null), model.status === 'Failed' ? renderStateScreen(model.failure ?? 'FetchFailed') : loadingScreen(deps.loadingSlow)];
   }
-  if (model.status === 'Failed') {
-    return [renderStateScreen(model.failure ?? 'FetchFailed')];
+}
+/** 開いているときの名前選択シート。交流戦は試合表の名簿、練習は練習の名簿の全員。 */
+function pickerOf(model: SyncModel, deps: RenderDeps): HTMLElement | null {
+  if (!deps.pickerOpen || model.status === 'Failed') {
+    return null;
   }
-  if (model.status === 'Loading' || model.snapshot === null) {
-    return [loadingScreen(deps.loadingSlow)];
+  const state = viewStateOf(model);
+  if (state.kind === 'Match') {
+    return renderPickerSheet(deps.query.buildPicker(state.snapshot, deps.selection.current()));
   }
-  return contentScreen(model.snapshot, model, deps);
+  return state.kind === 'Practice' ? renderPracticePicker(deps.practice.build(state.view, deps.selection.current())) : null;
 }
 
 /** 描画前に開いていたシートと、フォーカスしていた要素の ID を覚えておく。 */
@@ -145,10 +161,10 @@ export function renderApp(root: HTMLElement, model: SyncModel, deps: RenderDeps)
   const scrollY = window.scrollY;
   try {
     root.replaceChildren(...buildScreen(model, deps));
-    if (deps.pickerOpen && deps.route !== 'practice' && model.snapshot !== null && model.status !== 'Failed') {
-      const dialog = renderPickerSheet(deps.query.buildPicker(model.snapshot, deps.selection.current()));
-      root.append(dialog);
-      (dialog as HTMLDialogElement).showModal();
+    const picker = pickerOf(model, deps);
+    if (picker !== null) {
+      root.append(picker);
+      (picker as HTMLDialogElement).showModal();
     }
   } catch (cause) {
     logger.error('画面の描画に失敗しました', cause);
@@ -180,5 +196,14 @@ export function renderStaleBanner(lastFetchedAt: Date | null): HTMLElement {
  */
 export function renderConfigError(root: HTMLElement, kind: 'config' | 'unexpected'): void {
   const message = kind === 'config' ? M.configError : M.unexpectedError;
-  root.replaceChildren(h('main', { class: 'state-screen' }, [h('section', { class: 'card', attrs: { role: 'alert' } }, [h('h2', { text: message })])]));
+  root.replaceChildren(renderCommonHeader(null), h('main', { class: 'state-screen' }, [h('section', { class: 'card', attrs: { role: 'alert' } }, [h('h2', { text: message })])]));
+}
+
+/**
+ * チームのエラー画面（指定なし・見つからない・確認の失敗）を描く。パドルのアイコンも出す。
+ * @param root 描画先（#app）
+ * @param kind エラーの種類
+ */
+export function renderTeamErrorScreen(root: HTMLElement, kind: TeamErrorKind): void {
+  root.replaceChildren(...renderTeamError(kind));
 }

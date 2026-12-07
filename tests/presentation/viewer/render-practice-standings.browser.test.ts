@@ -2,34 +2,34 @@ import { describe, expect, it } from 'vitest';
 import type { PlayerStanding } from '@/domain/practice/practice-standings';
 import { renderStandingsTable } from '@/presentation/viewer/render-practice-standings';
 
-const row = (name: string, wins: number, losses: number, pointsFor: number, pointsAgainst: number): PlayerStanding => ({
+const row = (name: string, wins: number, losses: number, pointsFor: number, pointsAgainst: number, draws = 0): PlayerStanding => ({
   name,
   wins,
   losses,
-  draws: 0,
+  draws,
   pointsFor,
   pointsAgainst,
   pointDiff: pointsFor - pointsAgainst,
 });
 
-const ROWS = [row('山口', 3, 2, 48, 42), row('田中', 2, 3, 40, 40), row('佐藤', 1, 4, 20, 31)];
+const ROWS = [row('山口', 3, 2, 48, 42, 1), row('田中', 2, 3, 40, 40), row('佐藤', 1, 4, 20, 31)];
 
 describe('renderStandingsTable', () => {
-  it('renderStandingsTable_withRows_hasCaptionAndSevenColumnHeadersWithScope', () => {
+  it('renderStandingsTable_withRows_hasCaptionAndEightColumnHeadersWithScope', () => {
     const table = renderStandingsTable(ROWS, '通算成績');
     expect(table.tagName).toBe('TABLE');
     expect(table.querySelector('caption')?.textContent).toBe('通算成績');
     const heads = [...table.querySelectorAll('thead th')];
-    expect(heads.map((th) => th.textContent)).toEqual(['順位', '名前', '勝', '敗', '得点', '失点', '得失点差']);
+    expect(heads.map((th) => th.textContent)).toEqual(['順位', '名前', '勝', '敗', '分', '得点', '失点', '得失点差']);
     expect(heads.every((th) => th.getAttribute('scope') === 'col')).toBe(true);
   });
 
   it('renderStandingsTable_withRows_keepsGivenOrderWithSequentialRanks', () => {
     const body = [...renderStandingsTable(ROWS, '通算成績').querySelectorAll('tbody tr')];
     expect(body.map((tr) => [...tr.children].map((cell) => cell.textContent))).toEqual([
-      ['1', '山口', '3', '2', '48', '42', '+6'],
-      ['2', '田中', '2', '3', '40', '40', '0'],
-      ['3', '佐藤', '1', '4', '20', '31', '−11'],
+      ['1', '山口', '3', '2', '1', '48', '42', '+6'],
+      ['2', '田中', '2', '3', '0', '40', '40', '0'],
+      ['3', '佐藤', '1', '4', '0', '20', '31', '−11'],
     ]);
   });
 

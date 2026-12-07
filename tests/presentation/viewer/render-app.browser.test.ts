@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
-import type { PracticeViewerModel } from '@/application/viewer/practice/practice-viewer-model';
+import { PracticeViewerService } from '@/application/viewer/practice/practice-viewer-service';
 import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import type { FailureReason, SyncModel } from '@/application/viewer/viewer-sync-service';
@@ -10,9 +10,13 @@ import { LocalStorageNameStore } from '@/infrastructure/viewer/local-storage-nam
 import { renderApp, renderConfigError, renderStaleBanner, type RenderDeps } from '@/presentation/viewer/render-app';
 import { createLogger } from '@/shared/logger';
 import { buildSnapshot, name } from '../../support/domain-builders';
+import { samplePracticeView } from '../../support/practice-view-fixture';
+import { VIEWER_TEST_TEAM } from '../../support/viewer-sync-fakes';
+import type { TeamSummary } from '@/domain/ports/team-reader';
+import type { DisplayMode } from '@/domain/team/display-mode';
 import { cleanupDom, hasNoHorizontalOverflow, mountRoot, must } from '../../support/browser-dom';
 import { TeamId } from '@/domain/team/team-id';
-/** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
+/** 試験用のチームID。 */
 const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
 const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
@@ -24,12 +28,16 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+/** 試験用のチームの公開情報。 */
+function teamOf(mode: DisplayMode): TeamSummary {
+  return { id: VIEWER_TEST_TEAM, displayName: '試験チーム', mode, currentEventId: null, revision: 1, practiceRevision: 1 };
+}
 /** 同期状態の値（Live・現在ラウンド1の標準スナップショット）。`overrides` で一部を変える。 */
 function modelOf(overrides: Partial<SyncModel> = {}): SyncModel {
   return {
     status: 'Live',
     snapshot: buildSnapshot({ currentRound: 1 }),
-    team: null,
+    team: teamOf('match'),
     practice: null,
     lastFetchedAt: FETCHED_AT,
     failure: null,
@@ -48,8 +56,7 @@ function selectionOf(selected: string | null = null): ParticipantSelection {
   return selection;
 }
 
-/** 練習タブの表示データ（読み込み済み・0件）。 */
-const PRACTICE_MODEL: PracticeViewerModel = { status: 'Loaded', sessions: [], standings: [], loadedAt: FETCHED_AT, failure: null, detail: { kind: 'None' } };
+const PRACTICE = new PracticeViewerService();
 function depsOf(overrides: Partial<RenderDeps> = {}): RenderDeps {
   return {
     query,
@@ -59,8 +66,7 @@ function depsOf(overrides: Partial<RenderDeps> = {}): RenderDeps {
     saveFailed: false,
     loadingSlow: false,
     pinned: NO_PINNED_ROUNDS,
-    practice: PRACTICE_MODEL,
-    practiceView: 'list',
+    practice: PRACTICE,
     ...overrides,
   };
 }
@@ -182,9 +188,9 @@ describe('renderApp: 読み込み中・取得失敗', () => {
 });
 
 describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
-  it('renderApp_whenLive_showsHeaderBannerTabsBodyAndFooter', () => {
+  it('renderApp_whenLive_showsHeaderBannerBodyAndFooter', () => {
     const root = draw(modelOf(), depsOf({ selection: selectionOf('山田') }));
-    const header = must(root, 'header');
+    const header = must(root, 'header.viewer-header');
     expect(must(header, '.team1').textContent).toBe('赤');
     expect(must(header, '.team2').textContent).toBe('白');
     expect(header.textContent).toContain(' VS ');
@@ -205,25 +211,6 @@ describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
     expect(banner.textContent).toBe('現在ラウンド 未開始');
     expect(must(banner, '.visually-hidden').textContent).toBe('現在ラウンド ');
     expect(banner.lastChild?.textContent).toBe('未開始');
-  });
-
-  it('renderApp_tabs_areTablistWithSelectedTabMatchingRoute', () => {
-    const home = draw(modelOf());
-    const tabs = [...must(home, '[role="tablist"]').querySelectorAll<HTMLAnchorElement>('[role="tab"]')];
-    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('href'), tab.getAttribute('aria-selected')])).toEqual([
-      ['自分の試合', '#/', 'true'],
-      ['現在ラウンド', '#/round', 'false'],
-      ['練習', '#/practice', 'false'],
-    ]);
-    cleanupDom();
-    const round = draw(modelOf(), depsOf({ route: 'round' }));
-    const selected = [...round.querySelectorAll('[role="tab"]')].filter((tab) => tab.getAttribute('aria-selected') === 'true');
-    expect(selected.map((tab) => tab.textContent)).toEqual(['現在ラウンド']);
-  });
-
-  it('renderApp_tabs_areAtLeast48pxTall', () => {
-    const root = draw(modelOf());
-    [...root.querySelectorAll('[role="tab"]')].forEach((tab) => expect(tab.getBoundingClientRect().height).toBeGreaterThanOrEqual(48));
   });
 
   it('renderApp_whenPolling_showsPollingIndicatorAndAutoUpdateInFooter', () => {
@@ -339,69 +326,59 @@ describe('renderConfigError', () => {
     root.append(document.createElement('span'));
     renderConfigError(root, kind);
     expect(must(root, '[role="alert"] h2').textContent).toBe(message);
-    expect(root.querySelector('span')).toBeNull();
+    expect(root.querySelector('span:not(.team-title)')).toBeNull();
     expect(root.textContent).not.toMatch(/https?:|sb_publishable/);
   });
 });
 
-describe('renderApp: 練習タブ', () => {
-  const failedModel = (): SyncModel => modelOf({ status: 'Failed', snapshot: null, failure: 'FetchFailed' });
-  const loadingModel = (): SyncModel => modelOf({ status: 'Loading', snapshot: null });
-  const practiceOf = (overrides: Partial<PracticeViewerModel> = {}): PracticeViewerModel => ({ ...PRACTICE_MODEL, ...overrides });
-  it('renderApp_anyRoute_showsThreeTabsWithPracticeLast', () => {
-    const root = draw(modelOf(), depsOf({ route: 'home' }));
-    const tabs = [...root.querySelectorAll<HTMLAnchorElement>('nav.tabs a')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['自分の試合', '現在ラウンド', '練習']);
-    expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual(['#/', '#/round', '#/practice']);
-    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+describe('renderApp: 共通ヘッダー・モード別の画面', () => {
+  const practiceModel = (overrides: Partial<SyncModel> = {}): SyncModel =>
+    modelOf({ snapshot: null, team: teamOf('practice'), practice: samplePracticeView(), ...overrides });
+  it('renderApp_matchMode_hasNoTabsAndHasPaddleIconFirst', () => {
+    const root = draw(modelOf());
+    expect(root.querySelector('nav.tabs, [role="tab"], [role="tablist"]')).toBeNull();
+    expect(root.firstElementChild?.querySelector('button[aria-label="ピックルボール"]')).not.toBeNull();
+    expect(must(root, '.team-title').textContent).toBe('試験チーム');
   });
-  it('renderApp_practiceRoute_marksPracticeTabSelectedAndShowsPracticeScreen', () => {
-    const root = draw(modelOf(), depsOf({ route: 'practice' }));
-    const tabs = [...root.querySelectorAll<HTMLAnchorElement>('nav.tabs a')];
-    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'false', 'true']);
-    expect(root.querySelector('.practice-title')?.textContent).toBe('練習');
-    expect(root.querySelector('#practice-refresh')).not.toBeNull();
+  it('renderApp_practiceMode_showsTodayViewByDefault', () => {
+    const root = draw(practiceModel(), depsOf({ route: 'today' }));
     expect(root.querySelector('section.round-view, section.round-card')).toBeNull();
+    expect(must(root, '.practice-round-title').textContent).toBe('ラウンド 2');
+    expect(root.querySelector('#practice-refresh')).toBeNull();
+    expect(must(root, '#practice-show-today').getAttribute('aria-current')).toBe('true');
   });
-  it.each([
-    ['Failed', failedModel],
-    ['Loading', loadingModel],
-    ['snapshot が無い Live', () => modelOf({ snapshot: null })],
-  ])('renderApp_practiceRouteWithSyncState%s_stillRendersPracticeTabs', (_label, makeModel) => {
-    const root = draw(makeModel(), depsOf({ route: 'practice' }));
-    expect(root.querySelector('nav.tabs')).not.toBeNull();
-    expect(root.querySelector('.practice-title')).not.toBeNull();
-    expect(root.querySelector('.state-screen')).toBeNull();
+  it('renderApp_practiceModeTotalRoute_showsStandingsWithDrawsColumn', () => {
+    const root = draw(practiceModel(), depsOf({ route: 'total' }));
+    const headers = [...root.querySelectorAll('table.practice-standings thead th')].map((th) => th.textContent);
+    expect(headers).toContain('分');
+    expect(must(root, '#practice-show-total').getAttribute('aria-current')).toBe('true');
   });
-  it('renderApp_otherRouteWithFailedSync_stillShowsStateScreenWithoutTabs', () => {
-    const root = draw(failedModel(), depsOf({ route: 'home' }));
+  it('renderApp_unselectedMode_showsUnpublishedWithStatusRole', () => {
+    const root = draw(modelOf({ snapshot: null, team: teamOf('unselected') }));
+    expect(must(root, '[role="status"] h2').textContent).toBe('まだ公開されていません');
+    expect(root.querySelector('button[aria-label="ピックルボール"]')).not.toBeNull();
+  });
+  it('renderApp_teamNotFound_showsTeamErrorWithAlertAndNoTeamId', () => {
+    const root = draw(modelOf({ status: 'Failed', snapshot: null, team: null, failure: 'TeamNotFound' }));
+    expect(must(root, '[role="alert"] h2').textContent).toBe('チームが見つかりません');
+    expect(root.textContent).not.toContain('viewer-test');
+    expect(root.querySelector('button[aria-label="ピックルボール"]')).not.toBeNull();
+  });
+  it('renderApp_matchModeFailedSync_showsStateScreenWithPaddleIcon', () => {
+    const root = draw(modelOf({ status: 'Failed', snapshot: null, failure: 'FetchFailed' }));
     expect(root.querySelector('.state-screen')).not.toBeNull();
-    expect(root.querySelector('nav.tabs')).toBeNull();
+    expect(root.querySelector('button[aria-label="ピックルボール"]')).not.toBeNull();
   });
-  it('renderApp_practiceRoute_passesModelAndViewToPracticeScreen', () => {
-    const loading = draw(modelOf(), depsOf({ route: 'practice', practice: practiceOf({ status: 'Loading' }) }));
-    expect(loading.querySelector('.skeleton')).not.toBeNull();
-    const failed = draw(modelOf(), depsOf({ route: 'practice', practice: practiceOf({ status: 'Failed', failure: 'Communication' }) }));
-    expect(failed.querySelector('[role="alert"]')?.textContent).toBe('読み込めませんでした。通信を確認して、もう一度お試しください');
-    const total = draw(modelOf(), depsOf({ route: 'practice', practiceView: 'total' }));
-    expect(total.querySelector('#practice-show-total')?.getAttribute('aria-pressed')).toBe('true');
-    expect(total.querySelector('#practice-show-list')?.getAttribute('aria-pressed')).toBe('false');
+  it('renderApp_practiceModeWithPickerOpen_listsAllRosterMembersMarkingNotParticipating', () => {
+    const root = draw(practiceModel(), depsOf({ route: 'today', pickerOpen: true }));
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('dialog[open] button[data-action="pick-name"]')];
+    expect(buttons.map((b) => b.dataset['name'])).toEqual(['太郎', '次郎', '三郎', '一郎', '花子']);
+    expect(buttons.find((b) => b.dataset['name'] === '花子')?.textContent).toContain('不参加');
   });
-  it('renderApp_practiceRouteWithPickerOpen_doesNotOpenNameSheet', () => {
-    const root = draw(modelOf(), depsOf({ route: 'practice', pickerOpen: true }));
-    expect(root.querySelector('dialog')).toBeNull();
+  it('renderApp_matchModeWithPickerOpen_opensNameSheet', () => {
+    expect(draw(modelOf(), depsOf({ route: 'home', pickerOpen: true })).querySelector('dialog[open]')).not.toBeNull();
   });
-  it('renderApp_homeRouteWithPickerOpen_stillOpensNameSheet', () => {
-    const root = draw(modelOf(), depsOf({ route: 'home', pickerOpen: true }));
-    expect(root.querySelector('dialog[open]')).not.toBeNull();
-  });
-  it('renderApp_practiceRoute_fitsAt320pxWithoutHorizontalOverflow', () => {
-    expect(hasNoHorizontalOverflow(draw(modelOf(), depsOf({ route: 'practice' }), 320))).toBe(true);
-  });
-  it('renderApp_existingRoutes_areUnchangedByPracticeDeps', () => {
-    const home = draw(modelOf(), depsOf({ route: 'home', selection: selectionOf('中村') }));
-    expect(home.querySelector('section.round-card')).not.toBeNull();
-    const round = draw(modelOf(), depsOf({ route: 'round' }));
-    expect(round.querySelector('section.round-view')).not.toBeNull();
+  it('renderApp_practiceMode_fitsAt320pxWithoutHorizontalOverflow', () => {
+    expect(hasNoHorizontalOverflow(draw(practiceModel(), depsOf({ route: 'today' }), 320))).toBe(true);
   });
 });
