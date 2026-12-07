@@ -59,13 +59,17 @@ export async function launchBrowser() {
   return chromium.launch();
 }
 
-/** 端末ごとに独立した保存領域をもつブラウザ文脈。kind は 'phone'（390x844・タッチ）か 'pc'（1280x800）。 */
+/**
+ * 端末ごとに独立した保存領域をもつブラウザ文脈。kind は 'phone'（390x844・タッチ）か 'pc'（1280x800）。
+ * 端末の時刻帯は日本時間に固定する。Actions のランナーは UTC のため、固定しないと日本時間の 0〜9 時に
+ * 端末の「今日」（運営ページが付けるラウンドの日付）とサーバーの「今日」（日本時間）が1日ずれる。
+ */
 export async function newDevice(browser, kind = 'phone') {
   const options =
     kind === 'phone'
       ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
       : { viewport: { width: 1280, height: 800 } };
-  return browser.newContext({ locale: 'ja-JP', ...options });
+  return browser.newContext({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo', ...options });
 }
 
 /** 試験書1冊ぶんの結果を記録する。 */
