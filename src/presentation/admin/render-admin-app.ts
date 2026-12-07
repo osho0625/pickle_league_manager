@@ -8,7 +8,7 @@ import type { DisplayMode } from '@/domain/team/display-mode';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { RoundNumber } from '@/domain/schedule/round-number';
 import { formatClock } from '@/shared/format-clock';
-import { formatLocalDate } from '@/shared/format-date';
+import { PlayDate } from '@/domain/practice/play-date';
 import { createLogger } from '@/shared/logger';
 import { h } from '@/presentation/admin/dom';
 import { describeLogin } from '@/presentation/admin/login-state';
@@ -234,7 +234,7 @@ function appScreen(ctx: AdminRenderContext): HTMLElement[] {
  * 練習の画面（練習モード）。ヘッダーとトーストを付け、交流戦のタブバーは付けない（ログイン必須。AC-035）。
  */
 function practiceScreen(ctx: AdminRenderContext): HTMLElement[] {
-  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? formatLocalDate(ctx.now), onScore: ctx.practiceActions?.onScore ?? (() => undefined), reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches })]);
+  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? PlayDate.fromInstant(ctx.now).value, onScore: ctx.practiceActions?.onScore ?? (() => undefined), reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches })]);
   const toast = renderUndoToast(ctx.pending);
   return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast])];
 }

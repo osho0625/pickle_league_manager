@@ -10,8 +10,8 @@ import {
 import { createFreshTeam, randomPin, readSeedFromEnv, resetOperatorPin } from './lib/seed.mjs';
 import {
   MEMBER_GENDERS, MEMBER_NAMES, PENDING_PATTERN, REJECTED_PATTERN, SAVED_TEXT, SHORT_MESSAGE,
-  addMembers, allParticipate, dbMatchCount, dbMatches, drum, drumValue, dragDrum, enterPractice, enterScore,
-  expectedStandings, goTab, isApiUrl, isZeroRow, matchCard, newPracticeDevice, openPracticeAdmin, openViewerPractice,
+  addMembers, allParticipate, dbMatchCount, dbMatches, dbShiftPlayDatesBack, drum, drumValue, dragDrum, enterPractice, enterScore,
+  expectedStandings, goTab, isApiUrl, isZeroRow, jstToday, matchCard, newPracticeDevice, openPracticeAdmin, openViewerPractice,
   readAdminStandings, readRoster, readViewerToday, readViewerTotal, roundCount, roundSnapshot,
   rowOf, sameStanding, seedBulkMatches, seedSmallTeam, selectedIsCentered, setDrumByKeys, setParticipation,
   startRound, statusText, waitAdminStandings, waitPending, waitSaved, waitViewer, wheelDrum,
@@ -765,7 +765,11 @@ await rec.item('TP-028', '「練習会」のタブ・名前入力・一覧・「
   it.scope('スマホ幅（390x844）のブラウザ上で実施。実機スマホは未実施（実機が必要）');
 });
 
-/** TP-029〜032 は、1つのチームの複数日の記録を共有する（1日目: 実時刻で3ラウンド、2日目: 端末の日付を翌日に固定して1ラウンド）。 */
+/**
+ * TP-029〜032 は、1つのチームの複数日の記録を共有する。
+ * 1日目: 実時刻で3ラウンドを作り、その記録を DB 上で前日（日本時間）の日付へ移す。
+ * 2日目: 時計を固定しない日本時間の通常の端末で1ラウンドを作る（サーバーの今日と端末の今日が一致する実運用と同じ条件）。
+ */
 const multi = {};
 
 function dayOne() {
@@ -783,7 +787,8 @@ function dayOne() {
     await startRound(page, 2);
     await startRound(page, 2);
     await waitSaved(page);
-    return { ...prep, switchPressed, scored: scoredOf(round1) };
+    const shifted = await dbShiftPlayDatesBack(prep.team.teamId, 1);
+    return { ...prep, switchPressed, scored: scoredOf(round1), shifted };
   })();
   return multi.one;
 }
@@ -791,7 +796,7 @@ function dayOne() {
 function dayTwo() {
   multi.two ??= (async () => {
     const one = await dayOne();
-    const dev = await openDevice({ kind: 'pc', fixedTime: new Date(Date.now() + DAY_MS) });
+    const dev = await openDevice({ kind: 'pc' });
     await openPracticeAdmin(dev.page, one.team);
     const pre = {};
     pre.roster = await readRoster(dev.page);
@@ -838,17 +843,19 @@ await rec.item('TP-030', '練習の試合の記録に日付が保存される', 
   const rows = await dbMatches(one.team.teamId);
   const dates = [...new Set(rows.map((r) => r.play_date))];
   it.observe(`補助確認（DB）: 試合の日付 ${dates.join(' / ')}（${rows.length}試合）`);
-  it.check(dates.length === 2 && rows.filter((r) => r.play_date === dates[0]).length === 6 && rows.filter((r) => r.play_date === dates[1]).length === 2, '試合ごとに日付が保存され、1日目6試合・2日目2試合に分かれる');
-  it.check(new Date(`${dates[1]}T00:00:00Z`).getTime() - new Date(`${dates[0]}T00:00:00Z`).getTime() === DAY_MS, '2日目の日付は1日目の翌日');
-  it.check((await roundCount(two.page)) === 1 && two.snap.matches[0].a.value === 3 && two.snap.matches[1].a.value === 9, '翌日の運営画面の「今日の試合」は翌日のラウンドだけ（前日のラウンドは出ない）');
+  it.check(one.shifted.rounds === 3 && one.shifted.matches === 6, '準備: 1日目の記録（3ラウンド・6試合）を DB 上で前日（日本時間）の日付へ移した');
+  it.check(dates.length === 2 && rows.filter((r) => r.play_date === dates[0]).length === 6 && rows.filter((r) => r.play_date === dates[1]).length === 2, '試合ごとに日付が保存され、前日分6試合・今日分2試合に分かれる');
+  const prevDate = new Date(`${jstToday()}T00:00:00Z`).getTime() - DAY_MS;
+  it.check(dates[1] === jstToday() && new Date(`${dates[0]}T00:00:00Z`).getTime() === prevDate, '時計を固定しない2日目の端末が作った試合の日付は日本時間の今日で、移した前日の記録は前日の日付のまま');
+  it.check((await roundCount(two.page)) === 1 && two.snap.matches[0].a.value === 3 && two.snap.matches[1].a.value === 9, '今日の運営画面の「今日の試合」は今日のラウンドだけ（前日のラウンドは出ない）');
   await reloadPractice(one.page);
   await goTab(one.page, 'play');
-  it.check((await roundCount(one.page)) === 3, '当日の端末の「今日の試合」は当日の3ラウンドだけ（翌日分は出ない）');
+  it.check((await roundCount(one.page)) === 1, '1日目に使った端末も、再読み込み後の「今日の試合」は今日のラウンド1件だけ（前日の3ラウンドは出ない）');
   const viewer = await openViewer(one.team);
   const today = await readViewerToday(viewer.page);
-  it.check(today.title !== null && /^ラウンド [123]$/.test(today.title) && today.rows.every((r) => ['11 − 5', '7 − 3', '—'].includes(r.score)), `公開ページの「今日の試合」は当日分のみ（${today.title}、結果 ${today.rows.map((r) => r.score).join(' / ')}）`);
+  it.check(today.title === 'ラウンド 1' && today.rows.length > 0 && today.rows.every((r) => !['11 − 5', '7 − 3'].includes(r.score)), `公開ページの「今日の試合」は今日分のみ（${today.title}、結果 ${today.rows.map((r) => r.score).join(' / ')}。前日の 11−5・7−3 は出ない）`);
   await it.shot(viewer.page, '公開ページの今日の試合');
-  it.scope('端末の日付を翌日に固定して再現（実環境で翌日に実施する確認は未実施）');
+  it.scope('1日目の記録の日付を DB 上で前日へ移して再現（端末の時計は動かさない）。実環境で日を改めて実施する確認は未実施');
 });
 
 await rec.item('TP-031', '日を改めても名簿・対戦設定・過去の記録が保持される', async (it) => {
@@ -861,22 +868,30 @@ await rec.item('TP-031', '日を改めても名簿・対戦設定・過去の記
   it.check(pre.rounds === 0, '翌日の「今日の試合」には前日のラウンドが出ず、0件から始まる');
   it.check(two.round === 1, '新しいラウンドも問題なく作れる');
   await it.shot(two.page, '翌日の試合タブ');
-  it.scope('端末の日付を翌日に固定して再現（実環境で翌日に実施する確認は未実施）');
+  it.scope('1日目の記録の日付を DB 上で前日へ移して再現（端末の時計は動かさない）。実環境で日を改めて実施する確認は未実施');
 });
 
 await rec.item('TP-032', 'ラウンド番号は日本時間の日付ごとに1から数える', async (it) => {
   const one = await dayOne();
   const two = await dayTwo();
   it.check(two.round === 1, '新しい日の最初のラウンドは「ラウンド 1」');
+  const today = jstToday();
+  const prev = new Date(new Date(`${today}T00:00:00Z`).getTime() - DAY_MS).toISOString().slice(0, 10);
+  const byDate = {};
+  for (const r of await dbMatches(one.team.teamId)) {
+    (byDate[r.play_date] ??= new Set()).add(r.round_no);
+  }
+  it.check(sameJson([...(byDate[prev] ?? [])], [1, 2, 3]), `前日（${prev}）の記録はラウンド1〜3（DB: ${[...(byDate[prev] ?? [])].join(',')}）`);
+  it.check(sameJson([...(byDate[today] ?? [])], [1]), `今日（${today}）の記録は、前日のラウンド数にかかわらずラウンド1から数え直している（DB: ${[...(byDate[today] ?? [])].join(',')}）`);
   await reloadPractice(one.page);
   await goTab(one.page, 'play');
   const numbers = await one.page.locator('[data-round-number]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-round-number'))).sort());
-  it.check(sameJson(numbers, [1, 2, 3]), `前日の端末にはラウンド1〜3の記録が残る（${numbers.join(',')}）`);
+  it.check(sameJson(numbers, [1]), `画面の「今日の試合」のラウンド番号は1だけ（${numbers.join(',')}）`);
   const expected = expectedStandings([...one.scored, ...two.scored]);
   const rows = await waitAdminStandings(one.page, (r) => standingsMatch(r, expected), { description: '通算成績' });
   it.check(standingsMatch(rows, expected), '前日のラウンド1の結果と新しい日の結果が通算成績に含まれる');
   await it.shot(two.page, '新しい日のラウンド1');
-  it.scope('端末の日付を翌日に固定して再現（日付をまたぐ実環境での確認は未実施）');
+  it.scope('1日目の記録の日付を DB 上で前日へ移して再現（端末の時計は動かさない）。日付をまたぐ実環境での確認は未実施');
 });
 
 const BULK_NAMES = ['甲野', '乙川', '丙田', '丁山', '戊原', '己島', '庚村', '辛森'];

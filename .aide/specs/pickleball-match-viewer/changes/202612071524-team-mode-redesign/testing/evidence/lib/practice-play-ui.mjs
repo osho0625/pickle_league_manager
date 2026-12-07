@@ -472,6 +472,25 @@ export async function dbMatches(teamId) {
 }
 
 /**
+ * チームの練習記録（ラウンド・試合）の play_date を days 日前へずらす（複数日の記録を作る準備。画面・製品の経路は通らない）。
+ * ラウンドと試合は外部キーで結ばれているため、両方の UPDATE を1文（CTE）で行い、文の終わりで整合を取る。
+ */
+export async function dbShiftPlayDatesBack(teamId, days = 1) {
+  const rows = await dbQuery(
+    `with r as (update public.practice_rounds set play_date = play_date - $2::int where team_id = $1 returning 1),
+          m as (update public.practice_matches set play_date = play_date - $2::int where team_id = $1 returning 1)
+     select (select count(*)::int from r) as rounds, (select count(*)::int from m) as matches`,
+    [teamId, days],
+  );
+  return rows[0];
+}
+
+/** 日本時間の今日（YYYY-MM-DD）。製品がサーバーで「今日」を求める基準と同じ。 */
+export function jstToday() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/**
  * 試験データ投入メモ（practice-bulk-seed-memo.md 4章）の SQL を、試験専用チーム teamId に対して流す。
  * count は対象チームの試合数（9999 か 10000）。別チームへ3件入れる場合は seedSmallTeam を使う。
  */

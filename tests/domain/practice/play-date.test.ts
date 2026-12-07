@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import { PlayDate } from '@/domain/practice/play-date';
+import { formatLocalDate } from '@/shared/format-date';
 
 describe('PlayDate.fromInstant', () => {
   it('fromInstant_justBeforeJstMidnight_returnsSameJstDay', () => {
@@ -58,5 +59,29 @@ describe('PlayDate.compare / equals', () => {
   it('equals_withSameValue_returnsTrue', () => {
     expect(PlayDate.of('2026-12-07').equals(PlayDate.of('2026-12-07'))).toBe(true);
     expect(PlayDate.of('2026-12-07').equals(PlayDate.of('2026-12-08'))).toBe(false);
+  });
+});
+
+describe('PlayDate.fromInstant（端末タイムゾーンに依存しない・T-147）', () => {
+  const originalTz = process.env['TZ'];
+  afterEach(() => {
+    if (originalTz === undefined) {
+      delete process.env['TZ'];
+    } else {
+      process.env['TZ'] = originalTz;
+    }
+  });
+  it.each(['UTC', 'America/Los_Angeles', 'Asia/Tokyo', 'Pacific/Auckland'])('fromInstant_inJstEarlyMorning_returnsJstDateWhenDeviceTzIs_%s', (tz) => {
+    process.env['TZ'] = tz;
+    // JST 2026-12-08 01:10（UTC では 12-07 16:10、米国西海岸では 12-07 08:10）
+    expect(PlayDate.fromInstant(new Date('2026-12-07T16:10:00Z')).value).toBe('2026-12-08');
+    // JST 2026-12-08 08:59（UTC では 12-07 23:59）
+    expect(PlayDate.fromInstant(new Date('2026-12-07T23:59:00Z')).value).toBe('2026-12-08');
+  });
+  it('fromInstant_withDeviceTzUtc_differsFromDeviceLocalDate', () => {
+    process.env['TZ'] = 'UTC';
+    const instant = new Date('2026-12-07T16:10:00Z');
+    expect(formatLocalDate(instant)).toBe('2026-12-07');
+    expect(PlayDate.fromInstant(instant).value).toBe('2026-12-08');
   });
 });

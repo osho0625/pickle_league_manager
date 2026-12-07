@@ -56,7 +56,6 @@ import { buildPublicViewerUrl } from '@/presentation/admin/share-url';
 import { createAdminUiState } from '@/presentation/admin/ui-state';
 import type { TeamId } from '@/domain/team/team-id';
 import { ConfigurationError, readConnectionConfig } from '@/shared/connection-config';
-import { formatLocalDate } from '@/shared/format-date';
 import { createLogger } from '@/shared/logger';
 
 /** 読み取りのタイムアウト（infra-interface-design.md 3.3: 10秒）。 */
@@ -157,7 +156,7 @@ function main(): void {
       }),
       executor,
       practiceSync,
-      { today: () => PlayDate.of(formatLocalDate(new Date())), now: () => new Date(), newId: () => crypto.randomUUID() },
+      { today: () => PlayDate.fromInstant(new Date()), now: () => new Date(), newId: () => crypto.randomUUID() },
       logger,
     );
     const practice: PracticeRecordServices = {
