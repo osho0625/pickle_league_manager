@@ -246,7 +246,7 @@ select is(pg_temp.roster_text(), '佐藤,鈴木,高橋,田中,伊藤,渡辺,中�
 select is((select string_agg(team || ':' || position, ',' order by team, position) from public.roster_members
             where event_id = '00000000-0000-4000-8000-0000000000e1'),
           '1:0,1:1,1:2,1:3,1:4,1:5,1:6,1:7,1:8', 'C4: team・position は連続し一意（隙間を残さない）');
-select is(public.get_snapshot('00000000-0000-4000-8000-0000000000e1')->'roster'->'members',
+select is(public.get_snapshot('pgtap-q1', '00000000-0000-4000-8000-0000000000e1')->'roster'->'members',
           '["佐藤", "鈴木", "高橋", "田中", "伊藤", "渡辺", "中村", "小林", "新人"]'::jsonb, 'C4: get_snapshot の members が名簿と一致する');
 -- C4b: 名簿の途中の名前を外すと、通し番号は除外前の順位になる
 select pg_temp.fixture();
