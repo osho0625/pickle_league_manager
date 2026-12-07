@@ -140,9 +140,12 @@ jobs:
         run: |
           eval "$(supabase status -o env | sed 's/^/export /')"
           export VITE_SUPABASE_URL="$API_URL"
-          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          # CLI のバージョンで公開キーの変数名が変わる（PUBLISHABLE_KEY / ANON_KEY）ため両対応。どちらも無ければ失敗させる
+          PUB_KEY="${PUBLISHABLE_KEY:-${ANON_KEY:-}}"
+          test -n "$API_URL" -a -n "$PUB_KEY" || { echo "supabase status から API_URL と公開キーを取得できませんでした" >&2; exit 1; }
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$PUB_KEY"
           export SUPABASE_TEST_URL="$API_URL"
-          export SUPABASE_TEST_PUBLISHABLE_KEY="$ANON_KEY"
+          export SUPABASE_TEST_PUBLISHABLE_KEY="$PUB_KEY"
           # 使い捨てのローカル DB 用の試験用 PIN（実行ごとに乱数で作る。globalSetup が試験用チームと開発者PINに登録する）
           export SUPABASE_TEST_ADMIN_PIN="$(openssl rand -hex 16)"
           export SUPABASE_TEST_DEV_PIN="$(openssl rand -hex 16)"

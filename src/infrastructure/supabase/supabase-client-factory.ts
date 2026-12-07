@@ -65,6 +65,17 @@ function assertPublishableKey(key: string): void {
   throw new ConfigurationError(`${KEY_VARIABLE} の形式が正しくありません。${PUBLISHABLE_PREFIX} で始まる公開キーを設定してください`);
 }
 
+/** ローカルの使い捨て Supabase（supabase start）だけに許す http:// の接続先ホスト。 */
+const LOOPBACK_HTTP_PREFIXES = ['http://127.0.0.1', 'http://localhost'] as const;
+
+/** https:// か、ループバック（127.0.0.1 / localhost）の http:// だけを許可する。他のホストの http:// は拒否する。 */
+function isAllowedUrl(url: string): boolean {
+  if (url.startsWith(HTTPS_PREFIX)) {
+    return true;
+  }
+  return LOOPBACK_HTTP_PREFIXES.some((prefix) => url === prefix || (url.startsWith(prefix) && /^[:/?#]/.test(url.slice(prefix.length))));
+}
+
 /** 公開URL・公開キーだけで supabase-js クライアントを作る入口。 */
 export class SupabaseClientFactory {
   /**
@@ -76,7 +87,7 @@ export class SupabaseClientFactory {
    * @throws {ConfigurationError} URL が https:// でない、または公開キーが秘密キー・不正形式のとき（メッセージに値を含めない）
    */
   static create(config: SupabaseConnectionConfig): SupabaseClient {
-    if (!config.url.startsWith(HTTPS_PREFIX)) {
+    if (!isAllowedUrl(config.url)) {
       throw new ConfigurationError(`${URL_VARIABLE} は ${HTTPS_PREFIX} で始まる必要があります`);
     }
     assertPublishableKey(config.publishableKey);
