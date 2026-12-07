@@ -678,3 +678,52 @@
 - 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
 - 推奨対応workflow: 変更
 - 対応状況: 未対応
+### PENDING-047: ユーザーの実機確認が必要な試験5件が未実施（EM-02・RST-06・RST-12・TL-11・VU-02）
+- 発生日時: 2026-12-08 04:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認・試験実行）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step11（CI 上の Playwright 実動作確認。最終 run 47885695176 で OK 140・NG 0・未実施 5）
+- 種別: 実機確認（ユーザー対応）
+- 重要度: 中
+- 詳細: CI のブラウザでは再現できない 5 件が未実施。試験書は pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/testing/ 配下。運営ログインの PIN は別途伝達（試験書・本書には書かない）。実施したら各試験書の「確認結果」「試験実施日時」を更新し、test-function-list.md の集計も更新する
+  1. EM-02（test-exchange-match-test-plan.md。AC-100）本番切替後の旧記録の表示: 本番の kpc-yokohama の運営ページにログインし、モード「交流戦」を選ぶ。進行・名簿・設定の各画面で、大会「テスト」のラウンド数・コート数・名簿の人数・現在ラウンド・全試合の4つの名前（OPEN を含む）を、docs/release-team-cutover.md の「切替前の記録」と見比べて一致を確認する（本番切替が済んでいることが前提。同等の確認は DM-02 で模擬実施済み）
+  2. RST-06（test-practice-roster-test-plan.md。AC-063）実機スマホでのタップしやすさ: スマホで運営ページの名簿の追加画面を開き、「男」「女」「未設定」を親指で各5回ずつ順にタップし、押し間違い（隣のボタンが反応する）がないこと、明るい環境で文字が読めることを確認する（ボタンの大きさは RST-04 に記録済み）
+  3. RST-12（同。AC-121）日付をまたいだ表示: 何人かを参加、他を不参加にして運営ページを閉じ、翌日（日付が変わった後）に運営ページを開いて名簿を表示し、前日の参加/不参加と見比べて、トグルが勝手に戻っていないことを確認する（実時間の待ちが必要）
+  4. TL-11（test-team-login-test-plan.md。AC-113）一晩以上経過後のログイン保持: スマホでチームAにログインして運営ページを閉じ、一晩以上（目安24時間以上、可能なら数日）そのままにして開く。ログイン画面が出ず、PIN 入力なしで前回モードの画面が表示され、書き込み操作もできることを確認する
+  5. VU-02（test-viewer-team-url-test-plan.md。AC-012）スマホのカメラで QR を読む: 運営ページの共有画面（または開発者ページのチームQR）で QR を表示し、記憶のないスマホのカメラで読み取って開く。URL に ?team=チームAのID が含まれ、VU-01 と同じ公開内容が表示されることを確認する（QR が指す URL の表示は VU-12・VU-13 で確認済み）
+- 関連ファイル: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/testing/test-function-list.md、同 testing/test-exchange-match-test-plan.md・test-practice-roster-test-plan.md・test-team-login-test-plan.md・test-viewer-team-url-test-plan.md
+- 推奨対応workflow: ユーザーによる実機確認（変更ワークフロー完了後。結果が NG なら変更ワークフロー）
+- 対応状況: 未対応（ユーザーへ確認依頼）
+### PENDING-048: 証跡の DP-01 が1回だけ初回表示で時間切れした（不安定）
+- 発生日時: 2026-12-08 04:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 試験実行）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step11（CI 上の Playwright 実動作確認の繰り返し実行）
+- 種別: 試験の不安定
+- 重要度: 低
+- 詳細: 開発者ページの試験 DP-01（初回表示）が、複数回の実行のうち1回だけ時間切れで NG になった。再実行では OK。原因は未調査（CI の負荷による待ち時間不足の可能性。DP-02 は同じ時期に、ヘッダーの差し替え中に boundingBox が null になるレースで NG になり、checkPaddle の待機で直した前例がある）。再発したら待機条件（読み込み完了・ヘッダーの安定）を見直す
+- 関連ファイル: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/testing/evidence/dev-page.mjs
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-049: 読み取り中（Loading）に入力した変更が、読み取り中に送信確定まで進むと結果で消える窓がある
+- 発生日時: 2026-12-08 04:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 差し戻し T-148 の再レビュー）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分の再レビュー。設計・コードとも PASS 判定の Low-2）
+- 種別: 設計不備（既存の挙動）
+- 重要度: 低
+- 詳細: practice-record-workspace.ts の start() の読み取り中（loadStatus が Loading）に apply した変更が、読み取り中に送信確定まで進むと、queuedAtStart にも読み取り後の pendingChanges() にも無いため、読み取り結果で消える。T-148 の差分の範囲外で、以前からある挙動。Loading 中の入力は画面上ほぼ起きない想定。対応するなら、apply 時にも控えに加える（読み取り中に積んだ変更の ID を控える）か、Loading 中は入力を受けない
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-record-workspace.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-050: handlers.browser.test.ts の userEvent 往復が全体実行で遅い（backButtonOnEvents 6〜7秒ほか）
+- 発生日時: 2026-12-08 04:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の typingPin 不安定の調査）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分の試験の安定化。DS-134）
+- 種別: 試験の遅さ
+- 重要度: 低
+- 詳細: typingPin・toggleButton・enterWithValid… は userEvent.fill と DOM の .click() に変えて 5.4／6.5 秒と 2.1／2.6 秒に短縮した（15 秒の上限に対し余裕を回復）。同じファイルの backButtonOnEvents が全体実行で 6.6〜7.5 秒、boot_withConfig が約 5.8 秒かかる（userEvent の往復による）。15 秒には余裕があるが、試験数が増えれば同様の対処（fill・.click() への置き換え、または vitest.config.ts の browser project の testTimeout・並列数の見直し）が要る
+- 関連ファイル: pickle_league_manager/tests/presentation/admin/handlers.browser.test.ts、pickle_league_manager/vitest.config.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応

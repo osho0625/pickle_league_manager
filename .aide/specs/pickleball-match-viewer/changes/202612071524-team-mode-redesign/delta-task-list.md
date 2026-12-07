@@ -2171,6 +2171,26 @@ graph TD
 - 対応 AC: AC-040・AC-041
 - Wave: W25（差し戻し）
 - 状態: ✅ 完了（2026-12-07。s10。Step11 動作確認 NG（TP-022/023/024: 再読み込み・開き直しで未送信の変更が画面に出ない・再ログインで送信が再開しない）からの差し戻し。fix1・fix2 を経て、設計準拠・コード品質レビューとも3回目で PASS。Low 指摘4件は PENDING-043〜046。記録: %TEMP%\s10-t146-record.md・s10-t144-146-fix1-record.md・s10-t144-146-fix2-record.md）
+### タスク T-147: 練習の「今日」を日本時間（JST）にそろえる（AC-046・AC-131・AC-141。Step11 回帰 NG の差し戻し）
+- 種別: 既存変更
+- 対象ファイル: src/presentation/admin/main.ts、src/presentation/admin/render-admin-app.ts
+- テストファイル: tests/domain/practice/play-date.test.ts
+- 依存先: T-006, T-111, T-146
+- 設計参照: delta-design-practice-v2.md 2.2.1（練習の「今日」は日本時間）・delta-system-requirements.md S-7・design-sync-log.md DS-127・128
+- 試験: 単体（端末の時刻帯を UTC・America/Los_Angeles・Asia/Tokyo・Pacific/Auckland に切り替え、JST の 0〜9 時の瞬間が JST の日付になること）
+- 対応 AC: AC-046・AC-131・AC-141
+- Wave: W26（差し戻し）
+- 状態: ✅ 完了（2026-12-08。s10。Step11 回帰 NG（端末が UTC のとき JST の 0〜9 時に、作ったラウンドが Saved 後の再取得で消え、practice-setup・practice-roster・practice-viewer が NG）からの差し戻し。`deps.today` と `render-admin-app.ts` の `today` 既定値を `PlayDate.fromInstant`（JST）に変更。`formatLocalDate` は練習で使わなくなったが残置。記録: %TEMP%\s10-t147-record.md。レビューは2回目で PASS（1回目は試験の日本語が `?` に文字化けで FAIL）。Low 指摘は残置の `format-date.ts`（DS-128）と、時刻帯の担保が純関数の単体試験のみである点）
+### タスク T-148: 開き直し・再ログイン時に、読み取り中に確定した変更を結果の先頭に重ねる・読み取りの採用順を揃える（AC-040・AC-041・AC-042。Step11 回帰 NG TP-023/024 の間欠からの差し戻し）
+- 種別: 既存変更
+- 対象ファイル: src/application/admin/practice/practice-record-workspace.ts
+- テストファイル: tests/support/practice-restore-kit.ts、tests/support/practice-restore-scenarios.ts、tests/support/practice-services-kit.ts、tests/application/admin/practice/practice-record-workspace.test.ts、practice-record-roster-import-service.test.ts（sync スタブに `rejected: () => []` を追加）、tests/presentation/admin/handlers.browser.test.ts（typingPin の入力を `fill` に変更。DS-134）
+- 依存先: T-146
+- 設計参照: delta-design-practice-v2.md 2.2.1（読み取り中に確定した変更の重ね直しと読み取りの採用順）・design-sync-log.md DS-129〜134
+- 試験: 単体・ブラウザ（共通シナリオ。開き直しで読み取り中にキュー送信が確定しても結果は 11 のまま／`refreshProgress` が先に完了しても古い `start` で上書きされない／再ログイン直後でも同様／別端末が後から変えたサーバーの最終状態へ収束／遅れて失敗した `start` が記録を空に戻さない）
+- 対応 AC: AC-040・AC-041・AC-042
+- Wave: W26（差し戻し）
+- 状態: ✅ 完了（2026-12-08。s10。Step11 回帰 NG（TP-023/024 の間欠: 開き直し直後に送信済みの結果が 0 に見える）からの差し戻し。`readSeq`・`recordSeq`・`standingsSeq` の採用順、`queuedAtStart` による重ね直し、重ね直しがあり `Saved` なら `start` 後に1回再取得、`Failed` 側の採用順を実装。赤確認あり（修正前で追加3件が失敗。fix1 の2件は該当部分の一時無効化で失敗）。記録: %TEMP%\s10-t148-record.md・s10-t148-fix1-record.md。設計準拠レビューは1回目 FAIL（F-1 Medium）、再レビュー（%TEMP%\s10-t148-review2.md）で設計・コードとも PASS。Low 指摘は PENDING-049・050）
 ## 網羅性チェック結果
 - チェック回数: 2回（1回目で未対応の項目を洗い出し、タスクを追加・修正して2回目で漏れなしを確認）
 - 総タスク数: 143件、Wave 数: 24
@@ -2190,7 +2210,7 @@ graph TD
 - 削除: 5件
 - 文書: 1件
 - GUI: 25件
-- 合計: 143件（Wave 24）。Step11 動作確認 NG からの差し戻し T-144〜T-146（既存変更。Wave 25）を追加し、146件
+- 合計: 143件（Wave 24）。Step11 動作確認 NG からの差し戻し T-144〜T-146（既存変更。Wave 25）と、回帰 NG からの差し戻し T-147・T-148（既存変更。Wave 26）を追加し、148件
 
 ## 手動確認が必要な点（実装時）
 - 既存変更タスクの試験ファイルは、`tests/` の既存の名前（`.browser.test.ts`・`.integration.test.ts` など）に合わせる。上のテストファイル欄は設計の命名規則からの推定値。

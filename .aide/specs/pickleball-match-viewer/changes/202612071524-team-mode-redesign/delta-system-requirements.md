@@ -120,6 +120,7 @@
 | S-2 | チーム数・チームあたりのトークン数に上限を設けない | 無料枠の範囲。YAGNI。トークンはログアウト・再設定で消える |
 | S-3 | トークンの長さは 256 ビット相当（32 バイトの乱数を16進文字列に）とする | 総当たり不能・扱いが単純 |
 | S-4 | **オーケストレータ決定（委任・Step1 整合作業）**: (1) 公開への反映は `app_state` の版数の Realtime 通知と15秒ポーリング（公開側 `get_team`）の併用（版数の比較で判定。Realtime の `old` に主キーしかない件への対処）。(2) 名簿の人の ID は uuid 文字列、削除は行ごと、過去の試合は名前のスナップショット（名簿上限は100名のみ）。(3) 通算成績に引き分けを含める。(4) ペア決めの履歴の範囲は今日（JST）のラウンド。(5) フロントから呼ばれない旧運営RPC 4本（`admin_replace_roster`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`）を削除し、運営用 `admin_*` は 11 本（10＋`admin_set_mode`）。(6) 開発者ページのアイコンは運営用を参照 | delta 間の食い違いの解消。詳細は delta-infra-interface.md I-2・I-11〜I-15 |
+| S-7 | **練習の「今日」は端末の時刻帯によらず日本時間（JST）**（Step11 回帰 NG の差し戻し T-147。DS-127・128）。運営画面の練習の「今日」（ラウンドの日付・ラウンド番号・絞り込み）は `PlayDate.fromInstant(now)`（`Asia/Tokyo`）で求める。端末の日付（`formatLocalDate`）は練習では使わない（`src/shared/format-date.ts` は src 内の使用者が無くなったが、試験の比較用に残置）。日付の境目の定義はサーバー（`now() at time zone 'Asia/Tokyo'`）と同じ | 端末が UTC など JST 以外のとき、JST の 0〜9 時に端末とサーバーの「今日」が食い違い、作ったラウンドが Saved 後の再取得で画面から消えるため。試験: 端末の時刻帯を切り替えた `PlayDate` の単体試験（ブラウザ試験は時刻帯を変えていない） |
 
 ## 4.1 現行の system-requirements.md との照合による追補（Step1 補正・担当C）
 
