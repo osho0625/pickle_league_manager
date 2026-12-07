@@ -6,9 +6,13 @@ import { ref } from '../../support/domain-builders';
 describe('createAdminUiState', () => {
   it('createAdminUiState_returnsLoggedOutInitialValues', () => {
     expect(createAdminUiState()).toEqual({
+      teamIdInput: '',
       pinInput: '',
       showPin: false,
       loginCommunicationError: false,
+      loginRejected: false,
+      modeSaving: false,
+      modeError: null,
       editRound: null,
       busy: false,
       busyRef: null,

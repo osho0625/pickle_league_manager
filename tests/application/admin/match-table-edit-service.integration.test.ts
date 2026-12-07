@@ -156,7 +156,7 @@ describe('MatchTableEditService.openSlot の伝播（試験用Supabase）', () =
     const skipped: number[] = [];
     await scene.service.openSlot(await snapshotOf(scene), ref(2, 'A', 0), (count) => skipped.push(count));
     // 名前変更サービスは取り消しを登録して OPEN 化の取り消しを置き換えるため、他の操作をゲートウェイで直接行う。
-    await scene.stack.executor.run((pin) => scene.stack.gateway.renameSlot(pin, scene.eventId, ref(3, 'A', 0), name('小林')));
+    await scene.stack.executor.run((token) => scene.stack.gateway.renameMember(token, scene.eventId, ref(3, 'A', 0), name('小林'), 'SLOT'));
     expect(await scene.undo.undoLast(new Date(T0.getTime() + 1_000))).toBe('Undone');
     expect(skipped).toEqual([1]);
     expect(await savedName(scene, ref(2, 'A', 0))).toBe('山田');
@@ -256,7 +256,7 @@ describe('MatchTableEditService.renameSlot の範囲指定（試験用Supabase�
     const scene = await prepare();
     const skipped: number[] = [];
     await scene.service.renameSlot(await snapshotOf(scene), ref(2, 'A', 0), '新人', 'FROM_ROUND', (count) => skipped.push(count));
-    await scene.stack.executor.run((pin) => scene.stack.gateway.renameSlot(pin, scene.eventId, ref(3, 'A', 0), name('小林')));
+    await scene.stack.executor.run((token) => scene.stack.gateway.renameMember(token, scene.eventId, ref(3, 'A', 0), name('小林'), 'SLOT'));
     expect(await scene.undo.undoLast(new Date(T0.getTime() + 1_000))).toBe('Undone');
     expect(skipped).toEqual([1]);
     expect(await savedName(scene, ref(2, 'A', 0))).toBe('山田');
@@ -275,7 +275,7 @@ describe('MatchTableEditService.renameSlot の範囲指定（試験用Supabase�
   it('renameSlot_whenAnotherTerminalAddedTheNameAfterSnapshot_isRejectedByDatabaseWithConflictDetail', async () => {
     const scene = await prepare();
     const stale = await snapshotOf(scene);
-    await scene.stack.executor.run((pin) => scene.stack.gateway.renameSlot(pin, scene.eventId, ref(3, 'B', 0), name('小林')));
+    await scene.stack.executor.run((token) => scene.stack.gateway.renameMember(token, scene.eventId, ref(3, 'B', 0), name('小林'), 'SLOT'));
     await expect(scene.service.renameSlot(stale, ref(2, 'A', 0), '小林', 'FROM_ROUND')).rejects.toMatchObject({
       kind: 'Conflict',
       code: 'NAME_ALREADY_IN_ROUND',

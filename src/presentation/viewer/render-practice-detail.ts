@@ -14,8 +14,8 @@ import {
 import { renderStandingsTable } from '@/presentation/viewer/render-practice-standings';
 
 /** 点数の表示（未入力は「—」）。 */
-function scoreText(value: { readonly value: number } | null): string {
-  return value === null ? MESSAGES.unrecorded : String(value.value);
+function scoreText(value: number | null): string {
+  return value === null ? MESSAGES.unrecorded : String(value);
 }
 
 /** 「← 一覧へ」ボタン。 */
@@ -32,10 +32,10 @@ function renderMatchRow(session: PracticeSession, match: PracticeMatch): HTMLEle
   return h('tr', {}, [
     h('th', { text: formatCourtLabel(match.courtNumber), attrs: { scope: 'row' } }),
     h('td', { class: 'practice-pair', text: pairText(session, match.pairA) }),
-    h('td', { class: 'practice-number', text: scoreText(match.score.a) }),
+    h('td', { class: 'practice-number', text: scoreText(match.result.a) }),
     h('td', { class: 'practice-versus', text: MESSAGES.versus }),
     h('td', { class: 'practice-pair', text: pairText(session, match.pairB) }),
-    h('td', { class: 'practice-number', text: scoreText(match.score.b) }),
+    h('td', { class: 'practice-number', text: scoreText(match.result.b) }),
   ]);
 }
 

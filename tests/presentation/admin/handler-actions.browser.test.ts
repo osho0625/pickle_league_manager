@@ -29,7 +29,7 @@ import {
 import { openDialog } from '@/presentation/admin/handler-support';
 import { renderDialog } from '@/presentation/admin/render-dialog';
 import { renderShare } from '@/presentation/admin/render-share';
-import { ADMIN_PIN_STORAGE_KEY } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { Roster } from '@/domain/event/roster';
 import { buildRoster, buildSnapshot, EVENT_ID, ref, SAMPLE_ROSTER_NAMES } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
@@ -80,14 +80,16 @@ function showDialogOnScreen(ui: { dialog: Parameters<typeof renderDialog>[0] | n
 describe('login', () => {
   it('login_whenServerUnreachable_flagsCommunicationErrorAndStaysLoggedOut', async () => {
     const { ctx, ui, services, renders, hashes } = createHandlerKit('test/actions', { loggedIn: false });
+    ui.teamIdInput = 'bay-team';
     ui.pinInput = 'abcdefgh';
     await login(ctx);
     expect(ui.loginCommunicationError).toBe(true);
+    expect(ui.loginRejected).toBe(false);
     expect(services.session.model().state).toBe('LoggedOut');
     expect(ui.pinInput).toBe('abcdefgh');
     expect(hashes).toEqual([]);
     expect(renders.count).toBeGreaterThan(0);
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
   });
 
   it('login_invalidFormat_doesNotCallServerAndDoesNotFlagCommunicationError', async () => {
@@ -108,9 +110,9 @@ describe('login', () => {
 });
 
 describe('logout', () => {
-  it('logout_clearsPinStoreStateAndUiAndNavigatesToProgress', () => {
+  it('logout_clearsTokenStoreStateAndUiAndNavigatesToProgress', () => {
     const { ctx, ui, services, hashes, kit } = createHandlerKit('test/actions');
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).not.toBeNull();
     services.undo.register(new RestoreRoundOperation(kit.executor, kit.gateway, EVENT_ID, CurrentRound.NOT_STARTED), ctx.now());
     ui.pinInput = 'leftover';
     ui.showPin = true;
@@ -119,7 +121,7 @@ describe('logout', () => {
     ui.dialog = { kind: 'DLG-8' };
     logout(ctx);
     expect(services.session.model().state).toBe('LoggedOut');
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
     expect(services.undo.pending(ctx.now())).toBeNull();
     expect([ui.pinInput, ui.showPin, ui.importState, ui.notice, ui.dialog, ui.settings, ui.reviewing, ui.importPreview]).toEqual(['', false, 'idle', null, null, null, null, null]);
     expect(hashes).toEqual(['#/progress']);

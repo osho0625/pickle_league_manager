@@ -145,8 +145,8 @@ export const PracticeSessionJson = {
           court: m.courtNumber,
           a: m.pairA.map(num),
           b: m.pairB.map(num),
-          scoreA: m.score.a?.value ?? null,
-          scoreB: m.score.b?.value ?? null,
+          scoreA: m.result.a,
+          scoreB: m.result.b,
         })),
       })),
     };

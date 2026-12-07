@@ -3,6 +3,7 @@ import type { AdminSession } from '@/application/admin/admin-session';
 import type { AdminWorkspace } from '@/application/admin/admin-workspace';
 import type { EventAdminService } from '@/application/admin/event-admin-service';
 import type { MatchTableEditService } from '@/application/admin/match-table-edit-service';
+import type { ModeService } from '@/application/admin/mode-service';
 import type { MatchTableImportService } from '@/application/admin/match-table-import-service';
 import type { PracticeServices } from '@/application/admin/practice/practice-services';
 import type { RoundSwitchService } from '@/application/admin/round-switch-service';
@@ -20,6 +21,7 @@ import type { DialogProps } from '@/presentation/admin/render-dialog';
 
 /** 操作ハンドラが呼ぶアプリケーション層のサービス一式。 */
 export interface AdminServices {
+  readonly mode: ModeService;
   readonly session: AdminSession;
   readonly workspace: AdminWorkspace;
   readonly undo: UndoRegistry;

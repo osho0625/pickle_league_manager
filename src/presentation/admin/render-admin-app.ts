@@ -4,6 +4,7 @@ import type { SchedulePreview } from '@/application/admin/event-admin-service';
 import type { PracticeWorkspaceModel } from '@/application/admin/practice/practice-workspace-model';
 import type { PendingUndo } from '@/application/admin/undo/undo-registry';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
+import type { DisplayMode } from '@/domain/team/display-mode';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { RoundNumber } from '@/domain/schedule/round-number';
 import { formatClock } from '@/shared/format-clock';
@@ -16,6 +17,7 @@ import { renderEdit } from '@/presentation/admin/render-edit';
 import { renderEvents } from '@/presentation/admin/render-events';
 import { renderImport } from '@/presentation/admin/render-import';
 import { renderLogin } from '@/presentation/admin/render-login';
+import { renderModeSelect } from '@/presentation/admin/render-mode-select';
 import { renderPractice } from '@/presentation/admin/render-practice';
 import { renderPracticeDialog } from '@/presentation/admin/render-practice-dialog';
 import { renderProgress } from '@/presentation/admin/render-progress';
@@ -29,6 +31,8 @@ export interface AdminRenderContext {
   readonly session: AdminSessionModel;
   readonly workspace: WorkspaceModel;
   readonly route: AdminRoute;
+  /** 現在の表示モード（A-MODE の「選択中」表示用）。省略時は未選択。 */
+  readonly mode?: DisplayMode;
   readonly now: Date;
   readonly pending: PendingUndo | null;
   readonly ui: AdminUiState;
@@ -70,6 +74,7 @@ function header(ctx: AdminRenderContext): HTMLElement {
   return h('header', { class: 'admin-header' }, [
     h('div', { class: 'row' }, [
       h('a', { class: 'event-button', text: `${eventName} ▼`, attrs: { href: '#/events', 'aria-label': `イベント管理（現在: ${eventName}）` } }),
+      h('a', { class: 'btn secondary header-button', text: 'モード切替', attrs: { href: '#/mode' } }),
       h('button', { class: 'btn secondary header-button', text: 'ログアウト', attrs: { type: 'button', 'data-action': 'logout' } }),
     ]),
     h('div', { class: 'status-row', text: headerStatusText(snapshot), attrs: { role: 'status' } }),
@@ -199,6 +204,10 @@ function loginScreen(ctx: AdminRenderContext): HTMLElement[] {
 
 function appScreen(ctx: AdminRenderContext): HTMLElement[] {
   const toast = renderUndoToast(ctx.pending);
+  if (ctx.route === 'mode') {
+    const modeBody = renderModeSelect({ current: ctx.mode ?? 'unselected', saving: ctx.ui.modeSaving, errorMessage: ctx.ui.modeError });
+    return [header(ctx), noticeElement(ctx.ui.notice), modeBody, ...(toast === null ? [] : [toast])];
+  }
   return [header(ctx), noticeElement(ctx.ui.notice), body(ctx), ...(toast === null ? [] : [toast]), tabBar(ctx.route)];
 }
 

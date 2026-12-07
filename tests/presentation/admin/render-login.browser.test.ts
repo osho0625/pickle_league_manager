@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
 import { describeLogin } from '@/presentation/admin/login-state';
-import { LOGIN_SUBMIT_ID, PIN_INPUT_ID, renderLogin, type LoginProps } from '@/presentation/admin/render-login';
+import { LOGIN_SUBMIT_ID, PIN_INPUT_ID, renderLogin, TEAM_ID_INPUT_ID, type LoginProps } from '@/presentation/admin/render-login';
 import { cleanupAdminDom, mountAdminRoot, noHorizontalOverflow, pick, sizeOf } from '../../support/admin-browser-dom';
 
 afterEach(() => {
@@ -9,15 +9,17 @@ afterEach(() => {
 });
 
 const NOW = new Date('2026-12-05T10:00:00.000Z');
-const LOGGED_OUT: AdminSessionModel = { state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null };
+const LOGGED_OUT: AdminSessionModel = { state: 'LoggedOut', lockedUntil: null, notice: null };
 
-function draw(overrides: Partial<LoginProps> & { model?: AdminSessionModel; communicationError?: boolean } = {}): HTMLElement {
+function draw(overrides: Partial<LoginProps> & { model?: AdminSessionModel; communicationError?: boolean; rejected?: boolean } = {}): HTMLElement {
   const model = overrides.model ?? LOGGED_OUT;
   const pinInput = overrides.pinInput ?? '';
+  const teamIdInput = overrides.teamIdInput ?? 'bay-team';
   const root = mountAdminRoot();
   root.append(
     renderLogin({
-      description: overrides.description ?? describeLogin(model, NOW, pinInput, overrides.communicationError ?? false),
+      description: overrides.description ?? describeLogin(model, NOW, pinInput, overrides.communicationError ?? false, { teamIdInput, rejected: overrides.rejected ?? false }),
+      teamIdInput,
       pinInput,
       showPin: overrides.showPin ?? false,
       verifying: overrides.verifying ?? false,
@@ -55,9 +57,10 @@ describe('renderLogin: 構成要素', () => {
 
   it('renderLogin_inputIsLabelledForAccessibility', () => {
     const root = draw();
-    const label = pick<HTMLLabelElement>(root, 'label');
-    expect(label.htmlFor).toBe(PIN_INPUT_ID);
-    expect(label.textContent).toContain('8文字以上');
+    const labels = Array.from(root.querySelectorAll('label'));
+    expect(labels.map((label) => label.htmlFor)).toEqual([TEAM_ID_INPUT_ID, PIN_INPUT_ID]);
+    expect(labels[0]!.textContent).toBe('チームID');
+    expect(labels[1]!.textContent).toContain('8文字以上');
   });
 
   it('renderLogin_showPin_usesTextTypeAndHideLabel', () => {
@@ -65,6 +68,13 @@ describe('renderLogin: 構成要素', () => {
     expect(pick<HTMLInputElement>(root, `#${PIN_INPUT_ID}`).type).toBe('text');
     expect(pick(root, 'button.pin-toggle').textContent).toBe('隠す');
     expect(pick(root, 'button.pin-toggle').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('renderLogin_teamIdInput_isPlainTextFieldKeepingTheValue', () => {
+    const input = pick<HTMLInputElement>(draw({ teamIdInput: 'kpc-team' }), `#${TEAM_ID_INPUT_ID}`);
+    expect(input.type).toBe('text');
+    expect(input.autocomplete).toBe('off');
+    expect(input.value).toBe('kpc-team');
   });
 
   it('renderLogin_withPinInput_keepsTheValueInTheField', () => {
@@ -80,6 +90,10 @@ describe('renderLogin: 構成要素', () => {
 describe('renderLogin: 送信ボタンの状態', () => {
   it('renderLogin_shortPin_disablesSubmit', () => {
     expect(pick<HTMLButtonElement>(draw({ pinInput: 'abc' }), `#${LOGIN_SUBMIT_ID}`).disabled).toBe(true);
+  });
+
+  it('renderLogin_invalidTeamId_disablesSubmit', () => {
+    expect(pick<HTMLButtonElement>(draw({ pinInput: 'abcdefgh', teamIdInput: 'Bad ID' }), `#${LOGIN_SUBMIT_ID}`).disabled).toBe(true);
   });
 
   it('renderLogin_validPin_enablesSubmit', () => {
@@ -105,22 +119,22 @@ describe('renderLogin: メッセージ', () => {
     expect(pick(draw(), '#login-message').hidden).toBe(true);
   });
 
-  it('renderLogin_remainingAttempts_showsErrorAsAlert', () => {
-    const root = draw({ model: { ...LOGGED_OUT, remainingAttempts: 3 } });
+  it('renderLogin_rejected_showsTeamIdOrPinMessageAsAlert', () => {
+    const root = draw({ rejected: true, pinInput: 'abcdefgh' });
     const message = pick(root, '#login-message');
     expect(message.hidden).toBe(false);
-    expect(message.textContent).toBe('PINが正しくありません（あと3回で60秒間ロックされます）');
+    expect(message.textContent).toBe('チームIDまたはPINが正しくありません');
     expect(message.getAttribute('role')).toBe('alert');
   });
 
-  it('renderLogin_pinRejectedNotice_showsReloginMessageAsStatus', () => {
-    const root = draw({ model: { ...LOGGED_OUT, notice: 'PinRejected' } });
-    expect(pick(root, '#login-message').textContent).toBe('PINが確認できませんでした。再度入力してください');
+  it('renderLogin_tokenRejectedNotice_showsReloginMessageAsStatus', () => {
+    const root = draw({ model: { ...LOGGED_OUT, notice: 'TokenRejected' } });
+    expect(pick(root, '#login-message').textContent).toBe('ログインの有効期限が切れました。もう一度ログインしてください');
     expect(pick(root, '#login-message').getAttribute('role')).toBe('status');
   });
 
   it('renderLogin_locked_showsCountdownAndDisablesSubmit', () => {
-    const model: AdminSessionModel = { state: 'Locked', lockedUntil: new Date(NOW.getTime() + 45_000), remainingAttempts: null, notice: null };
+    const model: AdminSessionModel = { state: 'Locked', lockedUntil: new Date(NOW.getTime() + 45_000), notice: null };
     const root = draw({ model, pinInput: 'abcdefgh' });
     expect(pick(root, '#login-message').textContent).toBe('PINの入力に複数回失敗したため、45秒後に再試行してください');
     expect(pick<HTMLButtonElement>(root, `#${LOGIN_SUBMIT_ID}`).disabled).toBe(true);
@@ -147,13 +161,13 @@ describe('renderLogin: レイアウト・操作性', () => {
 
   it('renderLogin_at320px_hasNoHorizontalOverflow', () => {
     const root = mountAdminRoot(320);
-    root.append(renderLogin({ description: describeLogin(LOGGED_OUT, NOW, 'abcdefgh', false), pinInput: 'abcdefgh', showPin: false, verifying: false }));
+    root.append(renderLogin({ description: describeLogin(LOGGED_OUT, NOW, 'abcdefgh', false, { teamIdInput: 'bay-team' }), teamIdInput: 'bay-team', pinInput: 'abcdefgh', showPin: false, verifying: false }));
     expect(noHorizontalOverflow(root)).toBe(true);
   });
 
   it('renderLogin_interactiveControls_haveAtLeast48pxTapHeight', () => {
     const root = draw({ pinInput: 'abcdefgh' });
-    for (const selector of [`#${PIN_INPUT_ID}`, 'button.pin-toggle', `#${LOGIN_SUBMIT_ID}`]) {
+    for (const selector of [`#${TEAM_ID_INPUT_ID}`, `#${PIN_INPUT_ID}`, 'button.pin-toggle', `#${LOGIN_SUBMIT_ID}`]) {
       expect(sizeOf(pick(root, selector)).height).toBeGreaterThanOrEqual(48);
     }
     expect(sizeOf(pick(root, `#${PIN_INPUT_ID}`)).height).toBeGreaterThanOrEqual(56);

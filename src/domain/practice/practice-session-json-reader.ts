@@ -1,6 +1,6 @@
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import type { Result } from '@/domain/common/result';
-import { MatchScore } from '@/domain/practice/match-score';
+import { MatchResult } from '@/domain/practice/match-result';
 import { legacyMemberId } from '@/domain/practice/legacy-member-id';
 import type { MemberId } from '@/domain/practice/member-id';
 import { PracticeMatch } from '@/domain/practice/practice-match';
@@ -9,7 +9,7 @@ import { PracticeSession } from '@/domain/practice/practice-session';
 
 /** 1ラウンドの試合数の上限（DB の検査と同じ値）。 */
 const MAX_MATCHES_PER_ROUND = 25;
-const MAX_SCORE = 99;
+const MAX_SCORE = 30;
 
 /** 読み込みの失敗。値は含めず、場所（パス）と種類だけを持つ（ログに名前が出ないように）。 */
 export interface PracticeJsonIssue {
@@ -88,6 +88,14 @@ function readScore(value: unknown, path: string): number | null {
   return value === null ? null : asInt(value, path, 0, MAX_SCORE);
 }
 
+/** 旧保存形式の片側だけの点数は、入っていない側を 0 として結果ありにする（半入力は持たない）。 */
+function readResult(match: Record<string, unknown>, matchPath: string): MatchResult {
+  const first = readScore(match.scoreA, `${matchPath}.scoreA`);
+  const second = readScore(match.scoreB, `${matchPath}.scoreB`);
+  const result = MatchResult.fromDrum(first, second);
+  return result.ok ? result.value : bad(matchPath, 'RANGE');
+}
+
 export function readRound(value: unknown, index: number, known: KnownIds): PracticeRound {
   const path = `rounds[${index}]`;
   const raw = asObject(value, path);
@@ -99,9 +107,9 @@ export function readRound(value: unknown, index: number, known: KnownIds): Pract
   const matches = asList(raw.matches, `${path}.matches`, MAX_MATCHES_PER_ROUND).map((item, i) => {
     const matchPath = `${path}.matches[${i}]`;
     const match = asObject(item, matchPath);
-    const score = guarded(matchPath, () => MatchScore.of(readScore(match.scoreA, `${matchPath}.scoreA`), readScore(match.scoreB, `${matchPath}.scoreB`)));
+    const result = readResult(match, matchPath);
     const court = asInt(match.court, `${matchPath}.court`, 1, PracticeSession.MAX_COURT_COUNT);
-    return guarded(matchPath, () => PracticeMatch.of(court, readPair(match.a, `${matchPath}.a`, known), readPair(match.b, `${matchPath}.b`, known), score));
+    return guarded(matchPath, () => PracticeMatch.of(court, readPair(match.a, `${matchPath}.a`, known), readPair(match.b, `${matchPath}.b`, known), result));
   });
   return guarded(path, () => PracticeRound.of(index + 1, participants, matches, resting));
 }

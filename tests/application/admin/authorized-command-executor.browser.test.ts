@@ -3,33 +3,35 @@ import { AdminOperationError, type AdminOperationErrorKind } from '@/application
 import { AdminSession } from '@/application/admin/admin-session';
 import { AuthorizedCommandExecutor } from '@/application/admin/authorized-command-executor';
 import type { GatewayErrorCode, GatewayResult } from '@/application/admin/ports/admin-command-gateway';
-import { ADMIN_PIN_STORAGE_KEY, SessionStorageAdminPinStore } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import type { AdminToken } from '@/application/admin/ports/admin-login';
+import { TeamId } from '@/domain/team/team-id';
+import { ADMIN_SESSION_STORAGE_KEY, LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { createUnreachableKit, type UnreachableKit } from '../../support/admin-unreachable';
 
 /**
- * PIN付き実行器の、サーバーの応答を要しない部分（PINの受け渡し・失敗コードの分類・セッションへの反映・
- * 連続失敗の数え方・例外の包み）を、実ブラウザの sessionStorage と実の `AdminSession` で確かめる。
+ * トークン付き実行器の、サーバーの応答を要しない部分（トークンの受け渡し・失敗コードの分類・セッションへの反映・
+ * 連続失敗の数え方・例外の包み）を、実ブラウザの localStorage と実の `AdminSession` で確かめる。
  * `operation` は呼び出し側が渡す関数であり、結果は試験の入力として与える。
  * 実RPCとの結合は authorized-command-executor.integration.test.ts（試験用Supabase）で確かめる。
  */
-const PIN = 'executor-secret-pin-1';
+const TOKEN = 'executor-secret-token-1' as AdminToken;
 const FIXED_NOW = new Date('2026-12-02T10:00:00.000Z');
 const kits: UnreachableKit[] = [];
 
 interface Fixture {
   readonly executor: AuthorizedCommandExecutor;
   readonly session: AdminSession;
-  readonly store: SessionStorageAdminPinStore;
+  readonly store: LocalStorageAdminTokenStore;
   readonly kit: UnreachableKit;
 }
 
 function newFixture(loggedIn = true): Fixture {
   const kit = createUnreachableKit('test/authorized-command-executor');
   kits.push(kit);
-  const store = new SessionStorageAdminPinStore(window.sessionStorage, kit.logger);
+  const store = new LocalStorageAdminTokenStore(window.localStorage, kit.logger);
   const session = new AdminSession(kit.gateway, store, kit.logger);
   if (loggedIn) {
-    store.save(PIN);
+    store.save({ token: TOKEN, teamId: TeamId.create('bay-team') });
   }
   session.restore();
   return { executor: new AuthorizedCommandExecutor(session, kit.logger, () => FIXED_NOW), session, store, kit };
@@ -50,24 +52,24 @@ async function errorOf(run: Promise<unknown>): Promise<AdminOperationError> {
 }
 
 beforeEach(() => {
-  window.sessionStorage.removeItem(ADMIN_PIN_STORAGE_KEY);
+  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
 });
 
 afterEach(async () => {
-  window.sessionStorage.removeItem(ADMIN_PIN_STORAGE_KEY);
+  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
   await Promise.all(kits.splice(0).map((kit) => kit.client.removeAllChannels()));
 });
 
 describe('AuthorizedCommandExecutor.run（成功・未ログイン）', () => {
-  it('run_whenLoggedIn_passesStoredPinAndReturnsValue', async () => {
+  it('run_whenLoggedIn_passesStoredTokenAndReturnsValue', async () => {
     const { executor } = newFixture();
-    let receivedPin = '';
-    const value = await executor.run((pin) => {
-      receivedPin = pin;
+    let receivedToken = '';
+    const value = await executor.run((token) => {
+      receivedToken = token;
       return Promise.resolve({ ok: true as const, value: 42 });
     });
     expect(value).toBe(42);
-    expect(receivedPin).toBe(PIN);
+    expect(receivedToken).toBe(TOKEN);
   });
 
   it('run_whenNotLoggedIn_throwsNotLoggedInWithoutCallingOperation', async () => {
@@ -85,14 +87,14 @@ describe('AuthorizedCommandExecutor.run（成功・未ログイン）', () => {
 
   it('run_afterLogout_throwsNotLoggedIn', async () => {
     const { executor, session } = newFixture();
-    session.logout();
+    await session.logout();
     expect((await errorOf(executor.run(() => failure('UNEXPECTED')))).kind).toBe('NotLoggedIn');
   });
 });
 
 describe('AuthorizedCommandExecutor.run（失敗コードの分類）', () => {
   const CASES: readonly (readonly [GatewayErrorCode, AdminOperationErrorKind])[] = [
-    ['PIN_INVALID', 'PinRejected'],
+    ['TOKEN_INVALID', 'TokenRejected'],
     ['LOCKED', 'Locked'],
     ['PIN_NOT_SET', 'ServiceUnavailable'],
     ['VALIDATION', 'Validation'],
@@ -138,18 +140,18 @@ describe('AuthorizedCommandExecutor.run（失敗コードの分類）', () => {
     expect(error.conflict).toBeUndefined();
   });
 
-  it('run_withPinInvalid_carriesRemainingAttempts', async () => {
+  it('run_withTokenInvalid_hasNoRemainingAttempts', async () => {
     const { executor } = newFixture();
-    const error = await errorOf(executor.run(() => failure('PIN_INVALID', { remainingAttempts: 3 })));
-    expect(error.remainingAttempts).toBe(3);
+    const error = await errorOf(executor.run(() => failure('TOKEN_INVALID')));
+    expect(error.remainingAttempts).toBeUndefined();
   });
 });
 
 describe('AuthorizedCommandExecutor.run（セッションへの反映）', () => {
-  it('run_withPinInvalid_logsOutAndNotesRejection', async () => {
+  it('run_withTokenInvalid_logsOutAndNotesRejection', async () => {
     const { executor, session, store } = newFixture();
-    await errorOf(executor.run(() => failure('PIN_INVALID')));
-    expect(session.model()).toMatchObject({ state: 'LoggedOut', notice: 'PinRejected' });
+    await errorOf(executor.run(() => failure('TOKEN_INVALID')));
+    expect(session.model()).toMatchObject({ state: 'LoggedOut', notice: 'TokenRejected' });
     expect(store.load()).toBeNull();
   });
 
@@ -246,12 +248,12 @@ describe('AuthorizedCommandExecutor.run（例外・ログ）', () => {
     expect(error).toBe(original);
   });
 
-  it('run_onFailure_logsCodeButNeverThePin', async () => {
+  it('run_onFailure_logsCodeButNeverTheToken', async () => {
     const { executor, kit } = newFixture();
     await errorOf(executor.run(() => failure('COMMUNICATION')));
-    await errorOf(executor.run(() => failure('PIN_INVALID')));
+    await errorOf(executor.run(() => failure('TOKEN_INVALID')));
     expect(kit.sink.includes('COMMUNICATION')).toBe(true);
-    expect(kit.sink.lines.join('\n')).not.toContain(PIN);
+    expect(kit.sink.lines.join('\n')).not.toContain(TOKEN);
   });
 
   it('run_whenOperationThrowsErrorMentioningPin_logDoesNotLeakItThroughRedactableForms', async () => {

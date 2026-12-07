@@ -1,6 +1,6 @@
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import type { Gender } from '@/domain/practice/gender';
-import { MatchScore } from '@/domain/practice/match-score';
+import { MatchResult } from '@/domain/practice/match-result';
 import type { MatchupKind } from '@/domain/practice/matchup-kind';
 import { MatchupRules } from '@/domain/practice/matchup-rules';
 import { legacyMemberId } from '@/domain/practice/legacy-member-id';
@@ -336,8 +336,8 @@ export class PracticeSession {
       }
       const pairA = [swapped(match.pairA[0], a, b), swapped(match.pairA[1], a, b)] as const;
       const pairB = [swapped(match.pairB[0], a, b), swapped(match.pairB[1], a, b)] as const;
-      const moved = PracticeMatch.of(match.courtNumber, pairA, pairB, match.score);
-      return moved.sameLineupAs(match) ? moved : moved.withScore(MatchScore.empty());
+      const moved = PracticeMatch.of(match.courtNumber, pairA, pairB, match.result);
+      return moved.sameLineupAs(match) ? moved : moved.withResult(MatchResult.none());
     });
     const next = latest.withMatches(matches, latest.resting.map((id) => swapped(id, a, b)));
     return { ok: true, value: this.copy({ rounds: [...this.rounds.slice(0, -1), next] }) };
@@ -352,13 +352,36 @@ export class PracticeSession {
    * @returns 失敗は `MATCH_NOT_FOUND`
    */
   recordScore(roundNumber: number, courtNumber: number, side: 'A' | 'B', delta: number): PracticeResult<PracticeSession> {
+    const match = this.rounds.find((candidate) => candidate.number === roundNumber)?.matchAt(courtNumber);
+    if (match === undefined) {
+      return fail('MATCH_NOT_FOUND');
+    }
+    const clamped = (n: number): number => Math.min(MatchResult.MAX, Math.max(MatchResult.MIN, n));
+    const a = match.result.a ?? 0;
+    const b = match.result.b ?? 0;
+    return this.recordResult(roundNumber, courtNumber, side === 'A' ? clamped(a + delta) : a, side === 'B' ? clamped(b + delta) : b);
+  }
+
+  /**
+   * 試合の結果（両ペアの点数）を入力する（過去のラウンドも修正できる）。半入力はなく、両方 0〜30 の整数で記録する。
+   * @param roundNumber ラウンド番号
+   * @param courtNumber コート番号
+   * @param a ペアAの点数
+   * @param b ペアBの点数
+   * @returns 失敗は `MATCH_NOT_FOUND`・`RESULT_OUT_OF_RANGE`
+   */
+  recordResult(roundNumber: number, courtNumber: number, a: number, b: number): PracticeResult<PracticeSession> {
     const round = this.rounds.find((candidate) => candidate.number === roundNumber);
     const match = round?.matchAt(courtNumber);
     if (round === undefined || match === undefined) {
       return fail('MATCH_NOT_FOUND');
     }
+    const result = MatchResult.scored(a, b);
+    if (!result.ok) {
+      return result;
+    }
     const updated = round.withMatches(
-      round.matches.map((candidate) => (candidate === match ? match.withScore(match.score.step(side, delta)) : candidate)),
+      round.matches.map((candidate) => (candidate === match ? match.withResult(result.value) : candidate)),
       round.resting,
     );
     return { ok: true, value: this.copy({ rounds: this.rounds.map((candidate) => (candidate === round ? updated : candidate)) }) };
@@ -380,13 +403,13 @@ export class PracticeSession {
   scoredRecords(): readonly ScoredMatchRecord[] {
     return this.rounds.flatMap((round) =>
       round.matches.flatMap((match): ScoredMatchRecord[] => {
-        const { a, b } = match.score;
+        const { a, b } = match.result;
         if (a === null || b === null) {
           return [];
         }
         const nameOf = (id: MemberId): string => this.roster.nameOf(id);
         const names = [nameOf(match.pairA[0]), nameOf(match.pairA[1]), nameOf(match.pairB[0]), nameOf(match.pairB[1])] as const;
-        return [{ names, scoreA: a.value, scoreB: b.value }];
+        return [{ names, scoreA: a, scoreB: b }];
       }),
     );
   }

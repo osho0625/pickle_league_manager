@@ -82,10 +82,10 @@ describe('PracticeRoundService.redoLatest', () => {
     service.createNextRound();
     workspace.update((s) => s.recordScore(1, 1, 'A', 11));
     const before = workspace.model().session?.rounds[0];
-    expect(before?.matches[0]?.score.a?.value).toBe(11);
+    expect(before?.matches[0]?.result.a).toBe(11);
     expect(service.redoLatest()).toEqual({ ok: true });
     const after = workspace.model().session?.rounds[0];
-    expect(after?.matches.every((match) => !match.score.hasAny())).toBe(true);
+    expect(after?.matches.every((match) => !match.result.isScored())).toBe(true);
     const sameLineups = after?.matches.every((match, i) => before?.matches[i]?.sameLineupAs(match)) ?? true;
     expect(sameLineups).toBe(false);
     expect(workspace.model().session?.rounds).toHaveLength(1);
@@ -99,7 +99,7 @@ describe('PracticeRoundService.redoLatest', () => {
     service.redoLatest();
     const rounds = workspace.model().session?.rounds ?? [];
     expect(rounds).toHaveLength(2);
-    expect(rounds[0]?.matches[0]?.score.a?.value).toBe(5);
+    expect(rounds[0]?.matches[0]?.result.a).toBe(5);
   });
 
   it('redoLatest_whenSucceeded_savesToTheDevice_AC039', () => {

@@ -20,8 +20,8 @@ afterEach(async () => {
 });
 
 const NOW = new Date(2026, 11, 5, 19, 30, 0);
-const LOGGED_IN: AdminSessionModel = { state: 'LoggedIn', lockedUntil: null, remainingAttempts: null, notice: null };
-const LOGGED_OUT: AdminSessionModel = { state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null };
+const LOGGED_IN: AdminSessionModel = { state: 'LoggedIn', lockedUntil: null, notice: null };
+const LOGGED_OUT: AdminSessionModel = { state: 'LoggedOut', lockedUntil: null, notice: null };
 
 function workspaceOf(overrides: Partial<WorkspaceModel> = {}): WorkspaceModel {
   return {
@@ -94,7 +94,7 @@ describe('renderAdminApp: 認証', () => {
     ui.pinInput = 'top-secret-pin';
     const root = draw({ session: LOGGED_OUT, ui });
     expect(root.innerHTML).not.toContain('top-secret-pin');
-    expect(pick<HTMLInputElement>(root, 'input').value).toBe('top-secret-pin');
+    expect(pick<HTMLInputElement>(root, '#pin-input').value).toBe('top-secret-pin');
   });
 });
 

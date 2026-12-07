@@ -13,6 +13,7 @@ import {
   openSlotDialog,
   pickCandidate,
   renameSlot,
+  selectMode,
   reviewEvent,
   saveQrImage,
   selectEditRound,
@@ -78,6 +79,9 @@ function dispatchSessionAndEditAction(ctx: ActionContext, element: HTMLElement, 
       return true;
     case 'logout':
       logout(ctx);
+      return true;
+    case 'select-mode':
+      void selectMode(ctx, element.dataset['mode']);
       return true;
     case 'reload':
       void ctx.services.workspace.reload();

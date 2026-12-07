@@ -56,8 +56,8 @@ describe('PracticeSessionJson.toJson / fromJson', () => {
       expect(result.value.courtCount).toBe(3);
       expect(result.value.matchupRules.isAllowed('MM_FF')).toBe(false);
       expect(result.value.settings.get(m(2)).fixedPartner?.value).toBe(m(5).value);
-      expect(result.value.rounds[0]?.matches[0]?.score.a?.value).toBe(11);
-      expect(result.value.rounds[0]?.matches[0]?.score.b?.value).toBe(7);
+      expect(result.value.rounds[0]?.matches[0]?.result.a).toBe(11);
+      expect(result.value.rounds[0]?.matches[0]?.result.b).toBe(7);
     }
   });
 
@@ -74,9 +74,9 @@ describe('PracticeSessionJson.toJson / fromJson', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('fromJson_withUnsetScore_restoresNull', () => {
+  it('fromJson_withOneSideScoreMissing_restoresMissingSideAsZero', () => {
     const result = PracticeSessionJson.fromJson(mutated((j) => { ((j.rounds as { matches: Record<string, unknown>[] }[])[0]!.matches[0]!).scoreB = null; }));
-    expect(result.ok && result.value.rounds[0]?.matches[0]?.score.b).toBeNull();
+    expect(result.ok && result.value.rounds[0]?.matches[0]?.result.b).toBe(0);
   });
 });
 

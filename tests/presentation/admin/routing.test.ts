@@ -10,6 +10,7 @@ describe('parseAdminHash: 認証済み', () => {
     ['#/share', 'share'],
     ['#/events', 'events'],
     ['#/practice', 'practice'],
+    ['#/mode', 'mode'],
   ] as const)('parseAdminHash_loggedIn_%s_returns_%s', (hash, expected) => {
     expect(parseAdminHash(hash, true)).toBe(expected);
   });
@@ -45,5 +46,30 @@ describe('parseAdminHash: 練習（認証状態によらず開く。AC-001・002
 describe('ADMIN_TAB_ROUTES', () => {
   it('ADMIN_TAB_ROUTES_listsSixTabsInDisplayOrderWithPracticeLast', () => {
     expect([...ADMIN_TAB_ROUTES]).toEqual(['progress', 'edit', 'import', 'settings', 'share', 'practice']);
+  });
+});
+
+describe('parseAdminHash: ログイン直後と復元（entry・mode）', () => {
+  it.each(['', '#/unknown', '#/login'])('parseAdminHash_freshLogin_%j_alwaysReturnsMode_AC031', (hash) => {
+    expect(parseAdminHash(hash, true, 'FreshLogin', 'match')).toBe('mode');
+    expect(parseAdminHash(hash, true, 'FreshLogin', 'practice')).toBe('mode');
+  });
+
+  it.each([
+    ['practice', 'practice'],
+    ['match', 'progress'],
+    ['unselected', 'mode'],
+  ] as const)('parseAdminHash_restoredWithMode_%s_opensScreenOfPreviousMode_%s', (mode, expected) => {
+    expect(parseAdminHash('', true, 'Restored', mode)).toBe(expected);
+  });
+
+  it('parseAdminHash_restoredWithExplicitHash_keepsRequestedScreen', () => {
+    expect(parseAdminHash('#/edit', true, 'Restored', 'practice')).toBe('edit');
+    expect(parseAdminHash('#/mode', true, 'Restored', 'match')).toBe('mode');
+  });
+
+  it('parseAdminHash_notLoggedIn_ignoresEntryAndMode', () => {
+    expect(parseAdminHash('#/mode', false, 'FreshLogin', 'match')).toBe('login');
+    expect(parseAdminHash('', false, 'Restored', 'practice')).toBe('login');
   });
 });

@@ -367,7 +367,7 @@ describe('PracticeSession.replaceLatestRound', () => {
     expect(next.rounds).toHaveLength(1);
     expect(next.rounds[0]?.number).toBe(1);
     expect(values(next.rounds[0]?.resting ?? [])).toEqual([8]);
-    expect(next.rounds[0]?.matches.every((m) => !m.score.hasAny())).toBe(true);
+    expect(next.rounds[0]?.matches.every((m) => !m.result.isScored())).toBe(true);
   });
 
   it('replaceLatestRound_keepsParticipantsAndPastRoundsScores', () => {
@@ -375,7 +375,7 @@ describe('PracticeSession.replaceLatestRound', () => {
     const second = ok(first.appendRound({ matches: [{ pairA: [id(1), id(3)], pairB: [id(2), id(4)] }], resting: ids(5, 6, 7, 8, 9) }));
     expect(second.rounds).toHaveLength(2);
     const replaced = ok(second.replaceLatestRound({ matches: [{ pairA: [id(1), id(5)], pairB: [id(3), id(4)] }], resting: ids(2, 6, 7, 8, 9) }));
-    expect(replaced.rounds[0]?.matches[0]?.score.isRecorded()).toBe(true);
+    expect(replaced.rounds[0]?.matches[0]?.result.isScored()).toBe(true);
     expect(values(replaced.rounds[1]?.participants ?? [])).toEqual(values(second.rounds[1]?.participants ?? []));
   });
 
@@ -398,21 +398,21 @@ describe('PracticeSession.swapInLatestRound', () => {
     const next = ok(session.swapInLatestRound(id(1), id(5)));
     expect(values(next.rounds[0]?.matches[0]?.members() ?? [])).toEqual([5, 2, 3, 4]);
     expect(values(next.rounds[0]?.matches[1]?.members() ?? [])).toEqual([1, 6, 7, 8]);
-    expect(next.rounds[0]?.matches.every((m) => !m.score.hasAny())).toBe(true);
+    expect(next.rounds[0]?.matches.every((m) => !m.result.isScored())).toBe(true);
   });
 
   it('swapInLatestRound_withinSamePair_keepsScoreBecauseLineupUnchanged', () => {
     const scored = ok(ok(withRound().recordScore(1, 1, 'A', 5)).recordScore(1, 1, 'B', 4));
     const next = ok(scored.swapInLatestRound(id(1), id(2)));
     expect(values(next.rounds[0]?.matches[0]?.members() ?? [])).toEqual([2, 1, 3, 4]);
-    expect(next.rounds[0]?.matches[0]?.score.isRecorded()).toBe(true);
+    expect(next.rounds[0]?.matches[0]?.result.isScored()).toBe(true);
   });
 
   it('swapInLatestRound_acrossPairsOfSameMatch_clearsScore', () => {
     const scored = ok(ok(withRound().recordScore(1, 1, 'A', 5)).recordScore(1, 1, 'B', 4));
     const next = ok(scored.swapInLatestRound(id(2), id(3)));
     expect(values(next.rounds[0]?.matches[0]?.members() ?? [])).toEqual([1, 3, 2, 4]);
-    expect(next.rounds[0]?.matches[0]?.score.hasAny()).toBe(false);
+    expect(next.rounds[0]?.matches[0]?.result.isScored()).toBe(false);
   });
 
   it('swapInLatestRound_withRestingPlayer_putsRestingIntoMatchAndKeepsOtherMatchScore', () => {
@@ -423,8 +423,8 @@ describe('PracticeSession.swapInLatestRound', () => {
     const next = ok(session.swapInLatestRound(id(9), id(3)));
     expect(values(next.rounds[0]?.matches[0]?.members() ?? [])).toEqual([1, 2, 9, 4]);
     expect(values(next.rounds[0]?.resting ?? [])).toEqual([3]);
-    expect(next.rounds[0]?.matches[0]?.score.hasAny()).toBe(false);
-    expect(next.rounds[0]?.matches[1]?.score.isRecorded()).toBe(true);
+    expect(next.rounds[0]?.matches[0]?.result.isScored()).toBe(false);
+    expect(next.rounds[0]?.matches[1]?.result.isScored()).toBe(true);
   });
 
   it('swapInLatestRound_doesNotTouchPastRoundScores', () => {
@@ -453,24 +453,25 @@ describe('PracticeSession.swapInLatestRound', () => {
 });
 
 describe('PracticeSession.recordScore', () => {
-  it('recordScore_stepsOneSideFromZeroAndKeepsOther', () => {
+  it('recordScore_stepsOneSideFromZeroAndSetsOtherSideToZero_noHalfInput', () => {
     const next = ok(withRound().recordScore(1, 1, 'A', 5));
-    expect(next.rounds[0]?.matches[0]?.score.a?.value).toBe(5);
-    expect(next.rounds[0]?.matches[0]?.score.b).toBeNull();
+    expect(next.rounds[0]?.matches[0]?.result.a).toBe(5);
+    expect(next.rounds[0]?.matches[0]?.result.b).toBe(0);
+    expect(next.rounds[0]?.matches[0]?.result.isScored()).toBe(true);
   });
 
   it('recordScore_clampsAtEnds', () => {
-    const high = ok(ok(withRound().recordScore(1, 1, 'A', 98)).recordScore(1, 1, 'A', 5));
-    expect(high.rounds[0]?.matches[0]?.score.a?.value).toBe(99);
+    const high = ok(ok(withRound().recordScore(1, 1, 'A', 28)).recordScore(1, 1, 'A', 5));
+    expect(high.rounds[0]?.matches[0]?.result.a).toBe(30);
     const low = ok(withRound().recordScore(1, 1, 'B', -1));
-    expect(low.rounds[0]?.matches[0]?.score.b?.value).toBe(0);
+    expect(low.rounds[0]?.matches[0]?.result.b).toBe(0);
   });
 
   it('recordScore_inPastRound_isAllowed', () => {
     const twoRounds = ok(withRound().appendRound(PLAN_8));
     const next = ok(twoRounds.recordScore(1, 2, 'A', 3));
-    expect(next.rounds[0]?.matches[1]?.score.a?.value).toBe(3);
-    expect(next.rounds[1]?.matches[1]?.score.hasAny()).toBe(false);
+    expect(next.rounds[0]?.matches[1]?.result.a).toBe(3);
+    expect(next.rounds[1]?.matches[1]?.result.isScored()).toBe(false);
   });
 
   it('recordScore_withMissingRoundOrCourt_returnsMatchNotFound', () => {
@@ -481,7 +482,7 @@ describe('PracticeSession.recordScore', () => {
   it('recordScore_doesNotChangeOriginal', () => {
     const base = withRound();
     ok(base.recordScore(1, 1, 'A', 5));
-    expect(base.rounds[0]?.matches[0]?.score.hasAny()).toBe(false);
+    expect(base.rounds[0]?.matches[0]?.result.isScored()).toBe(false);
   });
 });
 
@@ -498,7 +499,7 @@ describe('PracticeSession.latestRound / isParticipant', () => {
 });
 
 describe('PracticeSession.scoredRecords / summarize', () => {
-  it('scoredRecords_listsOnlyFullyScoredMatchesInRoundAndCourtOrder', () => {
+  it('scoredRecords_listsScoredMatchesInRoundAndCourtOrder_oneSideEntryCountsAsZeroForOther', () => {
     let session = ok(withRound().appendRound(PLAN_8));
     session = ok(session.recordScore(2, 2, 'A', 11));
     session = ok(session.recordScore(2, 2, 'B', 4));
@@ -507,6 +508,7 @@ describe('PracticeSession.scoredRecords / summarize', () => {
     session = ok(session.recordScore(1, 2, 'A', 3));
     expect(session.scoredRecords()).toEqual([
       { names: ['P1', 'P2', 'P3', 'P4'], scoreA: 8, scoreB: 8 },
+      { names: ['P5', 'P6', 'P7', 'P8'], scoreA: 3, scoreB: 0 },
       { names: ['P5', 'P6', 'P7', 'P8'], scoreA: 11, scoreB: 4 },
     ]);
   });

@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AdminOperationError } from '@/application/admin/admin-operation-error';
 import { RestoreOpenSlotsOperation } from '@/application/admin/undo/restore-open-slots-operation';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
@@ -54,7 +54,7 @@ describe('RestoreOpenSlotsOperation.undo（試験用Supabase）', () => {
   it('undo_whenOneSlotWasFilledByOtherTerminal_succeedsAndCallsOnSkippedOnce', async () => {
     const { stack, eventId } = await prepare();
     const opened = await stack.executor.run((pin) => stack.gateway.openSlotFromRound(pin, eventId, ORIGIN));
-    await stack.executor.run((pin) => stack.gateway.renameSlot(pin, eventId, LATER, name('別の人')));
+    await stack.executor.run((token) => stack.gateway.renameMember(token, eventId, LATER, name('別の人'), 'SLOT'));
     const skipped: number[] = [];
     const operation = new RestoreOpenSlotsOperation(stack.executor, stack.gateway, eventId, opened.name!, opened.slots, opened.previousAbsentFromRound, (count) =>
       skipped.push(count),
@@ -69,7 +69,7 @@ describe('RestoreOpenSlotsOperation.undo（試験用Supabase）', () => {
   it('undo_withoutOnSkippedCallback_doesNotThrowWhenSlotsWereSkipped', async () => {
     const { stack, eventId } = await prepare();
     const opened = await stack.executor.run((pin) => stack.gateway.openSlotFromRound(pin, eventId, ORIGIN));
-    await stack.executor.run((pin) => stack.gateway.renameSlot(pin, eventId, ORIGIN, name('別の人')));
+    await stack.executor.run((token) => stack.gateway.renameMember(token, eventId, ORIGIN, name('別の人'), 'SLOT'));
     const operation = new RestoreOpenSlotsOperation(stack.executor, stack.gateway, eventId, opened.name!, opened.slots, opened.previousAbsentFromRound);
     await expect(operation.undo()).resolves.toBeUndefined();
   }, 60_000);

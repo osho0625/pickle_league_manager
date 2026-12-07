@@ -52,7 +52,7 @@ function renderPair(input: RoundCardInput, pair: readonly MemberId[]): HTMLEleme
 /** 1ペア分: 名前と点数の部品。 */
 function renderSide(input: RoundCardInput, match: PracticeMatch, side: 'A' | 'B'): HTMLElement {
   const pair = side === 'A' ? match.pairA : match.pairB;
-  const score = side === 'A' ? match.score.a : match.score.b;
+  const score = side === 'A' ? match.result.a : match.result.b;
   return h('div', { class: 'practice-side' }, [
     renderPair(input, pair),
     renderScoreControl({
@@ -60,16 +60,16 @@ function renderSide(input: RoundCardInput, match: PracticeMatch, side: 'A' | 'B'
       court: match.courtNumber,
       side,
       label: pairLabel(input.roster, pair),
-      value: score === null ? null : score.value,
+      value: score,
     }),
   ]);
 }
 /** 試合の状態の文字（記録済み・同点）。未記録は空。 */
 function matchStatusText(match: PracticeMatch): string {
-  if (!match.score.isRecorded()) {
+  if (!match.result.isScored()) {
     return '';
   }
-  return match.score.winner() === 'DRAW' ? `${RECORDED_TEXT}・${DRAW_TEXT}` : RECORDED_TEXT;
+  return match.result.winner() === 'DRAW' ? `${RECORDED_TEXT}・${DRAW_TEXT}` : RECORDED_TEXT;
 }
 /** 1コート分のカード。 */
 function renderMatch(input: RoundCardInput, match: PracticeMatch): HTMLElement {

@@ -5,6 +5,8 @@ import type { MemberId } from '@/domain/practice/member-id';
 import type { MemberSetting } from '@/domain/practice/member-settings';
 import { PAIR_KINDS } from '@/domain/practice/pair-kind';
 import type { PairKind } from '@/domain/practice/pair-kind';
+import type { PlayDate } from '@/domain/practice/play-date';
+import type { PracticeRecord } from '@/domain/practice/practice-record';
 import type { PracticeRound } from '@/domain/practice/practice-round';
 import type { PracticeSession } from '@/domain/practice/practice-session';
 import type { RoundPlan } from '@/domain/practice/round-plan';
@@ -138,7 +140,75 @@ function assemble(
   };
 }
 
-/** `PracticeSession` からペア決めの入力を作る（読み取りのみ）。 */
+/** 参加者だけを対象に、記録（今日のラウンドの履歴）からペア決めの入力を作る。 */
+function assembleFromRecord(
+  record: PracticeRecord,
+  ids: readonly MemberId[],
+  history: readonly PracticeRound[],
+  newcomers: readonly MemberId[],
+  previous: RoundPlan | null,
+  courtCount: number,
+): PairingContext {
+  const keep = toValues(ids);
+  const windowRounds = newcomers.length > 0 ? [] : history.slice(windowStart(history));
+  const repeats = countRepeats(history);
+  return {
+    participants: ids.map((id) => {
+      const member = record.roster.find(id);
+      if (member === undefined) {
+        throw new DomainValidationError([{ field: 'participants', code: 'INVALID_FORMAT' }]);
+      }
+      const setting = record.settings.effective(id, keep);
+      return { id, gender: effectiveGender(member.gender), ...setting };
+    }),
+    courtCount,
+    matchupRules: record.matchups,
+    windowGames: countGames(windowRounds, ids),
+    totalGames: countGames(history, ids),
+    newcomers,
+    pairCounts: repeats.pairs,
+    opponentCounts: repeats.opponents,
+    previous,
+  };
+}
+/** `PracticeRecord` からペア決めの入力を作る（T-021。履歴は `playDate == today` のラウンドだけ。アルゴリズムは変更なし）。 */
+export const RecordPairingContextBuilder = {
+  /**
+   * 次のラウンドを作る入力。参加者は `Participating` の人だけ。
+   * @param record 練習の記録
+   * @param today 今日（JST）
+   * @param courtCount コート数
+   */
+  forNextRound(record: PracticeRecord, today: PlayDate, courtCount: number): PairingContext {
+    const history = record.roundsOf(today);
+    const latest = history[history.length - 1];
+    const ids = record.roster.participants().map((member) => member.id);
+    const before = latest === undefined ? new Set<string>() : toValues(latest.participants);
+    const newcomers = latest === undefined ? [] : ids.filter((id) => !before.has(id.value));
+    return assembleFromRecord(record, ids, history, newcomers, null, courtCount);
+  },
+  /**
+   * 今日の最新ラウンドを作り直す入力。参加者は最新ラウンドの参加者、履歴は最新を除く。
+   * @returns 今日のラウンドがなければ null
+   */
+  forRedo(record: PracticeRecord, today: PlayDate, courtCount: number): PairingContext | null {
+    const rounds = record.roundsOf(today);
+    const latest = rounds[rounds.length - 1];
+    if (latest === undefined) {
+      return null;
+    }
+    const history = rounds.slice(0, -1);
+    const beforeLatest = history[history.length - 1];
+    const prior = beforeLatest === undefined ? null : toValues(beforeLatest.participants);
+    const newcomers = prior === null ? [] : latest.participants.filter((id) => !prior.has(id.value));
+    const previous: RoundPlan = {
+      matches: latest.matches.map((match) => ({ pairA: match.pairA, pairB: match.pairB })),
+      resting: latest.resting,
+    };
+    return assembleFromRecord(record, latest.participants, history, newcomers, previous, courtCount);
+  },
+} as const;
+/** `PracticeSession`（旧練習会。T-138 で削除）からペア決めの入力を作る（読み取りのみ）。 */
 export const PairingContextBuilder = {
   /**
    * 次のラウンドを作る入力。履歴は全ラウンド。最初のラウンドは全員が同じ状態（AC-012）。

@@ -82,7 +82,7 @@ describe('RestoreRenameOperation.undo（試験用Supabase）', () => {
   it('undo_whenOneSlotWasChangedByOtherTerminal_succeedsAndCallsOnSkippedOnce', async () => {
     const { stack, eventId } = await prepare();
     const renamed = await stack.executor.run((pin) => stack.gateway.renameMember(pin, eventId, ORIGIN, NEW_NAME, 'FROM_ROUND'));
-    await stack.executor.run((pin) => stack.gateway.renameSlot(pin, eventId, LATER, name('別の人')));
+    await stack.executor.run((token) => stack.gateway.renameMember(token, eventId, LATER, name('別の人'), 'SLOT'));
     const skipped: number[] = [];
     await new RestoreRenameOperation(stack.executor, stack.gateway, eventId, requestOf(renamed), (count) => skipped.push(count)).undo();
     const restored = (await stack.repository.loadById(eventId))!;
@@ -94,7 +94,7 @@ describe('RestoreRenameOperation.undo（試験用Supabase）', () => {
   it('undo_withoutOnSkippedCallback_doesNotThrowWhenSlotsWereSkipped', async () => {
     const { stack, eventId } = await prepare();
     const renamed = await stack.executor.run((pin) => stack.gateway.renameMember(pin, eventId, ORIGIN, NEW_NAME, 'SLOT'));
-    await stack.executor.run((pin) => stack.gateway.renameSlot(pin, eventId, ORIGIN, name('別の人')));
+    await stack.executor.run((token) => stack.gateway.renameMember(token, eventId, ORIGIN, name('別の人'), 'SLOT'));
     await expect(new RestoreRenameOperation(stack.executor, stack.gateway, eventId, requestOf(renamed)).undo()).resolves.toBeUndefined();
   }, 60_000);
 

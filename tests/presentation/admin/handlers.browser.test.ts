@@ -6,7 +6,7 @@ import { renderAdminApp } from '@/presentation/admin/render-admin-app';
 import type { AdminUiState } from '@/presentation/admin/ui-state';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { parseAdminHash } from '@/presentation/admin/routing';
-import { ADMIN_PIN_STORAGE_KEY } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { createPracticeHandlerKit, type PracticeHandlerKit } from '../../support/practice-handler-kit';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-browser-dom';
@@ -33,6 +33,8 @@ function mount(options: { loggedIn: boolean }): Mounted {
   window.location.hash = '';
   const kit = createPracticeHandlerKit('test/handlers', { loggedIn: options.loggedIn });
   const root = mountAdminRoot();
+  // 再読み込み（復元）のときは前回のモードの画面を開く。ここでは交流戦のモードとして起動する。
+  kit.services.mode.restore('match');
   const unbind = bindAdminHandlers({
     root,
     services: kit.practiceCtx.services,
@@ -42,6 +44,7 @@ function mount(options: { loggedIn: boolean }): Mounted {
         session: kit.services.session.model(),
         workspace: kit.services.workspace.model(),
         route,
+        mode: kit.services.mode.current(),
         now: new Date(),
         pending: kit.services.undo.pending(new Date()),
         ui: kit.ui,
@@ -70,7 +73,7 @@ describe('bindAdminHandlers: 起動と認証前', () => {
     expect(root.querySelector('nav.tabbar')).toBeNull();
   });
 
-  it('bindAdminHandlers_atStart_rendersTabsWhenPinWasKeptInTab', () => {
+  it('bindAdminHandlers_atStart_rendersTabsWhenLoginWasKeptInStorage', () => {
     const { root } = mount({ loggedIn: true });
     expect(root.querySelector('nav.tabbar')).not.toBeNull();
     expect(root.querySelector('header .event-button')).not.toBeNull();
@@ -80,6 +83,8 @@ describe('bindAdminHandlers: 起動と認証前', () => {
     const { root, ui } = mount({ loggedIn: false });
     const input = pick<HTMLInputElement>(root, '#pin-input');
     const submit = pick<HTMLButtonElement>(root, '#login-submit');
+    await userEvent.type(pick(root, '#team-id-input'), 'bay-team');
+    expect(ui.teamIdInput).toBe('bay-team');
     await userEvent.type(input, 'abcdefg');
     expect(submit.disabled).toBe(true);
     await userEvent.type(input, 'h');
@@ -98,13 +103,14 @@ describe('bindAdminHandlers: 起動と認証前', () => {
     expect(pick<HTMLInputElement>(root, '#pin-input').type).toBe('password');
   });
 
-  it('bindAdminHandlers_enterWithValidPinWhenUnreachable_showsConnectionErrorAndKeepsPinOutOfStorage', async () => {
+  it('bindAdminHandlers_enterWithValidTeamIdAndPinWhenUnreachable_showsConnectionErrorAndKeepsNothingInStorage', async () => {
     const { root } = mount({ loggedIn: false });
+    await userEvent.type(pick(root, '#team-id-input'), 'bay-team');
     await userEvent.type(pick(root, '#pin-input'), 'abcdefgh');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => root.textContent?.includes('接続できませんでした') ?? false);
     expect(pick(root, '#login-message').textContent).toBe('接続できませんでした。通信を確認して再試行してください');
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
   });
 
   it('bindAdminHandlers_hashChangeWhileLoggedOut_keepsLogin', async () => {
@@ -160,12 +166,12 @@ describe('bindAdminHandlers: ログイン後の画面移動', () => {
     expect(window.location.hash).toBe('#/share');
   });
 
-  it('bindAdminHandlers_logoutButton_returnsToLoginAndClearsStoredPin', async () => {
+  it('bindAdminHandlers_logoutButton_returnsToLoginAndClearsStoredLogin', async () => {
     const { root, kit } = mount({ loggedIn: true });
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).not.toBeNull();
     await userEvent.click(pick(root, '[data-action="logout"]'));
     expect(root.querySelector('form[data-form="login"]')).not.toBeNull();
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
     expect(kit.services.session.model().state).toBe('LoggedOut');
   });
 });
@@ -292,11 +298,11 @@ describe('bindAdminHandlers: 解除', () => {
 });
 
 describe('bindAdminHandlers: セッション変化への追従', () => {
-  it('bindAdminHandlers_pinRejectedElsewhere_switchesToLoginWithNotice', async () => {
+  it('bindAdminHandlers_tokenRejectedElsewhere_switchesToLoginWithNotice', async () => {
     const { root, kit } = mount({ loggedIn: true });
-    kit.services.session.onPinRejected();
+    kit.services.session.onTokenRejected();
     await waitFor(() => root.querySelector('form[data-form="login"]') !== null);
-    expect(pick(root, '#login-message').textContent).toBe('PINが確認できませんでした。再度入力してください');
+    expect(pick(root, '#login-message').textContent).toBe('ログインの有効期限が切れました。もう一度ログインしてください');
   });
 
   it('bindAdminHandlers_lockedSession_countsDownAndReturnsToLoginForm', async () => {

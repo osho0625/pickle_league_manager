@@ -53,7 +53,7 @@ describe('dispatchPracticeAction', () => {
     const kit = kitWithMembers(8);
     click(kit, 'practice-round-start');
     click(kit, 'practice-score', { round: '1', court: '1', side: 'A', delta: '5' });
-    expect(session(kit).rounds[0]!.matches[0]!.score.a?.value).toBe(5);
+    expect(session(kit).rounds[0]!.matches[0]!.result.a).toBe(5);
   });
   it('practiceScore_withTamperedDelta_changesNothing', () => {
     const kit = kitWithMembers(8);

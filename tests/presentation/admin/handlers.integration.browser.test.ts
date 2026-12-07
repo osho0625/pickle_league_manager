@@ -16,7 +16,8 @@ import { renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { createAdminUiState, type AdminUiState } from '@/presentation/admin/ui-state';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { buildTemplateCsv } from '@/presentation/admin/template-csv';
-import { createAdminStack } from '../../support/admin-integration';
+import { ModeService } from '@/application/admin/mode-service';
+import { createAdminStack, TEST_TEAM_ID } from '../../support/admin-integration';
 import { createPracticeServicesKit } from '../../support/practice-services-kit';
 import { readBrowserIntegrationEnvironment } from '../../support/integration-environment-browser';
 import { createContext, seedEvent } from '../../support/integration-seed';
@@ -28,7 +29,7 @@ import { sleep, waitUntil } from '../../support/wait-until';
  * 運営ページの操作（ログイン・ラウンド切替と取り消し・名前編集・休憩者割当・取込と上書き・設定と名簿・イベント管理・未保存の確認）を、
  * 試験用 Supabase（実サービス）と実ブラウザで確かめる統合試験（`npm run test:integration` でのみ実行）。
  * `main.ts` と同じ組み立てを、描画先と接続先を試験用にして行う。
- * 事前条件: 試験用DBにマイグレーション9本が適用済みで、試験用PINが登録済み（.env.test.local）。
+ * 事前条件: 試験用DBにマイグレーション9本が適用済みで、試験用チーム（TEST_TEAM_ID）と運営PINが登録済み（.env.test.local）。
  * PINの誤入力は1回だけ行う（5回連続でロックされるため）。
  */
 const environment = readBrowserIntegrationEnvironment();
@@ -45,7 +46,7 @@ interface Mounted {
 
 function mountAdmin(): Mounted {
   window.location.hash = '';
-  const stack = createAdminStack(context, () => new Date(), window.sessionStorage);
+  const stack = createAdminStack(context, () => new Date(), window.localStorage);
   const undo = new UndoRegistry();
   const parser = new SheetJsMatchTableFileParser(
     () => loadSheetJsModule(() => import('@vendor/sheetjs/xlsx.mini.min.js')),
@@ -64,6 +65,7 @@ function mountAdmin(): Mounted {
     roundSwitch: new RoundSwitchService(stack.gateway, stack.executor, undo, stack.logger),
     eventAdmin: new EventAdminService(stack.repository, stack.gateway, stack.executor, stack.logger),
     practice: createPracticeServicesKit(stack.logger).practice,
+    mode: new ModeService(stack.gateway, stack.executor, stack.logger),
   };
   const ui = createAdminUiState();
   const root = mountAdminRoot();
@@ -77,6 +79,7 @@ function mountAdmin(): Mounted {
           session: services.session.model(),
           workspace: workspace.model(),
           route,
+          mode: services.mode.current(),
           now: new Date(),
           pending: undo.pending(new Date()),
           ui,
@@ -93,8 +96,12 @@ function mountAdmin(): Mounted {
 }
 
 async function login(mounted: Mounted): Promise<void> {
+  await userEvent.type(pick(mounted.root, '#team-id-input'), TEST_TEAM_ID);
   await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
   await userEvent.keyboard('{Enter}');
+  // ログイン直後は常にモード選択（AC-031）。交流戦を選んで進行の画面へ進む。
+  await waitUntil(() => mounted.root.querySelector('button[data-mode="match"]') !== null, 'モード選択の表示', WAIT_MS);
+  await userEvent.click(pick(mounted.root, 'button[data-mode="match"]'));
   await waitUntil(() => mounted.root.querySelector('nav.tabbar') !== null, 'ログイン完了', WAIT_MS);
   await waitUntil(() => mounted.services.workspace.model().snapshot !== null, 'スナップショットの取得', WAIT_MS);
 }
@@ -124,17 +131,19 @@ afterAll(async () => {
 });
 
 describe('運営ページ（実Supabase）: ログイン', () => {
-  it('login_wrongPinOnce_showsRemainingAttemptsAndThenCorrectPinSucceeds', async () => {
+  it('login_wrongPinOnce_showsTeamIdOrPinMessageAndThenCorrectPinSucceeds', async () => {
     const mounted = mountAdmin();
+    await userEvent.type(pick(mounted.root, '#team-id-input'), TEST_TEAM_ID);
     await userEvent.type(pick(mounted.root, '#pin-input'), 'wrong-pin-value');
     await userEvent.keyboard('{Enter}');
-    await waitUntil(() => (mounted.root.querySelector('#login-message')?.textContent ?? '').includes('PINが正しくありません'), '誤PINの表示', WAIT_MS);
-    expect(pick(mounted.root, '#login-message').textContent).toMatch(/あと\d回で60秒間ロックされます/);
+    await waitUntil(() => (mounted.root.querySelector('#login-message')?.textContent ?? '').includes('チームIDまたはPINが正しくありません'), '誤PINの表示', WAIT_MS);
+    expect(pick(mounted.root, '#login-message').textContent).toBe('チームIDまたはPINが正しくありません');
     expect(mounted.root.querySelector('nav.tabbar')).toBeNull();
     const input = pick<HTMLInputElement>(mounted.root, '#pin-input');
     await userEvent.clear(input);
+    await userEvent.clear(pick(mounted.root, '#team-id-input'));
     await login(mounted);
-    expect(window.sessionStorage.length).toBeGreaterThan(0);
+    expect(window.localStorage.getItem('pickle.admin.session.v1')).not.toBeNull();
     expect(mounted.root.innerHTML).not.toContain(environment.adminPin);
   });
 });
@@ -362,7 +371,7 @@ describe('運営ページ（実Supabase）: イベント管理と共有', () => 
     expect(mounted.root.querySelector('section.review')).toBeNull();
   });
 
-  it('share_drawsQrAndLogoutClearsPin', async () => {
+  it('share_drawsQrAndLogoutClearsToken', async () => {
     const mounted = mountAdmin();
     await login(mounted);
     await goto(mounted.root, '#/share', 'canvas.qr-canvas');
@@ -370,6 +379,6 @@ describe('運営ページ（実Supabase）: イベント管理と共有', () => 
     expect(pick<HTMLCanvasElement>(mounted.root, 'canvas.qr-canvas').hidden).toBe(false);
     await click(mounted.root, '[data-action="logout"]');
     expect(mounted.root.querySelector('form[data-form="login"]')).not.toBeNull();
-    expect(window.sessionStorage.length).toBe(0);
+    expect(window.localStorage.getItem('pickle.admin.session.v1')).toBeNull();
   });
 });

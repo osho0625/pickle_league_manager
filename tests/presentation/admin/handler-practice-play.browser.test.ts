@@ -44,7 +44,7 @@ describe('handler-practice-play', () => {
     const before = session(kit).rounds[0]!;
     toggleParticipant(kit.practiceCtx, id(1));
     expect(session(kit).rounds[0]).toBe(before);
-    expect(session(kit).rounds[0]!.matches[0]!.score.a?.value).toBe(5);
+    expect(session(kit).rounds[0]!.matches[0]!.result.a).toBe(5);
   });
   it('toggleParticipant_withUnknownMember_setsErrorAndKeepsParticipants', () => {
     const kit = kitWithMembers(4);
@@ -112,7 +112,7 @@ describe('handler-practice-play', () => {
     recordScore(kit.practiceCtx, scoreButton(1, 1, 'A', '5'));
     redoRound(kit.practiceCtx);
     expect(session(kit).rounds.length).toBe(1);
-    expect(session(kit).rounds[0]!.matches.every((m) => m.score.a === null && m.score.b === null)).toBe(true);
+    expect(session(kit).rounds[0]!.matches.every((m) => m.result.a === null && m.result.b === null)).toBe(true);
   });
   it('redoRound_withoutRound_setsNoRoundError', () => {
     const kit = kitWithMembers(8);
@@ -174,18 +174,18 @@ describe('handler-practice-play', () => {
     recordScore(kit.practiceCtx, scoreButton(1, 1, 'A', '1'));
     recordScore(kit.practiceCtx, scoreButton(1, 1, 'A', '5'));
     recordScore(kit.practiceCtx, scoreButton(1, 1, 'B', '-1'));
-    const score = session(kit).rounds[0]!.matches[0]!.score;
-    expect([score.a?.value, score.b?.value]).toEqual([6, 0]);
+    const result = session(kit).rounds[0]!.matches[0]!.result;
+    expect([result.a, result.b]).toEqual([6, 0]);
   });
   it('recordScore_pastEndsOfRange_isClampedByDomain_AC095', () => {
     const kit = kitWithMembers(8);
     startRound(kit.practiceCtx);
     recordScore(kit.practiceCtx, scoreButton(1, 1, 'A', '-5'));
-    expect(session(kit).rounds[0]!.matches[0]!.score.a?.value).toBe(0);
-    for (let n = 0; n < 21; n += 1) {
+    expect(session(kit).rounds[0]!.matches[0]!.result.a).toBe(0);
+    for (let n = 0; n < 7; n += 1) {
       recordScore(kit.practiceCtx, scoreButton(1, 1, 'A', '5'));
     }
-    expect(session(kit).rounds[0]!.matches[0]!.score.a?.value).toBe(99);
+    expect(session(kit).rounds[0]!.matches[0]!.result.a).toBe(30);
   });
   it.each([
     ['data-delta=100', 1, 1, 'A', '100'],

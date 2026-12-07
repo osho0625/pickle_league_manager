@@ -110,3 +110,51 @@
 - 設計: MemberId.of の入力と失敗コード
 - 実装: 大文字の uuid は小文字にそろえる。形式違反のコードは INVALID_FORMAT（以前は OUT_OF_RANGE）
 - 対応: 設計書反映の Step で記述を揃える
+## DS-28（2026-12-07。s10p1c。T-041）
+- 設計: 05 から削除した3 RPC（admin_replace_match_table・admin_rename_slot・admin_open_slot）の約77ケースの置換
+- 実装: 05 は admin_assign_rest_player の試験だけに縮小（plan 113→36）。delta-design-tests.md 3章の「その目的を admin_import_match_table ほかで置換」は未実施
+- 対応: T-042 の 07 で admin_import_match_table の異常系（範囲・重複・欠番・予約語・上限）を足す
+## DS-29（2026-12-07。s10p1c。T-039）
+- 設計: 旧 02 の「残り回数」の検査
+- 実装: check_team_pin の PIN_INVALID は remaining_attempts を持たない（M-4）。残り回数の検査は削除
+- 対応: 設計のとおり
+## DS-30（2026-12-07。s10p3b。T-087）
+- 設計: LegacyStorageCleaner の実行順
+- 実装: practiceWorkspace.start() の後に実行（旧練習の配線が残る間の暫定）
+- 対応: T-116・T-138 の後に順序を直す
+## DS-31（2026-12-07。s10p3b。T-086・T-098）
+- 設計: 統合試験のチームID
+- 実装: TEST_TEAM_ID='integration-test' は定数。環境変数（SUPABASE_TEST_TEAM_ID）にはしていない
+- 対応: 必要なら環境変数化する
+## DS-32（2026-12-07。s10p3b。T-097・T-098）
+- 設計: 再読み込み（restore）時のモードの扱い
+- 実装: サーバー側の現在モードを取得する手段が実装にない。restore 後は mode が unselected のため常に #/mode になる（設計は前回のモードの画面を開く）
+- 対応: PENDING-018
+## DS-33（2026-12-07。s10p3b。T-098）
+- 設計: ヘッダーのモード切替
+- 実装: リンク（#/mode）で実装。文言は「モード切替」
+- 対応: 文言が設計と違えば調整
+## DS-34（2026-12-07。s10p4b。T-013・T-015）
+- 設計: 設計は PracticeMember の active・PracticeRoster の MAX_TOTAL・add・remove を廃止
+- 実装: 旧 PracticeSession が使うため T-138 まで残し、新メソッド（addWithId・removeRow など）を併設
+- 対応: T-138 で削除
+## DS-35（2026-12-07。s10p4b。T-016）
+- 設計: PracticeMatch.id・PracticeRound.playDate は必須
+- 実装: null 許容（旧練習会の互換）
+- 対応: T-138 の後に必須化できる
+## DS-36（2026-12-07。s10p4b。T-021）
+- 設計: forNextRound(record, today)
+- 実装: courtCount 引数を追加（PairingContext.courtCount が必要）。クラス名は旧と併存のため RecordPairingContextBuilder
+- 対応: 設計書反映の Step で記述を揃える
+## DS-37（2026-12-07。s10p4b。T-020）
+- 設計: importMembers の ID 採番と appendRound の試合 ID
+- 実装: entries（RecordImportEntry）は新しい人の ID を持つ。appendRound・replaceLatestRound は matchIds 引数を取る。ID 採番は呼び出し側
+- 対応: 設計書反映の Step で記述を揃える
+## DS-38（2026-12-07。s10p4b。T-020）
+- 設計: 名簿から削除した人の名前スナップショット
+- 実装: PracticeRecord は持たない（ラウンドは ID を持つ）。standings・scoredRecords は名簿にいない人を ID 文字列で出す
+- 対応: mapper（T-022 以降）で扱う
+## DS-39（2026-12-07。s10p4b。T-011）
+- 設計: 旧練習会 JSON の片側だけの点数
+- 実装: 入っていない側を 0 とし、上限を 99→30 にした（30 超は RANGE）
+- 対応: 旧練習会は T-138 で削除

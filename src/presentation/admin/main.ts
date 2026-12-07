@@ -6,6 +6,7 @@ import { AuthorizedCommandExecutor } from '@/application/admin/authorized-comman
 import { EventAdminService } from '@/application/admin/event-admin-service';
 import { MatchTableEditService } from '@/application/admin/match-table-edit-service';
 import { MatchTableImportService } from '@/application/admin/match-table-import-service';
+import { ModeService } from '@/application/admin/mode-service';
 import { PracticeRemoteService } from '@/application/admin/practice/practice-remote-service';
 import { PracticeRosterImportService } from '@/application/admin/practice/practice-roster-import-service';
 import { PracticeRoundService } from '@/application/admin/practice/practice-round-service';
@@ -75,6 +76,27 @@ function resolveSessionStorage(): Storage | null {
   }
 }
 
+/** 直近にログインしたチームIDの保存キー（ログイン画面の初期入力用。PINは保存しない）。 */
+const LAST_TEAM_ID_KEY = 'pickle.admin.lastTeamId.v1';
+
+/** 直近のチームIDを読む。保存領域が使えない・値がなければ空文字。 */
+function readLastTeamId(storage: Storage | null): string {
+  try {
+    return storage?.getItem(LAST_TEAM_ID_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** 直近のチームIDを保存する。失敗しても無視する（次回の初期入力が空になるだけ）。 */
+function writeLastTeamId(storage: Storage | null, teamId: string): void {
+  try {
+    storage?.setItem(LAST_TEAM_ID_KEY, teamId);
+  } catch {
+    // 保存できなくても運営操作には影響しない。
+  }
+}
+
 /** 具象クラスを組み立て、セッションを復元して画面を描く（コンポジションルート）。 */
 function main(): void {
   const root = document.getElementById('app');
@@ -123,7 +145,9 @@ function main(): void {
         logger,
       ),
     };
+    const mode = new ModeService(gateway, executor, logger);
     const services = {
+      mode,
       session,
       workspace,
       undo,
@@ -134,6 +158,7 @@ function main(): void {
       roundSwitch: new RoundSwitchService(gateway, executor, undo, logger),
     };
     const ui = createAdminUiState();
+    ui.teamIdInput = readLastTeamId(resolveLocalStorage());
     // 最初の描画で練習会が復元済みになるよう、ハンドラの登録（最初の描画）より前に開始する。
     practiceWorkspace.start();
     bindAdminHandlers({
@@ -145,6 +170,7 @@ function main(): void {
           session: session.model(),
           workspace: workspace.model(),
           route,
+          mode: mode.current(),
           now: new Date(),
           pending: undo.pending(new Date()),
           ui,
@@ -154,10 +180,28 @@ function main(): void {
           practice: practiceWorkspace.model(),
         }),
     });
-    // ログアウト時は取り消しを破棄する（取り消し対象の試合表・PINを残さない）。
+    // ログアウト・トークン無効の時は、取り消し・モード・ワークスペースの購読を破棄する（AC-027・AC-136）。
+    // 別のチームでログインしたときも、前のチームの取り消しを残さない。
+    let loggedInTeamId: string | null = null;
     session.subscribe((model) => {
       if (model.state !== 'LoggedIn') {
         undo.clear();
+        mode.restore('unselected');
+        if (loggedInTeamId !== null) {
+          workspace.stop();
+        }
+        loggedInTeamId = null;
+        return;
+      }
+      const teamId = session.current()?.teamId.value ?? null;
+      if (teamId !== null && teamId !== loggedInTeamId) {
+        if (loggedInTeamId !== null) {
+          undo.clear();
+        } else {
+          workspace.start();
+        }
+        loggedInTeamId = teamId;
+        writeLastTeamId(resolveLocalStorage(), teamId);
       }
     });
     // 旧方式の保存データ（運営PIN・旧練習）は、ログイン状態の復元より前に1回だけ削除する（AC-134）。

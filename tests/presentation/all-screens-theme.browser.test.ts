@@ -254,8 +254,8 @@ describe('閲覧ページの全画面', () => {
 });
 
 // ---------------------------------------------------------------- 運営
-const LOGGED_IN: AdminSessionModel = { state: 'LoggedIn', lockedUntil: null, remainingAttempts: null, notice: null };
-const LOGGED_OUT: AdminSessionModel = { state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null };
+const LOGGED_IN: AdminSessionModel = { state: 'LoggedIn', lockedUntil: null, notice: null };
+const LOGGED_OUT: AdminSessionModel = { state: 'LoggedOut', lockedUntil: null, notice: null };
 const OTHER_ID = EventId.of('22222222-2222-4222-8222-222222222222');
 
 function summary(id: EventId, eventName: string, isCurrent: boolean): EventSummary {

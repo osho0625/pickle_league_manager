@@ -68,7 +68,7 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
   let pressing = false;
   let redrawAfterPress = false;
   let pressGuardTimer: ReturnType<typeof setTimeout> | null = null;
-  const currentRoute = (): AdminRoute => parseAdminHash(location.hash, services.session.model().state === 'LoggedIn');
+  const currentRoute = (): AdminRoute => parseAdminHash(location.hash, services.session.model().state === 'LoggedIn', 'Restored', services.mode.current());
 
   /**
    * 画面全体を描き直す。ボタンを押している間（押してから離して click が起きるまで）は、描き直しを待たせる。

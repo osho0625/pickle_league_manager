@@ -2,6 +2,7 @@ import { DomainValidationError } from '@/domain/errors/domain-errors';
 import type { Gender } from '@/domain/practice/gender';
 import { legacyMemberId } from '@/domain/practice/legacy-member-id';
 import type { MemberId } from '@/domain/practice/member-id';
+import { Participation } from '@/domain/practice/participation';
 import { fromIssue } from '@/domain/practice/practice-error';
 import type { PracticeResult } from '@/domain/practice/practice-error';
 import { PracticeMember } from '@/domain/practice/practice-member';
@@ -133,6 +134,65 @@ export class PracticeRoster {
       return { ok: false, error: { code: 'MEMBER_NOT_FOUND' } };
     }
     return { ok: true, value: this.replace(target.withActive(false)) };
+  }
+
+  /** 参加している人（名簿の順）。 */
+  participants(): readonly PracticeMember[] {
+    return this.active().filter((member) => member.isParticipating());
+  }
+
+  /**
+   * 人を ID を指定して追加する（追加時は不参加。名簿に残っている人との同名は拒否。上限は100名）。
+   * @param id 人の識別子（呼び出し側が `newId()` で作る）
+   * @param name 名前（前後の空白は除く）
+   * @param gender 性別
+   * @returns 新しい名簿と追加した人。失敗は `NAME_*`・`NAME_DUPLICATE`・`ROSTER_FULL`・同じ ID があれば `NAME_DUPLICATE`
+   */
+  addWithId(id: MemberId, name: string, gender: Gender): PracticeResult<RosterAddition> {
+    const parsed = PracticeMemberName.parse(name);
+    if (!parsed.ok) {
+      return { ok: false, error: fromIssue(parsed.error, 'NAME') };
+    }
+    if (this.isNameTaken(parsed.value, undefined) || this.find(id) !== undefined) {
+      return { ok: false, error: { code: 'NAME_DUPLICATE' } };
+    }
+    if (this.activeCount() >= PracticeRoster.MAX_ACTIVE) {
+      return { ok: false, error: { code: 'ROSTER_FULL' } };
+    }
+    const member = PracticeMember.of(id, parsed.value, gender);
+    return { ok: true, value: { roster: new PracticeRoster([...this.members, member], this.nextId), member } };
+  }
+
+  /**
+   * 人を行ごと削除する（記録は残さない。名簿の行がなくなる）。
+   * @returns 新しい名簿。失敗は `MEMBER_NOT_FOUND`
+   */
+  removeRow(id: MemberId): PracticeResult<PracticeRoster> {
+    if (this.findActive(id) === undefined) {
+      return { ok: false, error: { code: 'MEMBER_NOT_FOUND' } };
+    }
+    return { ok: true, value: new PracticeRoster(this.members.filter((member) => !member.id.equals(id)), this.nextId) };
+  }
+
+  /**
+   * 1人の参加状態を変える（冪等）。
+   * @returns 新しい名簿。失敗は `MEMBER_NOT_FOUND`
+   */
+  setParticipation(id: MemberId, participating: boolean): PracticeResult<PracticeRoster> {
+    const target = this.findActive(id);
+    if (target === undefined) {
+      return { ok: false, error: { code: 'MEMBER_NOT_FOUND' } };
+    }
+    return { ok: true, value: this.replace(target.withParticipation(Participation.fromBoolean(participating))) };
+  }
+
+  /** 名簿の全員の参加状態を一括で変える（状態が変わる人だけ変わる。AC-144）。 */
+  setAllParticipation(participating: boolean): PracticeRoster {
+    const next = Participation.fromBoolean(participating);
+    return new PracticeRoster(
+      this.members.map((member) => (member.active && member.participation !== next ? member.withParticipation(next) : member)),
+      this.nextId,
+    );
   }
 
   private findActive(id: MemberId): PracticeMember | undefined {

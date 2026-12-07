@@ -864,3 +864,9 @@ table.practice-standings .practice-number {
 .dialog-content {
   min-width: 0;
 }
+/* A-MODE（モード選択）。練習・交流戦の2つの大きなボタン。 */
+.mode-select__buttons { display: grid; gap: 12px; margin: 16px 0; }
+.mode-select__button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 72px; font-size: 1.25rem; }
+.mode-select__button.is-selected { outline: 3px solid currentColor; outline-offset: 2px; }
+.mode-select__badge { font-size: 0.875rem; font-weight: 700; }
+.header-button { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
