@@ -32,7 +32,8 @@ export type DialogContext =
   | { readonly kind: 'slot'; readonly ref: SlotRef }
   | { readonly kind: 'rename-scope'; readonly ref: SlotRef; readonly newName: string }
   | { readonly kind: 'create-event'; readonly eventId: string }
-  | { readonly kind: 'unsaved'; readonly destination: string };
+  | { readonly kind: 'unsaved'; readonly destination: string }
+  | { readonly kind: 'logout-pending' };
 
 /** 運営ページの画面の状態。描画の入力になり、ハンドラが更新する。 */
 export interface AdminUiState {

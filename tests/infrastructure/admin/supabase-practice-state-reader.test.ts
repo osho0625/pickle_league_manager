@@ -50,4 +50,73 @@ describe('SupabasePracticeStateReader.read', () => {
     const { reader } = readerWith({ ok: true, value: { ok: true, members: 'x' } });
     expect(await reader.read(TOKEN)).toEqual({ ok: false, code: 'UNEXPECTED' });
   });
+  describe('端末の写し（AC-040）', () => {
+    function cachedReader(result: unknown, initial: Record<string, unknown> | null) {
+      const saved: Record<string, unknown>[] = [];
+      const store = {
+        load: () => initial,
+        save: (_teamId: string, envelope: Record<string, unknown>) => {
+          saved.push(envelope);
+        },
+        clear: () => undefined,
+      };
+      const transport = { invoke: () => Promise.resolve(result) } as unknown as PracticeRpcTransport;
+      return { saved, reader: new SupabasePracticeStateReader(transport, logger, { store, teamId: () => 'team-1' }) };
+    }
+    it('read_onSuccess_savesEnvelopeToCache', async () => {
+      const { reader, saved } = cachedReader({ ok: true, value: ENVELOPE }, null);
+      await reader.read(TOKEN);
+      expect(saved).toEqual([ENVELOPE]);
+    });
+    it('read_onCommunicationFailureWithCache_returnsCachedState', async () => {
+      const { reader } = cachedReader({ ok: false, code: 'COMMUNICATION' }, ENVELOPE as unknown as Record<string, unknown>);
+      const result = await reader.read(TOKEN);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value.record.roster.members.map((m) => m.name.value)).toEqual(['太郎']);
+        expect(result.value.fromCache).toBe(true);
+      }
+    });
+    it('read_onSuccess_isNotMarkedFromCache', async () => {
+      const { reader } = cachedReader({ ok: true, value: ENVELOPE }, null);
+      const result = await reader.read(TOKEN);
+      expect(result.ok && result.value.fromCache).toBeFalsy();
+    });
+    it('read_whenTeamChangesDuringRead_doesNotSaveToTheOtherTeam', async () => {
+      const saves: string[] = [];
+      const store = { load: () => null, save: (teamId: string) => void saves.push(teamId), clear: () => undefined };
+      let team = 'team-A';
+      const transport = {
+        invoke: () => {
+          team = 'team-B';
+          return Promise.resolve({ ok: true, value: ENVELOPE });
+        },
+      } as unknown as PracticeRpcTransport;
+      const result = await new SupabasePracticeStateReader(transport, logger, { store, teamId: () => team }).read(TOKEN);
+      expect(saves).toEqual([]);
+      expect(result).toEqual({ ok: false, code: 'UNEXPECTED' });
+    });
+    it('read_onCommunicationFailureAfterTeamChanged_returnsFailureWithoutAnyCopy', async () => {
+      const loaded: string[] = [];
+      const store = { load: (teamId: string) => (loaded.push(teamId), null), save: () => undefined, clear: () => undefined };
+      let team = 'team-A';
+      const transport = {
+        invoke: () => {
+          team = 'team-B';
+          return Promise.resolve({ ok: false, code: 'COMMUNICATION' });
+        },
+      } as unknown as PracticeRpcTransport;
+      const result = await new SupabasePracticeStateReader(transport, logger, { store, teamId: () => team }).read(TOKEN);
+      expect(loaded).toEqual([]);
+      expect(result).toEqual({ ok: false, code: 'UNEXPECTED' });
+    });
+    it('read_onCommunicationFailureWithoutCache_returnsFailure', async () => {
+      const { reader } = cachedReader({ ok: false, code: 'COMMUNICATION' }, null);
+      expect(await reader.read(TOKEN)).toEqual({ ok: false, code: 'COMMUNICATION' });
+    });
+    it('read_onTokenInvalidWithCache_doesNotUseCache', async () => {
+      const { reader } = cachedReader({ ok: false, code: 'TOKEN_INVALID' }, ENVELOPE as unknown as Record<string, unknown>);
+      expect(await reader.read(TOKEN)).toEqual({ ok: false, code: 'TOKEN_INVALID' });
+    });
+  });
 });

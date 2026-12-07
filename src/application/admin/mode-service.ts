@@ -20,6 +20,9 @@ export type ModeOutcome =
  */
 export class ModeService {
   private mode: DisplayMode = 'unselected';
+  private name = '';
+  /** `restore` のたびに進める世代。取得中にログアウト・再ログインが起きたかの判定に使う。 */
+  private generation = 0;
 
   constructor(
     private readonly gateway: AdminCommandGateway,
@@ -35,21 +38,35 @@ export class ModeService {
   /**
    * サーバーが返したモードで現在のモードを置き換える（ログイン直後・再読み込み時）。
    * @param mode サーバーのモード
+   * @param displayName ログイン結果のチーム表示名。省略時は空にする（ログアウト時）
    */
-  restore(mode: DisplayMode): void {
+  restore(mode: DisplayMode, displayName = ''): void {
     this.mode = mode;
+    this.name = displayName;
+    this.generation += 1;
+  }
+  /** ログイン中のチームの表示名（共通ヘッダー用。未取得・ログアウト後は空）。 */
+  teamName(): string {
+    return this.name;
   }
 
   /**
-   * 再読み込み時に、サーバーの現在のモードを取得して前回のモードで開けるようにする（AC-125）。
-   * 取得中に運営が自分でモードを選んだ・ログアウトした場合は上書きしない。失敗しても例外は送出せず、未選択のまま（モード選択へ）にする。
+   * 再読み込み時に、サーバーの現在のモードとチーム表示名（get_team）を取得して前回のモードで開けるようにする（AC-125）。
+   * 取得中に運営が自分でモードを選んだ場合はモードを、ログアウト・再ログイン（`restore`）が起きた場合は表示名もモードも上書きしない。失敗しても例外は送出せず、未選択のまま（モード選択へ）にする。
    * @param reader チームの公開情報の読み取り
    * @param teamId ログイン中のチーム
    * @returns モードを置き換えたとき true
    */
   async restoreFromServer(reader: TeamReader, teamId: TeamId): Promise<boolean> {
+    const generation = this.generation;
     try {
       const team = await reader.find(teamId);
+      if (generation !== this.generation) {
+        return false;
+      }
+      if (team !== null) {
+        this.name = team.displayName;
+      }
       if (team === null || this.mode !== 'unselected' || team.mode === 'unselected') {
         return false;
       }

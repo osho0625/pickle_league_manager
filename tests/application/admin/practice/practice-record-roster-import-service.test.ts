@@ -38,6 +38,7 @@ async function kit(initial: PracticeRecord = PracticeRecord.empty()) {
       enqueued.push(...changes);
     },
     flush: () => Promise.resolve(),
+    pendingChanges: () => [],
   } as unknown as PracticeSyncService;
   const stateReader: PracticeStateReader = {
     read: (): Promise<GatewayResult<PracticeState>> => Promise.resolve({ ok: true, value: { record: initial, standings: [] } }),

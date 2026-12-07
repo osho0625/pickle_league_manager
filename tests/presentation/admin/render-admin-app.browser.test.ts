@@ -119,6 +119,20 @@ describe('renderAdminApp: ヘッダー・ステータス行・タブバー', () 
     expect(pick(root, '.status-row').getAttribute('role')).toBe('status');
   });
 
+  it('renderAdminApp_teamName_showsTeamDisplayNameInHeader_AC088', () => {
+    const root = draw({ teamName: 'ベイサイドPC' });
+    expect(pick(root, 'header .team-name').textContent).toBe('ベイサイドPC');
+  });
+  it.each([undefined, ''])('renderAdminApp_teamNameMissing_%s_showsNoTeamNameElement', (teamName) => {
+    expect(draw({ teamName }).querySelector('header .team-name')).toBeNull();
+  });
+  it('renderAdminApp_teamName_isShownInPracticeAndModeScreensToo', () => {
+    expect(pick(draw({ route: 'practice', teamName: 'ベイサイドPC' }), 'header .team-name').textContent).toBe('ベイサイドPC');
+    expect(pick(draw({ route: 'mode', teamName: 'ベイサイドPC' }), 'header .team-name').textContent).toBe('ベイサイドPC');
+  });
+  it('renderAdminApp_longTeamName_doesNotOverflowAt320px', () => {
+    expect(noHorizontalOverflow(draw({ teamName: 'あ'.repeat(20) }, 320))).toBe(true);
+  });
   it('renderAdminApp_notStarted_showsNotStartedInStatusRow', () => {
     const root = draw({ workspace: workspaceOf({ snapshot: buildSnapshot({ currentRound: 0 }) }) });
     expect(pick(root, '.status-row').textContent).toContain('現在ラウンド: 未開始');
@@ -549,6 +563,22 @@ describe('renderAdminApp: 練習（ログイン必須。AC-035）', () => {
     expect(root.querySelector('header a[href="#/mode"]')).not.toBeNull();
     expect(root.querySelector('nav.tabbar')).toBeNull();
     expect(root.querySelector('.practice')).not.toBeNull();
+  });
+  it('renderAdminApp_practiceRoute_hasNoEventManagementEntry_AC033', () => {
+    const root = draw({ route: 'practice', mode: 'practice' });
+    expect(root.querySelector('a.event-button')).toBeNull();
+    expect(root.querySelector('header a[href="#/events"]')).toBeNull();
+  });
+  it('renderAdminApp_modeScreenWithPracticeSelected_hasNoEventManagementEntry', () => {
+    const root = draw({ route: 'mode', mode: 'practice' });
+    expect(root.querySelector('a.event-button')).toBeNull();
+    expect(root.querySelector('header a[href="#/events"]')).toBeNull();
+  });
+  it.each(['match', 'unselected'] as const)('renderAdminApp_modeScreenWithMode_%s_keepsEventManagementEntry', (mode) => {
+    expect(draw({ route: 'mode', mode }).querySelector('header a.event-button[href="#/events"]')).not.toBeNull();
+  });
+  it.each(['progress', 'edit', 'events'] as const)('renderAdminApp_matchRoute_%s_keepsEventManagementEntry', (route) => {
+    expect(draw({ route, mode: 'match' }).querySelector('header a.event-button[href="#/events"]')).not.toBeNull();
   });
   it('renderAdminApp_practiceRouteLoggedIn_showsUndoToastWhenPending', () => {
     const pending = { label: '名前の変更', remainingMs: 4000 } as unknown as AdminRenderContext['pending'];

@@ -1,7 +1,7 @@
 import { formatClock } from '@/shared/format-clock';
 import { h } from '@/presentation/admin/dom';
 
-/** ダイアログ（DLG-1〜DLG-9）の種別と、表示に必要な値。 */
+/** ダイアログ（DLG-1〜DLG-10）の種別と、表示に必要な値。 */
 export type DialogProps =
   | {
       readonly kind: 'DLG-1';
@@ -24,6 +24,7 @@ export type DialogProps =
   | { readonly kind: 'DLG-6'; readonly slotLabel: string; readonly candidates: readonly string[]; readonly selected: string | null; readonly busy: boolean }
   | { readonly kind: 'DLG-7'; readonly draft: string; readonly error: string | null; readonly busy: boolean }
   | { readonly kind: 'DLG-8' }
+  | { readonly kind: 'DLG-10'; readonly pendingCount: number }
   | {
       readonly kind: 'DLG-9';
       readonly slotLabel: string;
@@ -201,6 +202,15 @@ function unsavedDialog(): HTMLDialogElement {
   );
 }
 
+/** DLG-10: 未送信の変更があるままログアウトするときの確認（未送信は端末に残り、同じチームで再ログインすると送られる）。 */
+function logoutPendingDialog(props: Extract<DialogProps, { kind: 'DLG-10' }>): HTMLDialogElement {
+  return frame(
+    'ログアウトしますか',
+    [h('p', { text: `未送信の変更が ${props.pendingCount} 件あります。ログアウトしても端末に残り、同じチームで再ログインすると送られます` })],
+    [cancel('キャンセル', true), button({ text: 'ログアウトする', action: 'dialog-confirm', variant: 'danger' })],
+  );
+}
+
 /** DLG-9 の選択肢（範囲）1つ分: ボタンと、その下の補足1行。補足はボタンの `aria-describedby` で結ぶ。 */
 function scopeChoice(scope: 'SLOT' | 'FROM_ROUND' | 'ALL', text: string, note: string, busy: boolean): HTMLElement {
   const noteId = `dlg9-note-${scope.toLowerCase()}`;
@@ -254,5 +264,7 @@ export function renderDialog(props: DialogProps): HTMLDialogElement {
       return unsavedDialog();
     case 'DLG-9':
       return renameScopeDialog(props);
+    case 'DLG-10':
+      return logoutPendingDialog(props);
   }
 }

@@ -131,37 +131,37 @@
 | T-023::quality_review | T-023 | ポート EventRepository・MatchTableRepository・EventChangeNotifier（team引数） | コード品質レビュー | ✅ done | s10p7 | 自己確認（自己代行） |
 | T-024::implement | T-024 | マイグレーション 節A〜E（前提検査・teams・private表・既存データ移行・private関数） | 実装 | ✅ done | s10w1 | 節A〜E を追記。Docker がないため構文は未実行（CI の db-test で確認）。自己レビュー済み |
 | T-024::write_test | T-024 | マイグレーション 節A〜E（前提検査・teams・private表・既存データ移行・private関数） | テスト実装 | ➖ skip | — | pgTAP は T-034〜T-042（試験タスク）で作成するため本タスクでは対象外 |
-| T-024::run_test | T-024 | マイグレーション 節A〜E（前提検査・teams・private表・既存データ移行・private関数） | テスト実行 | ⏳ CI待ち | s10w1 | CI（db-test）で実施。構文は libpg-query で解析 OK |
+| T-024::run_test | T-024 | マイグレーション 節A〜E（前提検査・teams・private表・既存データ移行・private関数） | テスト実行 | ✅ done | s10w1 | CI（db-test）で実施。構文は libpg-query で解析 OK CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-024::spec_review | T-024 | マイグレーション 節A〜E（前提検査・teams・private表・既存データ移行・private関数） | 設計準拠レビュー | ✅ done | s10w1 | 節A〜E を追記。Docker がないため構文は未実行（CI の db-test で確認）。自己レビュー済み |
 | T-024::quality_review | T-024 | マイグレーション 節A〜E（前提検査・teams・private表・既存データ移行・private関数） | コード品質レビュー | ✅ done | s10w1 | 節A〜E を追記。Docker がないため構文は未実行（CI の db-test で確認）。自己レビュー済み |
 | T-025::implement | T-025 | マイグレーション 節F・G（読み取り・ログインRPC・運営RPC・admin_set_mode） | 実装 | ✅ done | s10p1 | 節F・G を追記。libpg-query で SQL・plpgsql 本文とも解析 OK。実行は CI の db-test |
 | T-025::write_test | T-025 | マイグレーション 節F・G（読み取り・ログインRPC・運営RPC・admin_set_mode） | テスト実装 | ➖ skip | — | pgTAP は T-034〜T-042（試験タスク）で作成するため本タスクでは対象外 |
-| T-025::run_test | T-025 | マイグレーション 節F・G（読み取り・ログインRPC・運営RPC・admin_set_mode） | テスト実行 | ⏳ CI待ち | s10p1 | CI（db-test）で実施。構文は libpg-query で解析 OK |
+| T-025::run_test | T-025 | マイグレーション 節F・G（読み取り・ログインRPC・運営RPC・admin_set_mode） | テスト実行 | ✅ done | s10p1 | CI（db-test）で実施。構文は libpg-query で解析 OK CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-025::spec_review | T-025 | マイグレーション 節F・G（読み取り・ログインRPC・運営RPC・admin_set_mode） | 設計準拠レビュー | ✅ done | s10p1 | 節F・G を追記。libpg-query で SQL・plpgsql 本文とも解析 OK。実行は CI の db-test |
 | T-025::quality_review | T-025 | マイグレーション 節F・G（読み取り・ログインRPC・運営RPC・admin_set_mode） | コード品質レビュー | ✅ done | s10p1 | 節F・G を追記。libpg-query で SQL・plpgsql 本文とも解析 OK。実行は CI の db-test |
 | T-026::implement | T-026 | マイグレーション 節H（開発者RPC） | 実装 | ✅ done | s10p1 | 節H（開発者RPC）を追記。解析 OK。実行は CI の db-test |
 | T-026::write_test | T-026 | マイグレーション 節H（開発者RPC） | テスト実装 | ➖ skip | — | pgTAP は T-034〜T-042（試験タスク）で作成するため本タスクでは対象外 |
-| T-026::run_test | T-026 | マイグレーション 節H（開発者RPC） | テスト実行 | ⏳ CI待ち | s10p1 | CI（db-test）で実施。構文は libpg-query で解析 OK |
+| T-026::run_test | T-026 | マイグレーション 節H（開発者RPC） | テスト実行 | ✅ done | s10p1 | CI（db-test）で実施。構文は libpg-query で解析 OK CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-026::spec_review | T-026 | マイグレーション 節H（開発者RPC） | 設計準拠レビュー | ✅ done | s10p1 | 節H（開発者RPC）を追記。解析 OK。実行は CI の db-test |
 | T-026::quality_review | T-026 | マイグレーション 節H（開発者RPC） | コード品質レビュー | ✅ done | s10p1 | 節H（開発者RPC）を追記。解析 OK。実行は CI の db-test |
 | T-027::implement | T-027 | マイグレーション 節I（練習v2のテーブル・旧物の削除） | 実装 | ✅ done | s10p1 | 節I（練習v2テーブル・旧物削除）を追記。解析 OK。実行は CI の db-test |
 | T-027::write_test | T-027 | マイグレーション 節I（練習v2のテーブル・旧物の削除） | テスト実装 | ➖ skip | — | pgTAP は T-034〜T-042（試験タスク）で作成するため本タスクでは対象外 |
-| T-027::run_test | T-027 | マイグレーション 節I（練習v2のテーブル・旧物の削除） | テスト実行 | ⏳ CI待ち | s10p1 | CI（db-test）で実施。構文は libpg-query で解析 OK |
+| T-027::run_test | T-027 | マイグレーション 節I（練習v2のテーブル・旧物の削除） | テスト実行 | ✅ done | s10p1 | CI（db-test）で実施。構文は libpg-query で解析 OK CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-027::spec_review | T-027 | マイグレーション 節I（練習v2のテーブル・旧物の削除） | 設計準拠レビュー | ✅ done | s10p1 | 節I（練習v2テーブル・旧物削除）を追記。解析 OK。実行は CI の db-test |
 | T-027::quality_review | T-027 | マイグレーション 節I（練習v2のテーブル・旧物の削除） | コード品質レビュー | ✅ done | s10p1 | 節I（練習v2テーブル・旧物削除）を追記。解析 OK。実行は CI の db-test |
 | T-028::implement | T-028 | マイグレーション 節J（練習RPC・get_practice_view・practice_get_state） | 実装 | ✅ done | s10p1b | 節J を追記（補助6本・practice_* 11本・practice_get_state・get_practice_view・実行権限） |
 | T-028::write_test | T-028 | マイグレーション 節J（練習RPC・get_practice_view・practice_get_state） | テスト実装 | ➖ skip | — | pgTAP は T-034〜T-042（試験タスク）で作成するため本タスクでは対象外 |
-| T-028::run_test | T-028 | マイグレーション 節J（練習RPC・get_practice_view・practice_get_state） | テスト実行 | ⏳ CI待ち | s10p1b | CI（db-test）で実施。構文は libpg-query で OK |
+| T-028::run_test | T-028 | マイグレーション 節J（練習RPC・get_practice_view・practice_get_state） | テスト実行 | ✅ done | s10p1b | CI（db-test）で実施。構文は libpg-query で OK CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-028::spec_review | T-028 | マイグレーション 節J（練習RPC・get_practice_view・practice_get_state） | 設計準拠レビュー | ✅ done | s10p1b | delta-design-db-migration.md 6章・delta-infra-interface.md と突き合わせ |
 | T-028::quality_review | T-028 | マイグレーション 節J（練習RPC・get_practice_view・practice_get_state） | コード品質レビュー | ✅ done | s10p1b | 全 RPC が check_token→FOR UPDATE。検査は書き込み前 |
 | T-029::implement | T-029 | マイグレーション 節K（末尾検査）・権限の最終確認 | 実装 | ✅ done | s10p1b | 節K の do ブロックと commit; を追記 |
 | T-029::write_test | T-029 | マイグレーション 節K（末尾検査）・権限の最終確認 | テスト実装 | ➖ skip | — | pgTAP は T-034〜T-042（試験タスク）で作成するため本タスクでは対象外 |
-| T-029::run_test | T-029 | マイグレーション 節K（末尾検査）・権限の最終確認 | テスト実行 | ⏳ CI待ち | s10p1b | CI（db-test）で実施。構文は libpg-query で OK（do ブロックも） |
+| T-029::run_test | T-029 | マイグレーション 節K（末尾検査）・権限の最終確認 | テスト実行 | ✅ done | s10p1b | CI（db-test）で実施。構文は libpg-query で OK（do ブロックも） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-029::spec_review | T-029 | マイグレーション 節K（末尾検査）・権限の最終確認 | 設計準拠レビュー | ✅ done | s10p1b | delta-design-db-migration.md 2.4 の4項目 |
 | T-029::quality_review | T-029 | マイグレーション 節K（末尾検査）・権限の最終確認 | コード品質レビュー | ✅ done | s10p1b | 例外メッセージに値・ハッシュを含めない |
 | T-031::implement | T-031 | run-db-tests.mjs（pgtap拡張の作成・一覧）・verify-db-concurrency.mjs の追従 | 実装 | ✅ done | s10p1b | run-db-tests は ensurePgtap を追加。verify-db-concurrency は仮のチームで書き換え |
 | T-031::write_test | T-031 | run-db-tests.mjs（pgtap拡張の作成・一覧）・verify-db-concurrency.mjs の追従 | テスト実装 | ➖ skip | s10p1b | 実 DB 接続と top-level の main の副作用のため単体試験は作らず（DS-18） |
-| T-031::run_test | T-031 | run-db-tests.mjs（pgtap拡張の作成・一覧）・verify-db-concurrency.mjs の追従 | テスト実行 | ⏳ CI待ち | s10p1b | node --check・eslint OK。実行は CI（db-test） |
+| T-031::run_test | T-031 | run-db-tests.mjs（pgtap拡張の作成・一覧）・verify-db-concurrency.mjs の追従 | テスト実行 | ✅ done | s10p1b | node --check・eslint OK。実行は CI（db-test） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-031::spec_review | T-031 | run-db-tests.mjs（pgtap拡張の作成・一覧）・verify-db-concurrency.mjs の追従 | 設計準拠レビュー | ✅ done | s10p1b | delta-design-tests.md 6.1・delta-infra-interface.md 8.3 |
 | T-031::quality_review | T-031 | run-db-tests.mjs（pgtap拡張の作成・一覧）・verify-db-concurrency.mjs の追従 | コード品質レビュー | ✅ done | s10p1b | 既存チームに触れない |
 | T-032::implement | T-032 | hash-pin.mjs・print-set-dev-pin-sql.mjs（bcryptjs の追加。package.json） | 実装 | ✅ done | s10w1 | hash-pin 試験 PASS（bcrypt 2a・cost10・平文を出さない）。bcryptjs 3.0.3 を devDependency に固定 |
@@ -171,52 +171,52 @@
 | T-032::quality_review | T-032 | hash-pin.mjs・print-set-dev-pin-sql.mjs（bcryptjs の追加。package.json） | コード品質レビュー | ✅ done | s10w1 | hash-pin 試験 PASS（bcrypt 2a・cost10・平文を出さない）。bcryptjs 3.0.3 を devDependency に固定 |
 | T-033::implement | T-033 | rehearse-migration.mjs・prod-like-seed.sql（移行リハーサル） | 実装（試験・スクリプトの作成） | ✅ done | s10p1d | scripts/rehearse-migration.mjs・supabase/tests/rehearsal/prod-like-seed.sql を作成。deploy.yml のリハーサルの run を1行変更。node --check・eslint OK |
 | T-033::write_test | T-033 | rehearse-migration.mjs・prod-like-seed.sql（移行リハーサル） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-033::run_test | T-033 | rehearse-migration.mjs・prod-like-seed.sql（移行リハーサル） | テスト実行 | ⏳ CI待ち | s10p1d | CI（db-test）で実施（Docker・supabase CLI が必要） |
+| T-033::run_test | T-033 | rehearse-migration.mjs・prod-like-seed.sql（移行リハーサル） | テスト実行 | ✅ done | s10p1d | CI（db-test）で実施（Docker・supabase CLI が必要） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-033::spec_review | T-033 | rehearse-migration.mjs・prod-like-seed.sql（移行リハーサル） | 設計準拠レビュー | ✅ done | s10p1d | delta-design-tests.md 6.2 と一致（自己代行） |
 | T-033::quality_review | T-033 | rehearse-migration.mjs・prod-like-seed.sql（移行リハーサル） | コード品質レビュー | ✅ done | s10p1d | redactConnection を通す・固定の PIN なし（自己代行） |
 | T-034::implement | T-034 | pgTAP 10_teams_and_migration（新規） | 実装（試験・スクリプトの作成） | ✅ done | s10p1d | 10_teams_and_migration.test.sql（新規。plan 77。機械カウンタと一致） |
 | T-034::write_test | T-034 | pgTAP 10_teams_and_migration（新規） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-034::run_test | T-034 | pgTAP 10_teams_and_migration（新規） | テスト実行 | ⏳ CI待ち | s10p1d | CI（db-test）で実施。構文は libpg-query で OK（61文） |
+| T-034::run_test | T-034 | pgTAP 10_teams_and_migration（新規） | テスト実行 | ✅ done | s10p1d | CI（db-test）で実施。構文は libpg-query で OK（61文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-034::spec_review | T-034 | pgTAP 10_teams_and_migration（新規） | 設計準拠レビュー | ✅ done | s10p1d | delta-design-tests.md S1 と一致（自己代行） |
 | T-034::quality_review | T-034 | pgTAP 10_teams_and_migration（新規） | コード品質レビュー | ✅ done | s10p1d | 自己確認（自己代行） |
 | T-035::implement | T-035 | pgTAP 11_token_and_team_scope（新規） | 実装（試験・スクリプトの作成） | ✅ done | s10p1d | 11_token_and_team_scope.test.sql（新規。plan 67） |
 | T-035::write_test | T-035 | pgTAP 11_token_and_team_scope（新規） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-035::run_test | T-035 | pgTAP 11_token_and_team_scope（新規） | テスト実行 | ⏳ CI待ち | s10p1d | CI（db-test）で実施。構文は libpg-query で OK（68文） |
+| T-035::run_test | T-035 | pgTAP 11_token_and_team_scope（新規） | テスト実行 | ✅ done | s10p1d | CI（db-test）で実施。構文は libpg-query で OK（68文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-035::spec_review | T-035 | pgTAP 11_token_and_team_scope（新規） | 設計準拠レビュー | ✅ done | s10p1d | S2 と一致（自己代行） |
 | T-035::quality_review | T-035 | pgTAP 11_token_and_team_scope（新規） | コード品質レビュー | ✅ done | s10p1d | 自己確認（自己代行） |
 | T-036::implement | T-036 | pgTAP 12_dev_rpc（新規） | 実装（試験・スクリプトの作成） | ✅ done | s10p1d | 12_dev_rpc.test.sql（新規。plan 93） |
 | T-036::write_test | T-036 | pgTAP 12_dev_rpc（新規） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-036::run_test | T-036 | pgTAP 12_dev_rpc（新規） | テスト実行 | ⏳ CI待ち | s10p1d | CI（db-test）で実施。構文は libpg-query で OK（104文） |
+| T-036::run_test | T-036 | pgTAP 12_dev_rpc（新規） | テスト実行 | ✅ done | s10p1d | CI（db-test）で実施。構文は libpg-query で OK（104文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-036::spec_review | T-036 | pgTAP 12_dev_rpc（新規） | 設計準拠レビュー | ✅ done | s10p1d | S3 と一致（自己代行） |
 | T-036::quality_review | T-036 | pgTAP 12_dev_rpc（新規） | コード品質レビュー | ✅ done | s10p1d | 自己確認（自己代行） |
 | T-037::implement | T-037 | pgTAP 13_practice_v2（新規） | 実装（試験・スクリプトの作成） | ✅ done | s10p1b | 13_practice_v2.test.sql を作成（plan 171） |
 | T-037::write_test | T-037 | pgTAP 13_practice_v2（新規） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-037::run_test | T-037 | pgTAP 13_practice_v2（新規） | テスト実行 | ⏳ CI待ち | s10p1b | CI（db-test）で実施。構文は libpg-query で OK（156文） |
+| T-037::run_test | T-037 | pgTAP 13_practice_v2（新規） | テスト実行 | ✅ done | s10p1b | CI（db-test）で実施。構文は libpg-query で OK（156文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-037::spec_review | T-037 | pgTAP 13_practice_v2（新規） | 設計準拠レビュー | ✅ done | s10p1b | delta-design-tests.md S6 の項目 |
 | T-037::quality_review | T-037 | pgTAP 13_practice_v2（新規） | コード品質レビュー | ✅ done | s10p1b | [+N] の合計と plan を機械で突き合わせ |
 | T-038::implement | T-038 | pgTAP 01_rls_and_grants の更新 | 実装（試験・スクリプトの作成） | ✅ done | s10p1c | 01_rls_and_grants.test.sql を更新（plan 195→264。機械カウンタと一致） |
 | T-038::write_test | T-038 | pgTAP 01_rls_and_grants の更新 | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-038::run_test | T-038 | pgTAP 01_rls_and_grants の更新 | テスト実行 | ⏳ CI待ち | s10p1c | CI（db-test）で実施。構文は libpg-query で OK（113文） |
+| T-038::run_test | T-038 | pgTAP 01_rls_and_grants の更新 | テスト実行 | ✅ done | s10p1c | CI（db-test）で実施。構文は libpg-query で OK（113文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-038::spec_review | T-038 | pgTAP 01_rls_and_grants の更新 | 設計準拠レビュー | ✅ done | s10p1c | delta-design-tests.md 3章 pgTAP 01 の項目と一致（自己代行） |
 | T-038::quality_review | T-038 | pgTAP 01_rls_and_grants の更新 | コード品質レビュー | ✅ done | s10p1c | 禁止語・値の直書きなし（自己代行） |
 | T-039::implement | T-039 | pgTAP 02_pin_and_lock の書き換え（チームPIN・開発者PIN・トークン） | 実装（試験・スクリプトの作成） | ✅ done | s10p1c | 02_pin_and_lock.test.sql を全面書き換え（plan 105→141） |
 | T-039::write_test | T-039 | pgTAP 02_pin_and_lock の書き換え（チームPIN・開発者PIN・トークン） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-039::run_test | T-039 | pgTAP 02_pin_and_lock の書き換え（チームPIN・開発者PIN・トークン） | テスト実行 | ⏳ CI待ち | s10p1c | CI（db-test）で実施。構文は libpg-query で OK（109文） |
+| T-039::run_test | T-039 | pgTAP 02_pin_and_lock の書き換え（チームPIN・開発者PIN・トークン） | テスト実行 | ✅ done | s10p1c | CI（db-test）で実施。構文は libpg-query で OK（109文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-039::spec_review | T-039 | pgTAP 02_pin_and_lock の書き換え（チームPIN・開発者PIN・トークン） | 設計準拠レビュー | ✅ done | s10p1c | 設計と一致（自己代行） |
 | T-039::quality_review | T-039 | pgTAP 02_pin_and_lock の書き換え（チームPIN・開発者PIN・トークン） | コード品質レビュー | ✅ done | s10p1c | 自己確認（自己代行） |
 | T-040::implement | T-040 | pgTAP 03_rpc_read の更新（get_snapshot・get_team） | 実装（試験・スクリプトの作成） | ✅ done | s10p1c | 03_rpc_read.test.sql を更新（plan 38→54） |
 | T-040::write_test | T-040 | pgTAP 03_rpc_read の更新（get_snapshot・get_team） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-040::run_test | T-040 | pgTAP 03_rpc_read の更新（get_snapshot・get_team） | テスト実行 | ⏳ CI待ち | s10p1c | CI（db-test）で実施。構文は libpg-query で OK（90文） |
+| T-040::run_test | T-040 | pgTAP 03_rpc_read の更新（get_snapshot・get_team） | テスト実行 | ✅ done | s10p1c | CI（db-test）で実施。構文は libpg-query で OK（90文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-040::spec_review | T-040 | pgTAP 03_rpc_read の更新（get_snapshot・get_team） | 設計準拠レビュー | ✅ done | s10p1c | 設計と一致（自己代行） |
 | T-040::quality_review | T-040 | pgTAP 03_rpc_read の更新（get_snapshot・get_team） | コード品質レビュー | ✅ done | s10p1c | 自己確認（自己代行） |
 | T-041::implement | T-041 | pgTAP 04・05 の更新（p_token・チーム分離） | 実装（試験・スクリプトの作成） | ✅ done | s10p1d | 04 は p_token 化（plan 109）。05 は admin_assign_rest_player のみ（plan 36）。削除 RPC の異常系は 07 の admin_import_match_table の試験に置換（s10p1d） |
 | T-041::write_test | T-041 | pgTAP 04・05 の更新（p_token・チーム分離） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-041::run_test | T-041 | pgTAP 04・05 の更新（p_token・チーム分離） | テスト実行 | ⏳ CI待ち | s10p1c | CI（db-test）で実施。構文は libpg-query で OK（04: 118文・05: 64文） |
+| T-041::run_test | T-041 | pgTAP 04・05 の更新（p_token・チーム分離） | テスト実行 | ✅ done | s10p1c | CI（db-test）で実施。構文は libpg-query で OK（04: 118文・05: 64文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-041::spec_review | T-041 | pgTAP 04・05 の更新（p_token・チーム分離） | 設計準拠レビュー | ✅ done | s10p1d | 一致（05 の残件は 07 で置換。DS-28）（自己代行） |
 | T-041::quality_review | T-041 | pgTAP 04・05 の更新（p_token・チーム分離） | コード品質レビュー | ✅ done | s10p1c | 自己確認（自己代行） |
 | T-042::implement | T-042 | pgTAP 06〜08 の更新（p_token・削除した4RPCの除去） | 実装（試験・スクリプトの作成） | ✅ done | s10p1d | 06（plan 40）・07（plan 126）・08（plan 104）を p_token・team_id・チーム別 app_state に更新 |
 | T-042::write_test | T-042 | pgTAP 06〜08 の更新（p_token・削除した4RPCの除去） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-042::run_test | T-042 | pgTAP 06〜08 の更新（p_token・削除した4RPCの除去） | テスト実行 | ⏳ CI待ち | s10p1d | CI（db-test）で実施。構文は libpg-query で OK（06: 72文・07: 184文・08: 200文） |
+| T-042::run_test | T-042 | pgTAP 06〜08 の更新（p_token・削除した4RPCの除去） | テスト実行 | ✅ done | s10p1d | CI（db-test）で実施。構文は libpg-query で OK（06: 72文・07: 184文・08: 200文） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-042::spec_review | T-042 | pgTAP 06〜08 の更新（p_token・削除した4RPCの除去） | 設計準拠レビュー | ✅ done | s10p1d | delta-design-tests.md 3章の置換方針と一致（自己代行） |
 | T-042::quality_review | T-042 | pgTAP 06〜08 の更新（p_token・削除した4RPCの除去） | コード品質レビュー | ✅ done | s10p1d | 自己確認（自己代行） |
 | T-044::implement | T-044 | 予約語の一致検証（DBのCHECKとReservedTeamIds） | 実装（試験・スクリプトの作成） | ✅ done | s10w1 | マイグレーションの予約語34語とドメインの一覧が一致 |
@@ -471,7 +471,7 @@
 | T-095::quality_review | T-095 | DevRpcSerializer・DevRpcResultMapper | コード品質レビュー | ✅ done | s10p6 | 自己確認（自己代行） |
 | T-096::implement | T-096 | SupabaseDevGateway | 実装 | ✅ done | s10p6 | SupabaseDevGateway を追加（typecheck・lint PASS） |
 | T-096::write_test | T-096 | SupabaseDevGateway | テスト実装 | ✅ done | s10fin | supabase-dev-gateway.integration.test.ts を追加（14ケース。typecheck・lint PASS）。実行は CI の db-test |
-| T-096::run_test | T-096 | SupabaseDevGateway | テスト実行 | ⏳ CI待ち | s10fin | 統合試験は CI の db-test で実行（SUPABASE_TEST_DEV_PIN は globalSetup が登録） |
+| T-096::run_test | T-096 | SupabaseDevGateway | テスト実行 | ✅ done | s10fin | 統合試験は CI の db-test で実行（SUPABASE_TEST_DEV_PIN は globalSetup が登録） CI run 47831607345（コミット 571dd63）の全ジョブ success（検査とビルド・実ブラウザ試験・DB 試験〔pgTAP・test:db・統合試験・移行リハーサル〕）で確認。 |
 | T-096::spec_review | T-096 | SupabaseDevGateway | 設計準拠レビュー | ✅ done | s10p6 | 自己確認（自己代行） |
 | T-096::quality_review | T-096 | SupabaseDevGateway | コード品質レビュー | ✅ done | s10p6 | 自己確認（自己代行） |
 | T-097::implement | T-097 | 運営 routing.ts・ui-state.ts・login-state.ts（モード・entry・ログイン） | 実装 | ✅ done | s10p3b | routing.ts（#/mode・entry）・ui-state.ts（modeSaving・modeError）・login-state.ts |
@@ -654,6 +654,21 @@
 | T-137::run_test | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | テスト実行 | ✅ done | s10p11 | typecheck 0件 |
 | T-137::spec_review | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | 設計準拠レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
 | T-137::quality_review | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | コード品質レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-144::implement | T-144 | 運営ヘッダーのチーム表示名（AC-088） | 実装 | ✅ done | s10-t144-146（Step11 差し戻し） | ModeService.teamName()・restore(mode, displayName)・restoreFromServer が get_team の displayName を取得。header() に .team-name、admin.css 追加。記録: %TEMP%\s10-t144-record.md・s10-t144-146-fix1-record.md・s10-t144-146-fix2-record.md |
+| T-144::write_test | T-144 | 運営ヘッダーのチーム表示名（AC-088） | テスト実装 | ✅ done | s10-t144-146（Step11 差し戻し） | render-admin-app・mode-service の browser 試験を更新・追加 |
+| T-144::run_test | T-144 | 運営ヘッダーのチーム表示名（AC-088） | テスト実行 | ✅ done | s10-t144-146（Step11 差し戻し） | typecheck・lint・npm test（unit）・test:browser PASS（再レビュー後 2532／1424 件）。統合試験は未実行 |
+| T-144::spec_review | T-144 | 運営ヘッダーのチーム表示名（AC-088） | 設計準拠レビュー | ✅ done | s10-t144-146（Step11 差し戻し） | 独立サブエージェントによるレビュー。3回目で PASS（設計準拠: s10-t144-146-design-review.md・design-review2.md・design-review3.md。コード品質: s10-t144-146-code-review.md・code-review2.md・code-review3.md。いずれも %TEMP%）。Low 指摘は PENDING-043〜046 |
+| T-144::quality_review | T-144 | 運営ヘッダーのチーム表示名（AC-088） | コード品質レビュー | ✅ done | s10-t144-146（Step11 差し戻し） | 独立サブエージェントによるレビュー。3回目で PASS（設計準拠: s10-t144-146-design-review.md・design-review2.md・design-review3.md。コード品質: s10-t144-146-code-review.md・code-review2.md・code-review3.md。いずれも %TEMP%）。Low 指摘は PENDING-043〜046 |
+| T-145::implement | T-145 | 練習画面・練習選択中の A-MODE でイベント管理の入口を出さない（AC-033） | 実装 | ✅ done | s10-t144-146（Step11 差し戻し） | showEventEntry(ctx) をヘッダー a.event-button とメッセージ画面「イベント管理へ」に適用（練習画面・練習選択中の A-MODE で非表示。交流戦・未選択では表示）。記録: %TEMP%\s10-t144-record.md・s10-t144-146-fix1-record.md・s10-t144-146-fix2-record.md |
+| T-145::write_test | T-145 | 練習画面・練習選択中の A-MODE でイベント管理の入口を出さない（AC-033） | テスト実装 | ✅ done | s10-t144-146（Step11 差し戻し） | render-admin-app.browser.test.ts に追加（A-MODE 3件ほか） |
+| T-145::run_test | T-145 | 練習画面・練習選択中の A-MODE でイベント管理の入口を出さない（AC-033） | テスト実行 | ✅ done | s10-t144-146（Step11 差し戻し） | typecheck・lint・unit・browser PASS |
+| T-145::spec_review | T-145 | 練習画面・練習選択中の A-MODE でイベント管理の入口を出さない（AC-033） | 設計準拠レビュー | ✅ done | s10-t144-146（Step11 差し戻し） | 独立サブエージェントによるレビュー。3回目で PASS（設計準拠: s10-t144-146-design-review.md・design-review2.md・design-review3.md。コード品質: s10-t144-146-code-review.md・code-review2.md・code-review3.md。いずれも %TEMP%）。Low 指摘は PENDING-043〜046 |
+| T-145::quality_review | T-145 | 練習画面・練習選択中の A-MODE でイベント管理の入口を出さない（AC-033） | コード品質レビュー | ✅ done | s10-t144-146（Step11 差し戻し） | 独立サブエージェントによるレビュー。3回目で PASS（設計準拠: s10-t144-146-design-review.md・design-review2.md・design-review3.md。コード品質: s10-t144-146-code-review.md・code-review2.md・code-review3.md。いずれも %TEMP%）。Low 指摘は PENDING-043〜046 |
+| T-146::implement | T-146 | 練習の未送信キューの画面反映・端末の写し・チーム切替の隔離・DLG-10（AC-040・AC-041） | 実装 | ✅ done | s10-t144-146（Step11 差し戻し） | practice-change-replayer・端末の写し（PracticeStateCache）・start()／refreshProgress の版番号と世代・PracticeSyncService の世代隔離・restore の awaitingLogin 解除・session-lifecycle・DLG-10。記録: %TEMP%\s10-t144-record.md・s10-t146-record.md・s10-t144-146-fix1-record.md・s10-t144-146-fix2-record.md |
+| T-146::write_test | T-146 | 練習の未送信キューの画面反映・端末の写し・チーム切替の隔離・DLG-10（AC-040・AC-041） | テスト実装 | ✅ done | s10-t144-146（Step11 差し戻し） | workspace-restore の unit／browser、reader、cache、session-lifecycle、handler-actions の試験と tests/support の共通化。赤確認（修正前の失敗確認）は未実施 |
+| T-146::run_test | T-146 | 練習の未送信キューの画面反映・端末の写し・チーム切替の隔離・DLG-10（AC-040・AC-041） | テスト実行 | ✅ done | s10-t144-146（Step11 差し戻し） | typecheck・lint・npm test 147 files 2532 件・test:browser 61 files 1424 件 PASS。統合試験は未実行 |
+| T-146::spec_review | T-146 | 練習の未送信キューの画面反映・端末の写し・チーム切替の隔離・DLG-10（AC-040・AC-041） | 設計準拠レビュー | ✅ done | s10-t144-146（Step11 差し戻し） | 独立サブエージェントによるレビュー。3回目で PASS（設計準拠: s10-t144-146-design-review.md・design-review2.md・design-review3.md。コード品質: s10-t144-146-code-review.md・code-review2.md・code-review3.md。いずれも %TEMP%）。Low 指摘は PENDING-043〜046 |
+| T-146::quality_review | T-146 | 練習の未送信キューの画面反映・端末の写し・チーム切替の隔離・DLG-10（AC-040・AC-041） | コード品質レビュー | ✅ done | s10-t144-146（Step11 差し戻し） | 独立サブエージェントによるレビュー。3回目で PASS（設計準拠: s10-t144-146-design-review.md・design-review2.md・design-review3.md。コード品質: s10-t144-146-code-review.md・code-review2.md・code-review3.md。いずれも %TEMP%）。Low 指摘は PENDING-043〜046 |
 | T-140::implement | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | 実装（試験・スクリプトの作成） | ✅ done | s10p10 | team-isolation・token-revocation・mode-switch の統合試験3ファイル |
 | T-140::write_test | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | テスト実装 | ✅ done | s10p10 | 計 11 ケース |
 | T-140::run_test | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | テスト実行 | ➖ skip | s10p10 | CI の db-test ⏸ |

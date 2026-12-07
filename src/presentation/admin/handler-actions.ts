@@ -38,7 +38,7 @@ export async function login(ctx: ActionContext): Promise<void> {
     ui.pinInput = '';
     ui.showPin = false;
     ui.modeError = null;
-    services.mode.restore(outcome.mode);
+    services.mode.restore(outcome.mode, outcome.displayName);
     // ログイン成功の直後は常にモード選択（AC-031）。
     ctx.navigate('#/mode');
   }
@@ -70,8 +70,21 @@ export async function selectMode(ctx: ActionContext, rawMode: string | undefined
   ctx.rerender();
 }
 
-/** ログアウト。トークン・取り消し・入力中の内容をすべて破棄する（端末内の練習の内容は残す）。サーバーのトークン失効は待たずに画面を戻す。 */
+/**
+ * ログアウトの操作。未送信の練習の変更があれば、端末に残ることを知らせる確認（DLG-10）を出し、なければそのままログアウトする。
+ */
 export function logout(ctx: ActionContext): void {
+  const pendingCount = ctx.services.practice.sync.pendingChanges().length;
+  if (pendingCount > 0) {
+    openDialog(ctx, { kind: 'DLG-10', pendingCount }, { kind: 'logout-pending' }, '');
+    ctx.rerender();
+    return;
+  }
+  performLogout(ctx);
+}
+
+/** ログアウト。トークン・取り消し・入力中の内容をすべて破棄する（端末内の練習の内容は残す）。サーバーのトークン失効は待たずに画面を戻す。 */
+export function performLogout(ctx: ActionContext): void {
   const { ui, services } = ctx;
   void services.session.logout();
   services.undo.clear();

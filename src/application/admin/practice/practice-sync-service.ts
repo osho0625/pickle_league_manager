@@ -17,9 +17,14 @@ type Listener = (state: SyncState) => void;
 
 const RESULT_RPCS: ReadonlySet<string> = new Set(['setResult', 'clearResult']);
 
+/** 1 件の送信の結果。拒否は理由つきで返し、状態への反映は呼び出し側が世代を確かめてから行う。 */
+type SendOutcome = 'done' | 'retry' | 'login' | { readonly rejected: RejectedChange['reason'] };
+
 /** 練習の変更の未送信キュー・畳み込み・再送。 */
 export class PracticeSyncService {
   private teamId: string | null = null;
+  /** チームが変わるたびに進める。古いチームの送信（await 中）が、新しいチームの状態を触らないための目印。 */
+  private generation = 0;
   private queue: PracticeChange[] = [];
   private rejectedList: RejectedChange[] = [];
   private inFlightId: string | null = null;
@@ -65,10 +70,24 @@ export class PracticeSyncService {
     return this.rejectedList;
   }
 
-  /** 起動時にキューを読み、未送信があれば送信を再開する（AC-040）。 */
+  /** 未送信の変更（キューの順）。画面の記録へ重ねるために使う（AC-040）。 */
+  pendingChanges(): readonly PracticeChange[] {
+    return [...this.queue];
+  }
+
+  /** 起動時・ログイン時にキューを読み、未送信があれば送信を再開する（AC-040・AC-041。再ログインでは待機中の送信も再開する）。 */
   restore(teamId: string): void {
+    if (this.teamId !== teamId) {
+      // 別のチーム: 前のチームの拒否一覧・送信中・再送タイマーを引き継がない。飛行中の送信は世代の違いで結果を捨てる。
+      this.generation += 1;
+      this.rejectedList = [];
+      this.inFlightId = null;
+      this.clearTimer();
+    }
     this.teamId = teamId;
     this.queue = [...this.store.load(teamId)];
+    this.awaitingLogin = false;
+    this.retryCount = 0;
     this.connectivity.start(() => {
       this.retryNow();
     });
@@ -189,13 +208,19 @@ export class PracticeSyncService {
     if (this.pumping !== null || this.awaitingLogin || this.queue.length === 0 || this.cancelTimer !== null) {
       return;
     }
-    this.pumping = this.pump().finally(() => {
+    const generation = this.generation;
+    this.pumping = this.pump(generation).finally(() => {
       this.pumping = null;
+      if (generation !== this.generation) {
+        // 古いチームの送信が終わったので、今のチームのキューを送り始める。
+        this.startPump();
+      }
     });
   }
 
-  private async pump(): Promise<void> {
-    while (this.queue.length > 0 && !this.awaitingLogin) {
+  private async pump(generation: number): Promise<void> {
+    const teamId = this.teamId;
+    while (generation === this.generation && this.queue.length > 0 && !this.awaitingLogin) {
       const head = this.queue[0];
       if (head === undefined) {
         break;
@@ -203,6 +228,10 @@ export class PracticeSyncService {
       this.inFlightId = head.id;
       this.notify();
       const outcome = await this.send(head);
+      if (generation !== this.generation) {
+        this.settleStale(teamId, head, outcome);
+        return;
+      }
       this.inFlightId = null;
       if (outcome === 'retry') {
         this.armRetry();
@@ -212,6 +241,9 @@ export class PracticeSyncService {
         this.awaitingLogin = true;
         break;
       }
+      if (typeof outcome === 'object') {
+        this.reject(head, outcome.rejected);
+      }
       this.queue = this.queue.filter((entry) => entry.id !== head.id);
       this.persist();
       this.retryCount = 0;
@@ -219,14 +251,28 @@ export class PracticeSyncService {
     this.notify();
   }
 
-  private async send(change: PracticeChange): Promise<'done' | 'retry' | 'login'> {
+  /**
+   * 送信中にチームが変わったとき、送り終えた変更（成功・拒否）を元のチームの保存済みキューから外す。
+   * 今のチームの状態（キュー・拒否一覧・待機）は触らない。再送・再ログインが必要な結果は、元のチームのキューに残す。
+   */
+  private settleStale(teamId: string | null, head: PracticeChange, outcome: SendOutcome): void {
+    if (teamId === null || outcome === 'retry' || outcome === 'login') {
+      return;
+    }
+    const remaining = this.store.load(teamId).filter((entry) => entry.id !== head.id);
+    if (!this.store.save(teamId, remaining)) {
+      this.logger.warning('未送信の変更を端末に保存できませんでした（このまま送信を続けます）');
+    }
+  }
+
+  private async send(change: PracticeChange): Promise<SendOutcome> {
     try {
       await this.executor.run((token) => this.gateway[change.rpc](token, change.args));
       return 'done';
     } catch (cause) {
       if (!(cause instanceof AdminOperationError)) {
         this.logger.error('練習の変更の送信で想定外の例外が発生しました', cause);
-        return this.reject(change, 'Unexpected');
+        return { rejected: 'Unexpected' };
       }
       switch (cause.kind) {
         case 'TokenRejected':
@@ -239,19 +285,18 @@ export class PracticeSyncService {
           if (cause.code === 'NOT_FOUND' && RESULT_RPCS.has(change.rpc)) {
             return 'done';
           }
-          return this.reject(change, 'Conflict');
+          return { rejected: 'Conflict' };
         case 'Validation':
-          return this.reject(change, 'Validation');
+          return { rejected: 'Validation' };
         default:
-          return this.reject(change, 'Unexpected');
+          return { rejected: 'Unexpected' };
       }
     }
   }
 
-  private reject(change: PracticeChange, reason: RejectedChange['reason']): 'done' {
+  private reject(change: PracticeChange, reason: RejectedChange['reason']): void {
     this.rejectedList = [...this.rejectedList, { changeId: change.id, rpc: change.rpc, reason }];
     this.logger.warning(`練習の変更が拒否されました（${change.rpc}・${reason}）`);
-    return 'done';
   }
 
   private armRetry(): void {

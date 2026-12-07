@@ -37,8 +37,9 @@ function recordWith(participants: number): PracticeRecord {
   return record;
 }
 
-function makeKit(initial: PracticeRecord, readFails = false) {
+function makeKit(initial: PracticeRecord, readFails = false, fromCache = false) {
   const enqueued: PracticeChange[] = [];
+  const control = { readFails };
   let counter = 100;
   const sync = {
     syncState: () => ({ kind: 'Saved' }) as const,
@@ -47,13 +48,14 @@ function makeKit(initial: PracticeRecord, readFails = false) {
       enqueued.push(...changes);
     },
     flush: () => Promise.resolve(),
+    pendingChanges: () => [],
   } as unknown as PracticeSyncService;
   const reader: PracticeStateReader = {
-    read: (): Promise<GatewayResult<PracticeState>> => Promise.resolve({ ok: true, value: { record: initial, standings: [] } }),
+    read: (): Promise<GatewayResult<PracticeState>> => Promise.resolve({ ok: true, value: { record: initial, standings: [], ...(fromCache ? { fromCache: true as const } : {}) } }),
   };
   const executor = {
     run: async <T>(op: (token: AdminToken) => Promise<GatewayResult<T>>): Promise<T> => {
-      if (readFails) {
+      if (control.readFails) {
         throw new Error('fail');
       }
       const result = await op('tok' as AdminToken);
@@ -77,7 +79,7 @@ function makeKit(initial: PracticeRecord, readFails = false) {
     },
     logger,
   );
-  return { workspace, enqueued, service: new PracticeRecordRoundService(workspace, new PairingPlanner(new SeededPairingRandom(4))) };
+  return { workspace, enqueued, control, service: new PracticeRecordRoundService(workspace, new PairingPlanner(new SeededPairingRandom(4))) };
 }
 
 describe('PracticeRecordWorkspace', () => {
@@ -93,6 +95,26 @@ describe('PracticeRecordWorkspace', () => {
     await workspace.start();
     expect(workspace.model().loadStatus).toBe('Failed');
     expect(workspace.model().record.roster.members).toHaveLength(0);
+  });
+
+  it('start_whenReadFailsAfterAnotherTeamsRecord_resetsRecordBeforeLoading', async () => {
+    const { workspace, control } = makeKit(recordWith(5));
+    await workspace.start();
+    expect(workspace.model().record.roster.members).toHaveLength(5);
+    // チーム切替・再ログインで読み取りが失敗しても、前のチームの名簿は残らない
+    control.readFails = true;
+    await workspace.start();
+    expect(workspace.model().loadStatus).toBe('Failed');
+    expect(workspace.model().record.roster.members).toHaveLength(0);
+  });
+
+  it('refreshProgress_whenStateIsFromDeviceCopy_keepsRecordAndProgress', async () => {
+    const { workspace } = makeKit(recordWith(5), false, true);
+    await workspace.start();
+    expect(workspace.model().record.roster.members).toHaveLength(5);
+    const before = workspace.model();
+    await workspace.refreshProgress(true);
+    expect(workspace.model()).toBe(before);
   });
 
   it('apply_withOperation_updatesRecordAndEnqueuesChange', async () => {

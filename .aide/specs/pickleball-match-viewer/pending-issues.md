@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-07 23:30（変更WF 202612071524-team-mode-redesign の Step11 差し戻し（T-144〜146）の再レビュー3回目の Low 指摘として PENDING-043〜046 を追加。既存の記述は変更なし）。以前: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -621,4 +621,60 @@
 - 詳細: (1) main.ts の共有 URL・restoreFromServer のつなぎの結合試験が未作成（T-114）。(2) 実機・360px 幅でのドラムロールと CSS の目視確認が未実施（T-115）。(3) all-screens-theme の admin 練習の試験が nav.tabbar を期待していないかの確認（browser は全件 PASS）
 - 関連ファイル: pickle_league_manager/src/presentation/admin/main.ts、src/presentation/styles/admin.css
 - 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-042: admin_set_current_round など他の RPC の events 二重 UPDATE
+- 発生日時: 2026-12-07 22:50
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の CI 反復。s10it3）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: admin_import_match_table は events の UPDATE を1回にまとめた（DS-109）。admin_set_current_round など他の RPC も touch_event の前後で events を2回 UPDATE し、Realtime の通知が2回になる。閲覧側は通知を合流するため影響は軽微で未変更。旧マイグレーションも同じ構造（交流戦の既存の振る舞い）
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-043: A→B→A と戻ったときの飛行中変更の二重送信（PracticeSyncService）
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認 NG からの差し戻し T-144〜146 の再レビュー3回目）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分のタスク実装ループ・再レビュー3回目。PASS 判定の Low 指摘）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: practice-sync-service.ts:79-96・200-266（restore・pump・settleStale）。A の送信中に A→B→A と戻ると、restore(A) が保存済みキュー（送信中の先頭を含む）を再読込し、古い pump の終了後に同じ先頭を再送し得る（upsert 系は冪等。saveRound などは Conflict 拒否として A に出る可能性）。範囲は同一リクエスト飛行中の往復のみ。試験なし。修正方向: settleStale で this.teamId === teamId のとき this.queue からも先頭を外して persist する、または restore 時に送信中 ID をキューから除く
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-044: 古い送信の TOKEN_INVALID／LOCKED が現在のセッションに反映される競合
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認 NG からの差し戻し T-144〜146 の再レビュー3回目）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分のタスク実装ループ・再レビュー3回目。PASS 判定の Low 指摘）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: authorized-command-executor.ts の run（呼び出し元 practice-sync-service.ts:268-271）。古い pump の送信が TOKEN_INVALID／LOCKED で終わると、executor が現在のセッション（別チーム B）に onTokenRejected／onLocked を適用し、B がログアウトされ得る。A のトークンはログアウトで失効依頼済みで、送信が失効後にサーバーへ届く競合が前提のため発生は稀。修正方向: 送信時のトークンと現在のトークンが違うときは session へ反映しない
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-045: Locked／Verifying 中の読み取り完了で UNEXPECTED になり start() が Failed になる
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認 NG からの差し戻し T-144〜146 の再レビュー3回目）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分のタスク実装ループ・再レビュー3回目。PASS 判定の Low 指摘）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: supabase-practice-state-reader.ts:22-27。Locked／Verifying の一瞬で teamId() が null になる間に読み取りが終わると UNEXPECTED の失敗を返し、start() は Failed になる。ログアウト中は無害で、再ログインで start() が再実行されるため実害は小さい。修正方向: teamId() が null の間の完了は破棄として扱い、Failed にしない（または再ログイン後の再読み込みに任せる旨を設計に明記する）
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-046: ページ再読み込み後に別チームでログインすると前チームの写しが端末に残る
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認 NG からの差し戻し T-144〜146 の再レビュー3回目）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分のタスク実装ループ・再レビュー3回目。PASS 判定の Low 指摘）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: session-lifecycle.ts:34-35。lastTeamId はメモリのみ。トークン無効（TokenRejected）で A が落ち、ページ再読み込み後に B でログインすると lastTeamId=null のため A の写し（pickle.admin.practiceState.v1.<A>）が消えない。共有端末では名簿の名前・成績が端末に残る。修正方向: 起動時に localStorage の写しのキーを走査し、ログインしたチーム以外を消す（PracticeStateCache に keys／clearOthers を追加）。設計では DS-124 のとおり「トークン無効では残す」としており、扱いの確定が要る
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
+- 推奨対応workflow: 変更
 - 対応状況: 未対応

@@ -17,6 +17,15 @@
   justify-content: space-between;
   gap: 8px;
 }
+.admin-header .team-name {
+  margin-bottom: 4px;
+  overflow: hidden;
+  color: var(--sub);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .event-button {
   display: inline-flex;
   align-items: center;

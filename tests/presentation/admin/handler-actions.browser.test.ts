@@ -28,7 +28,8 @@ import {
   stepRound,
   undoLast,
 } from '@/presentation/admin/handler-actions';
-import { openDialog } from '@/presentation/admin/handler-support';
+import { confirmDialog } from '@/presentation/admin/handler-dispatch';
+import { closeDialog, openDialog } from '@/presentation/admin/handler-support';
 import { renderDialog } from '@/presentation/admin/render-dialog';
 import { renderShare } from '@/presentation/admin/render-share';
 import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
@@ -139,6 +140,37 @@ describe('logout', () => {
     logout(ctx);
     expect(ui.practice.clearConfirmOpen).toBe(false);
     expect(practiceKit.practice.workspace.model().record.roster.members[0]?.name.value).toBe('端末の人');
+  });
+
+  it('logout_withUnsentPracticeChanges_asksFirstAndStaysLoggedIn', () => {
+    const { ctx, ui, services, practiceKit, hashes } = createHandlerKit('test/actions');
+    practiceKit.pending.push({ id: 'p1', rpc: 'setResult', args: {}, targetKey: 'result:x', queuedAt: '' }, { id: 'p2', rpc: 'setResult', args: {}, targetKey: 'result:y', queuedAt: '' });
+    logout(ctx);
+    expect(ui.dialog).toEqual({ kind: 'DLG-10', pendingCount: 2 });
+    expect(ui.dialogContext).toEqual({ kind: 'logout-pending' });
+    expect(services.session.model().state).toBe('LoggedIn');
+    expect(hashes).toEqual([]);
+    const text = renderDialog(ui.dialog as Parameters<typeof renderDialog>[0]).textContent ?? '';
+    expect(text).toContain('未送信の変更が 2 件あります。ログアウトしても端末に残り、同じチームで再ログインすると送られます');
+  });
+
+  it('logout_confirmDialogOnUnsentChanges_logsOutAndKeepsTheQueue', async () => {
+    const { ctx, ui, services, practiceKit } = createHandlerKit('test/actions');
+    practiceKit.pending.push({ id: 'p1', rpc: 'setResult', args: {}, targetKey: 'result:x', queuedAt: '' });
+    logout(ctx);
+    await confirmDialog(ctx);
+    expect(services.session.model().state).toBe('LoggedOut');
+    expect(ui.dialog).toBeNull();
+    expect(practiceKit.practice.sync.pendingChanges()).toHaveLength(1);
+  });
+
+  it('logout_cancelDialogOnUnsentChanges_staysLoggedIn', () => {
+    const { ctx, ui, services, practiceKit } = createHandlerKit('test/actions');
+    practiceKit.pending.push({ id: 'p1', rpc: 'setResult', args: {}, targetKey: 'result:x', queuedAt: '' });
+    logout(ctx);
+    closeDialog(ctx);
+    expect(ui.dialog).toBeNull();
+    expect(services.session.model().state).toBe('LoggedIn');
   });
 
   it('logout_withoutClearConfirm_leavesPracticeUiAsItWas', () => {

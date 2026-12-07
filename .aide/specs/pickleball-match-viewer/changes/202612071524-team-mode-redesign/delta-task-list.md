@@ -2141,6 +2141,36 @@ graph TD
 - 状態: ✅ 完了（2026-12-07。Wave 24。s10p10。パドル10回タップ→dev/→ログインのブラウザ試験を3ケースで作成。PASS）
 
 
+### タスク T-144: 運営ヘッダーのチーム表示名（AC-088。Step11 動作確認 NG DP-13 からの差し戻し）
+- 種別: 既存変更
+- 対象ファイル: src/application/admin/mode-service.ts、src/presentation/admin/handler-actions.ts、src/presentation/admin/main.ts、src/presentation/admin/render-admin-app.ts、src/presentation/styles/admin.css
+- テストファイル: tests/presentation/admin/render-admin-app.browser.test.ts、tests/application/admin/mode-service.browser.test.ts、tests/presentation/admin/handlers.integration.browser.test.ts
+- 依存先: T-055, T-111, T-112, T-114
+- 設計参照: delta-gui-design.md 2.5（共通ヘッダー）・design-sync-log.md DS-113〜115
+- 試験: 単体・ブラウザ
+- 対応 AC: AC-088
+- Wave: W25（差し戻し）
+- 状態: ✅ 完了（2026-12-07。s10。Step11 動作確認 NG（DP-13: ヘッダーにチーム表示名がない）からの差し戻し。ModeService が表示名を保持し、ヘッダー最上段に .team-name の1行で表示。記録: %TEMP%\s10-t144-record.md。3回目のレビューで PASS）
+### タスク T-145: 練習画面・練習選択中の A-MODE でイベント管理の入口を出さない（AC-033。Step11 動作確認 NG MS-03 からの差し戻し）
+- 種別: 既存変更
+- 対象ファイル: src/presentation/admin/render-admin-app.ts
+- テストファイル: tests/presentation/admin/render-admin-app.browser.test.ts
+- 依存先: T-111, T-144
+- 設計参照: delta-gui-design.md 2.5（共通ヘッダー）・design-sync-log.md DS-116・117
+- 試験: ブラウザ
+- 対応 AC: AC-033
+- Wave: W25（差し戻し）
+- 状態: ✅ 完了（2026-12-07。s10。Step11 動作確認 NG（MS-03: 練習の画面に「イベント未選択」ボタンが出る）からの差し戻し。showEventEntry(ctx) をヘッダーの a.event-button と messageScreen の「イベント管理へ」に適用。練習が選択中の A-MODE でも出さない。交流戦・未選択では出す。記録: %TEMP%\s10-t144-record.md・s10-t144-146-fix1-record.md。3回目のレビューで PASS）
+### タスク T-146: 練習の未送信キューの画面反映・端末の写し・チーム切替の隔離・ログアウト確認 DLG-10（AC-040・AC-041。Step11 動作確認 NG TP-022/023/024 からの差し戻し）
+- 種別: 既存変更
+- 対象ファイル: src/application/admin/practice/practice-change-replayer.ts（新規）、practice-record-workspace.ts、practice-sync-service.ts、src/application/admin/ports/practice-state-cache.ts（新規）、src/infrastructure/admin/local-storage-practice-state-cache.ts（新規）、supabase-practice-state-reader.ts、src/presentation/admin/device-copy-policy.ts（新規）、session-lifecycle.ts（新規）、handler-actions.ts、render-admin-app.ts、main.ts
+- テストファイル: tests/application/admin/practice/practice-record-workspace-restore.test.ts（および .browser.test.ts）、supabase-practice-state-reader.test.ts、local-storage-practice-state-cache.test.ts、tests/presentation/admin/session-lifecycle.test.ts、handler-actions の試験、tests/support/practice-restore-kit.ts・practice-restore-scenarios.ts
+- 依存先: T-067, T-092, T-111, T-112, T-114, T-144
+- 設計参照: delta-design-practice-v2.md 2.2.1・delta-gui-design.md 2.5（DLG-10）・design-sync-log.md DS-118〜126
+- 試験: 単体・ブラウザ（統合試験 test:integration は未実行）
+- 対応 AC: AC-040・AC-041
+- Wave: W25（差し戻し）
+- 状態: ✅ 完了（2026-12-07。s10。Step11 動作確認 NG（TP-022/023/024: 再読み込み・開き直しで未送信の変更が画面に出ない・再ログインで送信が再開しない）からの差し戻し。fix1・fix2 を経て、設計準拠・コード品質レビューとも3回目で PASS。Low 指摘4件は PENDING-043〜046。記録: %TEMP%\s10-t146-record.md・s10-t144-146-fix1-record.md・s10-t144-146-fix2-record.md）
 ## 網羅性チェック結果
 - チェック回数: 2回（1回目で未対応の項目を洗い出し、タスクを追加・修正して2回目で漏れなしを確認）
 - 総タスク数: 143件、Wave 数: 24
@@ -2160,7 +2190,7 @@ graph TD
 - 削除: 5件
 - 文書: 1件
 - GUI: 25件
-- 合計: 143件（Wave 24）
+- 合計: 143件（Wave 24）。Step11 動作確認 NG からの差し戻し T-144〜T-146（既存変更。Wave 25）を追加し、146件
 
 ## 手動確認が必要な点（実装時）
 - 既存変更タスクの試験ファイルは、`tests/` の既存の名前（`.browser.test.ts`・`.integration.test.ts` など）に合わせる。上のテストファイル欄は設計の命名規則からの推定値。
