@@ -3,33 +3,38 @@
 > 本書は設計WFフェーズ10（fs-design-phase10-program）で、program-structure-design (aide-powers skill) の create モードと program-structure-designer-prompt.md（mode: phase10）の手順に従い作成した。サブエージェントを起動できない実行環境のため、オーケストレータが手順を代行した。ユーザーの事前承認指示「確認は不要。最後まで回し切ること」に基づき、判断はAIが安全側（堅実・ルール準拠・YAGNI）で行い、「AI判断」として理由を明記する。
 > プロジェクトルート: `pickle_league_manager/`（リポジトリのルート）。以下のパスはすべてこのルートからの相対パス。
 > 用語の補足（ユーザーのプログラミング軸が3のため）: **Vitest**＝テストを実行するツール。**ESLint**＝コードの書き方・import先の違反を自動で検出するツール。**CI**＝GitHub上でビルド・検査・公開を自動実行する仕組み。**コンポジションルート**＝部品（クラス）を組み立てる唯一の場所（各ページの `main.ts`）。
+> **変更WF 202612071524-team-mode-redesign（チーム対応と運営・公開ページの作り直し）を反映済み**（Step12）。本文（0〜12章）は反映後の最終形のみを書き、旧版の記述は残していない。第13章以降の「実装WFでの設計同期」の各節は、各変更WF 時点の履歴記録であり、そこに出てくる旧ファイル名・旧件数は現在の構成ではない（現在の構成は 1〜12章と末尾「チーム制・練習 v2 の反映」が正）。開発者PIN・運営PINの値はどこにも書かない。
 
 ## 0. 設計方針とAI判断の一覧
 
 | # | 判断 | 理由 |
 |---|---|---|
 | 1 | 構成は layered-architecture.md の4層（presentation／application／domain／infrastructure）を `src/` 直下のトップレベルフォルダにそのまま反映し、共通の純粋関数を `src/shared/` に置く | 確定判定表の「配置先（候補）」（`src/domain/`・`src/infrastructure/`・`src/shared/`・`src/{層}/viewer`・`src/{層}/admin`）を踏襲する。Viteは `src/` 内のフォルダ構成に制約を課さない（tech-references/vite-multi-page-structure.md） |
-| 2 | Viteのマルチページ構成に従い、ルートの `index.html`（閲覧ページ）と `admin/index.html`（運営ページ）を2つのエントリにする。`admin/` にはHTMLのみを置き、コードは `src/presentation/admin/` に置く | Vite公式のマルチページ構成。`base=/pickle_league_manager/`（GitHub Pages）。閲覧ページのバンドルに運営用ライブラリを含めない（system-architecture.md 設計判断） |
+| 2 | Viteのマルチページ構成に従い、ルートの `index.html`（閲覧ページ）・`admin/index.html`（運営ページ）・`dev/index.html`（開発者ページ）を3つのエントリにする。`admin/`・`dev/` にはHTMLのみを置き、コードは `src/presentation/{admin,dev}/` に置く | Vite公式のマルチページ構成。`base=/pickle_league_manager/`（GitHub Pages）。閲覧ページのバンドルに運営・開発者用のコード・ライブラリを含めない。開発者のコード・書き込み RPC 名も運営バンドルに含めない（system-architecture.md 設計判断。`check:dist` の3エントリ分離） |
 | 3 | ファイル名は小文字のケバブケース（例: `next-match-finder.ts`）、クラス・型はパスカルケース、関数・変数はキャメルケース | TypeScript/JavaScript の標準的な命名（program-structure-design スキルの「キャメルケース or ケバブケース」）。OSの大文字小文字の違い（Windows開発・Linux CI）による不具合を避ける |
 | 4 | 1ファイル1クラスを基本とする。小さな型・例外・値の入れ物（`SyncModel`、`DomainError` 群 等）は、所有する主クラスまたは主題が同じファイルにまとめる | スキルの「小さなヘルパークラスは例外」「1ファイル200行以下」に従う |
 | 5 | 層をまたぐimportはパス別名 `@/`（= `src/`）で書く。同じフォルダ内は `./`。`../` は禁止 | 禁止importをESLintで機械的に検出するため（相対パスの `../` だと層の判定が難しい）。別名は `tsconfig.json`・`vite.config.ts`・`vitest.config.ts` に同じ設定を入れる |
 | 6 | importの依存方向は ESLint の `no-restricted-imports` 等で静的に検査する（phase7申し送り5の決定）。ESLintは本設計で採用を確定する（dev-environment.md 6章の「実装WFで導入判断」は、ゲート4の整合確認で本決定に合わせて更新済み） | 層の依存方向を設計書だけでなく自動検査で守る必要がある。追加プラグインを使わず標準ルールのみで足りる（YAGNI） |
 | 7 | テストは Vitest。`tests/` を `src/` と同じ構造にし、種類を拡張子で分ける（`*.test.ts`＝単体、`*.integration.test.ts`＝試験用Supabaseの実サービス、`*.browser.test.ts`＝実ブラウザ） | 外部連携はダミー禁止・実サービス試験が第一（layered-architecture.md 外部連携の試験方針）。localStorage・sessionStorage・visibilitychange・DOM・TextDecoder・SheetJSは実ブラウザで試験する |
-| 8 | 試験用Supabaseの接続情報・試験用PINは、開発者のローカルの `.env.test.local` のみに置く。CI（GitHub Actions）には渡さず、`*.integration.test.ts` はCIで実行しない | UR-022（PINをリポジトリ・Actions Secretsに置かない）と整合。CIは単体テスト・型検査・ESLint・ビルド・秘密情報検査を実行する |
-| 9 | DBマイグレーションはCIで自動適用しない（開発者が手動で `supabase db push`）。`supabase/` はViteのビルド対象外 | infra-interface-design.md 2.3の決定（DB先→フロントの順序、本番DBの資格情報をCIに渡さない） |
+| 8 | 試験用Supabaseの接続情報・試験用PINは、開発者のローカルの `.env.test.local`、または CI の `db-test` ジョブが使い捨てのローカル Supabase に対して生成した値だけを使う。**本番の資格情報・開発者PINは CI に渡さない**。`*.integration.test.ts`・pgTAP・移行リハーサルは CI の `db-test` で実行する（変更WF 202612071524 で変更。PENDING-001 の解消） | UR-022（PINをリポジトリ・Actions Secretsに置かない）と整合。CIは単体テスト・型検査・ESLint・ビルド・秘密情報検査・実ブラウザ試験・DB 試験を実行する |
+| 9 | **本番**へのDBマイグレーションはCIで自動適用しない（開発者が手動で `supabase db push`）。CI の `db-test` は使い捨てのローカル Supabase にだけ適用する。`supabase/` はViteのビルド対象外 | infra-interface-design.md 2.3の決定（DB先→フロントの順序、本番DBの資格情報をCIに渡さない） |
 | 10 | SheetJSは `vendor/sheetjs/` にvendoring（npmから入れない）し、`@vendor/` 別名で運営ページの `main.ts` からのみ動的importする | dev-environment.md 5章。閲覧ページのバンドルに混入させない |
+| 11 | 開発者ページ（`dev/index.html`）は運営ページと別の HTML エントリ・別バンドル。開発者PINは環境変数 `DEV_PIN_VALUE` からローカルでハッシュを作る補助スクリプトだけが扱い、リポジトリ・CI・`.env`・チャットに値を残さない（`.env.example` には変数名だけ）。パドルのアイコン資産（SVG）は `src/presentation/viewer/` の中に置く | 閲覧バンドルに開発者のコード・書き込み RPC 名を含めない。D1・D9（approach.md） |
+| 12 | ポートとポートが使う型は `src/application/{admin,viewer,dev}/ports/` にすべて置く（`application/admin/practice/ports/` は作らない）。`infrastructure/admin`・`infrastructure/dev` が import できる範囲を各 `ports/` に揃え、`eslint.config.js` の許可リストを広げない | 依存性逆転を静的検査（ESLint）で守る（M-2） |
 
 ## 1. フォルダ構成ツリー（全ファイル）
 
-実装コード・テスト・設定を含む。`.aide/`（設計書）、`.git/`、`node_modules/`、`dist/` は除く。ファイル名の末尾コメントは、対応する設計書の記号（`class`＝クラス、`fn`＝関数、`type`＝型）。
+実装コード・テスト・設定を含む。`.aide/`（設計書）、`.git/`、`node_modules/`、`dist/` は除く。ファイル名の末尾コメントは、対応する設計書の記号（`class`＝クラス、`fn`＝関数、`type`＝型）。変更WF 202612071524（チーム対応と運営・公開ページの作り直し）で、3つ目のエントリ `dev/index.html`、チーム・練習記録のドメイン、開発者ページの3層、トークン認可、練習の同期層を追加し、練習会（`practice-session*`）・PIN保持（`admin-pin-store`）・旧練習の画面を削除した。
 
 ```
 pickle_league_manager/
 ├── index.html                         閲覧ページのエントリ（main.ts を読み込む。<head> にアイコンの <link>。変更WF 202612041629）
 ├── admin/
 │   └── index.html                     運営ページのエントリ（HTMLのみ。コードは置かない。<head> にアイコンの <link>）
+├── dev/
+│   └── index.html                     開発者ページのエントリ（HTMLのみ。3つ目のバンドル。運営ページと同じ PNG を参照。変更WF 202612071524）
 ├── public/                            Vite が dist/ の直下へそのまま写す静的ファイル（変更WF 202612041629 で新設）
-│   └── icons/                         アプリのアイコン（PNG のみ。make:icons で作ってコミットする）
+│   └── icons/                         アプリのアイコン（PNG のみ。make:icons で作ってコミットする。開発者ページは admin-*.png を共用）
 │       ├── viewer-32.png  viewer-180.png  viewer-192.png     閲覧用（ピックルボールの絵・青の地）
 │       └── admin-32.png   admin-180.png   admin-192.png      運営用（「運」の字・濃い紺の地）
 ├── src/
@@ -39,6 +44,7 @@ pickle_league_manager/
 │   ├── shared/                        共通の純粋関数（どの層からも利用可。domain は利用しない）
 │   │   ├── connection-config.ts       readConnectionConfig / ConfigurationError / SupabaseConnectionConfig
 │   │   ├── format-clock.ts            formatClock
+│   │   ├── format-date.ts             formatLocalDate（端末の日付。練習の「今日」は PlayDate.fromInstant〔日本時間〕を使い、これは使わない）
 │   │   ├── log-format.ts              formatLogLine / redactSecrets
 │   │   ├── log-level.ts               resolveLogLevel / LogLevel
 │   │   └── logger.ts                  createLogger / Logger / LogSink
@@ -56,6 +62,14 @@ pickle_league_manager/
 │   │   │   ├── team-name.ts           TeamName
 │   │   │   ├── team-names.ts          TeamNames
 │   │   │   └── event-name.ts          EventName
+│   │   ├── team/                      チーム（変更WF 202612071524）
+│   │   │   ├── team-id.ts             TeamId（3〜30文字・[a-z0-9-]・先頭末尾は英小文字か数字・予約語でない）
+│   │   │   ├── team-display-name.ts   TeamDisplayName（1〜20文字。コードポイントで数える）
+│   │   │   ├── reserved-team-ids.ts   ReservedTeamIds（予約語34語。DB の CHECK と一致する。一致検証の試験あり）
+│   │   │   ├── team.ts                Team（id・displayName。`Team.of`）
+│   │   │   ├── display-mode.ts        DisplayMode（practice／match。`fromServer`）
+│   │   │   ├── team-errors.ts         チームの値オブジェクトの失敗の型
+│   │   │   └── share-link-builder.ts  ShareLinkBuilder（チーム別の閲覧URL `?team=`。運営ページと開発者ページが共用）
 │   │   ├── schedule/
 │   │   │   ├── time-of-day.ts         TimeOfDay
 │   │   │   ├── event-settings.ts      EventSettings
@@ -83,109 +97,155 @@ pickle_league_manager/
 │   │   │   ├── participant-round.ts   ParticipantRound
 │   │   │   ├── next-match-result.ts   NextMatchResult
 │   │   │   ├── round-overview.ts      RoundOverview / MatchOverview
-│   │   │   ├── next-match-finder.ts   NextMatchFinder（find / scheduleOf。scheduleOf は変更WF 202612041255 で追加）
+│   │   │   ├── next-match-finder.ts   NextMatchFinder（find / scheduleOf）
 │   │   │   └── round-overview-builder.ts  RoundOverviewBuilder
 │   │   ├── match-table-import/
 │   │   │   ├── raw-match-row.ts       RawMatchRow
 │   │   │   ├── import-issue.ts        ImportIssue / ImportIssueCode
 │   │   │   ├── match-table-import-report.ts  MatchTableImportReport
 │   │   │   └── match-table-import-validator.ts  MatchTableImportValidator
+│   │   ├── practice/                  練習の記録とペア決め（変更WF 202612051511 で新設、202612071524 で練習会から練習の記録へ作り替え）
+│   │   │   ├── practice-record.ts     PracticeRecord（集約ルート。名簿・ラウンド・試合・結果。行単位で永続化）
+│   │   │   ├── practice-roster.ts  practice-member.ts  practice-member-name.ts  member-id.ts（uuid 文字列。端末が採番）  member-settings.ts  participation.ts（Participation。参加/不参加）
+│   │   │   ├── practice-round.ts  practice-match.ts  practice-round-number.ts（PracticeRoundNumber。交流戦の RoundNumber と別）  play-date.ts（PlayDate。日本時間の日付）
+│   │   │   ├── match-result.ts（MatchResult。0〜30。結果ありは両方入った状態）  match-score.ts  scored-match-record.ts  practice-standings.ts  practice-error.ts
+│   │   │   ├── gender.ts  pair-kind.ts  matchup-kind.ts  matchup-rules.ts（MatchupRules。改名しない）  round-plan.ts  roster-csv-parser.ts
+│   │   │   └── pairing-*.ts（combinations・context・cost・evaluator・limits・planner・random・search。ペア決めのアルゴリズムは変更なし）
 │   │   └── ports/
-│   │       ├── event-repository.ts            EventRepository
-│   │       ├── match-table-repository.ts      MatchTableRepository
-│   │       └── event-change-notifier.ts       EventChangeNotifier / EventChangeListener / ChangeSignal / ConnectionState / Unsubscribe
+│   │       ├── event-repository.ts            EventRepository（メソッドの先頭に TeamId）
+│   │       ├── match-table-repository.ts      MatchTableRepository（同）
+│   │       ├── event-change-notifier.ts       EventChangeNotifier（start(team, listener)）/ EventChangeListener / ChangeSignal（PracticeChanged・ModeChanged を含む）/ ConnectionState / Unsubscribe
+│   │       ├── team-reader.ts                 TeamReader（get_team）
+│   │       └── practice-view-reader.ts        PracticeViewReader（get_practice_view）
 │   ├── infrastructure/
-│   │   ├── supabase/                  共通インフラ（両ページから main 経由で利用。公開キーでの読み取り・購読）
-│   │   │   ├── supabase-client-factory.ts       SupabaseClientFactory
+│   │   ├── supabase/                  共通インフラ（閲覧・運営が main 経由で利用。公開キーでの読み取り・購読。書き込み系の RPC 名を含むファイルは置かない）
+│   │   │   ├── supabase-client-factory.ts       SupabaseClientFactory（https か 127.0.0.1／localhost の http のみ許可）
 │   │   │   ├── supabase-event-repository.ts     SupabaseEventRepository
 │   │   │   ├── supabase-match-table-repository.ts  SupabaseMatchTableRepository
-│   │   │   ├── supabase-event-change-notifier.ts   SupabaseEventChangeNotifier
+│   │   │   ├── supabase-event-change-notifier.ts   SupabaseEventChangeNotifier（チームでフィルタ）
+│   │   │   ├── supabase-team-reader.ts          SupabaseTeamReader（get_team）
+│   │   │   ├── supabase-practice-view-reader.ts SupabasePracticeViewReader（get_practice_view）
+│   │   │   ├── practice-row-mapper.ts           練習の行の変換関数（性別コード・点数・4名・順位。RPC 名を含まない。閲覧・運営が共用）
 │   │   │   ├── snapshot-mapper.ts               SnapshotMapper
-│   │   │   ├── json-reader.ts                   応答JSONの型検証関数群・FormatError（SnapshotMapperの補助。実装WFで追加）
-│   │   │   ├── read-query.ts                    executeReadQuery（タイムアウト付き1回実行と失敗の変換。読み取り2クラスの共通処理。実装WFで追加）
+│   │   │   ├── json-reader.ts                   応答JSONの型検証関数群・FormatError
+│   │   │   ├── read-query.ts                    executeReadQuery
 │   │   │   └── supabase-error-translator.ts     SupabaseErrorTranslator
 │   │   ├── viewer/                    閲覧ページ固有のインフラ
-│   │   │   ├── local-storage-name-store.ts      LocalStorageNameStore
+│   │   │   ├── local-storage-name-store.ts      LocalStorageNameStore（`pickle.viewer.selectedName.v2`。`{teamId, name}`）
+│   │   │   ├── local-storage-team-store.ts      LocalStorageTeamStore（`pickle.viewer.team.v1`）
+│   │   │   ├── legacy-storage-cleaner.ts        LegacyStorageCleaner（閲覧版。旧 `selectedName.v1` を起動時に削除。運営版と別ファイル）
 │   │   │   └── browser-visibility-notifier.ts   BrowserVisibilityNotifier
-│   │   └── admin/                     運営ページ固有のインフラ（SheetJSに触れるのはここだけ）
-│   │       ├── supabase-admin-command-gateway.ts  SupabaseAdminCommandGateway
-│   │       ├── admin-rpc-payload-serializer.ts    AdminRpcPayloadSerializer
-│   │       ├── admin-rpc-result-mapper.ts         AdminRpcResultMapper
-│   │       ├── session-storage-admin-pin-store.ts SessionStorageAdminPinStore
-│   │       ├── sheetjs-match-table-file-parser.ts SheetJsMatchTableFileParser / SheetJsModule（最小の型）
-│   │       ├── import-text-decoder.ts             ImportTextDecoder
-│   │       └── import-header-resolver.ts          ImportHeaderResolver
+│   │   ├── admin/                     運営ページ固有のインフラ（SheetJSに触れるのはここだけ。書き込み系の RPC 名はここ）
+│   │   │   ├── supabase-admin-command-gateway.ts  SupabaseAdminCommandGateway（トークン認可・login/logout/setMode を含む13操作）
+│   │   │   ├── admin-rpc-payload-serializer.ts    AdminRpcPayloadSerializer
+│   │   │   ├── admin-rpc-result-mapper.ts         AdminRpcResultMapper
+│   │   │   ├── local-storage-admin-token-store.ts LocalStorageAdminTokenStore（`pickle.admin.session.v1`）
+│   │   │   ├── legacy-storage-cleaner.ts          LegacyStorageCleaner（運営版。`pickle.practice.*`・sessionStorage の旧 PIN を起動時に削除）
+│   │   │   ├── supabase-practice-command-gateway.ts  SupabasePracticeCommandGateway（W19〜W29）
+│   │   │   ├── practice-rpc-serializer.ts  practice-rpc-result-mapper.ts  practice-rpc-transport.ts   練習の RPC の引数変換・結果変換・共通送信口
+│   │   │   ├── supabase-practice-state-reader.ts  SupabasePracticeStateReader（practice_get_state。トークンを送る運営専用）
+│   │   │   ├── practice-state-mapper.ts           練習の状態の行→ドメインの変換
+│   │   │   ├── local-storage-practice-queue-store.ts  LocalStoragePracticeQueueStore（`pickle.admin.practiceQueue.v1.<チームID>`）
+│   │   │   ├── local-storage-practice-state-cache.ts  LocalStoragePracticeStateCache（`pickle.admin.practiceState.v1.<チームID>`）
+│   │   │   ├── browser-connectivity-monitor.ts    BrowserConnectivityMonitor（online イベント）
+│   │   │   ├── text-decoder-roster-csv-reader.ts  math-pairing-random.ts   名簿 CSV の読み取り・ペア決めの乱数
+│   │   │   ├── sheetjs-match-table-file-parser.ts SheetJsMatchTableFileParser / SheetJsModule（最小の型）
+│   │   │   ├── import-text-decoder.ts             ImportTextDecoder
+│   │   │   └── import-header-resolver.ts          ImportHeaderResolver
+│   │   └── dev/                       開発者ページ固有のインフラ（`dev_*` の RPC 名はここだけ）
+│   │       ├── supabase-dev-gateway.ts            SupabaseDevGateway（D1〜D6）
+│   │       ├── dev-rpc-serializer.ts              DevRpcSerializer（引数名は p_pin・p_new_pin。禁止語を含めない）
+│   │       └── dev-rpc-result-mapper.ts           DevRpcResultMapper
 │   ├── application/
 │   │   ├── viewer/
-│   │   │   ├── viewer-sync-service.ts           ViewerSyncService / SyncStatus / SyncModel / SyncConfig / FailureReason
+│   │   │   ├── viewer-sync-service.ts           ViewerSyncService / SyncStatus / SyncModel / SyncConfig / FailureReason（TeamNotFound を含む。15秒ポーリング・モード別に再取得）
 │   │   │   ├── viewer-home-query.ts             ViewerHomeQuery / HomeView / HomeRoundCard / RoundView / PickerView
-│   │   │   ├── round-navigation.ts              fn resolveRoundNavigation / settlePinnedRound / RoundNavigation / RoundMove / PinnedRounds / NO_PINNED_ROUNDS（関数部分。変更WF 202612041255）
+│   │   │   ├── round-navigation.ts              fn resolveRoundNavigation / settlePinnedRound / RoundNavigation / RoundMove / PinnedRounds / NO_PINNED_ROUNDS
 │   │   │   ├── participant-selection.ts         ParticipantSelection
+│   │   │   ├── team-resolver.ts                 TeamResolver（URL の ?team= → 端末の記憶 → エラーの決定）
+│   │   │   ├── practice/
+│   │   │   │   ├── practice-viewer-model.ts     PracticeView ほか（今日の試合・通算成績の表示データ）
+│   │   │   │   └── practice-viewer-service.ts   PracticeViewerService
 │   │   │   └── ports/
 │   │   │       ├── visibility-notifier.ts       VisibilityNotifier
-│   │   │       └── participant-name-store.ts    ParticipantNameStore
-│   │   └── admin/
-│   │       ├── admin-session.ts                 AdminSession
-│   │       ├── admin-session-model.ts           AuthState / AdminSessionModel / LoginOutcome / AdminSessionListener（型と定数）
-│   │       ├── pin-format.ts                    isValidPinFormat / PIN_MIN_LENGTH / PIN_MAX_LENGTH
-│   │       ├── admin-operation-error.ts         AdminOperationError
-│   │       ├── authorized-command-executor.ts   AuthorizedCommandExecutor
-│   │       ├── admin-workspace.ts               AdminWorkspace
-│   │       ├── admin-workspace-model.ts         WorkspaceModel / WorkspaceConfig / idleWorkspaceModel（型と初期値）
-│   │       ├── admin-workspace-fetch.ts         fetchWorkspaceData / modelChangeOf（取得と状態変更への変換）
-│   │       ├── match-table-import-service.ts    MatchTableImportService / ImportPreview / ImportCommitResult
-│   │       ├── match-table-edit-service.ts      MatchTableEditService / EditOutcome
-│   │       ├── round-switch-service.ts          RoundSwitchService / SwitchOutcome
-│   │       ├── event-admin-service.ts           EventAdminService / SettingsDraft
-│   │       ├── undo/
-│   │       │   ├── undoable-operation.ts        UndoableOperation
-│   │       │   ├── undo-registry.ts             UndoRegistry
-│   │       │   ├── restore-round-operation.ts   RestoreRoundOperation
-│   │       │   ├── restore-open-slots-operation.ts RestoreOpenSlotsOperation（旧 restore-slot-name-operation.ts を置換。変更WF 202612021415）
-│   │       │   ├── restore-rename-operation.ts  RestoreRenameOperation（名前変更の取り消し。変更WF 202612042124）
-│   │       │   └── restore-match-table-operation.ts RestoreMatchTableOperation
-│   │       └── ports/
-│   │           ├── admin-command-gateway.ts     AdminCommandGateway / GatewayResult / GatewayFailure / GatewayErrorCode / ImportMatchTableOutcome / OpenFromRoundOutcome / RestoreOpenSlotsOutcome
-│   │           ├── admin-pin-store.ts           AdminPinStore
-│   │           └── match-table-file-parser.ts   MatchTableFileParser / ImportFileInput / ParseOutcome / DetectedEncoding
+│   │   │       ├── participant-name-store.ts    ParticipantNameStore（teamId 付き）
+│   │   │       └── team-store.ts                TeamStore
+│   │   ├── admin/
+│   │   │   ├── admin-session.ts                 AdminSession（トークン・チームID。async の logout）
+│   │   │   ├── admin-session-model.ts           AuthState / AdminSessionModel / LoginOutcome / AdminSessionListener（型と定数）
+│   │   │   ├── pin-format.ts                    isValidPinFormat / PIN_MIN_LENGTH / PIN_MAX_LENGTH（運営PINの形式検査。ログイン・PIN再設定で共用）
+│   │   │   ├── admin-operation-error.ts         AdminOperationError（TokenRejected を含む）
+│   │   │   ├── authorized-command-executor.ts   AuthorizedCommandExecutor（トークン付与・TOKEN_INVALID の反映）
+│   │   │   ├── mode-service.ts                  ModeService（モード選択・サーバーからの復元・チーム表示名の保持）
+│   │   │   ├── admin-workspace.ts               AdminWorkspace
+│   │   │   ├── admin-workspace-model.ts         WorkspaceModel / WorkspaceConfig / idleWorkspaceModel（型と初期値）
+│   │   │   ├── admin-workspace-fetch.ts         fetchWorkspaceData / modelChangeOf
+│   │   │   ├── match-table-import-service.ts    MatchTableImportService / ImportPreview / ImportCommitResult
+│   │   │   ├── match-table-edit-service.ts      MatchTableEditService / EditOutcome
+│   │   │   ├── round-switch-service.ts          RoundSwitchService / SwitchOutcome
+│   │   │   ├── event-admin-service.ts           EventAdminService / SettingsDraft
+│   │   │   ├── undo/
+│   │   │   │   ├── undoable-operation.ts        UndoableOperation
+│   │   │   │   ├── undo-registry.ts             UndoRegistry
+│   │   │   │   ├── restore-round-operation.ts   RestoreRoundOperation
+│   │   │   │   ├── restore-open-slots-operation.ts RestoreOpenSlotsOperation
+│   │   │   │   ├── restore-rename-operation.ts  RestoreRenameOperation
+│   │   │   │   └── restore-match-table-operation.ts RestoreMatchTableOperation
+│   │   │   ├── practice/                        練習の作業場と同期（ドメインは PracticeChange を知らない。操作→変更の変換はここだけ）
+│   │   │   │   ├── practice-record-workspace.ts  practice-record-workspace-model.ts   PracticeRecordWorkspace（読み込み・重ね合わせ・世代による隔離）
+│   │   │   │   ├── practice-record-round-service.ts  practice-record-roster-import-service.ts  practice-record-services.ts
+│   │   │   │   ├── practice-sync-service.ts     PracticeSyncService（未送信キューの再送・畳み込み・拒否の扱い。Saved／Sending／Pending／Rejected／AwaitingLogin）
+│   │   │   │   ├── practice-progress.ts         PracticeProgress（保存状態バーの表示データ）
+│   │   │   │   ├── practice-change-factory.ts   操作→PracticeChange の変換の唯一の場所
+│   │   │   │   └── practice-change-replayer.ts  サーバー状態に未送信キューを重ねる
+│   │   │   └── ports/                           **ポートとポートが使う型はすべてここ**（infrastructure/admin が import できる範囲に合わせる）
+│   │   │       ├── admin-command-gateway.ts     AdminCommandGateway（13操作）/ GatewayResult / GatewayFailure / GatewayErrorCode / ImportMatchTableOutcome / OpenFromRoundOutcome / RestoreOpenSlotsOutcome / RenameMemberOutcome / RestoreRenameRequest / RestoreRenameOutcome
+│   │   │       ├── admin-login.ts               AdminLogin / AdminToken
+│   │   │       ├── admin-token-store.ts         AdminTokenStore
+│   │   │       ├── practice-command-gateway.ts  PracticeCommandGateway
+│   │   │       ├── practice-state-reader.ts     PracticeStateReader / PracticeState（fromCache を持つ）。GatewayResult を返す
+│   │   │       ├── practice-state-cache.ts      PracticeStateCache
+│   │   │       ├── practice-queue-store.ts      PracticeQueueStore
+│   │   │       ├── practice-change.ts           PracticeChange
+│   │   │       ├── sync-state.ts                SyncState（判別共用体）
+│   │   │       ├── connectivity-monitor.ts      ConnectivityMonitor
+│   │   │       ├── roster-csv-reader.ts         RosterCsvReader
+│   │   │       └── match-table-file-parser.ts   MatchTableFileParser / ImportFileInput / ParseOutcome / DetectedEncoding
+│   │   └── dev/                       開発者ページのアプリケーション層（viewer・admin と相互に import しない）
+│   │       ├── dev-session.ts                   DevSession（開発者PINはメモリ内のみ）
+│   │       ├── team-admin-service.ts            TeamAdminService（作成・改名・運営PIN再設定・削除）
+│   │       ├── dev-operation-error.ts           DevOperationError
+│   │       └── ports/dev-gateway.ts             DevGateway / DevResult / DevFailure / DevErrorCode / DevTeamEntry
 │   └── presentation/
 │       ├── styles/
-│       │   ├── base.css                         両ページ共通の配色・文字・部品（gui-design.md 共通UIルール）
-│       │   ├── viewer.css                       閲覧ページ固有
-│       │   └── admin.css                        運営ページ固有
+│       │   ├── base.css                         全ページ共通の配色・文字・部品（gui-design.md 共通UIルール）
+│       │   ├── viewer.css  admin.css            閲覧・運営ページ固有
+│       │   └── dev.css                          開発者ページ固有
 │       ├── viewer/
-│       │   ├── main.ts                          fn main（コンポジションルート）
-│       │   ├── routing.ts                       fn parseHash（`#/round`・旧 `#/all` を round に）
-│       │   ├── view-text.ts                     fn describeFailure / footerTexts / slotText / describeNextMatch / describeRoundEntry / formatRoundPosition
+│       │   ├── main.ts                          fn main（コンポジションルート。チーム決定→モード別の描画）
+│       │   ├── routing.ts                       fn parseHash（モードに従属。交流戦: home/round。練習: today/total）
+│       │   ├── view-text.ts  practice-view-text.ts   表示文字列・表示判断の純粋関数
 │       │   ├── dom.ts                           fn h
-│       │   ├── render-app.ts                    fn renderApp / renderStaleBanner / renderConfigError
-│       │   ├── render-home.ts                   fn renderHome（V-HOME。ラウンドカードを含む）
-│       │   ├── render-round.ts                  fn renderRound（V-ROUND。旧 render-all.ts・render-all-table.ts の置き換え。名前・OPEN の表示部品を移して使う。変更WF 202612041255）
-│       │   ├── render-round-nav.ts              fn renderRoundNav（ラウンド切替部品。V-ROUND と V-HOME で共用。変更WF 202612041255）
-│       │   ├── render-picker.ts                 fn renderPickerSheet（V-PICK）
-│       │   ├── render-state.ts                  fn renderStateScreen（V-STATE）
+│       │   ├── render-app.ts  render-header.ts  共通ヘッダー（パドルのアイコン・チーム表示名）・画面全体・警告バナー・設定エラー
+│       │   ├── render-home.ts  render-round.ts  render-round-nav.ts  render-picker.ts  render-state.ts   交流戦の画面（変更なし）
+│       │   ├── render-practice.ts  render-practice-today.ts  render-practice-standings.ts   練習の「今日の試合」と通算成績
+│       │   ├── render-team-error.ts  render-unpublished.ts   チームの無効・未公開の画面
+│       │   ├── paddle-icon.ts  paddle-icon.svg  paddle-tap-counter.ts   パドルのアイコン（SVG 資産は viewer 内に置く）と5秒10回タップの数え上げ
 │       │   └── handlers.ts                      fn bindHandlers
-│       └── admin/
+│       ├── admin/
+│       │   ├── main.ts                          fn main（コンポジションルート。LegacyStorageCleaner→トークン復元→ワークスペース・同期の開始）
+│       │   ├── routing.ts  messages.ts  login-state.ts（チームID入力つき）  settings-form.ts  template-csv.ts  share-url.ts  dom.ts
+│       │   ├── session-lifecycle.ts  device-copy-policy.ts   ログアウト・別チームログイン時の後始末（Undo・ワークスペース・同期の停止・端末の写しの削除）
+│       │   ├── render-admin-app.ts              fn renderAdminApp / renderUndoToast
+│       │   ├── render-login.ts  render-mode-select.ts  render-progress.ts  render-edit.ts  render-import.ts  render-settings.ts  render-share.ts  render-qr-code.ts  render-events.ts  render-dialog.ts   交流戦・共通の画面
+│       │   ├── render-practice.ts  render-practice-play.ts  render-practice-round.ts  render-practice-roster.ts  render-practice-settings.ts（「対戦設定」）  render-practice-standings.ts  render-practice-clear-confirm.ts  render-save-status.ts   練習の画面（保存状態バー・全消去の確認を含む）
+│       │   ├── drum-roll.ts  drum-roll-model.ts  participation-toggle.ts  gender-buttons.ts   ドラムロール・参加トグル・性別ボタン
+│       │   ├── practice-ui-state.ts  practice-messages.ts  ui-state.ts  focus-memory.ts
+│       │   └── handlers.ts  handler-support.ts  handler-actions.ts  handler-forms.ts  handler-dispatch.ts  handler-rename.ts  handler-practice*.ts（practice・roster・play・settings）
+│       └── dev/                         開発者ページ（admin・viewer と相互に import しない）
 │           ├── main.ts                          fn main（コンポジションルート）
-│           ├── routing.ts                       fn parseAdminHash
-│           ├── messages.ts                      fn messageOfOperationError / messageOfIssue / messageOfImportIssue
-│           ├── login-state.ts                   fn describeLogin
-│           ├── settings-form.ts                 fn isSettingsDirty
-│           ├── template-csv.ts                  fn buildTemplateCsv
-│           ├── share-url.ts                     fn buildPublicViewerUrl
-│           ├── dom.ts                           fn h
-│           ├── render-admin-app.ts              fn renderAdminApp / renderUndoToast
-│           ├── render-login.ts                  fn renderLogin（A-LOGIN）
-│           ├── render-progress.ts               fn renderProgress（A-PROGRESS）
-│           ├── render-edit.ts                   fn renderEdit（A-EDIT）
-│           ├── render-import.ts                 fn renderImport（A-IMPORT）
-│           ├── render-settings.ts               fn renderSettings（A-SETTINGS）
-│           ├── render-share.ts                  fn renderShare（A-SHARE）
-│           ├── render-qr-code.ts                fn renderQrCode（qrcode を動的import。この1ファイルのみ）
-│           ├── render-events.ts                 fn renderEvents（A-EVENTS）
-│           ├── render-dialog.ts                 fn renderDialog（DLG-1〜DLG-9。DLG-9 は変更WF 202612042124）
-│           ├── handler-rename.ts                fn saveRename / chooseRenameScope / renameNoticeOf（名前変更の保存・範囲選択・通知。変更WF 202612042124）
-│           └── handlers.ts                      fn bindAdminHandlers（操作は handler-support.ts・handler-actions.ts・handler-forms.ts・handler-dispatch.ts・handler-rename.ts に分割。ui-state.ts・focus-memory.ts は function-spec-admin-page.md の設計同期（フェーズ7 #11）を参照）
+│           ├── render-dev-app.ts  render-login.ts  render-teams.ts  render-dialogs.ts  render-qr-code.ts（開発者ページ専用。qrcode の動的 import）
+│           ├── handlers.ts  messages.ts  dev-ui-state.ts  public-url.ts  dom.ts
 ├── vendor/
 │   └── sheetjs/                       SheetJS CE 0.20.3（CDN配布物をvendoring。運営ページのみ動的import）
 │       ├── xlsx.mini.min.js
@@ -193,7 +253,7 @@ pickle_league_manager/
 │       └── VERSION                    取得元URLとバージョンの記録
 ├── supabase/                          Supabase CLI規約の構成（Viteのビルド対象外）
 │   ├── config.toml                    公開スキーマは public のみ
-│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記10つを順に作成
+│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記11つを順に作成
 │   │   ├── <timestamp>_create_tables.sql
 │   │   ├── <timestamp>_rls_and_grants.sql
 │   │   ├── <timestamp>_private_pin_functions.sql
@@ -203,30 +263,39 @@ pickle_league_manager/
 │   │   ├── <timestamp>_roster_absent_column.sql           （7番目。変更WF 202612021415。実ファイル 20261202100000_…）
 │   │   ├── <timestamp>_rpc_import_and_open_propagation.sql（8番目。同。実ファイル 20261202100100_…）
 │   │   ├── <timestamp>_rpc_rename_member.sql              （9番目。変更WF 202612042124。実ファイル 20261204220000_…）
-│   │   └── <timestamp>_practice_sessions.sql              （10番目。変更WF 202612051511。実ファイル 20261205200000_…）
+│   │   ├── <timestamp>_practice_sessions.sql              （10番目。変更WF 202612051511。実ファイル 20261205200000_…。11番目で削除される練習会）
+│   │   └── 20261210100000_team_mode.sql                   （11番目。変更WF 202612071524。チーム制・トークン認可・開発者PIN・練習 v2 への切替の1本。1トランザクション）
 │   └── tests/
-│       └── database/                  pgTAP（`npm run test:db`、またはローカル Supabase 上の `supabase test db`）。許可と拒否の両方を検証
-│           ├── 01_rls_and_grants.test.sql
-│           ├── 02_pin_and_lock.test.sql
-│           ├── 03_rpc_read.test.sql
-│           ├── 04_rpc_admin_event_and_settings.test.sql
-│           ├── 05_rpc_admin_match_table.test.sql
-│           ├── 06_atomicity_and_idempotency.test.sql
-│           ├── 07_rpc_roster_import_and_open_propagation.test.sql（変更WF 202612021415。01・03・04・05・06 も更新）
-│           ├── 08_rpc_rename_member.test.sql（変更WF 202612042124。01・04・06 も更新）
-│           └── 09_rpc_practice_sessions.test.sql（変更WF 202612051511。01・04 も更新）
-├── tests/                             Vitest（構成は src/ と同じ。第6章。変更WF 202612041629 で `tests/scripts/` に icon 系3本、`tests/support/png-decoder.ts`〔＋ `.test.ts`〕を追加）
+│       ├── database/                  pgTAP（`npm run test:db`、またはローカル Supabase 上の `supabase test db`）。許可と拒否の両方を検証
+│       │   ├── 01_rls_and_grants.test.sql  03_rpc_read.test.sql  04_rpc_admin_event_and_settings.test.sql  05_rpc_admin_match_table.test.sql  06_atomicity_and_idempotency.test.sql   新署名・チーム分離に更新
+│       │   ├── 02_pin_and_lock.test.sql                 チームPIN・開発者PIN・トークン（check_team_pin・check_dev_pin・check_token）の試験に書き換え
+│       │   ├── 07_rpc_roster_import_and_open_propagation.test.sql  08_rpc_rename_member.test.sql
+│       │   ├── 10_teams_and_migration.test.sql          teams・予約語・移行の前後一致
+│       │   ├── 11_token_and_team_scope.test.sql         トークンの発行・失効・チーム越えの拒否
+│       │   ├── 12_dev_rpc.test.sql                      開発者RPC（運営トークンでの拒否を含む）
+│       │   └── 13_practice_v2.test.sql                  練習のRPC（行単位上書き・1万試合の古い順削除・結果の範囲・冪等）。旧 09_rpc_practice_sessions は廃止
+│       └── rehearsal/
+│           └── prod-like-seed.sql       移行リハーサル用の本番相当のシード（旧10本適用後に投入。PIN は試験内で生成）
+├── tests/                             Vitest（構成は src/ と同じ。第6章）
 ├── scripts/
-│   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離・アイコンの参照先と容量）
-│   ├── make-icons.mjs                 アイコン画像（PNG）を作る（`npm run make:icons`。実ブラウザで描く。ビルド・CI では実行しない。変更WF 202612041629）
-│   ├── smoke-prod-rpc.mjs             本番の動作確認（試験用イベントで新RPCを1回ずつ実行。環境変数 SUPABASE_URL・SUPABASE_PUBLISHABLE_KEY・ADMIN_PIN を使い、PIN・キーを出力に残さない。CI では実行しない。変更WF 202612021415）
+│   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・3バンドルの分離・アイコンの参照先と容量）
+│   ├── make-icons.mjs                 アイコン画像（PNG）を作る（`npm run make:icons`。ビルド・CI では実行しない）
+│   ├── check-secret-leak.mjs          リリース前の秘密混入検査（環境変数 DEV_PIN_VALUE・ADMIN_PIN_VALUE の値が dist/・リポジトリ・ビルドログにないことを確認。ローカルのみ。CI 非対象。値は表示・保存しない）
+│   ├── print-set-dev-pin-sql.mjs      開発者PINの投入SQLを標準出力へ（DEV_PIN_VALUE から手元で bcrypt `$2a$` cost 10 のハッシュを作り、`select private.set_dev_pin_hash('<ハッシュ>')` だけを出す。`--operator <チームID>` で `private.set_team_pin_hash` も出せる。ローカルのみ・CI 非対象。平文は出力しない）
+│   ├── smoke-prod-rpc.mjs             本番の動作確認（`team_login` でトークンを取り `p_token` で呼ぶ。環境変数 SUPABASE_URL・SUPABASE_PUBLISHABLE_KEY・ADMIN_PIN_VALUE・TEAM_ID。移行の前後一致の検査。CI では実行しない）
+│   ├── snapshot-prod-before.mjs       切替前（旧スキーマ）の本番の件数・内容の記録（smoke の前後一致の入力。必須）
+│   ├── backup-prod-json.mjs           切替前のバックアップ（REST の JSON と DB 接続での全テーブル行の JSON。rest.json・db.json。秘密ファイル）
+│   ├── rehearse-migration.mjs         移行リハーサル（CI の db-test の最後。旧10本適用後に本番相当のシードを投入して新マイグレーションを適用し、前後を検証）
 │   ├── run-db-tests.mjs               pgTAP をローカルDB（`supabase start`）で実行して TAP を判定（`npm run test:db`。接続先は `SUPABASE_TEST_DB_URL`）
-│   ├── verify-db-concurrency.mjs      2接続による PIN 検証・枠割当の同時実行確認（`npm run verify:db-concurrency`）
-│   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option・dist-check〔+ `.d.mts` 型宣言〕・icon-design〔+ `.d.mts`。変更WF 202612041629〕。単体試験は `tests/scripts/`。`dist-check.test.ts`＝検出関数、`check-dist.test.ts`＝一時フォルダの疑似 dist に対する実行〔設計同期: 実装WFフェーズ8〕、`icon-design.test.ts`・`make-icons.test.ts`・`icon-assets.test.ts`）
+│   ├── verify-db-concurrency.mjs      2接続によるチームPIN検証・枠割当の同時実行確認（`npm run verify:db-concurrency`）
+│   └── lib/                           上記の共通部品（tap-parser・redact-connection・tls-option・dist-check・icon-design・hash-pin〔pinIssue・hashPin・buildSetDevPinSql・buildSetTeamPinSql〕・prod-backup・prod-snapshot・secret-leak、それぞれ `.d.mts` 型宣言つき）。単体試験は `tests/scripts/`
+├── docs/
+│   ├── operations-checklist.md        前日確認・運用の手順（チーム別URL・ログイン方法を含む）
+│   └── release-team-cutover.md        本番切替・開発者PINの投入・QR再配布・ロック復旧の手順書（値は書かない。変更WF 202612071524）
 ├── mockups/                           設計確認用モック（使い捨て。第8章）
 ├── .github/
 │   └── workflows/
-│       └── deploy.yml                 検査→ビルド→GitHub Pages公開
+│       └── deploy.yml                 検査→ビルド→GitHub Pages公開（ジョブ verify・browser-test・db-test・deploy。9章）
 ├── package.json / package-lock.json
 ├── tsconfig.json
 ├── vite.config.ts
@@ -241,7 +310,7 @@ pickle_league_manager/
 
 | フォルダ | 役割 | 対応する設計書 |
 |---|---|---|
-| `index.html`・`admin/index.html` | Viteのマルチページ構成の2エントリ。それぞれ `src/presentation/{viewer,admin}/main.ts` を `<script type="module">` で読み込む。`base=/pickle_league_manager/` | tech-references/vite-multi-page-structure.md |
+| `index.html`・`admin/index.html`・`dev/index.html` | Viteのマルチページ構成の3エントリ。それぞれ `src/presentation/{viewer,admin,dev}/main.ts` を `<script type="module">` で読み込む。`base=/pickle_league_manager/` | tech-references/vite-multi-page-structure.md |
 | `public/` | Vite が `dist/` の直下へそのまま写す静的ファイル。現在は `icons/`（アプリのアイコン PNG 6枚）だけ。実行コードは置かない。ビルドの入力ではなく、マニフェストにも載らない（閲覧ページのチャンクは増えない）。変更WF 202612041629 で新設 | gui-design.md 4.10 |
 | `src/shared/` | 状態を持たない共通の純粋関数（時刻書式化・ログ・接続設定）。ドメイン層は利用しない | function-spec-shared-logic.md |
 | `src/domain/` | ドメイン層（shared-logic）。集約 `Event`・`MatchTable`、値オブジェクト、ドメインサービス、リポジトリ等のポート | object-design-shared-logic-domain.md |
@@ -249,12 +318,15 @@ pickle_league_manager/
 | `src/domain/names/`・`schedule/` | 名称系・時刻/ラウンド/コート系の値オブジェクト | 同上 |
 | `src/domain/match-table/`・`event/` | 試合表集約（`Match`・`Pair`・`Slot` 等）とイベント集約（`Event`・`Roster` 等）、読み取り単位 `EventSnapshot`。変更WF 202612021415 で、欠席者（`AbsentEntry`）、出場者の一覧を作るサービス（`RosterExtractor`）、OPEN 伝播の計画（`OpenPropagationPlan`）を追加 | 同上 |
 | `src/domain/query/`・`match-table-import/` | 問い合わせの戻り値と判定サービス／取込検証（`RawMatchRow`・`ImportIssue`・検証サービス） | 同上 |
-| `src/domain/ports/` | ドメインが定義するポート（`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`） | 同上 |
+| `src/domain/ports/` | ドメインが定義するポート（`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`・`TeamReader`・`PracticeViewReader`） | 同上 |
+| `src/domain/team/`・`src/domain/practice/` | チームの規則（値オブジェクト）／練習の記録とペア決め | object-design-shared-logic-domain.md |
+| `src/application/dev/`・`src/infrastructure/dev/`・`src/presentation/dev/` | 開発者ページの3層（viewer・admin と相互に import しない） | object-design-dev-page-*.md |
+| `docs/` | 運用手順書（`operations-checklist.md`・`release-team-cutover.md`。値は書かない） | — |
 | `src/infrastructure/supabase/` | 共通インフラ。公開キーでの読み取り・Realtime購読・DB行→ドメイン変換・エラー分類 | object-design-shared-logic-infrastructure.md |
 | `src/infrastructure/viewer/` | 閲覧ページ固有のインフラ（localStorage・画面復帰通知） | object-design-viewer-page-infrastructure.md |
-| `src/infrastructure/admin/` | 運営ページ固有のインフラ（PIN付きRPC・sessionStorage・SheetJSによる解析）。SheetJSの型に触れるのはここだけ | object-design-admin-page-infrastructure.md |
+| `src/infrastructure/admin/` | 運営ページ固有のインフラ（トークン付きRPC・練習のRPC・localStorage・SheetJSによる解析）。SheetJSの型・書き込み系の RPC 名に触れるのはここ | object-design-admin-page-infrastructure.md |
 | `src/application/viewer/` | 閲覧ページのアプリケーション層（同期状態機械・表示データの組み立て・選択名の保持）とポート。ラウンド切替の判断の純粋関数（`round-navigation.ts`）を含む（変更WF 202612041255） | object-design-viewer-page-application.md（クラス）／function-spec-viewer-page.md（`round-navigation.ts` の関数） |
-| `src/application/admin/` | 運営ページのアプリケーション層（認証・PIN付き実行・編集対象の同期・取込・編集・切替・イベント管理・Undo）とポート | object-design-admin-page-application.md |
+| `src/application/admin/` | 運営ページのアプリケーション層（認証・トークン付き実行・モード・編集対象の同期・取込・編集・切替・イベント管理・Undo・練習の作業場と同期）とポート（`ports/` にすべて置く） | object-design-admin-page-application.md |
 | `src/application/*/ports/` | その層が定義するポート（インフラ層が実装する） | 同上 |
 | `src/application/admin/undo/` | `UndoableOperation` とその4実装（`RestoreRoundOperation`・`RestoreOpenSlotsOperation`・`RestoreRenameOperation`〔変更WF 202612042124 で追加〕・`RestoreMatchTableOperation`）・`UndoRegistry`（Commandパターン） | 同上 |
 | `src/presentation/viewer/` | 閲覧ページのプレゼンテーション層（関数群）。画面の描画・ハッシュルーティング・イベント処理・`main` | function-spec-viewer-page.md |
@@ -262,9 +334,9 @@ pickle_league_manager/
 | `src/presentation/styles/` | 両ページのCSS（共通の `base.css` と固有CSS） | gui-design.md 共通UIルール |
 | `src/types/`・`src/vite-env.d.ts` | 型宣言のみ（実行コードなし） | — |
 | `vendor/sheetjs/` | vendoring したSheetJS（運営ページのみ動的import）。リポジトリに含める | dev-environment.md 5章 |
-| `supabase/` | DBの定義（マイグレーションSQL）とpgTAPテスト。Viteのビルド対象外 | infra-interface-design.md 2.3・function-spec-supabase-schema-and-rpc.md |
+| `supabase/` | DBの定義（マイグレーションSQL）とpgTAPテスト・移行リハーサルのシード。Viteのビルド対象外 | infra-interface-design.md 2.3・function-spec-supabase-schema-and-rpc.md |
 | `tests/` | Vitestのテスト（`src/` と同じ構造）、実データの試験用ファイル | 第6章 |
-| `scripts/` | CIから呼ぶ検査スクリプトと、試験用DBの試験・確認スクリプト。変更WF 202612021415 で本番の動作確認スクリプト（`smoke-prod-rpc.mjs`。運営者が手元で1回実行する）を追加。変更WF 202612041629 で、開発者が手元で実行するアイコンの作成スクリプト（`make-icons.mjs`。実ブラウザ〔Google Chrome〕と Windows のフォントを使う。CI では実行しない）を追加 | infra-interface-design.md 2.7 |
+| `scripts/` | CIから呼ぶ検査スクリプト（`check-dist.mjs`・`run-db-tests.mjs`・`rehearse-migration.mjs`）と、ローカルだけで実行するスクリプト（本番の動作確認・バックアップ・切替前の記録・開発者PINの投入SQLの生成・秘密混入検査・アイコン作成・同時実行確認） | infra-interface-design.md 2.3・2.7 |
 | `mockups/` | 設計確認用の静的HTMLモック（本番コードと分離） | 第8章 |
 | `.github/workflows/` | CI/CD（GitHub Actions） | 第9章 |
 
@@ -296,6 +368,8 @@ pickle_league_manager/
 | `names/team-name.ts` | `TeamName` | チーム名（1〜20文字） |
 | `names/team-names.ts` | `TeamNames` | 2チームの名前と `チーム名 VS チーム名` ラベル |
 | `names/event-name.ts` | `EventName` | イベント名（1〜40文字） |
+| `team/team-id.ts`・`team-display-name.ts`・`reserved-team-ids.ts`・`team.ts`・`display-mode.ts`・`team-errors.ts`・`share-link-builder.ts` | `TeamId`・`TeamDisplayName`・`ReservedTeamIds`・`Team`・`DisplayMode`・`ShareLinkBuilder` | チームの規則（形式・予約語・表示名・表示モード・チーム別 URL）。DB の CHECK との一致を試験で検証する |
+| `practice/` の各ファイル | `PracticeRecord`（集約ルート）・`Participation`・`PlayDate`・`PracticeRoundNumber`・`MatchResult`・`PracticeRoster`・`MemberSettings`・`PracticeStandings`・`Pairing*` ほか | 練習の記録とペア決め。時刻・乱数・DOM・通信を読まない（乱数は `PairingRandom` を引数で受ける） |
 | `schedule/time-of-day.ts` | `TimeOfDay` | 分単位の時刻（24時間折り返し） |
 | `schedule/event-settings.ts` | `EventSettings` | 開始時刻・試合の長さ・コート数 |
 | `schedule/round-number.ts` | `RoundNumber` | ラウンド番号（1〜30） |
@@ -328,6 +402,8 @@ pickle_league_manager/
 | `ports/event-repository.ts` | `EventRepository` | イベントの整合した読み取りの契約 |
 | `ports/match-table-repository.ts` | `MatchTableRepository` | 試合表のみの読み取りの契約 |
 | `ports/event-change-notifier.ts` | `EventChangeNotifier`・`EventChangeListener`・`ChangeSignal`・`ConnectionState`・`Unsubscribe` | 変更通知・接続状態の契約 |
+| `ports/team-reader.ts` | `TeamReader` | チームの存在確認と公開情報の読み取りの契約 |
+| `ports/practice-view-reader.ts` | `PracticeViewReader` | 練習の公開表示の読み取りの契約 |
 
 ### 3.3 infrastructure（object-design-*-infrastructure.md）
 
@@ -341,12 +417,20 @@ pickle_league_manager/
 | `supabase/supabase-error-translator.ts` | `SupabaseErrorTranslator` | 通信・タイムアウト等を `DataAccessError` に分類（純粋） |
 | `supabase/json-reader.ts` | （関数群）`asRecord`・`asArray`・`asString`・`asNullableString`・`asInteger`・`asDate`・`asNullableDate`、`FormatError` | 応答JSONの型検証。`SnapshotMapper` が使う。メッセージに項目の位置だけを含め、値は含めない（実装WFで追加。`snapshot-mapper.ts` を200行以内に保つため） |
 | `supabase/read-query.ts` | （関数）`executeReadQuery`、型 `QueryResponse` | 読み取りを `AbortSignal.timeout` 付きで1回だけ実行し、失敗を `SupabaseErrorTranslator` で `DataAccessError` にそろえる。`SupabaseEventRepository`・`SupabaseMatchTableRepository` が共用（実装WFで追加。重複排除） |
-| `viewer/local-storage-name-store.ts` | `LocalStorageNameStore` | 選択名を端末内に保持。使えないときは未選択 |
+| `viewer/local-storage-name-store.ts` | `LocalStorageNameStore` | 選択名を `{teamId, name}` で端末内に保持（`pickle.viewer.selectedName.v2`）。別チームの名前は読まない。使えないときは未選択 |
 | `viewer/browser-visibility-notifier.ts` | `BrowserVisibilityNotifier` | 画面復帰（visibilitychange）の通知 |
-| `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | PIN付きRPC12種（既存7種＋新3種＋変更WF 202612042124 の新2種〔`admin_rename_member`・`admin_restore_rename_member`〕）の呼び出しと結果変換。旧RPC 3種〔名簿置換・試合表置換・1枠のOPEN化〕は呼ばない |
+| `viewer/local-storage-team-store.ts` | `LocalStorageTeamStore` | 覚えているチームID（`pickle.viewer.team.v1`）を端末内に保持 |
+| `viewer/legacy-storage-cleaner.ts` | `LegacyStorageCleaner` | 旧 `pickle.viewer.selectedName.v1` を起動時に削除（閲覧バンドルに運営のコードを入れないため運営版とは別ファイル） |
+| `supabase/supabase-team-reader.ts` | `SupabaseTeamReader` | `get_team` によるチームの存在確認・モード・版数の取得 |
+| `supabase/supabase-practice-view-reader.ts` | `SupabasePracticeViewReader` | `get_practice_view` による練習の公開表示の取得 |
+| `supabase/practice-row-mapper.ts` | （関数群） | 練習の行の変換（性別コード・点数・4名・順位。RPC 名を含まない。閲覧・運営が共用） |
+| `dev/supabase-dev-gateway.ts` ほか | `SupabaseDevGateway`・`DevRpcSerializer`・`DevRpcResultMapper` | 開発者RPC（D1〜D6）の呼び出し・引数変換・結果変換（`dev_*` の RPC 名はここだけ） |
+| `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | トークン付きRPC（`login`・`logout`・`setMode` ＋交流戦10操作＝13操作）の呼び出しと結果変換。旧RPC 4種〔名簿置換・試合表置換・枠名変更・1枠のOPEN化〕は削除済みで呼ばない |
 | `admin/admin-rpc-payload-serializer.ts` | `AdminRpcPayloadSerializer` | ドメイン→RPC引数JSON（純粋） |
 | `admin/admin-rpc-result-mapper.ts` | `AdminRpcResultMapper` | RPC戻り→`GatewayResult`（純粋） |
-| `admin/session-storage-admin-pin-store.ts` | `SessionStorageAdminPinStore` | PINをタブ内のみに保持 |
+| `admin/local-storage-admin-token-store.ts` | `LocalStorageAdminTokenStore` | ログイン状態（`{token, teamId}`。PIN は保存しない）を localStorage `pickle.admin.session.v1` に保持（旧 `SessionStorageAdminPinStore` は廃止） |
+| `admin/legacy-storage-cleaner.ts` | `LegacyStorageCleaner` | 起動時に旧キー（`pickle.practice.*`・sessionStorage の旧 PIN）を削除（運営版。閲覧版は `viewer/legacy-storage-cleaner.ts`） |
+| `admin/supabase-practice-command-gateway.ts` ほか | `SupabasePracticeCommandGateway`・`PracticeRpcSerializer`・`PracticeRpcResultMapper`・`PracticeRpcTransport`・`PracticeStateMapper`・`SupabasePracticeStateReader`・`LocalStoragePracticeQueueStore`・`LocalStoragePracticeStateCache`・`BrowserConnectivityMonitor` | 練習の書き込み（W19〜W29）・状態の読み取り（R5）・端末の未送信キューと状態の写し・通信回復の検知 |
 | `admin/sheetjs-match-table-file-parser.ts` | `SheetJsMatchTableFileParser`・`SheetJsModule`（最小の型） | CSV/xlsx→行配列。SheetJSは `loadSheetJs` で注入される |
 | `admin/import-text-decoder.ts` | `ImportTextDecoder` | UTF-8→Shift_JISの順で文字列化（純粋） |
 | `admin/import-header-resolver.ts` | `ImportHeaderResolver` | ヘッダー行から必須４列の位置を決定（純粋） |
@@ -355,17 +439,23 @@ pickle_league_manager/
 
 | ファイル | クラス／型 | 役割 |
 |---|---|---|
-| `viewer/viewer-sync-service.ts` | `ViewerSyncService`・`SyncStatus`・`SyncModel`・`SyncConfig`・`FailureReason` | 取得・購読・同期状態の状態機械（Loading/Live/Polling/Stale/Failed）。小さな型は同ファイル |
+| `viewer/viewer-sync-service.ts` | `ViewerSyncService`・`SyncStatus`・`SyncModel`・`SyncConfig`・`FailureReason` | 取得・購読・同期状態の状態機械（15秒ポーリング・モード別に `get_snapshot`／`get_practice_view` を再取得。`TeamReader`・`PracticeViewReader`・`TeamStore` を受け取る）。取得・購読・同期状態の状態機械（Loading/Live/Polling/Stale/Failed）。小さな型は同ファイル |
 | `viewer/viewer-home-query.ts` | `ViewerHomeQuery`・`HomeView`・`HomeRoundCard`・`RoundBaseKind`・`RoundView`・`PickerView`・`PickerName` | スナップショットと選択名から表示用データを組み立てる（純粋。取得は行わない）。`PickerView` は1つの一覧。`RoundView`（現在ラウンド画面のラウンド1つ分）・`HomeRoundCard`（自分の試合のラウンドカード）を組み立て、`settlePins` で固定表示を整理する。`AllView` は変更WF 202612041255 で廃止 |
 | `viewer/round-navigation.ts`（変更WF 202612041255 で新規） | `resolveRoundNavigation`・`settlePinnedRound`・`RoundNavigation`・`RoundMove`・`PinnedRounds`・`NO_PINNED_ROUNDS` | 表示ラウンド・前後の移動先・基準への戻り・固定表示の整理を決める純粋関数と型（DOM・状態なし） |
 | `viewer/participant-selection.ts` | `ParticipantSelection` | 選択名の保持（メモリ＋端末内） |
+| `viewer/team-resolver.ts` | `TeamResolver` | チームの決定（URL の `?team=`→端末の記憶→エラー。URL 指定と記憶の扱いの違い。形式検証済みの `TeamId` だけを `get_team`・購読・URL に渡す） |
+| `viewer/practice/practice-viewer-model.ts`・`practice-viewer-service.ts` | `PracticeViewerService` ほか | 練習の公開表示（今日の試合・通算成績）の表示データ（純粋変換） |
+| `viewer/ports/team-store.ts` | `TeamStore` | 覚えているチームIDの保持の契約 |
+| `dev/` の各ファイル | `DevSession`・`TeamAdminService`・`DevOperationError`・`DevGateway` | 開発者ページのアプリケーション層（開発者PINはメモリ内のみ） |
 | `viewer/ports/visibility-notifier.ts` | `VisibilityNotifier` | 画面復帰通知の契約 |
 | `viewer/ports/participant-name-store.ts` | `ParticipantNameStore` | 選択名の端末内保持の契約 |
-| `admin/admin-session.ts` | `AdminSession` | 認証状態とPINの保持・破棄 |
+| `admin/admin-session.ts` | `AdminSession` | 認証状態・トークン・チームIDの保持・破棄（`login(teamId, pin)`・`async logout()`。別チームログイン時は旧トークンを破棄） |
+| `admin/mode-service.ts` | `ModeService` | モード（練習／交流戦）の選択とサーバーからの復元（`get_team`）・チーム表示名の保持 |
+| `admin/practice/` の各ファイル | `PracticeRecordWorkspace`・`PracticeRecordRoundService`・`PracticeRecordRosterImportService`・`PracticeRecordServices`・`PracticeSyncService`・`PracticeProgress`・`PracticeChangeFactory`・`PracticeChangeReplayer` | 練習の作業場・ラウンド・名簿取込・未送信キューの同期・保存状態・操作→変更の変換・サーバー状態への重ね合わせ |
 | `admin/admin-session-model.ts` | `AuthState`・`AdminSessionModel`・`LoginOutcome`・`AdminSessionListener`・`DEFAULT_LOCK_SECONDS`・`MILLISECONDS_PER_SECOND` | 認証状態の型と定数（`admin-session.ts` を200行以内に保つため分離。実装WFで追加。`AuthorizedCommandExecutor` も定数を共有する） |
-| `admin/pin-format.ts` | （関数）`isValidPinFormat`・`PIN_MIN_LENGTH`・`PIN_MAX_LENGTH` | PINの形式（8〜64文字・制御文字なし）の判定。`AdminSession.login` とログイン画面の入力検査（`describeLogin`）が同じ判定を使う（実装WFで追加。function-spec-admin-page.md 3「AdminSessionと同じ形式」の実体） |
+| `admin/pin-format.ts` | （関数）`isValidPinFormat`・`PIN_MIN_LENGTH`・`PIN_MAX_LENGTH` | **運営PIN**の形式（8〜64文字・制御文字なし）の判定。`AdminSession.login` とログイン画面の入力検査（`describeLogin`）が同じ判定を使う |
 | `admin/admin-operation-error.ts` | `AdminOperationError` | 層内共通の例外（kindで分類） |
-| `admin/authorized-command-executor.ts` | `AuthorizedCommandExecutor` | PIN付与・エラー分類・セッションへの反映 |
+| `admin/authorized-command-executor.ts` | `AuthorizedCommandExecutor` | トークン付与・エラー分類・セッションへの反映（`TOKEN_INVALID`→ログイン画面へ。キューは保持） |
 | `admin/admin-workspace.ts` | `AdminWorkspace` | 編集対象イベントの保持と他端末変更の反映 |
 | `admin/admin-workspace-model.ts` | `WorkspaceModel`・`WorkspaceStatus`・`WorkspaceError`・`WorkspaceConfig`・`DEFAULT_WORKSPACE_CONFIG`・`WorkspaceListener`・`idleWorkspaceModel` | 編集対象の状態の型と初期値（実装WFで追加。`*-model.ts` への分離は本書第3章の方針どおり） |
 | `admin/admin-workspace-fetch.ts` | （関数）`fetchWorkspaceData`・`modelChangeOf`・`FetchOutcome` | 編集対象とイベント一覧の取得、取得結果から状態変更への変換（純粋）。直列化・購読は `AdminWorkspace` が持つ（実装WFで追加） |
@@ -379,18 +469,20 @@ pickle_league_manager/
 | `admin/undo/restore-open-slots-operation.ts` | `RestoreOpenSlotsOperation` | OPEN 伝播の取り消し（枠と欠席者の記録を戻す。旧 `RestoreSlotNameOperation` を置換） |
 | `admin/undo/restore-rename-operation.ts` | `RestoreRenameOperation` | 名前変更の取り消し（枠・名簿への追加と除外・欠席の記録を戻す。5秒。変更WF 202612042124 で新規） |
 | `admin/undo/restore-match-table-operation.ts` | `RestoreMatchTableOperation` | 上書き前の試合表と、上書き前の名簿・欠席者の記録へ戻す |
-| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayFailure`・`GatewayErrorCode`・`ImportMatchTableOutcome`・`OpenFromRoundOutcome`・`RestoreOpenSlotsOutcome`・`RenameMemberOutcome`・`RestoreRenameRequest`・`RestoreRenameOutcome` | PIN付き書き込み12操作の契約（変更WF 202612042124 で `renameMember`・`restoreRenameMember` と3型を追加。それ以前は10操作。`GatewayFailure`＝失敗側の型。3操作〔`replaceRoster`・`replaceMatchTable`・`openSlot`〕を `importMatchTable`・`openSlotFromRound`・`restoreOpenSlots` に入れ替え） |
-| `admin/ports/admin-pin-store.ts` | `AdminPinStore` | PINのタブ内保持の契約 |
+| `admin/ports/admin-command-gateway.ts` | `AdminCommandGateway`・`GatewayResult`・`GatewayFailure`・`GatewayErrorCode`・`ImportMatchTableOutcome`・`OpenFromRoundOutcome`・`RestoreOpenSlotsOutcome`・`RenameMemberOutcome`・`RestoreRenameRequest`・`RestoreRenameOutcome` | トークン付き書き込み13操作の契約（`login`・`logout`・`setMode` を追加。`verifyPin`・`renameSlot` は削除） |
+| `admin/ports/` の練習・トークン系 | `AdminLogin`・`AdminToken`・`AdminTokenStore`・`PracticeCommandGateway`・`PracticeStateReader`（`PracticeState` を含む）・`PracticeStateCache`・`PracticeQueueStore`・`PracticeChange`・`SyncState`・`ConnectivityMonitor`・`RosterCsvReader` | ポートとポートが使う型はすべて `application/admin/ports/` に置く（旧 `AdminPinStore` は廃止） |
 | `admin/ports/match-table-file-parser.ts` | `MatchTableFileParser`・`ImportFileInput`・`ParseOutcome`・`DetectedEncoding` | ファイル解析の契約（`DetectedEncoding`＝検出した形式・文字コード。実装WFで追加） |
 
 ### 3.5 presentation（function-spec-viewer-page.md／function-spec-admin-page.md）
+
+> 変更WF 202612071524 で presentation の関数・ファイルが増減した（開発者ページの追加、運営の練習画面の作り替え、閲覧の練習タブの廃止）。下表の関数件数の記述は変更WF 202612021415・202612041255 時点の履歴で、現在のファイル構成は1章のツリーと末尾「チーム制・練習 v2 の反映」が正。関数件数の同期は function-spec-viewer-page.md・function-spec-admin-page.md 側で行う。
 
 関数名・数は関数件一覧（viewer 18件・admin 22件。変更WF 202612021415: viewer は `renderAllTable` を追加、admin は `splitRosterText` を削除。変更WF 202612041255: viewer のプレゼンテーション層は廃止4〔`decideAutoScroll`・`renderAll`・`renderAllTable`・`scrollToCurrentRound`〕・追加4〔`describeRoundEntry`・`formatRoundPosition`・`renderRound`・`renderRoundNav`〕で18件のまま。ほかにアプリケーション層の関数2件〔`resolveRoundNavigation`・`settlePinnedRound`。3.4 参照〕が増え、function-spec-viewer-page.md の関数一覧は18件から20件）と一致する。変更WF 202612041255 の数え直し: viewer の `src/presentation/viewer/` は、`main`（export なし）を含めて18件、export 関数は17件（`parseHash`・`describeFailure`・`footerTexts`・`slotText`・`describeNextMatch`・`describeRoundEntry`・`formatRoundPosition`・`h`・`renderApp`・`renderStaleBanner`・`renderConfigError`・`renderHome`・`renderRound`・`renderRoundNav`・`renderPickerSheet`・`renderStateScreen`・`bindHandlers`）。以下の「ソースでの数え直し（変更WF 202612021415 の最終確認）」の viewer の数は、変更WF 202612041255 の時点でも同じ（18件・export 17件）。**ソースでの数え直し（変更WF 202612021415 の最終確認）**: 本表の関数は、`main`（`main.ts`。export なし）を含めて viewer 18件・admin 22件で、すべてソースに存在する（viewer は `src/presentation/viewer/` の export 関数17件＋`main`、admin は本表の22件）。これとは別に、本書の「実装WFでの設計同期（フェーズ7: 運営ページ プレゼンテーション）」の節の追加ファイル（`handler-*.ts`・`ui-state.ts`・`focus-memory.ts`）と `settings-form.ts` の `settingsValuesOf`・`render-admin-app.ts` の `renderAdminConfigError`・`render-progress.ts` の `pairElement`・`renderOverviewBody` などの補助関数があり、`src/presentation/admin/` の export 関数は `main` を除いて合計75件（viewer は17件）である。補助関数は関数仕様書の「関数件一覧」の件数に含めない。
 
 | ファイル | 関数 | 役割 |
 |---|---|---|
-| `viewer/main.ts` | `main` | 具象クラスの組み立て（コンポジションルート）・同期開始・初回描画。設定不備は `renderConfigError` |
-| `viewer/routing.ts` | `parseHash` | ハッシュから画面IDを決める。画面IDは `home`・`round`（`#/round`。旧リンク `#/all` は `round` の別名。変更WF 202612041255） |
+| `viewer/main.ts` | `main` | 具象クラスの組み立て（コンポジションルート）・旧キーの削除（`LegacyStorageCleaner`）→チーム決定（`TeamResolver`）→同期開始（モード別に交流戦／練習を描画）・初回描画。設定不備は `renderConfigError`、チームが無効なら `renderTeamError`、未公開（モード未選択）なら `renderUnpublished` |
+| `viewer/routing.ts` | `parseHash` | ハッシュから画面IDを決める（`parseHash(hash, family)`。**モードに従属**し、モードに合わないハッシュは既定のビュー）。交流戦: `home`・`round`（旧 `#/all` は `round` の別名）。練習: `#/today`・`#/total`。チームは URL のクエリ `?team=`（`#` の前にありハッシュと衝突しない）で渡す |
 | `viewer/view-text.ts` | `describeFailure`・`footerTexts`・`slotText`・`describeNextMatch`・`describeRoundEntry`・`formatRoundPosition` | 表示文字列・表示判断の純粋関数（`decideAutoScroll` は変更WF 202612041255 で廃止し、`describeRoundEntry`・`formatRoundPosition` に入れ替え） |
 | `viewer/dom.ts` | `h` | `textContent` で安全に要素を作る（`innerHTML` 禁止） |
 | `viewer/render-app.ts` | `renderApp`・`renderStaleBanner`・`renderConfigError` | 画面全体・警告バナー・設定エラーの描画 |
@@ -399,14 +491,14 @@ pickle_league_manager/
 | `viewer/render-round-nav.ts`（同） | `renderRoundNav` | ラウンド切替部品（← 位置 →・戻るボタン）。V-ROUND と V-HOME のラウンドカードで共用 |
 | `viewer/render-picker.ts` | `renderPickerSheet` | V-PICK |
 | `viewer/render-state.ts` | `renderStateScreen` | V-STATE |
-| `viewer/handlers.ts` | `bindHandlers` | 操作ハンドラ登録（名前選択・再読み込み・ラウンド切替・タブ切替・Escape）。`scrollToCurrentRound`（自動スクロール）は変更WF 202612041255 で廃止 |
-| `admin/main.ts` | `main` | 具象クラスの組み立て・セッション復元・初回描画。SheetJSの動的import関数をパーサーに注入する（下記第5章） |
-| `admin/routing.ts` | `parseAdminHash` | ハッシュと認証状態から画面を決める |
+| `viewer/handlers.ts` | `bindHandlers` | 操作ハンドラ登録（名前選択〔練習モードでは練習の名簿の全員で受け付ける〕・再読み込み・ラウンド切替・タブ切替・パドルのタップ・Escape）。**タブは廃止**（モードで画面が決まる） |
+| `admin/main.ts` | `main` | 具象クラスの組み立て・旧キーの削除（`LegacyStorageCleaner`）→トークンの復元→ワークスペース・同期の開始・初回描画。SheetJSの動的import関数をパーサーに注入する（下記第5章）。練習の「今日」は日本時間（`PlayDate.fromInstant`） |
+| `admin/routing.ts` | `parseAdminHash` | ハッシュと認証状態・モードから画面を決める（`#/mode`＝モード選択。練習モードの画面と交流戦の5タブ。旧 `#/practice` と PIN なしの練習画面は廃止） |
 | `admin/messages.ts` | `messageOfOperationError`・`messageOfIssue`・`messageOfImportIssue` | 利用者向けの日本語メッセージへの変換 |
-| `admin/login-state.ts` | `describeLogin` | A-LOGINの表示状態の決定 |
+| `admin/login-state.ts` | `describeLogin` | A-LOGINの表示状態の決定（チームID入力つき。直近のログインのチームID `pickle.admin.lastTeamId.v1` を初期入力にする。PIN は復元しない） |
 | `admin/settings-form.ts` | `isSettingsDirty` | A-SETTINGSの入力判定（名簿の比較と `splitRosterText` は変更WF 202612021415 で削除） |
 | `admin/template-csv.ts` | `buildTemplateCsv` | 取込雛形CSVの生成 |
-| `admin/share-url.ts` | `buildPublicViewerUrl` | 閲覧ページの固定URL組み立て |
+| `admin/share-url.ts` | `buildPublicViewerUrl` | 閲覧ページのチーム別URL組み立て（`ShareLinkBuilder` で `?team=` を付ける。未ログイン時は基準 URL） |
 | `admin/dom.ts` | `h` | `viewer/dom.ts` と同じ役割の小関数。ページ間のimport禁止のため意図的に重複して置く（AI判断。function-specが両方に `h` を定義している） |
 | `admin/render-admin-app.ts` | `renderAdminApp`・`renderUndoToast` | ヘッダー・タブ・本文・トースト |
 | `admin/render-login.ts`・`render-progress.ts`・`render-edit.ts`・`render-import.ts`・`render-settings.ts`・`render-share.ts`・`render-events.ts` | `renderLogin`・`renderProgress`・`renderEdit`・`renderImport`・`renderSettings`・`renderShare`・`renderEvents` | A-LOGIN、A-PROGRESS、A-EDIT、A-IMPORT、A-SETTINGS、A-SHARE、A-EVENTS（ファイル名と関数は1対1） |
@@ -414,6 +506,9 @@ pickle_league_manager/
 | `admin/render-dialog.ts` | `renderDialog` | DLG-1〜DLG-9（DLG-9 は変更WF 202612042124） |
 | `admin/handler-rename.ts` | `saveRename`・`chooseRenameScope`・`renameNoticeOf` | 名前変更の保存（DLG-5）・範囲選択（DLG-9）・成功後の通知の組み立て。補助関数のため関数仕様書の関数件数（22件）には数えない（変更WF 202612042124） |
 | `admin/handlers.ts` | `bindAdminHandlers` | 操作ハンドラ登録とサービス呼び出し |
+| `admin/render-mode-select.ts`・`render-save-status.ts`・`render-practice*.ts`・`drum-roll*.ts`・`participation-toggle.ts`・`gender-buttons.ts` | 画面・部品の関数（`DrumRollModel` は純粋ロジック） | モード選択・保存状態バー・練習の名簿/試合/対戦設定/成績・ドラムロール・参加トグル・性別ボタン |
+| `dev/` の各ファイル | `main`・描画・ハンドラ・状態・文言 | 開発者ページ（ログイン・チーム一覧・作成・改名・運営PIN再設定・削除・QR） |
+| `viewer/paddle-icon.ts`・`paddle-tap-counter.ts`・`render-header.ts`・`render-team-error.ts`・`render-unpublished.ts`・`render-practice-today.ts` | 画面・部品の関数 | パドルのアイコン（5秒以内に10回タップで開発者ページへ）・共通ヘッダー・チームエラー・未公開・練習の今日の試合 |
 
 ## 4. ファイル命名規則
 
@@ -425,7 +520,7 @@ pickle_league_manager/
 | 定数 | クラスの静的定数は `UPPER_SNAKE_CASE`、それ以外の設定値はキャメルケースを属性名にする | `EventSettings.DEFAULT`・`pollIntervalMs` |
 | ディレクトリ名 | 小文字のケバブケース。層フォルダは `domain`・`application`・`infrastructure`・`presentation`、ページ別フォルダは `viewer`・`admin` | `src/application/admin/` |
 | 型のみファイル | 拡張子 `.ts`。型宣言専用（実行コードなし）は `.d.ts` | `vendor-sheetjs.d.ts` |
-| ポート（インターフェース） | `ports/` フォルダにポートを1ファイル1ポートで置く。実装クラスはインフラ層で「技術名＋役割名」 | `ports/admin-pin-store.ts` → `session-storage-admin-pin-store.ts` |
+| ポート（インターフェース） | `ports/` フォルダにポートを1ファイル1ポートで置く。実装クラスはインフラ層で「技術名＋役割名」 | `ports/admin-token-store.ts` → `local-storage-admin-token-store.ts` |
 | テストファイル | 対象ファイル名＋種別の拡張子（第6章） | `next-match-finder.test.ts` |
 | SQLマイグレーション | `<UTCの14桁タイムスタンプ>_<スネークケースの目的>.sql`。`supabase migration new <目的>` で生成し、第1・第2…の順に作る（タイムスタンプが昇順で適用順を決める） | `20261201090000_create_tables.sql` |
 | pgTAPテスト | `NN_<スネークケース>.test.sql`（NNは実行順の2桁） | `02_pin_and_lock.test.sql` |
@@ -451,7 +546,7 @@ pickle_league_manager/
 | `src/shared/**` | `src/shared/**` のみ | 循環を防ぐ。ログをドメインに持ち込まない |
 | `src/infrastructure/supabase/**` | `src/domain/**`、`src/shared/**`、`@supabase/supabase-js` | ポートの実装、DB→ドメイン変換、ログ・接続設定 |
 | `src/infrastructure/viewer/**` | `src/domain/**`、`src/shared/**`、`src/application/viewer/ports/**` | 閲覧ページのポートを実装する（依存性逆転） |
-| `src/infrastructure/admin/**` | `src/domain/**`、`src/shared/**`、`src/application/admin/ports/**`、`src/infrastructure/supabase/supabase-error-translator.ts`、`@supabase/supabase-js` | 運営ページのポートを実装。エラー分類は共通インフラを再利用（object-design-admin-page-infrastructure.md）。SheetJSの型は本層内の最小型で扱い、実体は `loadSheetJs` で注入される |
+| `src/infrastructure/admin/**` | `src/domain/**`、`src/shared/**`、`src/application/admin/ports/**`、`src/infrastructure/supabase/supabase-error-translator.ts`、**`src/infrastructure/supabase/practice-row-mapper.ts`（1ファイルだけの例外。閲覧と共用する行変換。RPC 名を含まず domain・shared だけに依存）**、`@supabase/supabase-js` | 運営ページのポートを実装。エラー分類・行変換は共通インフラを再利用（object-design-admin-page-infrastructure.md）。**ポートとポートが使う型は `application/admin/ports/` にすべて置く**（`practice/ports/` は作らない）。SheetJSの型は本層内の最小型で扱い、実体は `loadSheetJs` で注入される |
 | `src/application/viewer/**` | `src/domain/**`、`src/shared/**`、`src/application/viewer/**` | アプリケーション層はドメインと共通関数に依存。インフラはポート経由 |
 | `src/application/admin/**` | `src/domain/**`、`src/shared/**`、`src/application/admin/**` | 同上 |
 | `src/presentation/viewer/**`（`main.ts` 以外） | `src/application/viewer/**`、`src/domain/**`（値オブジェクトの参照のみ）、`src/shared/**`、`src/presentation/viewer/**`、`src/presentation/styles/**` | 結果を表示する。状態変更やインフラ直接呼び出しはしない |
@@ -459,6 +554,12 @@ pickle_league_manager/
 | `src/presentation/admin/**`（`main.ts`・`render-qr-code.ts` 以外） | `src/application/admin/**`、`src/domain/**`（値オブジェクトの参照のみ）、`src/shared/**`、`src/presentation/admin/**`、`src/presentation/styles/**` | 同上 |
 | `src/presentation/admin/render-qr-code.ts` | 上記に加えて `qrcode`（動的importのみ） | QR描画はUI専用でポートを設けない（layered-architecture.md） |
 | `src/presentation/admin/main.ts` | 上記（main.ts以外の規則）に加えて `src/infrastructure/supabase/**`、`src/infrastructure/admin/**`、`@vendor/sheetjs/xlsx.mini.min.js`（動的importのみ） | コンポジションルート。SheetJSをパーサーに注入する関数を作る |
+| `src/presentation/dev/**`（`main.ts`・`render-qr-code.ts` 以外） | `src/application/dev/**`、`src/domain/**`（`team` のみ使う）、`src/shared/**`、`src/presentation/dev/**`、`src/presentation/styles/**` | 開発者ページ。viewer・admin と相互に import しない |
+| `src/presentation/dev/render-qr-code.ts` | 上記に加えて `qrcode`（動的importのみ） | 開発者ページ専用の同名ファイル（3ページは互いに import しないため小さな重複を許容） |
+| `src/presentation/dev/main.ts` | 上記に加えて `src/infrastructure/supabase/**`（ファクトリ）、`src/infrastructure/dev/**` | コンポジションルート |
+| `src/application/dev/**` | `src/domain/**`、`src/shared/**`、`src/application/dev/**` | 同上 |
+| `src/infrastructure/dev/**` | `src/application/dev/ports/**`、`src/domain/**`、`src/shared/**`、`src/infrastructure/supabase/supabase-error-translator.ts`、`@supabase/supabase-js` | 開発者ページのポートを実装。`src/infrastructure/shared/` というフォルダは存在しない |
+| `dev/index.html` | `src/presentation/dev/main.ts`（scriptタグ） | エントリ |
 | `index.html` | `src/presentation/viewer/main.ts`（scriptタグ） | エントリ |
 | `admin/index.html` | `src/presentation/admin/main.ts`（scriptタグ） | エントリ |
 | `tests/**` | テスト対象の層と、そのテストに必要な `tests/support/**`・`tests/fixtures/**`。`*.integration.test.ts` と `*.browser.test.ts` はインフラ層・プレゼンテーション層を直接 import してよい | 実サービス・実ブラウザ試験 |
@@ -472,13 +573,15 @@ pickle_league_manager/
 | `src/application/**` | `src/infrastructure/**`、`src/presentation/**`、`@supabase/*`、`qrcode`、`@vendor/*` | アプリケーション層はポート経由でインフラを使う |
 | `src/application/viewer/**` | `src/application/admin/**` | viewerとadminは相互に独立 |
 | `src/application/admin/**` | `src/application/viewer/**` | 同上 |
+| `src/application/dev/**` | `src/application/viewer/**`、`src/application/admin/**`（逆も同じ） | 3ページは相互に独立。共有は `src/domain`・`src/shared`・`src/infrastructure/supabase`（読み取り・エラー変換・ファクトリ・行変換のみ）・`src/presentation/styles` に限る |
+| `src/infrastructure/viewer/**`・`src/infrastructure/admin/**`・`src/infrastructure/supabase/**` | `src/infrastructure/dev/**`（および dev から他ページ固有のインフラ） | 開発者ページの独立 |
 | `src/infrastructure/**` | `src/presentation/**`、アプリケーション層のポート以外（`src/application/*/ports/**` 以外は不可。サービス・Undo・`AdminOperationError` 等の具象は不可） | インフラはポートを実装する側であり、サービスの具象を知らない |
 | `src/infrastructure/supabase/**` | `src/infrastructure/viewer/**`、`src/infrastructure/admin/**`、`src/application/**` | 共通インフラはページ固有コードを知らない（ポートはドメイン層のもののみ実装） |
 | `src/infrastructure/viewer/**` | `src/infrastructure/admin/**`、`@supabase/*`、`qrcode`、`@vendor/*` | 閲覧ページに運営用ライブラリを混入させない |
 | `src/infrastructure/admin/**` | `src/infrastructure/viewer/**`、`qrcode`、`@vendor/*`（パーサーは注入で受け取るため直接importしない） | ページ間独立、SheetJSの読込は `main` のみ |
-| `src/presentation/viewer/**`（`main.ts` 以外） | `src/infrastructure/**`、`src/presentation/admin/**`、`src/application/admin/**`、`@supabase/*`、`qrcode`、`@vendor/*` | 表示層からのインフラ直接呼び出し禁止、ページ間独立、バンドル分離 |
-| `src/presentation/viewer/main.ts` | `src/infrastructure/admin/**`、`src/application/admin/**`、`src/presentation/admin/**`、`qrcode`、`@vendor/*` | 閲覧ページのバンドルに運営用コードを含めない |
-| `src/presentation/admin/**`（`main.ts` 以外） | `src/infrastructure/**`、`src/presentation/viewer/**`、`src/application/viewer/**`、`@supabase/*`、`@vendor/*`、`qrcode`（`render-qr-code.ts` を除く） | 同上 |
+| `src/presentation/viewer/**`（`main.ts` 以外） | `src/infrastructure/**`、`src/presentation/admin/**`、`src/presentation/dev/**`、`src/application/admin/**`、`src/application/dev/**`、`@supabase/*`、`qrcode`、`@vendor/*` | 表示層からのインフラ直接呼び出し禁止、ページ間独立、バンドル分離 |
+| `src/presentation/viewer/main.ts` | `src/infrastructure/admin/**`、`src/infrastructure/dev/**`、`src/application/admin/**`、`src/application/dev/**`、`src/presentation/admin/**`、`src/presentation/dev/**`、`qrcode`、`@vendor/*` | 閲覧ページのバンドルに運営・開発者用コードを含めない（check:dist の3バンドル分離） |
+| `src/presentation/admin/**`（`main.ts` 以外） | `src/infrastructure/**`、`src/presentation/viewer/**`、`src/presentation/dev/**`、`src/application/viewer/**`、`src/application/dev/**`、`@supabase/*`、`@vendor/*`、`qrcode`（`render-qr-code.ts` を除く） | 同上（運営バンドルに開発者のコードを含めない） |
 | `src/presentation/admin/main.ts` | `src/infrastructure/viewer/**`、`src/application/viewer/**`、`src/presentation/viewer/**`、`qrcode`、`@vendor/*` の静的import | ページ間独立。SheetJSは動的importだけ許可 |
 | すべての `src/**` | `mockups/**`、`tests/**`、`supabase/**`、`scripts/**` | 本番コードはモック・テスト・スクリプトを知らない |
 | すべての `src/**` | `../` を含む相対パス | 層判定を機械的にするため（基本原則） |
@@ -502,7 +605,7 @@ pickle_league_manager/
                                          domain/                                                    domain/
 
  domain/ は何も import しない。shared/ は domain/ 以外のどの層からも import できる。
- viewer 系と admin 系は互いに import しない（共有するのは domain / shared / infrastructure/supabase / presentation/styles だけ）。
+ viewer 系・admin 系・dev 系（開発者ページ。同じ形の3列目）は互いに import しない（共有するのは domain / shared / infrastructure/supabase / presentation/styles だけ）。
 ```
 ### 5.5 静的検査の手段（phase7申し送り5・infra-interface-design.md 5.4 #3 の決定）
 
@@ -512,7 +615,7 @@ pickle_league_manager/
 | ドメイン層の追加規則 | `no-restricted-globals`（`window`・`document`・`localStorage`・`sessionStorage`・`fetch`）、`no-restricted-properties`（`Date.now`・`Math.random`）、`no-restricted-syntax`（引数なしの `new Date()`）。「現在時刻・乱数を読まない」（object-design-shared-logic-domain.md）を守る |
 | 実行箇所 | `npm run lint`。CI（deploy.yml）で必ず実行し、失敗したら公開しない |
 | 対象外 | `mockups/`、`vendor/`、`dist/`、`node_modules/`（ESLintの `ignores`） |
-| バンドル分離の検査 | `scripts/check-dist.mjs` がビルド結果のマニフェスト（`build.manifest: true`）を読み、閲覧ページ（`index.html`）から静的にたどれるチャンクに SheetJS・qrcode が含まれないことを確認する。ESLintの規則をすり抜けた混入を最終的に止める二重防御 |
+| バンドル分離の検査 | `scripts/check-dist.mjs` がビルド結果のマニフェスト（`build.manifest: true`）を読み、閲覧・運営・開発者の3エントリそれぞれの静的閉包に、他ページ専用の RPC 名・ソース・SheetJS・qrcode が含まれないことを確認する（閲覧に SheetJS・qrcode・書き込み RPC 名を、運営に `dev_*` と開発者のコードを含めない）。ESLintの規則をすり抜けた混入を最終的に止める二重防御 |
 | 既知の限界 | `no-restricted-imports` は import 文字列を見るため、別名を使わない `../` を禁止している。型のみのimport（`import type`）も同じ規則で検査する |
 
 ## 6. テストコードのディレクトリ構成
@@ -520,17 +623,19 @@ pickle_league_manager/
 ```
 tests/
 ├── shared/                    src/shared/ と同じ構造（*.test.ts）
+├── integration/               統合試験の共通セットアップ（vitest の globalSetup が専用チームを作る。接続先がローカルのときだけ動く）
 ├── domain/                    src/domain/ と同じ構造（*.test.ts：モック不要。実データで検証）
 ├── application/
 │   ├── viewer/                *.test.ts（判断・状態遷移・組み立て）
-│   └── admin/                 *.test.ts（分類・状態遷移・Undo。時刻は引数で渡す）。実ブラウザの sessionStorage・実の通信失敗を使う
+│   ├── admin/                 *.test.ts（分類・状態遷移・Undo・トークン・別チームログイン・`PracticeSyncService` のキュー・再送・畳み込み・拒否の扱い。時刻・スケジューラは引数で渡す）。実ブラウザの localStorage・実の通信失敗を使う
 │                              失敗系は *.browser.test.ts、実RPCを使う成功系・ロックは *.integration.test.ts
 │                              （実ブラウザが要るもの＝`*.integration.browser.test.ts`。実装WFフェーズ5で追加）
+│   └── dev/                   *.test.ts（`DevSession`・`TeamAdminService`。`tests/infrastructure/dev/`・`tests/presentation/dev/` も同じ構造）
 ├── infrastructure/
 │   ├── supabase/              純粋クラスは *.test.ts、接続クラスは *.integration.test.ts
 │   ├── viewer/                *.browser.test.ts（localStorage・visibilitychange を実ブラウザで）
 │   └── admin/                 純粋クラスは *.test.ts、ゲートウェイは *.integration.test.ts、
-│                              パーサー・sessionStorage は *.browser.test.ts
+│                              パーサー・localStorage は *.browser.test.ts
 ├── presentation/
 │   ├── viewer/                純粋関数は *.test.ts、描画・ハンドラは *.browser.test.ts
 │   └── admin/                 同上
@@ -555,11 +660,11 @@ tests/
 
 | ファイル | 用途 | 配置場所 |
 |---|---|---|
-| `package.json`・`package-lock.json` | 依存パッケージとスクリプト（`dev`・`build`＝`tsc && vite build`・`preview`・`typecheck`・`lint`・`test`・`test:browser`・`test:integration`・`test:db`・`check:dist`・`make:icons`〔`node scripts/make-icons.mjs`。`build` には含めない。変更WF 202612041629〕）。両方をコミット。実行時依存は `@supabase/supabase-js`・`qrcode`、開発時依存は Vite・TypeScript・Vitest・ESLint 等。SheetJSはnpmから入れない（dev-environment.md 4・5章） | ルート |
+| `package.json`・`package-lock.json` | 依存パッケージとスクリプト（`dev`・`build`＝`tsc && vite build`・`preview`・`typecheck`・`lint`・`test`・`test:browser`・`test:integration`・`test:db`・`verify:db-concurrency`・`check:dist`・`make:icons`〔`build` には含めない〕）。両方をコミット。実行時依存は `@supabase/supabase-js`・`qrcode`、開発時依存は Vite・TypeScript・Vitest・ESLint 等と **`bcryptjs`（開発者PINのハッシュ生成。配信物には入らない。`check:dist` で dist に含まれないことを確認）**。SheetJSはnpmから入れない（dev-environment.md 4・5章）。`print-set-dev-pin-sql.mjs`・`check-secret-leak.mjs`・`rehearse-migration.mjs` などは `node scripts/…` で直接実行する | ルート |
 | `tsconfig.json` | `strict: true`、`paths` に `@/*`→`src/*`・`@vendor/*`→`vendor/*`、`include` は `src`・`tests`（`mockups`・`vendor` は含めない） | ルート |
-| `vite.config.ts` | `base: '/pickle_league_manager/'`、複数エントリ（`main`＝`index.html`・`admin`＝`admin/index.html`）、別名 `@`・`@vendor`、`build.manifest: true`。`public/` は Vite の既定の扱い（`dist/` の直下へ写し、HTML 内の `/icons/...` に `base` を付ける）で、設定は変えない（変更WF 202612041629）。エントリ指定のオプション名は導入するViteの版に合わせる（`build.rollupOptions.input` または `build.rolldownOptions.input`。tech-references/vite-multi-page-structure.md） | ルート |
+| `vite.config.ts` | `base: '/pickle_league_manager/'`、**3エントリ**（`main`＝`index.html`・`admin`＝`admin/index.html`・`dev`＝`dev/index.html`）、別名 `@`・`@vendor`、`build.manifest: true`。`public/` は Vite の既定の扱い。エントリ指定のオプション名は導入するViteの版に合わせる（`build.rollupOptions.input` または `build.rolldownOptions.input`。tech-references/vite-multi-page-structure.md） | ルート |
 | `vitest.config.ts` | テストのプロジェクト分け（`unit`＝`**/*.test.ts` から integration/browser を除いたもの、`integration`、`browser`）と別名の共有 | ルート |
-| `eslint.config.js` | フォルダごとのimport禁止（5章）、ドメイン層の禁止グローバル | ルート |
+| `eslint.config.js` | フォルダごとのimport禁止（5章。`dev` の3層、`infrastructure/admin`→`practice-row-mapper.ts` の例外、閲覧↔開発者の分離を含む）、ドメイン層の禁止グローバル | ルート |
 | `.env.example` | 変数名の一覧（値は空）。コミットする | ルート |
 | `.gitignore` | `node_modules/`・`dist/`・`.env`・`.env.*`（`!.env.example` は除外）。`vendor/sheetjs/` は**除外しない**（コミットする）。現在の `.gitignore`（Python用エントリを含む）の整理は実装WFで行う | ルート |
 | `supabase/config.toml` | Supabase CLIの設定。APIで公開するスキーマを `public` のみにする（`private` をAPIに出さない。infra-interface-design.md 5.4 #1） | `supabase/` |
@@ -572,15 +677,17 @@ tests/
 | `VITE_SUPABASE_URL` | SupabaseのURL（ビルド時に埋め込み。公開される前提） | ローカル: `.env.local`。CI: Repository Secrets（環境切替のため） | なし（未設定は `ConfigurationError`） |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | 公開キー（`sb_publishable_...`） | 同上 | なし（同上） |
 | `VITE_LOG_LEVEL` | ログレベル（`DEBUG`/`INFO`/`WARNING`/`ERROR`） | `.env.local`（開発時） | `INFO`（本番） |
-| `SUPABASE_TEST_URL` | ローカルSupabaseのAPI URL（`supabase status`。`*.integration.test.ts` 用。本番・停止中の試験用クラウドプロジェクトは指定しない） | **開発者の手元の `.env.test.local` のみ**。CI・リポジトリに置かない | なし |
+| `SUPABASE_TEST_URL` | ローカルSupabaseのAPI URL（`supabase status`。`*.integration.test.ts` 用。本番・停止中の試験用クラウドプロジェクトは指定しない。CI の `db-test` では起動したローカル Supabase を渡す） | **開発者の手元の `.env.test.local`、または CI の `db-test` ジョブ（使い捨て DB）**。本番の資格情報は CI に渡さない | なし |
 | `SUPABASE_TEST_PUBLISHABLE_KEY` | ローカルSupabaseの公開キー（`supabase status`） | 同上 | なし |
-| `SUPABASE_TEST_ADMIN_PIN` | ローカルDBだけに設定した試験用PIN（本番PINとは別の値） | 同上 | なし |
+| `SUPABASE_TEST_ADMIN_PIN`（任意で開発者PINの試験用の値） | ローカルDBだけに設定した試験用PIN（本番PINとは別の値。統合試験の globalSetup が各専用チームの運営PINとして投入する） | **開発者の手元の `.env.test.local`、または CI の `db-test` ジョブが使い捨て DB に対して生成した値**。リポジトリに固定値を置かない | なし |
 | `SUPABASE_URL` | 本番のAPI URL（`scripts/smoke-prod-rpc.mjs` 用。変更WF 202612021415） | **本番向け。手元で実行するときだけ、その場の環境変数に与える。リポジトリ・Actions Secrets・ファイル（`.env*` を含む）には置かない** | なし（足りなければ変数名だけを示して終了） |
 | `SUPABASE_PUBLISHABLE_KEY` | 本番の公開キー（同スクリプト用） | 同上 | なし（同上） |
-| `ADMIN_PIN` | 本番の運営PIN（同スクリプト用） | 同上（絶対にリポジトリ・Actions Secrets・ファイルに置かない） | なし（同上） |
+| `ADMIN_PIN_VALUE` | 本番（スモーク）・リリース前検査の運営PIN（`scripts/smoke-prod-rpc.mjs`・`check-secret-leak.mjs`・`print-set-dev-pin-sql.mjs --operator`。旧 `ADMIN_PIN` を改名） | 同上（絶対にリポジトリ・Actions Secrets・ファイルに置かない） | なし（同上） |
+| `TEAM_ID` | 本番スモークの対象チームID（`kpc-yokohama`） | 同上 | なし（同上） |
+| `DEV_PIN_VALUE` | 開発者PIN（`scripts/print-set-dev-pin-sql.mjs` がハッシュの SQL を作る。リリース前の `check-secret-leak.mjs` が混入を検査する）。**開発者PINはスモークに渡さない** | **ローカルのその場の環境変数だけ。`.env`・`.env.example`（変数名だけを書く）・CI・チャット・コミットに残さない** | なし（同上） |
 - `SUPABASE_TEST_*` は統合試験の変数の規則として残る（本番・停止中の試験用クラウドプロジェクトを指定しない）。`smoke-prod-rpc.mjs` の変数とは別。
 
-- **絶対にリポジトリ・Actions Secretsに置かないもの**: secretキー（`sb_secret_...`）、`service_role` キー、DB接続文字列、運営PIN（本番・試験用ともに平文・ハッシュ）、PIN設定SQL（UR-022、infra-interface-design.md 2.7）。
+- **絶対にリポジトリ・Actions Secretsに置かないもの**: secretキー（`sb_secret_...`）、`service_role` キー、DB接続文字列、開発者PIN・運営PIN（本番・試験用ともに平文・ハッシュ）、運営トークンの値、PIN設定SQL（UR-022、infra-interface-design.md 2.7）。
 - `VITE_` で始まる変数はビルド成果物に埋め込まれる（公開される）。秘密を `VITE_` 変数に入れてはならない。
 - `src/` では `import.meta.env` を直接読むのは `src/shared/`（`logger.ts`・`connection-config.ts`）と各 `main.ts` のみ。その他は引数で受け取る。
 
@@ -600,11 +707,13 @@ tests/
 |---|---|
 | ファイル | `.github/workflows/deploy.yml`（1ファイル） |
 | トリガー | `pull_request`（検査とビルドのみ）、`push` で `main`（検査→ビルド→公開）。`main` への `--no-ff` マージを契機に自動デプロイ（system-requirements.md・development-plan.md） |
-| ジョブ `verify` | (1) 秘密情報スキャン（gitleaks または Trivy の secret スキャナー）→ (2) `npm ci` → (3) `npm run lint` → (4) `npm run typecheck` → (5) `npm test`（単体テスト）→ (6) `npm run build`（`VITE_*` は Secretsから）→ (7) `npm run check:dist`（`dist/` の禁止パターン検索とバンドル分離）→ (8) `dist/` を Pages 用成果物としてアップロード。どれかが失敗したら以降を実行しない |
-| ジョブ `deploy` | `verify` 成功後、`push` で `main` のときだけ `actions/deploy-pages` で公開。`permissions: pages: write, id-token: write` をこのジョブだけに付与（最小権限） |
-| 公開URL | `https://<owner>.github.io/pickle_league_manager/`（閲覧）、`.../pickle_league_manager/admin/`（運営）。`base` を `/pickle_league_manager/` にする（tech-investigation/github-pages-hosting.md） |
-| 含めないもの | DBマイグレーションの適用（開発者が手動で `supabase db push`。本番DBの資格情報をCIに渡さない）、`*.integration.test.ts`、`supabase test db`（ローカルで実行）、`*.browser.test.ts`（ブラウザツールの導入を実装WFで確認してからCIに追加するか判断） |
-| `scripts/check-dist.mjs` | (1) `dist/` に禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・`eyJ` で始まるJWT形式）があれば失敗。(2) `build.manifest` を読み、`index.html` からの静的importの閉包に SheetJS・qrcode のチャンクがあれば失敗。(3) `dist/index.html`・`dist/admin/index.html` の `<link rel="icon">`・`<link rel="apple-touch-icon">` について、参照先の URL が `base`（`/pickle_league_manager/`）で始まり、`dist/` にそのファイルがあり、1枚50KB以下・合計200KB以下であることを確かめる（タブ用・ホーム画面用が各ページにあることも）。違反があれば失敗（変更WF 202612041629）。禁止パターンは infra-interface-design.md 2.7 と一致させる |
+| ジョブ `verify` | (1) 秘密情報スキャン（gitleaks。開発者PIN・運営PINの値がリポジトリに入っていないことの一次防衛線）→ (2) `npm ci` → (3) `npm run lint` → (4) `npm run typecheck` → (5) `npm test`（単体テスト）→ (6) `npm run build`（`VITE_*` は Secretsから）→ (7) `npm run check:dist`（`dist/` の禁止パターン検索と**閲覧・運営・開発者の3バンドルの分離**）→ (8) `dist/` を Pages 用成果物としてアップロード。どれかが失敗したら以降を実行しない |
+| ジョブ `browser-test` | 実ブラウザ試験（`*.browser.test.ts`。ヘッドレス Chrome。上限20分） |
+| ジョブ `db-test`（変更WF 202612071524 で新設） | 使い捨てのローカル Supabase（`supabase/setup-cli` をコミットSHAで固定。CLI のバージョンも固定）を起動 → 全マイグレーションを空の DB に適用 → pgTAP 拡張の作成 → DB 試験（pgTAP。`npm run test:db`）→ 統合試験（`SUPABASE_TEST_*` を渡す。専用チームを vitest の globalSetup が作る）→ **移行リハーサル（`scripts/rehearse-migration.mjs`。DB を作り直すため最後に実行）**。本番の資格情報・開発者PINは渡さない |
+| ジョブ `deploy` | **`verify`・`browser-test`・`db-test` の3つ全ての成功後**（`needs: [verify, browser-test, db-test]`）、`push` で `main` のときだけ `actions/deploy-pages` で公開。`permissions: pages: write, id-token: write` をこのジョブだけに付与（最小権限） |
+| 公開URL | `https://<owner>.github.io/pickle_league_manager/?team=<チームID>`（閲覧。チームの記憶がない端末では `?team=` が必要）、`.../pickle_league_manager/admin/`（運営）、`.../pickle_league_manager/dev/`（開発者。公開ページのパドルのアイコンを5秒以内に10回タップして入る）。`base` を `/pickle_league_manager/` にする（tech-investigation/github-pages-hosting.md） |
+| 含めないもの | **本番**DBマイグレーションの適用（開発者が手動で `supabase db push`。本番DBの資格情報・開発者PINをCIに渡さない）、`scripts/check-secret-leak.mjs`・`print-set-dev-pin-sql.mjs`・`smoke-prod-rpc.mjs`・`backup-prod-json.mjs`・`snapshot-prod-before.mjs`（ローカル実行のみ）。`*.integration.test.ts`・pgTAP・移行リハーサルは CI の `db-test`（使い捨てのローカル Supabase）で実行する |
+| `scripts/check-dist.mjs` | (1) `dist/` に禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・`admin_token`・`dev_pin`・`team_pin`・`token_hash`・`/private\.(admin_token|team_pin|dev_pin|check_|set_)/`・`eyJ` で始まるJWT形式）があれば失敗。広い語（`practice_`・`set_`・単純な `private.`）はライブラリや項目名を誤検出するため使わない。(2) `build.manifest` を読み、**閲覧（`index.html`）・運営（`admin/index.html`）・開発者（`dev/index.html`）の3エントリそれぞれ**の静的閉包を検査する（閲覧: SheetJS・qrcode・`admin_*`・`dev_*`・`team_login`・`team_logout`・`practice_*`〔書き込み・`practice_get_state`〕の RPC 名・運営/開発者のソース。運営: `dev_*` の RPC 名・開発者のソース。開発者: `admin_*`・`practice_*`・`team_login` ほか運営の RPC 名・運営/閲覧のソース・SheetJS）。**閲覧が使う読み取り RPC `get_team`・`get_practice_view`・`get_snapshot` と、応答の項目名 `practice_revision` は許可**。検査関数は `checkBundle(manifest, readChunk, entryKey, rules)` に一般化し、閲覧用の既定値つき `checkViewerBundle` は残す。(3) `dist/index.html`・`dist/admin/index.html`・`dist/dev/index.html` の `<link rel="icon">`・`<link rel="apple-touch-icon">` について、参照先の URL が `base` で始まり、`dist/` にそのファイルがあり、1枚50KB以下・合計200KB以下であることを確かめる（開発者ページは運営のアイコンを参照するため、全体の容量・6枚の規則は変わらない）。パドルの SVG はバンドルに埋め込まれ、閲覧バンドルに含まれてよい（5KB以下を目標）。違反があれば失敗。禁止パターンは infra-interface-design.md 2.7 と一致させる |
 | 設計同期（実装WFフェーズ8。軽微。ユーザー事前承認指示によりAIが安全側で判断） | **(a) `sb_secret_`・`service_role` は語ではなく値の形で検出する。** 実際の `dist/` を調べたところ、公開キー形式を検証する `SupabaseClientFactory`（秘密キー形式を拒否する深層防御）と `redactSecrets` が、これらの語・JWTの正規表現を正当に持つため、語の一致では常に失敗する。検出対象は `sb_secret_` に続く英数字16文字以上、`"role":"service_role"` の定義、JWT形式（各区間10文字以上）、`-----BEGIN`、`pin_hash`・`set_admin_pin`・`admin_pin`、パスワード付きDB接続文字列。`pin_hash`・`set_admin_pin`・`admin_pin` は実際の `dist/` に出ず誤検知なし。**(b) バンドル分離は元ファイル名に加えてチャンク本文も検査する**（閲覧ページの静的閉包に `admin_*` のRPC名・SheetJS があれば失敗。共有チャンクはマニフェストに元ファイル名が無いため）。**(c) `*.browser.test.ts` を CI の `browser-test` ジョブで実行する**（ubuntu-24.04 に Google Chrome が標準で入り、`vitest.config.ts` の `channel: 'chrome'` で動くため。9章「含めないもの」の判断を確定）。`deploy` は `verify` と `browser-test` の両方の成功が必要。**(d) 秘密情報スキャンは `verify` ジョブの先頭手順**に gitleaks-action を使う。**(e) アクションはすべてコミットSHAで固定**する |
 
 ## 10. supabase/ の構成とSQL関数の配置
@@ -613,18 +722,20 @@ tests/
 
 | 順 | マイグレーション（名前部分） | 内容（infra-interface-design.md 2.3） | 含むSQL関数 |
 |---|---|---|---|
-| 1 | `create_tables` | `pgcrypto` 拡張・`private` スキーマ・5テーブル（`private.admin_pin` を含む）・制約・`app_state` の初期1行 | — |
+| 1 | `create_tables` | `pgcrypto` 拡張・`private` スキーマ・5テーブル（当時は `private.admin_pin` を含む）・制約・`app_state` の初期1行（11本目で作り替え） | — |
 | 2 | `rls_and_grants` | RLS有効化・SELECTポリシー・権限の付与と剥奪 | — |
-| 3 | `private_pin_functions` | PIN・名称検証のヘルパー関数（`private.admin_pin` はマイグレーション1） | `private.check_pin`（1）・`private.set_admin_pin`（2）・`private.touch_event`（3）・`private.name_issue`（4） |
+| 3 | `private_pin_functions` | PIN・名称検証のヘルパー関数（`private.check_pin`・`set_admin_pin` は11本目で削除） | `private.check_pin`（1。削除済み）・`private.set_admin_pin`（2。削除済み）・`private.touch_event`（3）・`private.name_issue`（4） |
 | 4 | `rpc_read` | 読み取りRPCと実行権限 | `public.get_snapshot`（5） |
-| 5 | `rpc_admin` | 運営RPC10種と実行権限 | `admin_verify_pin`・`admin_create_event`・`admin_set_current_event`・`admin_update_event_settings`・`admin_replace_roster`・`admin_set_current_round`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`・`admin_assign_rest_player`（6〜15） |
+| 5 | `rpc_admin` | 運営RPC10種と実行権限（11本目で全て署名変更・または削除。下の 11 行を参照） | `admin_verify_pin`・`admin_create_event`・`admin_set_current_event`・`admin_update_event_settings`・`admin_replace_roster`・`admin_set_current_round`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`・`admin_assign_rest_player`（6〜15） |
 | 6 | `realtime_publication` | `supabase_realtime` へ `events`・`app_state` を追加 | — |
 | 7 | `roster_absent_column` | `roster_members.absent_from_round` 列の追加（NULL 可・CHECK 1〜30）と、`get_snapshot` の再定義（`roster.members`・`roster.absent` の追加）。実ファイル `20261202100000_roster_absent_column.sql`（変更WF 202612021415） | `public.get_snapshot`（5。**再定義**。番号は変わらない） |
 | 8 | `rpc_import_and_open_propagation` | 補助関数（`private`）・新RPC3本・`admin_assign_rest_player` の再定義・実行権限。実ファイル `20261202100100_rpc_import_and_open_propagation.sql` | `private.match_table_issues`（16）・`private.roster_names_of_matches`（17）・`public.admin_import_match_table`（18）・`public.admin_open_slot_from_round`（19）・`public.admin_restore_open_slots`（20）。`public.admin_assign_rest_player`（15）は**再定義**（番号は変わらない） |
 | 9 | `rpc_rename_member` | 補助関数 `private.rewrite_roster`・新RPC2本・実行権限。実ファイル `20261204220000_rpc_rename_member.sql`（変更WF 202612042124。既存8本は編集しない） | `private.rewrite_roster`（21）・`public.admin_rename_member`（22）・`public.admin_restore_rename_member`（23） |
+| 10 | `practice_sessions` | 旧・練習会（`20261205200000_practice_sessions.sql`。変更WF 202612051511）。**11 で削除**（テーブル・旧RPC・補助関数3本） | （削除済み）`public.list_practice_sessions`・`get_practice_session`・`get_practice_records`・`admin_upload_practice_session`・`admin_delete_practice_session`・`private.practice_payload_issue`・`practice_member_name`・`practice_score_records` |
+| 11 | `team_mode` | **チーム制・トークン認可・開発者PIN・練習 v2 への切替（変更WF 202612071524）。実ファイル `20261210100000_team_mode.sql`。1ファイル・1トランザクション（先頭 `begin;`・末尾 `commit;`）。節 A〜K の構成は infra-interface-design.md 2.3** | `private.check_token`・`check_team_pin`・`check_dev_pin`・`set_team_pin`・`set_team_pin_hash`・`set_dev_pin_hash`・`event_of_team`・`operator_pin_issue`・`practice_*` の補助（`practice_settings_issue`・`practice_lock`・`practice_bump`・`practice_int`・`practice_standings`・`practice_day_rounds`・`practice_matchups`）、`public.get_team`・`team_login`・`team_logout`・`get_snapshot`（**再定義**。署名変更）・`admin_*` 10本（署名変更）・`admin_set_mode`・`dev_*` 6本・`practice_*` 11本・`practice_get_state`・`get_practice_view`。**削除**: `admin_verify_pin`・`private.check_pin`・`set_admin_pin`・`private.admin_pin`・`admin_replace_roster`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot` |
 
-- PINを設定するSQL（`select private.set_admin_pin('...')`）はマイグレーション・テスト・スクリプトを問わずリポジトリに含めない（UC-039）。pgTAPテストの試験用PINはテスト内で作り、ロールバックする。
-- 適用順序は「DB（試験環境→本番）を先に適用し、その後にフロントを `main` へマージ」（infra-interface-design.md 2.3）。
+- **開発者PIN・運営PINの値を含む SQL はマイグレーション・テスト・スクリプトを問わずリポジトリに含めない**（UC-039）。開発者PINは `scripts/print-set-dev-pin-sql.mjs` が手元でハッシュを作って `select private.set_dev_pin_hash('<ハッシュ>');` だけを出力し、SQL Editor で実行する。運営PINは開発者ページ（`dev_create_team`・`dev_reset_operator_pin`）で設定する。pgTAPテストの試験用PINはテスト内で乱数生成し、ロールバックする。
+- 適用順序は「DB（試験環境→本番）を先に適用し、その後にフロントを `main` へマージ」（infra-interface-design.md 2.3）。**11本目は署名変更のため、PR で全検査（CI の `db-test` を含む）が緑→バックアップ→DB 適用→開発者PIN投入→`main` へマージ→スモークを連続して行う**（旧フロントは DB 適用から配信完了まで動かない。`docs/release-team-cutover.md`）。
 
 ## 11. 網羅確認（プログラム成果物・クラス・関数の配置）
 
@@ -633,9 +744,10 @@ tests/
 | # | プログラム成果物 | 確定構成（layered-architecture.md） | クラス化部分の配置 | 関数部分の配置 |
 |---|---|---|---|---|
 | 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（18関数・10ファイル。`main.ts` を除く。変更WF 202612021415 で `render-all-table.ts` を追加し、変更WF 202612041255 で `render-all.ts`・`render-all-table.ts` を削除して `render-round.ts`・`render-round-nav.ts` を追加〔10ファイルのまま〕）、`src/application/viewer/round-navigation.ts`（関数2。変更WF 202612041255）、`index.html` |
-| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型とUndo）、`src/infrastructure/admin/`（7クラス） | `src/presentation/admin/`（22関数・25ファイル。変更WF 202612042124 で `handler-rename.ts` を追加し24→25。`main.ts` を除く。実数は `main.ts` を含めて25ファイル。変更WF 202612021415 で `splitRosterText` を削除し、実数に揃えた）、`admin/index.html` |
-| 3 | shared-logic | 混合 | `src/domain/`（ドメイン層全体、ポート3種を含む）、`src/infrastructure/supabase/`（6クラス） | `src/shared/`（6関数・5ファイル） |
-| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（10ファイル。変更WF 202612051511 で9→10）、`supabase/tests/database/`（9ファイル。同8→9）、`supabase/config.toml` |
+| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型・Undo・`practice/`・`ports/`）、`src/infrastructure/admin/`（クラス・変換・保存） | `src/presentation/admin/`（練習・ドラムロール・モード選択・保存状態バーを含む）、`admin/index.html` |
+| 3 | shared-logic | 混合 | `src/domain/`（ドメイン層全体。`team/`・`practice/` を含む。ポート5種〔`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`・`TeamReader`・`PracticeViewReader`〕を含む）、`src/infrastructure/supabase/`（クラス8＋行変換関数） | `src/shared/`（7関数・6ファイル。`format-date.ts` を含む） |
+| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（11ファイル。変更WF 202612071524 で10→11）、`supabase/tests/database/`（12ファイル。09 を廃止し 10〜13 を追加）、`supabase/tests/rehearsal/`、`supabase/config.toml` |
+| 5 | dev-page（変更WF 202612071524 で新設） | 混合 | `src/application/dev/`（`DevSession`・`TeamAdminService`・`DevOperationError`・ポート `DevGateway`）、`src/infrastructure/dev/`（`SupabaseDevGateway`・シリアライザ・結果マッパー） | `src/presentation/dev/`（`main.ts`・描画・ハンドラ・状態・文言）、`dev/index.html` |
 
 この表の「クラス化部分」「関数部分」は、program-design-index.md の「関連設計書」表と一致する。
 
@@ -737,92 +849,38 @@ tests/
 
 ---
 
-## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+## チーム制・練習 v2 の反映（変更WF 202612071524-team-mode-redesign。Step12 で差分設計から反映）
 
-> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-program-structure.md）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+> 本章は変更WF 202612071524-team-mode-redesign の差分設計（delta-program-structure.md・delta-design-existing-changes.md ほか）を、実装の最終形（design-sync-log.md の DS-1〜DS-134）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/` に履歴として残す。1〜11章の本文は本変更を反映済み。**旧「練習機能の追加（変更WF 202612051511-practice-pairing）」の章は廃止した**（練習会・アップロード・端末内の複数練習会の保存・旧 RPC・`practice-session*` はすべて削除。経緯は changes/202612051511-practice-pairing/ に残る）。
+> 開発者PIN・運営PINの値は本書にもどのファイルにも書かない。
 
-### 1. フォルダ構成ツリー（1章）への追加（before: 練習に関するファイルなし → after: 下記を追加）
+### 1. 追加・廃止・変更の一覧（ファイル単位）
 
-#### 1.1 shared-logic（`src/domain/`・`src/infrastructure/supabase/`・`src/shared/`）
-```
-src/shared/format-date.ts                          formatLocalDate（現地の日付を YYYY-MM-DD で返す）
-src/domain/practice/                               練習のドメイン（32ファイル。DS-6・DS-9 で `practice-session-json-reader.ts`・`pairing-combinations.ts` を追加）
-  practice-session-id.ts  practice-session-name.ts  practice-date.ts  practice-member-name.ts  member-id.ts
-  gender.ts  pair-kind.ts  matchup-kind.ts  match-score.ts  practice-error.ts
-  practice-member.ts  practice-roster.ts  roster-csv-parser.ts  matchup-rules.ts  member-settings.ts
-  practice-match.ts  practice-round.ts  round-plan.ts  practice-session.ts  scored-match-record.ts
-  practice-session-summary.ts  practice-standings.ts  practice-session-json.ts  practice-session-json-reader.ts
-  pairing-limits.ts  pairing-random.ts  pairing-context.ts  pairing-cost.ts  pairing-evaluator.ts  pairing-search.ts  pairing-combinations.ts  pairing-planner.ts
-src/domain/ports/practice-session-repository.ts    練習会の読み取りポート
-src/infrastructure/supabase/supabase-practice-session-repository.ts   読み取りの実装（閲覧・運営の共通）
-src/infrastructure/supabase/practice-session-mapper.ts                RPC の応答の変換（純粋）
-```
-#### 1.2 viewer-page
-```
-src/application/viewer/practice/practice-viewer-model.ts  practice-viewer-service.ts
-src/presentation/viewer/render-practice.ts  render-practice-list.ts  render-practice-detail.ts  render-practice-standings.ts  practice-view-text.ts  handler-practice.ts
-```
-#### 1.3 admin-page
-```
-src/application/admin/ports/practice-session-store.ts  practice-upload-gateway.ts  roster-csv-reader.ts
-src/application/admin/practice/practice-workspace-model.ts  practice-workspace.ts  practice-round-service.ts  practice-roster-import-service.ts  practice-remote-service.ts  practice-services.ts
-src/infrastructure/admin/local-storage-practice-session-store.ts  supabase-practice-upload-gateway.ts  practice-upload-result-mapper.ts  text-decoder-roster-csv-reader.ts  math-pairing-random.ts
-src/presentation/admin/practice-ui-state.ts  practice-messages.ts
-  render-practice.ts  render-practice-play.ts  render-practice-round.ts  render-practice-score.ts  render-practice-roster.ts  render-practice-settings.ts  render-practice-standings.ts  render-practice-sessions.ts  render-practice-dialog.ts
-  handler-practice.ts  handler-practice-roster.ts  handler-practice-play.ts  handler-practice-settings.ts  handler-practice-remote.ts
-```
-#### 1.4 Supabase・試験・設定
-```
-supabase/migrations/20261205200000_practice_sessions.sql      10本目
-supabase/tests/database/09_rpc_practice_sessions.test.sql     9本目の pgTAP
-tests/…   src/ と1対1（delta-design-tests.md）。tests/support/ に seeded-pairing-random.ts  in-memory-practice-session-store.ts  recording-practice-upload-gateway.ts  in-memory-practice-session-repository.ts  practice-builders.ts
-```
-- 件数: 新規の `src` ファイルは 72（shared 1・domain 31〔`practice/` 30＋`ports/` 1〕・infrastructure 7・application 11・presentation 22）。既存の `src` ファイル 134 → 約 206。
-- 既存ファイルの変更（追加のみ・型の拡張）は delta-design-existing-changes.md。**ファイル名の重複**: `render-practice.ts`・`render-practice-standings.ts`・`handler-practice.ts` は運営（`presentation/admin/`）と閲覧（`presentation/viewer/`）に同じ名前で置く。ページごとのフォルダで分かれており、ページ間の import は禁止されているため衝突しない（既存の `dom.ts`・`handlers.ts`・`routing.ts` も同じ流儀）。
+| 区分 | 内容 |
+|---|---|
+| 新規（エントリ） | `dev/index.html`（3つ目の HTML エントリ。`vite.config.ts` の `rollupOptions.input` に `dev` を追加。アイコンは運営ページの `public/icons/admin-*.png` を参照し、新しい画像は作らない） |
+| 新規（ドメイン） | `src/domain/team/`（7ファイル）、`src/domain/practice/` の `practice-record.ts`・`participation.ts`・`play-date.ts`・`practice-round-number.ts`・`match-result.ts`、`src/domain/ports/team-reader.ts`・`practice-view-reader.ts`。**`practice-retention.ts` は作らない**（1万試合の保持はサーバーだけの規則）。**`matchup-policy.ts` も作らない**（現行の `matchup-rules.ts` の `MatchupRules` を使い続ける） |
+| 新規（運営ページ） | `src/application/admin/mode-service.ts`、`ports/`（`admin-login.ts`・`admin-token-store.ts`・`practice-command-gateway.ts`・`practice-queue-store.ts`・`practice-state-reader.ts`・`practice-state-cache.ts`・`practice-change.ts`・`sync-state.ts`・`connectivity-monitor.ts`）、`practice/`（`practice-sync-service.ts`・`practice-progress.ts`・`practice-change-factory.ts`・`practice-change-replayer.ts`・`practice-record-*.ts`）、`src/infrastructure/admin/` の `local-storage-admin-token-store.ts`・`legacy-storage-cleaner.ts`・`supabase-practice-command-gateway.ts`・`supabase-practice-state-reader.ts`・`practice-rpc-*.ts`・`practice-state-mapper.ts`・`local-storage-practice-queue-store.ts`・`local-storage-practice-state-cache.ts`・`browser-connectivity-monitor.ts`、`src/presentation/admin/` の `render-mode-select.ts`・`render-save-status.ts`・`render-practice-clear-confirm.ts`・`drum-roll.ts`・`drum-roll-model.ts`・`participation-toggle.ts`・`gender-buttons.ts`・`session-lifecycle.ts`・`device-copy-policy.ts` |
+| 新規（公開ページ） | `src/application/viewer/team-resolver.ts`・`ports/team-store.ts`、`src/infrastructure/viewer/local-storage-team-store.ts`・`legacy-storage-cleaner.ts`、`src/infrastructure/supabase/supabase-team-reader.ts`・`supabase-practice-view-reader.ts`・`practice-row-mapper.ts`、`src/presentation/viewer/` の `paddle-icon.ts`・`paddle-icon.svg`・`paddle-tap-counter.ts`・`render-header.ts`・`render-team-error.ts`・`render-unpublished.ts`・`render-practice-today.ts` |
+| 新規（開発者ページ） | `src/application/dev/`・`src/infrastructure/dev/`・`src/presentation/dev/`・`src/presentation/styles/dev.css`（1章のツリーのとおり。`render-dev-app.ts`・`dom.ts`・`public-url.ts` は実装で追加） |
+| 新規（DB・試験・スクリプト・文書） | `supabase/migrations/20261210100000_team_mode.sql`、pgTAP 10〜13、`supabase/tests/rehearsal/prod-like-seed.sql`、`scripts/` の `print-set-dev-pin-sql.mjs`・`check-secret-leak.mjs`・`snapshot-prod-before.mjs`・`backup-prod-json.mjs`・`rehearse-migration.mjs`、`scripts/lib/` の `hash-pin`・`prod-backup`・`prod-snapshot`・`secret-leak`、`docs/release-team-cutover.md`、`tests/integration/`（統合試験の専用チームのセットアップ） |
+| 廃止（削除） | `src/domain/practice/` の `practice-session*.ts`・`practice-date.ts`・`legacy-member-id.ts`（過渡措置。T-138 で削除）、`src/domain/ports/practice-session-repository.ts`、`src/application/admin/ports/admin-pin-store.ts`・`practice-upload-gateway.ts`・`practice-session-store.ts`、`src/application/admin/practice/practice-remote-service.ts`、`src/infrastructure/admin/` の `session-storage-admin-pin-store.ts`・`local-storage-practice-session-store.ts`・`practice-store-index.ts`・`supabase-practice-upload-gateway.ts`・`practice-upload-result-mapper.ts`、`src/infrastructure/supabase/` の `supabase-practice-session-repository.ts`・`practice-session-mapper.ts`、`src/presentation/admin/` の `render-practice-sessions.ts`・`render-practice-score.ts`・`render-practice-dialog.ts`・`handler-practice-remote.ts`、`src/presentation/viewer/` の `render-practice-list.ts`・`render-practice-detail.ts`・`handler-practice.ts`（今日の試合／通算成績の切替は `#/today`・`#/total` のハッシュルーティングで行う）、pgTAP `09_rpc_practice_sessions.test.sql`、対応する旧試験とダミー実装（`in-memory-practice-session-*`・`recording-practice-upload-gateway`） |
+| 変更 | 認可の集約点（`AdminSession`・`AuthorizedCommandExecutor`・`AdminCommandGateway`〔13操作〕・`AdminTokenStore`）とリポジトリ・ゲートウェイ・ポートの `TeamId` 引数、各 `main.ts`、`render-*.ts`・`handler-*.ts`、`vite.config.ts`、`eslint.config.js`、`scripts/check-dist.mjs`・`scripts/lib/dist-check.mjs`・`smoke-prod-rpc.mjs`・`verify-db-concurrency.mjs`、`.github/workflows/deploy.yml`、`package.json`（`bcryptjs` を devDependency に追加）。交流戦のドメイン・ペア決めのアルゴリズム・`ViewerHomeQuery`・`round-navigation`・`VisibilityNotifier`・`json-reader`・`read-query`・`supabase-client-factory`（接続 URL の許可条件を除く）・`supabase-error-translator`・CSV 取込は変更なし |
 
-### 2. 各フォルダの役割（2章）への追記
-- `src/domain/practice/`: 練習会の集約・値オブジェクト・ペア決め・成績・保存形式（純粋。時刻・乱数・DOM・通信を読まない）。閲覧・運営の両方が使う。**閲覧ページが import してよいのは `pairing-*.ts` 以外**（`practice-session*.ts`・`practice-standings.ts`・値オブジェクト）。運営だけが `pairing-*.ts` を import する（`application/admin/practice/` から）。
-- `src/application/admin/practice/`: 練習会の作業場・ラウンド・名簿の取込・アップロード/読み込み/削除。`src/application/viewer/practice/`: 閲覧の「練習」タブの表示データ。
-- 他の追加は既存のフォルダの役割（ポート・Supabase 実装・端末内保存・画面）の範囲内。
+- **ファイル名の重複**: `render-practice.ts`・`render-practice-standings.ts` は運営（`presentation/admin/`）と閲覧（`presentation/viewer/`）、`legacy-storage-cleaner.ts` は運営（`infrastructure/admin/`）と閲覧（`infrastructure/viewer/`）、`render-qr-code.ts`・`dom.ts`・`handlers.ts`・`main.ts` は3ページに同名で置く。ページごとのフォルダで分かれ、ページ間の import は禁止されているため衝突しない（既存の `dom.ts`・`handlers.ts` と同じ流儀）。
 
-### 3. 各ファイルの役割（3章）への追記
-3.1 shared: `format-date.ts`。3.2 domain: `practice/` の30ファイル（delta-design-practice-domain.md・delta-design-pairing-planner.md）・`ports/practice-session-repository.ts`。3.3 infrastructure: Supabase 実装・運営のインフラの7ファイル（delta-design-infrastructure.md）。3.4 application: 運営6＋ポート3、閲覧2（delta-design-application.md）。3.5 presentation: 運営の練習の画面（描画9・操作5・状態・文言）、閲覧の練習タブ（6）（delta-design-presentation-*.md）。各ファイルは1ファイル200行を目安にする。
+### 2. 各フォルダの役割（2章）の補足
+- `src/domain/team/`: チームの規則（値オブジェクト。予約語の一覧は DB の CHECK と同じで、一致を試験で検証する）。`src/domain/practice/`: 練習の記録（名簿・参加状態・日付・結果）とペア決め（アルゴリズムは変更なし）。
+- `src/application/admin/practice/`: 練習の作業場と同期。**操作→`PracticeChange` の変換の唯一の場所は `practice-change-factory.ts`**（ドメインは `PracticeChange` を知らない）。`src/application/admin/ports/`: **ポートとポートが使う型はすべてここに置く**（`src/application/admin/practice/ports/` は作らない。`infrastructure/admin` が import できる範囲が `application/admin/ports/` だけで、`eslint.config.js` の許可リストを広げずに済むため）。`ports/` の型は `practice/` を import しない。
+- `src/infrastructure/supabase/`: 読み取り・エラー変換・ファクトリ・行変換だけ（**書き込み系〔`admin_*`・`practice_*`〔書き込み〕・`dev_*`〕の RPC 名を含むファイルを置かない**。閲覧バンドルに入れないため）。`SupabasePracticeStateReader`（`practice_get_state`。トークンを送る運営専用）は `src/infrastructure/admin/` に置く。
+- `src/presentation/viewer/paddle-icon.svg`: 閲覧ページだけが使うため viewer の中に置く（`public/` には置かない。`src/presentation/shared/` というフォルダは作らない。viewer の presentation が import できる先は `presentation/viewer/**`・`presentation/styles/**` に限られるため）。
 
-### 4. 命名規則（4章）: 変更なし
-- ファイルは kebab-case、クラスは PascalCase。練習のドメインは `practice-` 接頭辞とペア決めの `pairing-` 接頭辞で、交流戦のドメインと見分ける。試験は `tests/` に `src/` と同じ構造で置き、実ブラウザは `*.browser.test.ts`、統合は `*.integration.test.ts`。
+### 3. importルール（5章）の補足
+- `src/application/dev/` は `src/domain/**`（`team` のみ使う）・`src/shared/**` に依存。`src/infrastructure/dev/` は `src/application/dev/ports/`・`src/domain/**`・`src/shared/**`・`src/infrastructure/supabase/supabase-error-translator.ts`・`@supabase/supabase-js`。`src/presentation/dev/main.ts` は `src/infrastructure/supabase/**`（ファクトリ）・`src/infrastructure/dev/**` を組み立てる。`src/presentation/dev/render-qr-code.ts` だけが `qrcode`（動的 import）を import できる（3ページは互いに import しないため専用の同名ファイルを置く。小さな重複を許容）。
+- **`src/infrastructure/admin/**` → `src/infrastructure/supabase/practice-row-mapper.ts` を1ファイルだけ許可**（運営の状態リーダーが閲覧と共用の行変換を使う。`practice-row-mapper.ts` は RPC 名を含まず `src/domain/**`・`src/shared/**` だけに依存する）。
+- 禁止の追加: `src/**/dev/**` ↔ `src/**/admin/**`・`src/**/viewer/**` の相互 import、閲覧（presentation／application／infrastructure の viewer）から `application/dev`・`infrastructure/dev`・`infrastructure/admin`（書き込み側）・`qrcode`・`xlsx`、運営から `application/dev`・`infrastructure/dev`。許可リスト方式のため、viewer→dev の専用の禁止行は置かず「許可の外」として成立する。
+- 配信物の検査は ESLint の import 検査と `check:dist`（3バンドルの分離）の二重防御。
 
-### 5. importルール（5章）: ルールは変更なし。新しいファイルへの適用の確認
-| 場所 | 許可される import（eslint.config.js の許可リスト。変更なし） | 練習の新ファイルでの確認 |
-|---|---|---|
-| `src/domain/**` | `@/domain/` のみ | `practice/` は `@/domain/common`・`errors`・`ports` だけ。`Math.random`・`Date.now`・引数なしの `new Date()`・`window`・`localStorage`・`fetch` を使わない（乱数は `PairingRandom` を引数で受ける。日付・ID は外から受ける） |
-| `src/application/admin/**` | `@/domain/`・`@/shared/`・`@/application/admin/` | `practice/` は `PairingPlanner` などのドメインと、`ports/` の契約だけを使う |
-| `src/application/viewer/**` | `@/domain/`・`@/shared/`・`@/application/viewer/` | `PracticeSessionRepository`（ドメインのポート）だけを使う |
-| `src/infrastructure/supabase/**` | `@/domain/`・`@/shared/`・`@supabase/supabase-js` | 練習の読み取りは `PracticeSessionRepository` を実装（運営の型を import しない） |
-| `src/infrastructure/admin/**` | `@/domain/`・`@/shared/`・`@/application/admin/ports/`・`@/infrastructure/admin/`・`@/infrastructure/supabase/supabase-error-translator`・`@supabase/supabase-js` | `LocalStoragePracticeSessionStore` ほかは `application/admin/ports/` の契約を実装 |
-| `src/presentation/admin/**`（`main.ts` を除く） | `@/application/admin/`・`@/domain/`・`@/shared/`・`@/presentation/admin/`・`@/presentation/styles/` | 練習の画面は `application/admin/practice/` と `domain/practice/` を使う。インフラ層を import しない |
-| `src/presentation/viewer/**`（`main.ts` を除く） | `@/application/viewer/`・`@/domain/`・`@/shared/`・`@/presentation/viewer/`・`@/presentation/styles/` | 同上。`pairing-*.ts`・運営の型を import しない |
-| `main.ts`（2つ） | 既存の許可リスト（`infrastructure/supabase/`・`infrastructure/admin/` または `viewer/`） | 練習の具象クラスの組み立てだけを追加 |
-- **配信物の検査（5.5・9章）**: `check:dist` の閲覧ページの禁止（`admin_*` の RPC 名・SheetJS・qrcode・運営ページのコード〔`/admin/`・`presentation/admin`・`infrastructure/admin`・`application/admin`〕）は、練習の閲覧側にもそのまま効く。**確認方法**: (1) `viewer-bundle-boundary.test.ts`（ソースの import を検査する単体試験）、(2) ビルド後の `npm run check:dist`。閲覧の RPC 名は `list_practice_sessions`・`get_practice_session`・`get_practice_records`（`admin_` で始まらない）。
-
-### 6. テストコードのディレクトリ構成（6章）への追記
-`tests/domain/practice/`・`tests/application/admin/practice/`・`tests/application/viewer/practice/`・`tests/infrastructure/supabase/`（2ファイル追加）・`tests/infrastructure/admin/`（5〜7ファイル追加）・`tests/presentation/admin/`・`tests/presentation/viewer/`・`tests/shared/format-date.test.ts`・`tests/support/`（5ファイル追加）。実ブラウザ試験（`*.browser.test.ts`）は数が増える（`browser-test` ジョブは20分上限。重い試験を増やさず、描画の試験は小さく保つ）。
-
-### 7. 設定ファイル・環境変数（7章）: 変更なし
-`package.json`・`eslint.config.js`・`tsconfig`・`vite.config.ts`・`vitest.config.ts`・`deploy.yml` は変更しない（新しいパッケージなし。確認結果: ESLint の許可リストは新しいフォルダを既存の `files` パターンで含む）。環境変数の追加なし。
-
-### 8. supabase/ の構成（10章）の更新
-- `supabase/migrations/` の本数: 9本 → **10本**（`20261205200000_practice_sessions.sql` を追加）。`supabase/tests/database/` の pgTAP: 8ファイル → **9ファイル**（`09_rpc_practice_sessions.test.sql`）。`01`・`04` は更新（delta-design-db-rpc.md 7章）。dev-environment.md の記載（マイグレーション本数・pgTAP のファイル数）と `docs/operations-checklist.md`（マイグレーション8本の記載・適用順序・本番への適用と動作確認の項目）を更新する対象とする。
-
-### 9. 網羅確認（11章）への追記
-- 11.1 プログラム成果物と確定判定の照合: 変更なし（3成果物・確定判定「関数構成／クラス構成／混合構成」の内訳は変わらない。追加ファイルは shared-logic のクラス構成〔ドメイン・ポート・インフラ〕、viewer-page・admin-page のクラス構成〔アプリケーション〕と関数構成〔描画・ハンドラ〕に属する）。
-- 11.2 クラス・関数の配置漏れ: 追加するクラス・関数のすべてが、上の1章のファイルに配置されている（delta-design-*.md の各クラス・関数と1対1。Step4 の QA と Step8 の網羅性チェックで照合する）。
-
-### 実装の最終形で追加されたファイル（設計同期 DS-6・DS-9・DS-13・DS-14・DS-17・DS-16）
-| ファイル | 役割 | 出所 |
-|---|---|---|
-| `src/domain/practice/practice-session-json-reader.ts` | JSON 読み取りの共通部品とラウンドの読み取り（`practice-session-json.ts` を200行以下に保つための分割） | DS-6 |
-| `src/domain/practice/pairing-combinations.ts`（試験 `tests/domain/practice/pairing-combinations.test.ts`） | 組み合わせの生成器 `combinations(values, k)`（`pairing-search.ts` の分割） | DS-9 |
-| `src/infrastructure/admin/practice-store-index.ts` | 端末内保存の一覧の形式（検査・直列化・要約との変換）。`local-storage-practice-session-store.ts` の分割 | DS-14 |
-| `tests/support/practice-services-kit.ts`・`practice-handler-kit.ts` | 練習のサービス・試験用の実クラスの組み立てを一本化（`createHandlerKit` が使う） | DS-13・DS-17 |
-| `tests/presentation/admin/practice-layout.browser.test.ts`・`tests/presentation/viewer/practice-layout.browser.test.ts` | 高さ48px以上・幅320/360pxで横ずれなし・6タブが1行に収まる、の実ブラウザ試験 | DS-16 |
-| `tests/presentation/practice-flow.browser.test.ts` | 通し試験（名簿の取込→試合開始→点数→成績） | DS-22 |
+### 4. 実装WFで確認した事項・未確認事項
+- 確認済み: `LegacyStorageCleaner` の実行順（旧練習の配線を削除済み）、`dist/` の3エントリ分離（`npm run check:dist`）、CI の `db-test`（pgTAP・統合試験・移行リハーサル）。`bcryptjs` は dist に含まれない。
+- 未確認（実機・本番で確認する）: postgres_changes の `filter`、`team_login` の応答時間の一定性、1万試合の `standings` 集計時間、SQL Editor の履歴削除手順。200行を超える既存ファイルの分割は本変更の範囲外。

@@ -8,6 +8,7 @@
 - 設計モデル: 関数部分（layered-architecture.md 確定判定: 混合構成の関数部分＝プレゼンテーション層。クラス化部分は object-design-viewer-page-application.md / object-design-viewer-page-infrastructure.md）
 - 上流成果物（設計入力）: gui-design.md（V-HOME・V-ROUND〔旧 V-ALL。変更WF 202612041255〕・V-PICK・V-STATE、共通レイアウト、イベント制御表3.3、共通UIルール4章）、usecases（UC-001〜009）
 - 採用プラットフォーム規定構成: Vite（TypeScript, vanilla-ts）。エントリは `index.html`（`<div id="app">` と `main.ts` の読み込み）。ハッシュルーティング（`#/`・`#/round`。`#/all` は `#/round` の別名）、`base=/pickle_league_manager/`。配置先（確定はphase10）: `src/presentation/viewer/`。
+- 変更WF 202612071524-team-mode-redesign の反映: URL の `?team=<チームID>` でチームを決め、運営が選んだモード（交流戦／練習）に従って本文を切り替える。タブを廃止し、共通ヘッダー（パドルのアイコン・チーム表示名）を全画面に置いた。練習の表示は「今日の試合／通算成績」の2ビュー（ハッシュ `#/today`・`#/total`）。詳細は末尾の「チーム対応と練習の表示（変更WF 202612071524）」の章。
 - 設計時の考慮事項（仕様拡張の可能性）: 画面追加（例: 過去イベント閲覧）は、ルート定義と描画関数の追加で足りる。表示文言は `messages` モジュールに集約し、文言変更が描画関数に波及しない。
 - 方針:
   - **判断・変換と描画の分離**: 「どう表示するか」を決める純粋関数（`parseHash`・`describeFailure`・`footerTexts`・`slotText`・`describeRoundEntry`・`formatRoundPosition`。アプリケーション層の `resolveRoundNavigation`・`settlePinnedRound` も同じ純粋関数）と、DOMを操作する描画・ハンドラ関数を分ける。純粋関数はDOMなしで単体試験できる。
@@ -19,28 +20,30 @@
 
 | # | 関数名 | 区分 | 役割（1文） |
 |---|---|---|---|
-| 1 | `main` | 起動 | コンポジションルート。具象クラスを組み立て、同期を開始し、画面を描画する |
-| 2 | `parseHash` | 純粋 | URLのハッシュから画面ID（`home`/`round`）を決める（`#/round`・旧リンク `#/all` が `round`） |
-| 3 | `describeFailure` | 純粋 | V-STATEの失敗原因から見出し・説明・再読み込みボタンの要否を決める |
+| 1 | `main` | 起動 | コンポジションルート。旧キーを削除し、URLの `?team=` からチームを決め、同期を開始して画面を描画する（変更WF 202612071524） |
+| 2 | `parseHash` | 純粋 | URLのハッシュと表示モードの種類から画面ID（交流戦 `home`/`round`、練習 `today`/`total`）を決める |
+| 3 | `describeFailure` | 純粋 | V-STATEの失敗原因（交流戦モードの3種＋チーム削除）から見出し・説明・再読み込みボタンの要否を決める |
 | 4 | `footerTexts` | 純粋 | フッターの「試合表更新」「確認」「自動更新(30秒)」の文字列を作る |
 | 5 | `slotText` | 純粋 | `Slot` を表示名（名前またはOPEN）にする |
 | 6 | `describeNextMatch` | 純粋 | `NextMatchResult` を画面に出すカード種別と文字列群にする（今の試合・次の試合・休憩・欠席・終了・未登録） |
 | 7 | `describeRoundEntry` | 純粋 | 自分のラウンド1つ分（試合・休憩・欠席）を、ラウンドカードの文字列群とバッジ種別にする（旧 `decideAutoScroll` を廃止。変更WF 202612041255） |
 | 8 | `h` | DOM補助 | 要素を `textContent`・属性で安全に作る（`innerHTML` を使わない） |
-| 9 | `renderApp` | 描画 | `SyncModel` から画面全体（ヘッダー・バナー・タブ・本文・フッター）を描き直す |
+| 9 | `renderApp` | 描画 | `SyncModel` の表示状態（チームエラー・未公開・交流戦・練習）から画面全体（共通ヘッダー・本文・フッター）を描き直す。タブは廃止 |
 | 10 | `renderHome` | 描画 | V-HOME（選択名・判定結果のカード・ラウンドカード・この後の予定・警告）を描く |
 | 11 | `renderRound` | 描画 | V-ROUND（表示ラウンド1つ分の全コートの表・休憩者・ラウンド切替部品）を描く（旧 `renderAll`。変更WF 202612041255。コート一覧を表にした。変更WF 202612041629） |
-| 12 | `renderPickerSheet` | 描画 | V-PICK（ボトムシート。名簿の全員を1つの一覧で表示する名前ボタン。チーム見出しなし） |
+| 12 | `renderPickerSheet` | 描画 | V-PICK（ボトムシート。名簿の全員を1つの一覧で表示する名前ボタン。チーム見出しなし。練習では練習の名簿の全員。`renderPracticePicker`） |
 | 13 | `renderStateScreen` | 描画 | V-STATE（取得エラー・空状態）を描く |
 | 14 | `renderStaleBanner` | 描画 | 取得済みで更新失敗のときの警告バナーを描く |
 | 15 | `renderConfigError` | 描画 | 設定不備（接続情報の欠落）の全画面メッセージを描く |
-| 16 | `bindHandlers` | イベント | 各操作（名前を選ぶ・名前を変更・再読み込み・ラウンド切替・タブ・Escape）のハンドラを登録する |
+| 16 | `bindHandlers` | イベント | 各操作（名前を選ぶ・名前を変更・再読み込み・ラウンド切替・ビュー切替・Escape）のハンドラを登録する |
 | 17 | `renderRoundNav` | 描画 | ラウンド切替部品（← 位置 →・戻る）を描く。V-ROUND と V-HOME で共用（旧 `scrollToCurrentRound` を廃止。変更WF 202612041255） |
 | 18 | `formatRoundPosition` | 純粋 | 現在位置の文字列（`3 / 14`）を作る（旧 `renderAllTable` を廃止。変更WF 202612041255） |
 | 19 | `resolveRoundNavigation` | 純粋（アプリケーション層） | 基準・固定表示・ラウンド数から、表示ラウンドと ← → ・戻るの移動先を決める（`round-navigation.ts`。変更WF 202612041255） |
 | 20 | `settlePinnedRound` | 純粋（アプリケーション層） | 固定表示を、基準と同じ・範囲外なら解除して持ち越してよい値にする（`round-navigation.ts`。変更WF 202612041255） |
 
 > 変更WF 202612041255: 関数一覧は 18件 → 20件（廃止4: `decideAutoScroll`・`renderAll`・`scrollToCurrentRound`・`renderAllTable`、追加6: `describeRoundEntry`・`renderRound`・`renderRoundNav`・`formatRoundPosition`・`resolveRoundNavigation`・`settlePinnedRound`）。プレゼンテーション層は18件、アプリケーション層の関数が2件。
+
+> 変更WF 202612071524-team-mode-redesign: 関数一覧に、チーム・モード・パドル・練習の表示の関数を追加した（末尾の「チーム対応と練習の表示（変更WF 202612071524）」の章の 1. を参照。追加: `renderCommonHeader`・`renderPaddleIcon`・`bindPaddle`・`PaddleTapCounter.tap`・`renderTeamError`・`renderUnpublished`・`renderTeamErrorScreen`・`renderPracticeMain`・`renderPracticePicker`・`renderPracticeToday`・`renderStandingsTable`・`formatRoundTitle`・`formatCourtLabel`・`formatPointDiff`・`formatScore`）。旧「練習タブ」（`render-practice-list.ts`・`render-practice-detail.ts`・練習日の一覧・日別・手動更新）は廃止した。本書の 1〜20 のうち `main`・`parseHash`・`describeFailure`・`renderApp`・`bindHandlers` は、各項の「変更WF 202612071524」の注記が正である。
 
 ## 各関数の仕様
 
@@ -54,14 +57,17 @@
 - **例外**: `ConfigurationError` を捕捉して `renderConfigError` を表示（起動を止める）。その他の想定外例外は捕捉しERRORログのうえ `renderConfigError` と同じ全画面メッセージ（汎用文言）を表示。
 - **依存**: 上記クラス群、`createLogger`・`readConnectionConfig`。
 - **テスト観点**: 実ブラウザで、正しい環境変数のとき表示され、環境変数が欠けると設定エラー画面になる。
+- **変更WF 202612071524（これが正）**: 起動順は (1) `LegacyStorageCleaner.clean()`（閲覧版。旧キー `pickle.viewer.selectedName.v1` を削除。AC-134）→ (2) `TeamResolver(teamReader, LocalStorageTeamStore, logger).resolve(new URLSearchParams(location.search).get('team'))`。`Resolved` でなければ `renderTeamErrorScreen(root, errorKindOf(resolution))` で終了（`?team=` は `#` の前にあるためハッシュと衝突しない）→ (3) `startViewer`: `SupabaseEventRepository`・`SupabasePracticeViewReader`・`SupabaseEventChangeNotifier`・`BrowserVisibilityNotifier`・`LocalStorageNameStore` を生成し、`ViewerSyncService`（`teamReader` を受ける）・`ViewerHomeQuery`・`ParticipantSelection(store, team)`・`PracticeViewerService` に注入。`route` は `parseHash(location.hash, model.team?.mode === 'practice' ? 'practice' : 'match')`。`syncService.start(team)`、`bindPaddle(root)`（パドルの10回タップ）。チームIDは `TeamResolver` が `TeamId.tryCreate` で検証したものだけを使う（M-8）。チームが決まらない・存在しない・削除済みでもパドルは表示する（AC-143）。
 
 ### 2. `parseHash`
 - **引数**: `hash: string`（例 `#/round`）。**戻り値**: `'home' | 'round'`。`#/round` と `#/all`（従来の保存済みリンクを壊さない別名。変更WF 202612041255。旧は `'home' | 'all'` で `#/all` のみ `all`）が `round`、それ以外（空・`#/`・不明）は `home`。**副作用**: なし。**例外**: なし。**依存**: なし。
 - **テスト観点**: `''`・`#/`・`#/round`・`#/all`・`#/all/`・`#/ALL`・`#all`・`#/x`。
+- **変更WF 202612071524（これが正）**: 引数 `(hash: string, family: ViewerFamily = 'match')`、戻り値 `ViewerRoute = 'home' | 'round' | 'today' | 'total'`。`family === 'match'`（交流戦）は従来どおり（`#/round`・`#/all` → `round`、他は `home`）。`family === 'practice'`（練習）は `#/total` → `total`、それ以外（空・不明・`#/round` など）は `today`。表示モードに合わないハッシュは、そのモードの既定ビューにする（AC-019）。旧 `#/practice` と練習日の詳細のルートは廃止（モードで決まる）。`PRACTICE_HASHES = { today: '#/today', total: '#/total' }`。
 
 ### 3. `describeFailure`
 - **引数**: `reason: FailureReason`。**戻り値**: `{ title: string; detail: string; showReload: boolean }`。gui-design.md 2.5の表に従う。`NoCurrentEvent`→「現在表示できる交流戦がありません」「運営が交流戦を選択すると表示されます」、`FetchFailed`→「試合表を取得できませんでした」「電波の良い場所で再読み込みしてください」、`ServiceSuspected`→「サービスが一時停止している可能性があります。運営にお知らせください」。3種とも `showReload=true`。
 - **副作用**: なし。**例外**: なし。**依存**: `messages` 定数。**テスト観点**: 3種の文言の完全一致（UR-003・UC-009の文言を変更しない）。
+- **変更WF 202612071524**: `FailureReason` に `TeamNotFound`（チームが削除された）を追加し、見出し「チームが見つかりません」・説明「リンクが正しいか、運営にご確認ください」を返す。既存3種（交流戦モードのときだけ出る）の文言は不変。チームを決められないときの画面は `renderTeamError`（本章の 2.）が描く。
 
 ### 4. `footerTexts`
 - **引数**: `model: SyncModel`、`matchTableUpdatedAt: Date | null`。**戻り値**: `{ updated: string; checked: string; mode: string | null }`。`updated`＝「試合表更新 HH:MM」（nullなら「試合表更新 --:--」）、`checked`＝「確認 HH:MM:SS」（`lastFetchedAt` がnullなら「確認 --:--:--」）、`mode`＝`status==='Polling'` のとき「自動更新(30秒)」、それ以外null。
@@ -90,6 +96,7 @@
 - **処理**: `status` が `Loading`→スケルトンと「読み込み中…」（2秒以上で「通信状況を確認しています」を追記。タイマーは `bindHandlers` 側で管理）。`Failed`→`renderStateScreen`。それ以外→ヘッダー（`teamLabel`・更新状態）・バナー（視覚的に隠した「現在ラウンド 」＋「R3　19:41」／「未開始」。「今ここ」の語は使わない。変更WF 202612021415）・タブ（`role="tablist"`。「自分の試合」「現在ラウンド」）・本文（`route === 'home'` は `query.buildHome(snapshot, selected, pinned.home)` → `renderHome`、`route === 'round'` は `query.buildRound(snapshot, pinned.round)` → `renderRound`）・フッター（`footerTexts`）。`Stale` のとき `renderStaleBanner`。`pickerOpen` なら `renderPickerSheet`。
 - **副作用**: `root` の内容を置き換える（フォーカス・スクロール位置を維持する。フォーカス中の要素のIDを再描画後に復元）。**例外**: 描画中の例外は捕捉してERRORログ、`renderStateScreen('FetchFailed')` で代替表示（画面を真っ白にしない）。**依存**: 各描画関数、`footerTexts`。
 - **テスト観点**: 状態5種それぞれの画面構成を実ブラウザで確認（Loading/Live/Polling/Stale/Failed）。
+- **変更WF 202612071524（これが正）**: `deps` は `{ query; selection; route: ViewerRoute; pickerOpen; saveFailed; loadingSlow; pinned: PinnedRounds; practice: PracticeViewerService }`（`practice` を追加。練習の表示データを作る純粋な変換）。**タブ（`role="tablist"`）を廃止**し、本文の分岐は `viewStateOf(model)`（`ViewerSyncService` の純粋関数）の4種の1か所だけに置く: `TeamError`→`renderTeamError`、`Unpublished`（表示モードが未選択）→`renderUnpublished(チーム表示名)`、`Match(snapshot)`→従来の交流戦の画面（共通ヘッダー＋交流戦ヘッダー・バナー・本文・フッター。`renderHome`・`renderRound` は変更なし。AC-102）、`Practice(view)`→`renderPracticeMain`（共通ヘッダー＋本文＋フッター。バナー・フッターは交流戦と同じ部品）。`Loading` と `Failed`（交流戦の3状態）は従来どおり。共通ヘッダー（パドルのアイコン＋チーム表示名＋更新状態）は全画面（エラー・未公開を含む）に出す。ピッカー（`pickerOpen`）は、交流戦なら `renderPickerSheet`、練習なら `renderPracticePicker`。
 
 ### 10〜15. 描画関数（`renderHome`・`renderRound`・`renderPickerSheet`・`renderStateScreen`・`renderStaleBanner`・`renderConfigError`）
 | 関数 | 引数 | 戻り値 | 副作用 | 例外 | 依存 |
@@ -106,6 +113,7 @@
 - **引数**: `ctx: { root; syncService: ViewerSyncService; selection: ParticipantSelection; query: ViewerHomeQuery; rerender: () => void }`。**戻り値**: `Unbind`（解除関数）。
 - **処理**: クリックの委譲で「名前を選ぶ」「名前を変更」（シートを開く）、名前ボタン（`selection.select` → シートを閉じて再描画。保存不可なら「この端末では選択を保存できません」を表示）、「再読み込み」（`syncService.retry()`）、ラウンド切替（`data-action="show-round"`。押された要素の `data-round`・`data-pin` を検査し〔`data-round` が1以上の整数でない、`data-pin` が空でも1以上の整数でもない、`data-pin` が整数なのに `data-round` と違う場合は何もしない〕、有効なら今の画面（`parseHash(location.hash)`）の固定表示を `data-pin`〔空なら null〕にして再描画）、閉じる・Escape（選択を変更せず閉じる）、タブ切替（`hashchange` で全画面の固定表示を解除し、`location.hash` を更新）。名前選択の成功時は自分の試合の固定表示を解除する。同期の更新（`refresh`）では `ctx.query.settlePins` で固定表示を整理（基準と同じ・範囲外なら解除）してから再描画する。自動スクロール・手動スクロール検知（`wheel`・`touchmove`・`keydown`・`scroll`）・領域スクロール位置の記録は廃止した（変更WF 202612041255）。
 - **副作用**: イベントリスナー登録、`localStorage` への書き込みは `selection.select` 経由のみ。**例外**: ハンドラ内の例外は捕捉してERRORログ（画面を止めない）。**依存**: アプリケーション層のクラス。
+- **変更WF 202612071524（これが正）**: 「タブ切替（`hashchange`）」は、モード内の2ビュー切替（交流戦: 自分の試合／現在ラウンド、練習: 今日の試合／通算成績）の `hashchange` で固定表示を解除する意味に読み替える。練習日の選択・練習の手動更新・`practice-*` の旧操作は廃止。名前選択は交流戦・練習の両方で開ける（候補は交流戦では名簿の全員、練習では練習の名簿の全員）。選んだ名前は `ParticipantSelection`（チームごとに保存。チームが変わったら消える。AC-127）。**交流戦から練習へ切り替わったとき、選んでいた名前が練習の名簿にいなければ選択を外す**（いれば維持。AC-076）。パドルのタップは `bindPaddle(root)` が別に受ける（本章の 1.）。
 - **テスト観点**: 初回2タップで次の試合が表示される（UR-002・成功基準S2の3タップ以内）、選択後は再読込で0タップ表示（UC-002）、シートのキャンセルで選択が変わらない（UC-003 AF-1）。変更WF 202612041255: `show-round` のクリックで固定表示が更新される（固定あり／基準へ戻る＝null）、不正な属性は無視、`pick-name` 成功で home の固定が解除、`hashchange` で両方解除、`refresh` が `settlePins` を呼ぶ（統合試験）。
 
 ### 17. `renderRoundNav`（変更WF 202612041255 で新規。旧 `scrollToCurrentRound` を廃止）
@@ -160,103 +168,61 @@
 
 ---
 
-## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+## チーム対応と練習の表示（変更WF 202612071524-team-mode-redesign。Step12 で差分設計から反映）
 
-> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-presentation-viewer.md・delta-design-existing-changes.md 2〜4章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+> 本章は変更WF 202612071524-team-mode-redesign の差分設計（delta-design-presentation-viewer.md・delta-gui-design.md 2.1〜2.4）を、実装（`src/presentation/viewer/`）に合わせて反映したものである。**旧「練習機能の追加（変更WF 202612051511-practice-pairing）」の章（練習タブ・練習日の一覧・日別・手動更新・`render-practice-list.ts`・`render-practice-detail.ts`・`handler-practice.ts` の練習日選択）は、練習会の廃止（UR-049〜051）に伴い本章に置き換えた。** 旧章の原本は `changes/202612051511-practice-pairing/` に履歴として残る。
+> チームの決定（`TeamResolver`・`TeamStore`）・同期（`ViewerSyncService`・`viewStateOf`）・練習の表示データ（`PracticeViewerService`）は application 層（object-design-viewer-page-application.md）。本章は presentation 層の関数だけを扱う。
 
-### A. 練習タブ（新規ファイル）
+### 1. 共通ヘッダーとパドルのアイコン（新規）
 
-#### 1. 描画（新規ファイル。純粋な描画関数）
-
-| ファイル | 関数 | 内容 |
+| 関数 | 引数 → 戻り値 | 内容 |
 |---|---|---|
-| `render-practice.ts` | `renderPracticeScreen(input: PracticeScreenInput): HTMLElement[]` | 練習タブの画面全体（ヘッダー・タブ・本文・フッター）を返す。`PracticeScreenInput = { model: PracticeViewerModel; view: 'list' \| 'total'; now: Date }`。タブバーは `render-app.ts` の `tabs()` を呼び出し側で渡す（`renderPracticeScreen(input, tabsElement)`）。ヘッダーは「練習」の見出しと「更新」ボタン（`data-action="practice-refresh"`。AC-103）。「現在ラウンド」バナー・チーム名は出さない（交流戦の状態を使わない。approach.md 9） |
-| `render-practice-list.ts` | `renderPracticeList(sessions: readonly PracticeSessionSummary[]): HTMLElement` | 練習日の一覧（日付の新しい順。同じ日の複数の練習会は別の項目。AC-058）。各項目は `<button data-action="practice-open" data-id="<練習会ID>">`（日付・練習会の名前・「N名・Rラウンド」）。0件は「練習会はまだありません」（AC-061） |
-| `render-practice-detail.ts` | `renderPracticeDetail(detail: PracticeDetailModel): HTMLElement` | 日別の画面。「← 一覧へ」（`data-action="practice-back"`）、日付と名前、ラウンドごとのカード（見出し「ラウンド N」、コートの表〔コート・ペアA・点数・vs・ペアB・点数。未入力は「—」〕、休み）、その練習会の人ごとの成績。読み込み中・見つからない・失敗の表示（再読み込みの導線）。名前は削除済みの人も出す（名簿の記録から）。AC-059 |
-| `render-practice-standings.ts` | `renderStandingsTable(rows: readonly PlayerStanding[], caption: string): HTMLElement` | 人ごとの成績の表（順位・名前・勝・敗・得点・失点・得失点差）。通算成績（AC-062）と日別の成績で共通。0件は「まだ点数が入っていません」。並びは `PracticeStandings` の順（AC-097・104）。同点で順位が同じとは扱わない（行の番号は単純な連番） |
-| `practice-view-text.ts` | `PRACTICE_VIEWER_MESSAGES`・`formatPracticeDate(date: PracticeDate, now: Date): string`（DS-1: 年の比較に現在時刻を受け取る） | 文言（「練習」「更新」「練習日」「通算成績」「練習会はまだありません」「読み込めませんでした。通信を確認して、もう一度お試しください」など）。日付は「12/5（土）」の形（`Date.UTC` で曜日を求める。`now` の年と異なるときは「2025/12/5（金）」） |
+| `renderCommonHeader(teamName: string \| null, indicator = '')` （`render-header.ts`） | → `HTMLElement` | 全画面（チームエラー・未公開・交流戦・練習）の最上部。左上に `renderPaddleIcon()`、続けてチーム表示名（`null` なら空）と更新状態の文字（`indicator`。「●リアルタイム」「●30秒ごと」「▲更新できません」。色だけに頼らない）。チームID・RPC名は出さない |
+| `renderPaddleIcon()` （`paddle-icon.ts`） | → `HTMLElement`（`<button class="paddle-icon" data-action="paddle-tap" aria-label="ピックルボール">`） | パドルの SVG（`paddle-icon.svg` を `?raw` で import し `DOMParser` で要素化。5KB以下）。タップ領域48px以上。視覚的なフィードバックはない（隠しタップ。AC-081・082・117） |
+| `bindPaddle(root: HTMLElement, options: { navigate?; nowMs?; devUrl? } = {})` | → 解除関数 | `root` でクリックを委譲し、`[data-action="paddle-tap"]` のタップを `PaddleTapCounter` に渡す。`tap()` が `true` になったら `navigate(devUrl)`（既定 `location.assign(<BASE_URL>dev/)`）。描き直しの影響を受けない（ルート要素で受ける。AC-143） |
+| `PaddleTapCounter.tap(nowMs: number): boolean` （`paddle-tap-counter.ts`。純粋ロジック） | → `boolean` | 最初のタップから `WINDOW_MS`（5000ms）以内の10回目（`REQUIRED_TAPS`）で `true`（成功後は数え直す）。5秒を超えたら、そのタップを最初として数え直す（AC-083） |
 
-- 状態表示: `Idle`（まだ読み込んでいない。通常は `load` 直後に `Loading`）・`Loading`（スケルトン。既存の `.skeleton`）・`Loaded`・`Failed`。`Failed` は取得済みの一覧を残さず「読み込めませんでした」と「もう一度読み込む」ボタン（`practice-refresh`）を出す。最終取得時刻（`loadedAt`）をフッターに出す（UR-007 に準ずる）。
-- 色・部品: 既存の `viewer.css` の変数と `.card`・`.badge`・`.court-badge`・`.round-table`（名前のマスの表）・`.viewer-main`・`.btn` を再利用し、新しい色は足さない。新しい部品（練習日のボタン・成績の表）のクラスを `viewer.css` に追加する（`practice-` 接頭辞）。
-- フォーカスの維持: 閲覧ページの `captureFocus`・`restoreFocus`（`render-app.ts`。変更しない）は要素の `id` だけで探すため、練習タブの操作要素（「更新」「← 一覧へ」「練習日／通算成績」の切り替え、練習日のボタン、「もう一度読み込む」）には内容から決まる一意の `id`（例 `practice-refresh`・`practice-back`・`practice-open-<練習会ID>`）を付ける。\n- アクセシビリティ: 一覧の項目は `<button>`（48px以上）。表は `<table>`＋`<caption>`・`<th scope="col">`。切り替え（練習日／通算成績）は `role="tablist"` ではなくボタンの `aria-pressed`（既存のタブ `role="tablist"` と入れ子にしない）。名前はすべて `textContent`。
+- 閲覧バンドルに含めない制約: 開発者のコード・書き込み RPC 名・`qrcode`・SheetJS（`check:dist`）。パドルは `dev/` への遷移だけを行う。
+- テスト観点: 10回目で遷移・9回では遷移しない・5秒超で数え直し・エラー画面でもパドルが出る。
 
-#### 2. 操作（`handlers.ts` の既存への追加。新規の振り分けは `handler-practice.ts`）
-- 新規 `handler-practice.ts`: `handlePracticeAction(ctx: PracticeHandlerContext, element: HTMLElement): boolean`（処理したら true）。
-  - `practice-refresh`（手動の更新。`practice.load()`。AC-103）、`practice-open`（`data-id` が UUID 形式でなければ無視してから `practice.openSession(id)`。画面の属性が書き換えられても状態を壊さない）、`practice-back`（`practice.closeSession()`）、`practice-show`（`data-view` が `list`・`total` のどちらか以外は無視。`ui.practiceView` を更新）。
-- 練習タブを開いたとき（`#/practice` への移動、または最初から `#/practice` で開いたとき）に `practice.load()` を1回呼ぶ。他の画面へ移るときは何もしない（読み込みを続けない）。定期更新（30秒）・Realtime・画面復帰の再取得のどれの対象にも**しない**（`ViewerSyncService` を呼ばない。AC-103）。
-- テスト観点: タブを開いたときと「更新」でだけ `load` が呼ばれる（記録つきの実クラスで回数を検査）、属性の改ざん、0件・失敗・読み込み中の表示、イベント未選択・取得失敗でも練習タブが開ける、同期状態（`Failed`・`Loading`）の画面になっても練習タブへ移れる。
-﻿
-#### 6. 実装時の補足（DS-15）
-- `#/practice` を開くたび（起動時を含む）に、切り替えを「練習日」へ戻し、日別を閉じて、一覧を読み直す（`openPracticeTab`）。
-- 通算成績の注記（DS-27。D-114）: 通算成績の表（`renderStandingsTable`）の下に `<p class="practice-total-note">`「名前は完全一致で合算します（全角と半角・空白の違う名前は、別の人として数えます）」（`PRACTICE_VIEWER_MESSAGES.totalNote`）を出す。練習日の一覧・日別には出さない（AC-063）。
+### 2. チームのエラーと未公開（新規）
 
+| 関数 | 内容 |
+|---|---|
+| `renderTeamError(kind: TeamErrorKind): HTMLElement[]`（`render-team-error.ts`） | `TeamErrorKind = 'NotSpecified' \| 'NotFound' \| 'Communication'`。共通ヘッダー（チーム名なし）＋`<main class="state-screen">` の `role="alert"` カード。`NotSpecified`＝「チームが指定されていません」「運営から案内されたリンクまたは QR から開いてください」、`NotFound`（存在しない・削除済み）＝「チームが見つかりません」「リンクが正しいか、運営にご確認ください」、`Communication`＝「チームを確認できませんでした」「電波の良い場所で再読み込みしてください」＋「再読み込み」ボタン（`data-action="reload-page"`）。**チームの一覧・選択操作・チームID・RPC名は出さない**（AC-013〜015） |
+| `renderUnpublished(teamName: string): HTMLElement[]`（`render-unpublished.ts`） | 表示モードが未選択のとき。共通ヘッダー＋`role="status"` のカード「まだ公開されていません」「公開されると自動で表示されます」。15秒ごとの自動再取得は同期サービスが行う（AC-124） |
+| `renderTeamErrorScreen(root: HTMLElement, kind: TeamErrorKind): void`（`render-app.ts`） | 起動時にチームが決まらなかったときに `root` を置き換えて `renderTeamError` を描く（同期を開始しない） |
 
-### B. 既存コードの変更（閲覧ページ・CSS。before→after）
+- 状態の種類: `viewStateOf(model)`（アプリケーション層）が `TeamError`（削除されたとき `describeFailure` の `TeamNotFound` も同じ文言）・`Unpublished`・`Match`・`Practice` を返す。`renderApp` の分岐はここの1か所だけ。
+- テスト観点: 3種のエラー文言の完全一致、選択操作が無いこと、`role`、未公開から15秒以内に自動で内容が出る。
 
-#### 2. 閲覧ページ
+### 3. 練習の表示（新規。旧練習タブの置き換え）
 
-##### 2.1 `src/application/viewer/round-navigation.ts`
-- before: `PinnedRounds` の説明「キーは画面ID（`ViewerRoute`）と同じ」。`interface PinnedRounds { home: number | null; round: number | null }`。
-- after: `export type RoundScreen = 'home' | 'round'`（ラウンドを持つ画面）を追加。`PinnedRounds` の説明を「キーは `RoundScreen` と同じ」に改める。型の形・`NO_PINNED_ROUNDS`・関数は不変。
-- 変更理由: `ViewerRoute` に `practice` が加わっても、固定表示のキーの型が壊れないようにする（impact-analysis.md の型の整合）。呼び出し元: `viewer-home-query.ts`・`handlers.ts`（影響なし）。
+| 関数 | 内容 |
+|---|---|
+| `renderPracticeMain(model: PracticeViewerModel, route: ViewerRoute): HTMLElement`（`render-practice.ts`） | `<main class="viewer-main practice-main">`。上から「今日の試合」「通算成績」の切替（`<nav>`。タブではなく `aria-current` で示すリンク `#/today`・`#/total`）、名前選択のボタン（未選択は「名前を選ぶ」、選択済みは「{名前}さん　名前を変更」）、本文（`route === 'total'` なら通算成績、それ以外は今日の試合）。**更新ボタン・練習日の一覧・日別・「← 一覧へ」は持たない**（自動更新のみ。30秒以内に反映。AC-037・075・080） |
+| `renderPracticeToday(model: PracticeViewerModel): HTMLElement`（`render-practice-today.ts`） | 名前を選んでいれば先頭に自分のカード（`role="status"`）: 自分の試合なら「コートN　パートナー: …」「相手: …」「結果: 11 − 9」、休みなら「休み」、そのラウンドに出ていなければ「このラウンドには出ていません」、不参加なら「今日は不参加です」。続けて最新ラウンドの見出し「ラウンド N」、コートの表（`<table class="practice-round-table">`。列: コート・ペア1・結果・ペア2。結果は「11 − 9」、結果なしは「—」。選択した名前は `data-self="true"` で強調）、休みの人（「休み: A、B」）。今日の試合が未開始なら「今日の試合はまだ始まっていません」（`role="status"`。AC-140）。名前は `textContent` で入れる |
+| `renderStandingsTable(rows: readonly PlayerStanding[], caption: string): HTMLElement`（`render-practice-standings.ts`） | 順位・名前・勝・敗・分・得点・失点・得失点差（`STANDINGS_COLUMNS`。サーバー集計の全期間。得失点差は `formatPointDiff`＝「+3」「0」「−2」）。注記「名前は完全一致で合算します（全角と半角・空白の違う名前は、別の人として数えます）」（`totalNote`）。結果が入っている試合だけを数える（AC-075〜079・131・132） |
+| `renderPracticePicker(model: PracticeViewerModel): HTMLElement`（`render-practice.ts`） | 名前選択のボトムシート（`<dialog class="sheet">`）。**候補は練習の名簿の全員**で、不参加の人には「（不参加）」を付ける（AC-139）。名簿が空なら「名簿が登録されていません」。選択中は「✓ 」を前置、`aria-pressed`。名前は `data-action="pick-name"`・`data-name` |
+| `formatRoundTitle(n)`・`formatCourtLabel(n)`・`formatScore(a, b)`・`formatPointDiff(diff)`（`practice-view-text.ts`） | 「ラウンド N」・「コートN」・結果（`null` は「—」）・符号付きの得失点差。文言は `PRACTICE_VIEWER_MESSAGES` に集約 |
 
-##### 2.2 `src/presentation/viewer/routing.ts`
-- before: `type ViewerRoute = 'home' | 'round'`。`parseHash` は `#/round`・`#/all` で `round`、それ以外は `home`。
-- after: `type ViewerRoute = RoundScreen | 'practice'`。`isRoundScreen(route: ViewerRoute): route is RoundScreen` を追加。`parseHash` は `#/practice` で `practice`（先頭で判定）。その他は従来どおり。
-- 呼び出し元: `render-app.ts`・`handlers.ts:67`・`main.ts:56`。試験（`routing.test.ts` ほか）。
+- `PracticeViewerService.build(view, selected): PracticeViewerModel`（純粋な変換）と `reconcileSelection(view, selection): boolean`（練習の名簿にいない選択名を外す）はアプリケーション層。
+- テスト観点: 自分の試合・休み・不参加・未開始の4状態、結果あり／なしの表示、通算成績の注記、不参加の人の候補表示、日付が変わると前日の試合が出ない（日本時間）。
 
-##### 2.3 `src/presentation/viewer/render-app.ts`
-- before: `RenderDeps` は `query`・`selection`・`route`・`pickerOpen`・`saveFailed`・`loadingSlow`・`pinned`。`tabs(route)` は2つ。`buildScreen` は同期状態が `Failed`／`Loading` ならタブごと状態画面に置き換える。`bodyOf` は `route === 'home'` かそれ以外（現在ラウンド）。
-- after:
-  - `RenderDeps` に `readonly practice: PracticeViewerModel` と `readonly practiceView: 'list' \| 'total'` を追加。
-  - `tabs(route)` に3つ目のタブ `tab('practice', M.tabPractice, '#/practice')`。
-  - `buildScreen`: **先頭で `deps.route === 'practice'` を判定し、同期状態によらず** `renderPracticeScreen({ model: deps.practice, view: deps.practiceView, now }, tabs(route))` を返す（イベント未選択・取得失敗でも練習タブを開ける。approach.md 9）。それ以外は従来どおり。
-  - `bodyOf` は `isRoundScreen(route)` の分岐の型のため `route` の絞り込みを行う（`practice` は到達しない）。
-  - 名前選択のシート（`pickerOpen`）は練習タブでは開かない（`renderApp` の `deps.pickerOpen && model.snapshot !== null` の条件に `deps.route !== 'practice'` を加える）。
-- 変更理由: 練習タブを同期状態の分岐の外で描く経路と3つ目のタブ。
-- 後方互換: 既存の2タブの描画は不変。
+### 4. 既存関数の変更の補足
 
-##### 2.4 `src/presentation/viewer/handlers.ts`
-- before: `HandlerContext` は `root`・`syncService`・`selection`・`query`・`rerender`・`ui`。`ViewerUiState` は `pickerOpen`・`saveFailed`・`loadingSlow`・`pinned`。`showRound` は `parseHash(location.hash)` をキーに固定表示を更新。`onHashChange` は固定表示をリセットして `refresh`。購読は `syncService`。
-- after:
-  - `HandlerContext` に `readonly practice: PracticeViewerService`。`ViewerUiState` に `practiceView: 'list' \| 'total'`（初期 `list`）。
-  - `showRound`: `const route = parseHash(location.hash); if (!isRoundScreen(route)) return false;` を先頭に加え、キーに `route` を使う（`practice` で固定表示を作らない）。
-  - `onClick` の `switch` の `default` の前に、`practice-*` を `handlePracticeAction`（`handler-practice.ts`）へ振り分ける。
-  - `onHashChange`: 固定表示のリセットのあと、`parseHash(location.hash) === 'practice'` なら `practice.closeSession()` と `void practice.load()`（タブを開いたときに読む。AC-103）。
-  - 起動時: `bindHandlers` の最後に、最初から `#/practice` で開かれていれば `void practice.load()`。
-  - 購読: `practice.subscribe(() => refresh())` を追加し、解除関数の中で解除する。`syncService` の購読・再取得（`retry`）は練習タブと無関係に従来どおり。
-- 後方互換: 既存の操作・条件は不変。
+| 対象 | 変更 |
+|---|---|
+| `render-app.ts` `renderApp`・`bodyOf`・`practiceScreen`・`buildScreen` | 本書 9. の変更WF注記のとおり。タブ（`tablist`）と練習タブ（`#/practice`）を廃止。交流戦の本文（`renderHome`・`renderRound`・`renderRoundNav`）は変更なし（AC-100・102） |
+| `routing.ts` | 本書 2. のとおり（`ViewerRoute`・`ViewerFamily`・`PRACTICE_HASHES`）。`RoundScreen`（`home`・`round`）は `isRoundScreen` で判定 |
+| `handlers.ts` `ViewerUiState` | `pickerOpen`・`saveFailed`・`loadingSlow`・`pinned` は維持。練習日の選択・手動更新の状態は持たない |
+| `render-picker.ts`（交流戦のピッカー） | 変更なし（候補は交流戦の名簿の全員）。練習の候補は `renderPracticePicker` が持つ |
+| 廃止 | `render-practice-list.ts`・`render-practice-detail.ts`・練習の更新ボタン・練習日の選択（`practice-open-*`）・手動更新・「取得 HH:MM:SS」のフッター（練習のフッターも交流戦と同じ `footerElement`）・旧 `#/practice` |
+| CSS | `viewer.css` に `.paddle-icon`・`.practice-*` を追加。タブの CSS を削除。白背景・コントラスト 4.5:1 以上（AC-099） |
 
-##### 2.5 `src/presentation/viewer/main.ts`
-- before: `SupabaseEventRepository`・`ViewerSyncService`・`ParticipantSelection`・`ViewerHomeQuery` を組み立て、`rerender` で `renderApp` に既存の `RenderDeps` を渡す。
-- after: `PracticeViewerService(new SupabasePracticeSessionRepository(client, new PracticeSessionMapper(), translator, { requestTimeoutMs: REQUEST_TIMEOUT_MS }), logger, () => new Date())` を組み立て、`bindHandlers` に渡し、`rerender` の `RenderDeps` に `practice: practice.model()`・`practiceView: ui.practiceView` を足す。`SupabaseErrorTranslator` は既存の1インスタンスを共有する。
-- 後方互換: `syncService.start()`・既存の同期は不変。
+### 5. 外部連携の技術的実装情報（追加）
 
-##### 2.6 `src/presentation/viewer/view-text.ts`
-- before: `VIEWER_MESSAGES` に `tabHome`・`tabRound` など。
-- after: `tabPractice: '練習'` を1項目追加する。練習タブの本文の文言は新規 `practice-view-text.ts`（`view-text.ts` は231行で目安超過のため増やさない）。
-
-#### 3. CSS（追加のみ）
-- `src/presentation/styles/admin.css`: 練習の画面の部品（`.practice-*`: 切り替えボタン列・点数の部品〔`.practice-score`〕・ラウンドカード・成績の表・設定のスイッチ・人の選択ボタン列・取込結果）。既存のクラスと変数（`--accent`・`--line`・`--surface` など）を使い、新しい色の変数は足さない。タップ領域は48px以上、幅320pxで横にずれない。`.tabbar` は6タブでも幅360pxで収まるよう `flex: 1 1 0; min-width: 0` の既存の指定を確認し、足りなければ文字を小さくせず `padding` を詰める。
-- `src/presentation/styles/viewer.css`: 練習タブの部品（`.practice-*`: 練習日のボタン・切り替え・成績の表・ラウンドカード）。`.tabs` は3つで収まる幅を確認。
-- `src/presentation/styles/base.css`: 変更なし（見込み）。
-- 試験: `tests/presentation/styles/contrast.test.ts` は CSS の変数から色の組み合わせを検査する。新しい組み合わせ（既存の変数どうし）を足す場合は、試験の組み合わせの一覧に追加する。
-
-#### 4. 変更しないもの（確認結果）
-- `src/presentation/admin/render-dialog.ts`・`messages.ts`・`render-edit.ts` ほか交流戦の画面: 変更なし（練習のダイアログ・文言は別ファイル）。
-- `AdminCommandGateway`・`AdminSession`・`AuthorizedCommandExecutor`・`AdminWorkspace`・`EventRepository`・`ViewerSyncService`・`SnapshotMapper`・`get_snapshot`・既存テーブル・既存RPC・既存の9本のマイグレーション・`scripts/check-dist.mjs`・`scripts/lib/dist-check.mjs`・`deploy.yml`・`package.json`・`eslint.config.js`。
-- ESLint の確認結果: 新しいフォルダ（`src/domain/practice/`・`src/application/admin/practice/`・`src/application/viewer/practice/`）は既存の `files` パターン（`src/domain/**`・`src/application/admin/**`・`src/application/viewer/**`）の範囲内。`infrastructure/supabase/` は `@/domain/`・`@/shared/` だけ、`infrastructure/admin/` は `application/admin/ports/` と `supabase-error-translator` を許す既存の許可リストで足りる。変更不要。
-
-### 実装時の補足（変更WF 202612051511 の design-sync-log.md より。実装の最終形）
-
-> 差分設計の記述と実装の最終形が異なる箇所は、本表の「対応（実装）」が正である。全件は program-design-index.md の「実装時の設計補足一覧」と changes/202612051511-practice-pairing/design-sync-log.md にある。（DS-12 の原本は消失しており、復元版の推定を含む。PENDING-009）
-
-| ID | 日付 | 対象タスク | 種別 | 食い違いの内容 | 対応（実装） | 反映（設計書） |
-|---|---|---|---|---|---|---|
-| DS-1 | 2026-12-05 | D-092 | 設計の矛盾 | `formatPracticeDate(date: PracticeDate): string` は「年が現在と異なるとき年を付ける」とあるが、現在の年を知る引数がない（ドメイン・描画関数は時刻を読まない）。同じ章の `PracticeScreenInput` は `now: Date` を持つ | `formatPracticeDate(date: PracticeDate, now: Date): string` にした。曜日は日付だけから求め（`Date.UTC`）、年の比較だけ `now.getFullYear()`（端末の現地の年）を使う | delta-design-presentation-viewer.md 1章の表と本文を更新 |
-| DS-8 | 2026-12-05 | D-035・D-047・D-072・D-093・D-094 | 設計の不足・矛盾（シグネチャ・補助型） | (a) `PairingSearch` の「評価回数の記録」の公開の形が未定。(b) `PracticeWorkspace` のコンストラクタの `deps` の型名が未定。(c) `renderPracticeList(sessions)` は日付の表示に現在時刻が必要（DS-1 で `formatPracticeDate` が `now` を受けるようになった）。(d) `renderStandings(input)` の `input` の形が未定。(e) 成績表の見出し・「8名・3ラウンド」・得失点差の符号付き表示の置き場所が未定 | (a) `PairingSearch.evaluationCount`（直前の探索で評価した配置の数を返す getter）を追加。(b) `PracticeWorkspaceDeps`（`newSessionId`・`today`・`now`）を `practice-workspace.ts` に定義。(c) `renderPracticeList(sessions, now)` にした。(d) `renderStandings(input: { rows: readonly PlayerStanding[] })`（呼び出し側が `PracticeStandings.of(session.scoredRecords()).rows` を渡す）。(e) `practice-view-text.ts` に `STANDINGS_COLUMNS`・`formatSessionCounts`・`formatPointDiff` を追加（運営ページはページ間 import 禁止のためファイル内に同じ見出しを持つ） | delta-design-pairing-planner.md 5章・delta-design-application.md 2章・delta-design-presentation-viewer.md 1章・delta-design-presentation-admin.md 2章に追記（Step12 で反映） |
-| DS-10 | 2026-12-05 | D-049・D-052・D-056・D-059・D-095 | 設計の不足・矛盾（シグネチャ・補助型） | (a) `PracticeSessionMapper` は「純粋」とされるが、「範囲外の記録行を捨てた件数をログに出す」ためロガーが要る。(b) `renderPracticeDetail(detail)` は日付の表示に現在時刻が要る（DS-1・DS-8 と同じ理由）。(c) `PracticeRemoteService` の戻り値の型名（設計は `LoadRemoteOutcome`・`UploadOutcome`・`RemoveOutcome` の名前だけ）と、`PracticeRosterImportService` の `PracticeImportOutcome` の形。(d) 日別の画面の文言・ラウンド見出し・コート表示の置き場所。(e) 同じフォルダ内の import は別名 `@/` ではなく `./` で書く（ESLint の規則。初回に違反を検出し修正） | (a) `new PracticeSessionMapper(logger)`。(b) `renderPracticeDetail(detail, now)`。(c) `ListRemoteOutcome`・`LoadRemoteOutcome`・`UploadOutcome`・`RemoveOutcome`（`needsConfirm`・`notFound`・`failure` を区別）、`PracticeImportOutcome`（`ok:true` で added/skipped、`ok:false` で TOO_LARGE/UNREADABLE/NO_SESSION）。(d) `practice-view-text.ts` に `loading`・`notFound`・`rest`・`noRounds`・`dayStandings`・`unrecorded`・`versus`、`formatRoundTitle`・`formatCourtLabel` を追加 | delta-design-application.md 2章・delta-design-infrastructure.md 2章・delta-design-presentation-viewer.md 1章に追記（Step12 で反映） |
-| DS-11 | 2026-12-05 | D-065・D-081・D-096・D-097 | 設計の不足・タスク順序の影響 | (a) ダイアログの型（`PracticeDialogProps`・`PracticeDialogContext`）の置き場所が未定（ui-state で `dialog: PracticeDialogProps \| null` を使うが、定義は D-074 の描画関数側の予定）。(b) D-081（Wave 10）で `ADMIN_TAB_ROUTES` に `practice` を加えると、`render-admin-app.ts` の `TAB_LABELS`（`Record<(typeof ADMIN_TAB_ROUTES)[number], ...>`）で型エラーと、既存試験の「タブは5つ」の期待値の失敗が出る（D-088 が後の Wave 14 のため）。(c) `PracticeTabView`（`list`・`total`）の置き場所。(d) `renderPracticeScreen` を使うときのフッターの文言 | (a) 型を `practice-ui-state.ts` に定義した（D-074 はここから import する）。`resetOnSessionChange(state)` を追加（「開いている練習会が変わるときの初期化」の実体）。(b) 型検査を0件に保つため、`TAB_LABELS` に `practice: { icon: '◎', text: '練習' }` を先行して追加（D-088 の 1.2 の一部）し、`render-admin-app.browser.test.ts` の期待値（タブ・href をいずれも6つ）を更新した。練習の画面本体・ログイン前の描画は D-088 で行う（それまではタブを押しても従来の画面が出る）。(c) `render-practice.ts` に `PracticeTabView` を定義し、`handler-practice.ts` が import する。(d) 最終取得時刻は「最終取得 HH:MM:SS」（未取得は空） | delta-design-presentation-admin.md 1章・delta-design-presentation-viewer.md 1・2章・delta-design-existing-changes.md 1.2 に追記（Step12 で反映） |
-| DS-15 | 2026-12-06 | D-086・D-103 | 設計の不足（操作の細部） | (a) 取込ファイル欄の確定後の扱いが未定（同じファイルを選び直しても `change` が出ない）。(b) 閲覧の練習タブを開き直したときの切り替え（練習日／通算成績）の扱いが未定（画面設計 5章は「一覧から始め直す」）。(c) 閲覧 `handlers.ts` の先頭の BOM が外れた（機能に影響なし） | (a) `practice-roster-file` の取込が終わったら欄の値を空にする。(b) `#/practice` を開くたびに `ui.practiceView = 'list'`・`closeSession()`・`load()` を行う（`openPracticeTab`。起動時にも呼ぶ）。(c) 保存時のエンコード差。そのまま | delta-design-existing-changes.md 1.6・2.4 に補足（Step12 で反映） |
-| DS-27 | 2026-12-07 | D-114（Step11 工程④ UP-03・UP-04・UP-06・UP-11・VW-11 の NG からの差し戻し） | 実装漏れ（練習の文言・表示が GUI 設計とずれていた） | delta-gui-design.md は、誤PIN「あとN回で60秒間ロックされます」・ロック中「…N秒後に再試行してください（ロック中は正しいPINでも受け付けません）」・通信失敗「接続できませんでした。端末の内容は変わっていません。もう一度お試しください」・削除ダイアログに名前と日付・通算成績に「名前は完全一致で合算する」旨の注記、と定めていたが、実装は「60秒ロック」・注記なし・別の通信失敗文言・日付なし・注記なしだった（挙動は期待どおり）。delta-design-presentation-admin.md の practice-messages の例も「60秒ロック」と書かれていて GUI 設計と食い違っていた | 実装を GUI 設計に合わせた（練習用の practice-messages.ts・render-practice-dialog.ts・閲覧の通算成績のみ。交流戦の login-state.ts・messages.ts・supabase-error-translator.ts は変更なし）。GUI 設計に通算成績の注記の正確な文言がなかったため、利用者に分かりやすい「名前は完全一致で合算します（全角と半角・空白の違う名前は、別の人として数えます）」を採った。削除ダイアログの日付は一覧と同じ YYYY-MM-DD の形。差分設計の例の文言を GUI 設計に合わせた | delta-design-presentation-admin.md・delta-design-presentation-viewer.md に補足 |
-
+| カテゴリ | 内容 |
+|---|---|
+| 外部連携 | なし（DOM・標準ブラウザAPIのみ。`get_team`・`get_practice_view`・`get_snapshot` はインフラ層が呼ぶ。閲覧バンドルは `admin_*`・`dev_*`・`team_login`・`practice_*` の書き込み RPC 名を含めない） |
+| 未確認事項 | postgres_changes の `filter` が主キー付け替え後の `app_state` で動くこと（実機確認。delta-design.md の懸念事項） |

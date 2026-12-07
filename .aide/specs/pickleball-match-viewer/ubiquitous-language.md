@@ -29,7 +29,7 @@
 | 名前変更の計画 | Rename Plan | RenamePlan | VO | 範囲ごとに、変更される枠・名簿への追加と除外・欠席の記録・拒否の理由を求める保存前の計算結果（`OpenPropagationPlan` と同じ位置づけ。保存の正は DB の `admin_rename_member`）（変更WF 202612042124） |
 | 名前変更の拒否 | Rename Rejection | RenameRejection | 型 | 新しい名前が対象のラウンドで別の枠にいる（`NAME_ALREADY_IN_ROUND`）／欠席として記録されている（`NAME_ABSENT_IN_ROUND`）／名簿が上限（`ROSTER_FULL`）のいずれか。何も保存しない（変更WF 202612042124） |
 | 旧名・新しい名前 | Original / New Name | originalName・newName | （属性） | 名前の変更の前・後の名前。「元の人」は旧名の人（変更WF 202612042124） |
-| チーム | Team | TeamNames（2つのチーム名の組） | VO | 画面のイベント名の表示（「チーム名 VS チーム名」）にだけ使う。名簿の区分としては使わない（Roster のチーム区分は変更WF 202612021415 で削除） |
+| 対抗チーム（交流戦の2チーム） | Opposing Team | TeamNames（2つの対抗チーム名の組） | VO | 画面のイベント名の表示（「チーム名 VS チーム名」）にだけ使う。名簿の区分としては使わない（Roster のチーム区分は変更WF 202612021415 で削除）。**英語名・呼称を「チーム」から改めた**（変更WF 202612071524。新しい「チーム」＝`Team`・`TeamId`＝データを分ける単位と区別するため。型名 `TeamNames`・識別子 `team1Name`・`team2Name`・画面の文言は変更しない） |
 | 開始時刻 | Start Time | EventSettings.startTime（TimeOfDay） | VO | |
 | 1試合の長さ | Match Duration | EventSettings.matchMinutes | VO | 1〜60分 |
 | コート数 | Court Count | EventSettings.courtCount | VO | 1〜6 |
@@ -65,16 +65,16 @@
 | 名簿を置き換える | replace roster | Event.replaceRoster | Event | ドメイン操作として残る。運営の「名簿を保存する」操作は廃止（名簿は取込で作られる。変更WF 202612021415） |
 | 名簿を作る | create roster | RosterExtractor.extract（クライアントの件数表示・上限検証）／DB の `admin_import_match_table`（保存の正） | RosterExtractor | 運営の操作ではなく、取込の副作用（新規） |
 | 現在イベントにする | set current event | EventAdminService.setCurrentEvent | EventAdminService | 参加者に表示するイベントの選択（UC-026） |
-| 名前を選ぶ（参加者） | choose my name | ParticipantNameStore.save | ParticipantNameStore | 端末内のみ保持（UC-001） |
-| ログインする／ログアウトする | log in / log out | AdminSession.login / logout | AdminSession | UC-011・013 |
+| 名前を選ぶ（参加者） | choose my name | ParticipantNameStore.save（`save(teamId, name)`） | ParticipantNameStore | 端末内のみ保持（UC-001）。チームごとに保存し、別チームに変わると捨てる（変更WF 202612071524。AC-127） |
+| ログインする／ログアウトする | log in / log out | AdminSession.login / logout | AdminSession | UC-011・013。変更WF 202612071524 で、引数が「チームID・PIN」に変わり、保持するのは PIN でなくトークン（`AdminToken`）。`logout` は非同期（サーバーのトークンを失効し、端末のトークンは必ず消す） |
 | 元に戻す | undo | UndoRegistry.undoLast | UndoRegistry | ラウンド切替・名前の変更（`RestoreRenameOperation`。変更WF 202612042124）・OPEN化（伝播した枠と欠席者の記録をまとめて戻す。`RestoreOpenSlotsOperation`）・取込上書き（試合表と、上書き前の名簿・欠席者の記録を戻す。`RestoreMatchTableOperation`）（UC-016・019・020） |
 | 同期する（再取得する） | sync | ViewerSyncService.refresh | ViewerSyncService | UC-008 |
 
 ### 未対応の用語（要注意）
 | ビジネス用語 | 未対応の理由 |
 |---|---|
-| 参加者／運営 | 利用者の役割であり、ドメインオブジェクトではない。参加者は閲覧のみ、運営は PIN による認可（アプリケーション層の AdminSession とサーバー側RPC）で表現する |
-| PIN（合言葉） | 認可の手段であり、ドメインの概念ではない。アプリケーション層（AdminSession）とSQL側で扱う |
+| 参加者／運営／開発者 | 利用者の役割であり、ドメインオブジェクトではない。参加者は閲覧のみ。運営はチームIDと運営PINでログインし、サーバーが発行したトークンで認可される（アプリケーション層の AdminSession とサーバー側RPC）。開発者は開発者PINで別の権限（チームの作成・管理。アプリケーション層の DevSession）（変更WF 202612071524） |
+| PIN（合言葉）・トークン（ログインの鍵） | 認可の手段であり、ドメインの概念ではない。アプリケーション層（AdminSession・DevSession）とSQL側で扱う。運営PINはログイン時にだけ入力し保持しない。保持するのはトークン（変更WF 202612071524） |
 | QRコード・URL | 共有の手段。プレゼンテーション層（運営画面）の関数で扱い、ドメインには持たない |
 | 前日確認 | 運用手順であり、設計上のクラスには対応しない |
 | 修正履歴 | Won't（UR-032）。Undoは直前の1操作のみクライアントで保持し、履歴として保存しない |
@@ -98,7 +98,7 @@
 
 | ビジネス用語（日本語） | 英語名 | 設計上の型名 | 分類 | 備考 |
 |---|---|---|---|---|
-| チーム名（2つの組） | Team Names | TeamNames / TeamName | VO | 「チーム名 VS チーム名」の表示は `TeamNames.label()` |
+| 対抗チーム名（2つの組） | Team Names | TeamNames / TeamName | VO | 「チーム名 VS チーム名」の表示は `TeamNames.label()`。新しい「チーム」（`Team`）と区別するため設計書上は「対抗チーム名」と呼ぶ（変更WF 202612071524） |
 | イベント名 | Event Name | EventName | VO | 1〜40文字 |
 | 時刻（時・分） | Time of Day | TimeOfDay | VO | 開始時刻・各ラウンドの試合時刻。HH:MM |
 | 枠の位置（ペア1の1人目〜ペア2の2人目） | Slot Position | SlotPosition | VO | 0〜3 |
@@ -116,7 +116,7 @@
 | ラウンド切替の判断結果 | Round Navigation | `RoundNavigation` | VO | 表示ラウンド・前後の移動先・基準かどうか・基準への戻り先の組（変更WF 202612041255） |
 | 自分の全ラウンドの予定 | Participant Schedule | `NextMatchFinder.scheduleOf` の戻り値（`ParticipantRound[]`） | （算出値） | 選んだ名前の、ラウンド1〜最終ラウンドの予定（試合・休憩・欠席）をラウンド順に並べたもの。名前が試合表に無いときは空（変更WF 202612041255） |
 | 参加者の1ラウンド分の予定 | Participant Round | ParticipantRound | VO | 試合・休憩・欠席の3種（欠席は変更WF 202612021415 D-080 で追加） |
-| 名前の制約（長さ・禁止文字） | Name Rules | PlayerName / TeamName / EventName の検証 | — | 参加者名1〜20、チーム名1〜20、イベント名1〜40。禁止: 制御文字・`<`・`>`。参加者名はさらに区切り文字（`・` `/` `,` `、`）と予約語 `OPEN` を禁止 |
+| 名前の制約（長さ・禁止文字） | Name Rules | PlayerName / TeamName / EventName の検証 | — | 参加者名1〜20、対抗チーム名1〜20、イベント名1〜40。禁止: 制御文字・`<`・`>`。参加者名はさらに区切り文字（`・` `/` `,` `、`）と予約語 `OPEN` を禁止。チームID（3〜30・`[a-z0-9-]`）とチーム表示名（1〜20）は別の型 `TeamId`・`TeamDisplayName`（変更WF 202612071524） |
 
 ### 追加した用語（アプリケーション層・インフラ層・その他）
 
@@ -124,15 +124,15 @@
 |---|---|---|---|---|
 | 現在イベント（参加者に表示） | Current Event | `EventRepository.loadCurrent` で取得 | ドメイン（ポート） | 運営が `EventAdminService.setCurrentEvent` で選ぶ（UR-014） |
 | 編集対象イベント | Edit Target Event | `AdminWorkspace.targetEventId` | アプリケーション | 運営が今操作しているイベント。既定は現在イベント。「現在イベント」とは別の概念（新規作成直後は異なる） |
-| 同期状態 | Sync Status | `SyncStatus`（Loading/Live/Polling/Stale/Failed） | アプリケーション（viewer） | gui-design.md 3.4 |
+| 同期状態 | Sync Status | `SyncStatus`（Loading/Live/Polling/Stale/Failed） | アプリケーション（viewer） | gui-design.md 3.4。ポーリング間隔は15秒（失敗時の上限30秒）。チームの公開状態（モード）に応じて交流戦・練習を取得（変更WF 202612071524） |
 | 取込プレビュー | Import Preview | `ImportPreview` | アプリケーション（admin） | サマリ・エラー・警告・上書き有無 |
 | 取り消し可能な操作 | Undoable Operation | `UndoableOperation`（`RestoreRoundOperation`・`RestoreOpenSlotsOperation`・`RestoreRenameOperation`・`RestoreMatchTableOperation`） | アプリケーション（admin） | 直前の1操作のみ。期限: 切替5秒・OPEN化5秒・名前の変更5秒・取込上書き10秒（`RestoreSlotNameOperation` は変更WF 202612021415 で `RestoreOpenSlotsOperation` に置換） |
 | ゲートウェイの結果 | Gateway Outcome | `ImportMatchTableOutcome`・`OpenFromRoundOutcome`・`RestoreOpenSlotsOutcome`・`RenameMemberOutcome`・`RestoreRenameOutcome` | アプリケーション（ポート） | 取込・OPEN 伝播・伝播の取り消しの戻り（変更WF 202612021415 で新規）。名前の変更とその取り消しの戻り（変更WF 202612042124 で追加） |
-| 運営の操作エラー | Admin Operation Error | `AdminOperationError`（kind: PinRejected/Locked/Validation/Conflict/Communication/ServiceUnavailable/Unexpected/NotLoggedIn） | アプリケーション（admin） | 画面は kind から利用者向けの日本語メッセージを決める |
-| 運営の操作窓口（PIN付きの書き込み） | Admin Command Gateway | `AdminCommandGateway` / `SupabaseAdminCommandGateway` | アプリケーション（ポート）/ インフラ | 書き込みは1操作=1RPC |
-| 名前の保持（端末内） | Name Store | `ParticipantNameStore` / `LocalStorageNameStore` | アプリケーション（ポート）/ インフラ（viewer） | 初期版どおり |
-| 選択名（メモリ＋端末内保存） | Participant Selection | `ParticipantSelection` | アプリケーション（viewer） | 保存領域が使えなくてもそのタブ内では選択を保持する |
-| PIN保持（タブ内） | Admin PIN Store | `AdminPinStore` / `SessionStorageAdminPinStore` | アプリケーション（ポート）/ インフラ（admin） | 初期版の「PIN入力・保持」 |
+| 運営の操作エラー | Admin Operation Error | `AdminOperationError`（kind: TokenRejected/PinRejected/Locked/Validation/Conflict/Communication/ServiceUnavailable/Unexpected/NotLoggedIn） | アプリケーション（admin） | 画面は kind から利用者向けの日本語メッセージを決める。`TokenRejected` は運営操作でトークンが無効だったとき（変更WF 202612071524。`PinRejected`・`Locked` はログイン画面専用） |
+| 運営の操作窓口（トークン付きの書き込み） | Admin Command Gateway | `AdminCommandGateway` / `SupabaseAdminCommandGateway` | アプリケーション（ポート）/ インフラ | 書き込みは1操作=1RPC。13メソッド（`login`・`logout`・`setMode` を含む。変更WF 202612071524。旧: PIN付きの12メソッド） |
+| 名前の保持（端末内） | Name Store | `ParticipantNameStore` / `LocalStorageNameStore` | アプリケーション（ポート）/ インフラ（viewer） | チームごと（`{teamId, name}`）に保持（変更WF 202612071524） |
+| 選択名（メモリ＋端末内保存） | Participant Selection | `ParticipantSelection` | アプリケーション（viewer） | 保存領域が使えなくてもそのタブ内では選択を保持する。チームごとに管理（`resetForTeam`。変更WF 202612071524） |
+| ログインの鍵の保持（端末内） | Admin Token Store | `AdminTokenStore` / `LocalStorageAdminTokenStore` | アプリケーション（ポート）/ インフラ（admin） | トークンとチームIDを端末に保持。PIN は保存しない（変更WF 202612071524。旧 `AdminPinStore`／`SessionStorageAdminPinStore`＝PIN をタブ内に保持は廃止） |
 
 ### 用語の整合チェック結果（phase8）
 
@@ -145,41 +145,74 @@
 
 ---
 
-## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+## チーム対応・練習の作り替え（変更WF 202612071524-team-mode-redesign で反映）
 
-> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-ddd-modeling.md 3章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+> 本章は変更WF 202612071524-team-mode-redesign の差分設計（delta-ddd-modeling.md 3章・3.2.1）を、実装の最終形に合わせて反映したものである。変更WF 202612051511-practice-pairing で追加した「練習会」中心の用語（練習会・練習会ID・練習会の名前・練習日・アップロード・点数〔`MatchScore`〕・参加者〔属性 `participants`〕・練習のメンバーID〔通し番号〕ほか）は、練習会の廃止・自動保存・結果入力の作り替えで**廃止または読み替え**た。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/` に履歴として残す。
 
-### 3. ユビキタス言語辞書への追加（ubiquitous-language.md「用語対応表」へ）
+### 追加した用語
+
 | 日本語（要件の語） | 英語（コード） | 種別 | 備考 |
 |---|---|---|---|
-| 練習会 | `PracticeSession` | 集約 | 日付・名前・練習会ID を持つ。交流戦の「イベント」（`Event`）とは別 |
-| 練習会ID | `PracticeSessionId` | 値オブジェクト | UUID。日付・名前を変えても変わらない。同じ ID を再アップロードすると上書き |
-| 練習会の名前 | `PracticeSessionName` | 値オブジェクト | 1〜40文字。初期値は「練習」 |
-| 練習日（日付） | `PracticeDate` | 値オブジェクト | `YYYY-MM-DD`。端末の当日が初期値 |
-| 練習の名簿 | `PracticeRoster` | 値オブジェクト | 交流戦の `Roster` とは別。最大100名 |
-| 名簿の人 | `PracticeMember` | エンティティ | メンバーID・名前・性別・名簿に残っているか |
-| メンバーID | `MemberId` | 値オブジェクト | 練習会の中の通し番号。名前の修正で変わらない |
-| 練習用の名前 | `PracticeMemberName` | 値オブジェクト | 1〜20文字・制御文字と `<` `>` 禁止・正規化しない（`PlayerName` とは別） |
-| 性別（男・女・未設定） | `Gender`（`MALE`・`FEMALE`・`UNSET`） | 値オブジェクト | 未設定は男として扱う（`effective()`） |
-| ペア種類（男子ダブルス・女子ダブルス・ミックス） | `PairKind`（`MM`・`FF`・`MX`） | 値オブジェクト | |
-| 対戦種類（6通り） | `MatchupKind` | 値オブジェクト | 例 `MM_FF` は「男子ダブルス対女子ダブルス」 |
-| 対戦種類の許可 | `MatchupRules` | 値オブジェクト | 初期値はすべて許可 |
-| 人ごとの設定 | `MemberSettingsBook`（1人分は `MemberSetting`） | 値オブジェクト | 入ってよいペア種類・ペアにしない相手・対戦させない相手・固定ペア |
-| 固定ペア | `fixedPartner` | 属性 | お互いに効く。1人につき1人まで |
-| 参加者（その日出る人） | `participants` | 属性 | 名簿の部分集合。追加（遅刻）・外す（早退） |
-| ラウンド（練習） | `PracticeRound` | エンティティ | 交流戦の `RoundNumber`・ラウンドとは別の概念 |
-| 試合（練習） | `PracticeMatch` | エンティティ | コート番号・ペアA・ペアB・点数 |
-| 休み | `resting` | 属性 | そのラウンドで出ない参加者 |
-| 点数 | `MatchScore`・`ScoreValue` | 値オブジェクト | 0〜99・未入力あり。両ペアが入ると「記録済み」 |
-| 勝数・敗数・得点・失点・得失点差 | `PlayerStanding` | 値オブジェクト | 引き分けは勝敗に数えず、得点・失点には含める |
-| 通算成績 | `PracticeStandings`（複数件の合算） | ドメインサービス | 名前の完全一致で合算 |
-| 組み合わせ（ペア決め） | `PairingPlanner`・`RoundPlan` | ドメインサービス・値 | 乱数は `PairingRandom` から受け取る |
-| 費用（条件違反の数） | `PairingCost` | 値 | 辞書順: 固定ペア→人ごとの設定→対戦種類→重複 |
-| 作り直し | `redo` | 操作 | 最新のラウンドのみ |
-| 入れ替え | `swap` | 操作 | 最新のラウンドのみ。条件に反しても警告しない |
-| アップロード | `upload` | 操作 | 運営PIN必須。同じ練習会IDは上書き |
+| チーム | `Team`・`TeamId` | 値オブジェクト | **データを分ける単位**。チームIDと表示名を持つ。開発者だけが作る。交流戦の「チーム名」（`TeamNames`）とは別の概念（下の「対抗チーム名」） |
+| チームID | `TeamId` | 値オブジェクト | 英小文字・数字・ハイフンの3〜30文字。公開ページの URL（`?team=`）に使う。作成後に変えられない（予約語は使えない） |
+| チーム表示名 | `TeamDisplayName` | 値オブジェクト | 画面に出すチームの名前（1〜20文字）。変更できる |
+| 予約語 | `ReservedTeamIds` | 規則（定数集合） | チームIDに使えない語（`admin`・`dev` など34語。`kpc-admin` は使える） |
+| 対抗チーム名 | `TeamNames`・`TeamName`（型名は変更しない） | 値オブジェクト | 交流戦の「チームA・チームB」の名前。新しい「チーム」と区別するための呼称（画面の文言は変えない。M-5） |
+| モード | `DisplayMode`（`practice`・`match`・`unselected`） | 値オブジェクト | 運営が選ぶ「練習」「交流戦」。公開ページの表示と共通。未選択もある |
+| 運営ログイン／ログインの鍵（トークン） | `AdminToken`・`AdminLogin`・`AdminSession` | 型（アプリケーション層） | 運営がチームIDと運営PINでログインしたときにサーバーが発行する鍵。端末に保存し、以降の操作の認可に使う。PIN自体は保存しない。ログアウト・運営PIN再設定・チーム削除で失効 |
+| 運営PIN | （認可の手段） | — | ログイン時にだけ入力する合言葉（保持しない）。チームごとに別 |
+| 開発者 | `DevSession`・`TeamAdminService`（アプリケーション層。dev-page） | — | チームを作り管理する人。運営とは別の権限 |
+| 開発者PIN | `DevSession`（メモリ内のみ保持） | — | 開発者ページのログインに使う合言葉。運営PINとは別。ログイン保持なし |
+| 共有リンク | `ShareLinkBuilder` | ドメインサービス（純粋） | チームの公開ページの URL（`?team=<チームID>`）を作る。運営と開発者ページで共用 |
+| 参加／不参加 | `Participation`（`Participating`・`NotParticipating`） | 値オブジェクト | 練習の名簿の人ごとの状態。不参加の人は組み合わせに入れない。追加した人は不参加から始まる |
+| 練習の記録 | `PracticeRecord` | 集約 | チームごとの、練習の名簿・参加状態・対戦設定・試合・結果をまとめた1つの連続した記録（練習会に代わる）。クライアントは今日のラウンドだけ持つ |
+| 練習の日付 | `PlayDate` | 値オブジェクト | 日本時間（JST）の日付。試合に付く。ラウンド番号を日ごとに数える（`PracticeDate` を置換） |
+| ラウンド番号（練習） | `PracticeRoundNumber` | 値オブジェクト | 日付ごとに1から数える。交流戦のラウンド（`RoundNumber`）とは別 |
+| 結果あり／結果なし | `MatchResult`（`Scored`・`None`） | 値オブジェクト | 一度でもドラムロールを動かした試合が「結果あり」（0〜30。0対0は引き分け）。成績に数えるのは結果ありだけ。**「点数」の読み替え先**（点数ボタンの入力は廃止。数値は「点」のまま） |
+| ドラムロール | `DrumRoll`・`DrumRollModel`（プレゼンテーション層） | 部品 | 数字（0〜30）を上下に回して選ぶ入力部品。確定は操作が止まってから400ms後に1回 |
+| 今日の試合 | `TodayRound`（公開データ `PracticeView.currentRound`／`todayRounds`） | — | 日本時間の今日のうち、最後に組んだラウンドのコートごとの組み合わせ（公開ページ） |
+| 通算成績 | `PracticeStandings`（全期間はサーバー集計） | ドメインサービス | 全期間の、結果ありの試合の人ごとの勝敗・得失点（既存の語を全期間に変更。引き分け〔分〕の列を持つ） |
+| 対戦設定 | — | — | 練習の画面の名前（旧「設定」）。試合全体の対戦種類と、人ごとの設定 |
+| 未送信 | `PracticeChange`（キューの1件）・`SyncState` | アプリケーション層 | 通信できずに端末に一時保存した練習の変更。保存状態バーが「未送信 N 件」を示す |
+| 保存状態（保存しました／送信中／未送信／ログインが必要／保存できなかった） | `SyncState`（`Saved`・`Sending`・`Pending`・`AwaitingLogin`・`Rejected`） | アプリケーション層 | 練習の自動保存の状態 |
+| 端末の写し | `PracticeStateCache` | アプリケーション層（ポート） | 練習の状態の端末内の写し。通信できないまま開き直したときの土台（AC-040）。ログアウト・別チームのログインで消す |
+| 練習の記録の全消去 | `clearAllMatches`（サーバー: `practice_clear_all`） | 操作 | 練習の試合の記録をすべて消す（名簿・対戦設定は残る） |
+| チーム確認・チーム決定 | `TeamResolver`・`TeamReader`・`TeamStore` | アプリケーション層（viewer） | 公開ページが開くチームを URL（`?team=`）→覚えているチームの順で決め、存在を確かめる |
+| 練習の公開データ | `PracticeView`・`PracticeViewReader` | ドメイン（ポート） | 公開ページの練習モードが読むデータ（今日の試合・名簿・全期間の成績） |
 
-- 既存用語との衝突確認: 「ラウンド」「試合」「名簿」「ペア」は交流戦にもある。コード上は `practice` フォルダ・`Practice` 接頭辞で区別し、画面の文言は「練習」の画面の中に閉じるため、利用者の混乱は小さい（用語定義の「練習のラウンド」「練習の名簿」で明記。delta-user-requirements.md 3章）。
-- 品質チェック結果: 技術用語（localStorage・JSON・RPC）がドメイン層の名前に混入していない（`PracticeSessionJson` は変換の入口で、ドメインの値を JSON に写すだけ。名前に「JSON」を含むが、保存形式の定義はドメイン知識でなく共有契約のため、`domain/practice/` に置く）。
+### 廃止・読み替えた用語
 
+| 用語 | 扱い |
+|---|---|
+| 練習会・練習会ID・練習会の名前・練習日（`PracticeSession`・`PracticeSessionId`・`PracticeSessionName`・`PracticeSessionSummary`・`PracticeDate`・`PracticeSessionJson`） | **廃止**（練習の記録 `PracticeRecord` と練習の日付 `PlayDate` に置換） |
+| アップロード（練習。`upload`・`PracticeRemoteService`・`PracticeUploadGateway`） | **廃止**（自動保存。練習の変更は小さな RPC と端末の未送信キューで保存） |
+| 点数（練習。`MatchScore`・`ScoreValue` の 0〜99・半入力） | 「結果」に読み替え（`MatchResult`。0〜30・半入力なし）。点数ボタン入力は廃止 |
+| 参加者（その日出る人。属性 `participants`）と「遅刻」「早退」 | 名簿の各人の `Participation`（参加／不参加）に置き換え。遅刻・早退はトグルの切替（途中参加・早退として表す） |
+| メンバーID（練習会の中の通し番号） | 端末が採番する uuid 文字列に変更（名簿の行ID。名前の修正で変わらない性質は維持） |
+| 運営PIN（保持） | 「ログイン時にだけ入力する合言葉」に読み替え（保持しない。トークンが代わる） |
+| PIN保持（タブ内。`AdminPinStore`・`SessionStorageAdminPinStore`） | **廃止**（`AdminTokenStore`・`LocalStorageAdminTokenStore`。トークンとチームIDを保存） |
+| 設定（練習の画面） | 「対戦設定」に改名 |
+| 運営 | 「チームの運営」と読み替え |
+| 練習日の一覧・日別・手動更新（公開ページ） | **廃止**（モードが練習の間は自動更新。「今日の試合」「通算成績」の2ビュー） |
+| タブ（公開ページの自分の試合・現在ラウンド・練習） | **廃止**（モードで本文が決まる。交流戦・練習とも内部2ビューの切替だけ） |
+| 運営の「練習」タブ・`#/practice`・PIN なしの練習画面 | **廃止**（モード選択で画面が決まる） |
 
+### 現行の用語対応表の更新（上の表との差分）
+
+| 上の表の記載（before） | 後（after） |
+|---|---|
+| 「チーム」＝`TeamNames`（2つのチーム名の組）。イベント名の表示だけに使う | **「対抗チーム名」に読み替え**（型名は `TeamNames` のまま）。「チーム」は新しい `Team`（データを分ける単位）を指す |
+| 「ログインする／ログアウトする」`AdminSession.login / logout` | 維持（引数が「チームID・PIN」に変わる。保持するのは PIN でなくトークン。`logout` は非同期でトークンを失効） |
+| 「名前を選ぶ（参加者）」`ParticipantNameStore.save` | チームごとに保存（`save(teamId, name)`。保存は `{teamId, name}`。別チームに変わると選択名を捨てる。AC-127）。キー `pickle.viewer.selectedName.v2` |
+| 「運営の操作エラー」`AdminOperationError`（kind: PinRejected/Locked/…） | `TokenRejected`（トークン無効）を追加。`PinRejected`・`Locked` はログイン画面専用。残り回数は持たない。開発者側は `DevOperationError`（`TeamNotFound`・`TeamIdTaken`・`TeamIdReserved`・`DevPinRejected`・`DevLocked`・`ConfirmMismatch` ほか） |
+| 「運営の操作窓口（PIN付きの書き込み）」`AdminCommandGateway`（12メソッド） | 「トークン付きの書き込み」。13メソッド（`login`・`logout`・`setMode` を追加、`verifyPin`・`renameSlot` を削除）。第1引数は `token`（`login` は `teamId`・`pin`） |
+| 「PIN保持（タブ内）」`AdminPinStore`／`SessionStorageAdminPinStore` | 廃止。`AdminTokenStore`／`LocalStorageAdminTokenStore` |
+| 「同期状態」`SyncStatus`（viewer） | 維持。ポーリング間隔は15秒（失敗時の上限30秒）。チームの公開状態（`TeamSummary.mode`）に応じて交流戦・練習を取得。`FailureReason` に `TeamNotFound` を追加 |
+| 未対応の用語「参加者／運営」「PIN（合言葉）」 | 運営は「チームIDと運営PINでログインし、サーバーが発行したトークンで認可される」。開発者は「開発者PIN」で別の権限（ドメインの型にはしない）。トークン・PIN は認可の手段でドメインの概念ではない（アプリケーション層の `AdminSession`・`DevSession` とSQL側で扱う） |
+| 「通算成績」`PracticeStandings`（複数件の合算） | 全期間・結果ありの試合だけ。**全期間の集計はサーバー**（`standings`。`draws` を含む）。クライアントの `PracticeStandings` は今日の記録に使う |
+
+### 用語の整合チェック結果（変更WF 202612071524）
+
+- 「練習の記録」と「練習会」は同時に使わない（練習会は廃止）。「結果」と「点数」: 試合の入力・状態は「結果」（結果あり・結果なし）、数値の単位は「点」。
+- 交流戦の「ラウンド（`RoundNumber`）」と練習の「ラウンド番号（`PracticeRoundNumber`）」は別の型で、日付ごとに数える点が異なる。「参加者」は交流戦の閲覧者・運営の役割を指す語としても残り、練習の名簿の状態は「参加／不参加」と呼んで区別する。
+- 「チーム」（データを分ける単位）と「対抗チーム名」（交流戦の2チーム）を混同しない。設計書・コードコメントでは後者を「対抗チーム名」と呼ぶ。
