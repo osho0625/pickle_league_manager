@@ -54,6 +54,8 @@ export class FakeServer {
   tokenValid = true;
   /** 設定すると、その Promise が解決するまで読み取りの返答を待たせる（読み取り中の出来事を作る）。 */
   readGate: Promise<void> | null = null;
+  /** 設定すると、その Promise が解決するまで、読み取りの返答の内容を決めない（解決時点のサーバー状態で答える。別端末の変更が先に入った後の読み取りを作る）。 */
+  lateReadGate: Promise<void> | null = null;
   /** 設定すると、その Promise が解決するまで書き込みの返答を待たせる（送信中の出来事を作る）。成否は解決後に決める。 */
   writeGate: Promise<void> | null = null;
   /** true のとき、書き込みは内容の不正として拒否される。 */
@@ -91,6 +93,10 @@ export class FakeServer {
   transport(): PracticeRpcTransport {
     return {
       invoke: async (): Promise<GatewayResult<Json>> => {
+        const late = this.lateReadGate;
+        if (late !== null) {
+          await late;
+        }
         const gate = this.readGate;
         // サーバーは要求を受けた時点の状態で答える（返答が遅れても、その後の書き込みは含まない）。
         const answer: GatewayResult<Json> = this.readFailure() ?? { ok: true, value: this.envelope() };
@@ -114,6 +120,17 @@ export class FakeServer {
     return null;
   }
 
+  /** 別端末が試合の結果を直接変えた状態を作る。 */
+  setScoreDirect(matchId: string, score1: number, score2: number): void {
+    for (const round of this.rounds) {
+      for (const match of round['matches'] as Json[]) {
+        if (match['id'] === matchId) {
+          match['score1'] = score1;
+          match['score2'] = score2;
+        }
+      }
+    }
+  }
   firstMatchId(): string {
     const match = (this.rounds[0]?.['matches'] as Json[] | undefined)?.[0];
     if (match === undefined) {

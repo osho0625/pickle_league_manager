@@ -49,6 +49,7 @@ function makeKit(initial: PracticeRecord, readFails = false, fromCache = false) 
     },
     flush: () => Promise.resolve(),
     pendingChanges: () => [],
+    rejected: () => [],
   } as unknown as PracticeSyncService;
   const reader: PracticeStateReader = {
     read: (): Promise<GatewayResult<PracticeState>> => Promise.resolve({ ok: true, value: { record: initial, standings: [], ...(fromCache ? { fromCache: true as const } : {}) } }),
