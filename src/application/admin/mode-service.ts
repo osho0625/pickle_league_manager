@@ -1,7 +1,9 @@
 import { AdminOperationError } from '@/application/admin/admin-operation-error';
 import type { AuthorizedCommandExecutor } from '@/application/admin/authorized-command-executor';
 import type { AdminCommandGateway } from '@/application/admin/ports/admin-command-gateway';
+import type { TeamReader } from '@/domain/ports/team-reader';
 import type { DisplayMode } from '@/domain/team/display-mode';
+import type { TeamId } from '@/domain/team/team-id';
 import type { Logger } from '@/shared/logger';
 
 /** 選べる表示モード（未選択には戻せない）。 */
@@ -38,6 +40,26 @@ export class ModeService {
     this.mode = mode;
   }
 
+  /**
+   * 再読み込み時に、サーバーの現在のモードを取得して前回のモードで開けるようにする（AC-125）。
+   * 取得中に運営が自分でモードを選んだ・ログアウトした場合は上書きしない。失敗しても例外は送出せず、未選択のまま（モード選択へ）にする。
+   * @param reader チームの公開情報の読み取り
+   * @param teamId ログイン中のチーム
+   * @returns モードを置き換えたとき true
+   */
+  async restoreFromServer(reader: TeamReader, teamId: TeamId): Promise<boolean> {
+    try {
+      const team = await reader.find(teamId);
+      if (team === null || this.mode !== 'unselected' || team.mode === 'unselected') {
+        return false;
+      }
+      this.mode = team.mode;
+      return true;
+    } catch (cause) {
+      this.logger.warning(`現在のモードを取得できませんでした: ${cause instanceof Error ? cause.message : 'unknown'}`);
+      return false;
+    }
+  }
   /**
    * モードを切り替える。例外を送出せず、失敗は結果で返す。
    * @param mode 選ぶモード

@@ -2,15 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { MemberId } from '@/domain/practice/member-id';
 import { matchupKindOf } from '@/domain/practice/matchup-kind';
 import { pairKindOf } from '@/domain/practice/pair-kind';
-import { PairingContextBuilder } from '@/domain/practice/pairing-context';
 import { PairingEvaluator } from '@/domain/practice/pairing-evaluator';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
 import type { PracticeResult } from '@/domain/practice/practice-error';
-import type { PracticeSession } from '@/domain/practice/practice-session';
 import type { RoundPlan } from '@/domain/practice/round-plan';
 import { PairingSearch } from '@/domain/practice/pairing-search';
 import { pairingContext } from '../../support/pairing-test-context';
-import { buildSession } from '../../support/practice-builders';
+import { PairingScenario } from '../../support/pairing-scenario';
 import { SeededPairingRandom } from '../../support/seeded-pairing-random';
 import { memberIdOf, memberNumberOf, numberPairKey, plainPairKey, gamesMap } from '../../support/member-ids';
 
@@ -26,8 +24,8 @@ function unwrap<T>(result: PracticeResult<T>): T {
   return result.value;
 }
 
-function nextRound(session: PracticeSession, seed: number): { session: PracticeSession; plan: RoundPlan } {
-  const outcome = planner(seed).plan(PairingContextBuilder.forNextRound(session));
+function nextRound(session: PairingScenario, seed: number): { session: PairingScenario; plan: RoundPlan } {
+  const outcome = planner(seed).plan((session).nextContext());
   if (!outcome.ok) {
     throw new Error(outcome.failure.code);
   }
@@ -35,7 +33,7 @@ function nextRound(session: PracticeSession, seed: number): { session: PracticeS
 }
 
 /** ラウンドを n 回作る。 */
-function playRounds(session: PracticeSession, n: number, seed = 1): { session: PracticeSession; plans: RoundPlan[] } {
+function playRounds(session: PairingScenario, n: number, seed = 1): { session: PairingScenario; plans: RoundPlan[] } {
   let current = session;
   const plans: RoundPlan[] = [];
   for (let r = 0; r < n; r += 1) {
@@ -50,32 +48,32 @@ const pairsOf = (plan: RoundPlan): string[] => plan.matches.flatMap((x) => [plai
 const playersOf = (plan: RoundPlan): number[] => plan.matches.flatMap((x) => values([...x.pairA, ...x.pairB]));
 const keyOf = (plan: RoundPlan): string => PairingSearch.arrangementKey(playersOf(plan), plan.matches.length);
 
-function gamesSpread(session: PracticeSession, ids: readonly number[]): number {
+function gamesSpread(session: PairingScenario, ids: readonly number[]): number {
   const games = ids.map((id) => session.rounds.filter((round) => round.playing().some((p) => memberNumberOf(p) === id)).length);
   return Math.max(...games) - Math.min(...games);
 }
 
 describe('PairingPlanner.plan: 人数・コート', () => {
   it('plan_withTenParticipantsAndThreeCourts_usesTwoCourtsAndRestsTwo_AC077', () => {
-    const outcome = planner().plan(PairingContextBuilder.forNextRound(buildSession({ members: 10, courtCount: 3 })));
+    const outcome = planner().plan((PairingScenario.of({ members: 10, courtCount: 3 })).nextContext());
     expect(outcome.ok && outcome.usedCourts).toBe(2);
     expect(outcome.ok && outcome.plan.matches).toHaveLength(2);
     expect(outcome.ok && outcome.plan.resting).toHaveLength(2);
   });
 
   it.each([0, 1, 2, 3])('plan_withFewerThanFourParticipants_failsWithNotEnough_AC078_%i', (count) => {
-    const outcome = planner().plan(PairingContextBuilder.forNextRound(buildSession({ members: count })));
+    const outcome = planner().plan((PairingScenario.of({ members: count })).nextContext());
     expect(outcome).toEqual({ ok: false, failure: { code: 'NOT_ENOUGH_PARTICIPANTS', participantCount: count } });
   });
 
   it('plan_withExactlyFourParticipants_makesOneMatchWithNoRest', () => {
-    const outcome = planner().plan(PairingContextBuilder.forNextRound(buildSession({ members: 4 })));
+    const outcome = planner().plan((PairingScenario.of({ members: 4 })).nextContext());
     expect(outcome.ok && values(outcome.plan.resting)).toEqual([]);
     expect(outcome.ok && playersOf(outcome.plan).sort()).toEqual([1, 2, 3, 4]);
   });
 
   it('plan_result_hasUniquePlayersStablyOrderedPairsAndCompleteRestList', () => {
-    const outcome = planner(5).plan(PairingContextBuilder.forNextRound(buildSession({ members: 11, courtCount: 2 })));
+    const outcome = planner(5).plan((PairingScenario.of({ members: 11, courtCount: 2 })).nextContext());
     expect(outcome.ok).toBe(true);
     if (outcome.ok) {
       const all = [...playersOf(outcome.plan), ...values(outcome.plan.resting)];
@@ -92,7 +90,7 @@ describe('PairingPlanner.plan: 人数・コート', () => {
   });
 
   it('plan_withSameSeed_returnsSamePlan', () => {
-    const context = PairingContextBuilder.forNextRound(buildSession({ members: 10, courtCount: 2 }));
+    const context = (PairingScenario.of({ members: 10, courtCount: 2 })).nextContext();
     expect(planner(9).plan(context)).toEqual(planner(9).plan(context));
   });
 });
@@ -105,7 +103,7 @@ describe('PairingPlanner.plan: 試合数をそろえる（①）', () => {
     [7, 1, 7],
   ])('plan_with%iParticipants%iCourts_keepsGamesWithinOne_AC019', (members, courts, rounds) => {
     for (const seed of [1, 2, 3]) {
-      let session = buildSession({ members, courtCount: courts });
+      let session = PairingScenario.of({ members, courtCount: courts });
       for (let r = 0; r < rounds; r += 1) {
         session = nextRound(session, seed * 100 + r).session;
         expect(gamesSpread(session, range(members).map((i) => i + 1))).toBeLessThanOrEqual(1);
@@ -114,7 +112,7 @@ describe('PairingPlanner.plan: 試合数をそろえる（①）', () => {
   });
 
   it('plan_whenParticipantJoinsAfterRounds_newcomerPlaysInNextRound_AC079', () => {
-    let session = buildSession({ members: 6, courtCount: 1 });
+    let session = PairingScenario.of({ members: 6, courtCount: 1 });
     session = unwrap(session.removeParticipant(m(6)));
     session = playRounds(session, 3).session;
     session = unwrap(session.addParticipant(m(6)));
@@ -124,7 +122,7 @@ describe('PairingPlanner.plan: 試合数をそろえる（①）', () => {
 
   it('plan_afterNewcomerJoins_keepsGamesWithinOneFromThatPointOn_AC080', () => {
     for (const seed of [1, 2, 3, 4]) {
-      let session = buildSession({ members: 6, courtCount: 1 });
+      let session = PairingScenario.of({ members: 6, courtCount: 1 });
       session = unwrap(session.removeParticipant(m(6)));
       session = playRounds(session, 3, seed).session;
       session = unwrap(session.addParticipant(m(6)));
@@ -159,7 +157,7 @@ describe('PairingPlanner.plan: 試合数をそろえる（①）', () => {
 describe('PairingPlanner.plan: 条件（②）と重複（③）', () => {
   it('plan_withEightPlayersTwoCourtsThreeRounds_neverRepeatsPairOrMatchup_AC022', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
-      const { plans } = playRounds(buildSession({ members: 8, courtCount: 2 }), 3, seed * 10);
+      const { plans } = playRounds(PairingScenario.of({ members: 8, courtCount: 2 }), 3, seed * 10);
       const pairs = plans.flatMap(pairsOf);
       expect(new Set(pairs).size).toBe(pairs.length);
       const matchups = plans.flatMap((plan) => plan.matches.map((x) => `${plainPairKey(memberNumberOf(x.pairA[0]), memberNumberOf(x.pairA[1]))}/${plainPairKey(memberNumberOf(x.pairB[0]), memberNumberOf(x.pairB[1]))}`));
@@ -169,7 +167,7 @@ describe('PairingPlanner.plan: 条件（②）と重複（③）', () => {
 
   it('plan_withMixedKindsBanned_onlyMatchesSameKindPairs_AC026', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
-      let session = buildSession({ members: 8, courtCount: 2, genders: ['MALE', 'MALE', 'MALE', 'MALE', 'FEMALE', 'FEMALE', 'FEMALE', 'FEMALE'] });
+      let session = PairingScenario.of({ members: 8, courtCount: 2, genders: ['MALE', 'MALE', 'MALE', 'MALE', 'FEMALE', 'FEMALE', 'FEMALE', 'FEMALE'] });
       session = session.withMatchupAllowed('MM_FF', false).withMatchupAllowed('MM_MX', false).withMatchupAllowed('FF_MX', false);
       const { plans } = playRounds(session, 3, seed * 10);
       for (const plan of plans) {
@@ -182,8 +180,8 @@ describe('PairingPlanner.plan: 条件（②）と重複（③）', () => {
   });
 
   it('plan_withOnlyFourMenAndMaleDoublesBanned_stillMakesTheMatch_AC033', () => {
-    const session = buildSession({ members: 4 }).withMatchupAllowed('MM_MM', false);
-    const context = PairingContextBuilder.forNextRound(session);
+    const session = PairingScenario.of({ members: 4 }).withMatchupAllowed('MM_MM', false);
+    const context = (session).nextContext();
     const outcome = planner().plan(context);
     expect(outcome.ok && playersOf(outcome.plan).sort()).toEqual([1, 2, 3, 4]);
     expect(outcome.ok && planner().costOf(context, outcome.plan)[2]).toBe(1);
@@ -218,8 +216,8 @@ describe('PairingPlanner.plan: 条件（②）と重複（③）', () => {
 
 describe('PairingPlanner.redo', () => {
   it('redo_withManyCandidates_returnsDifferentArrangementWithConditionsNotWorse_AC036', () => {
-    const first = nextRound(buildSession({ members: 8, courtCount: 2 }), 3);
-    const context = PairingContextBuilder.forRedo(first.session);
+    const first = nextRound(PairingScenario.of({ members: 8, courtCount: 2 }), 3);
+    const context = (first.session).redoContext();
     expect(context).not.toBeNull();
     const outcome = planner(11).redo(context!);
     expect(outcome.ok).toBe(true);
@@ -231,22 +229,22 @@ describe('PairingPlanner.redo', () => {
   });
 
   it('redo_whenOnlyOneArrangementKeepsTheFixedPair_returnsSamePlan_AC036', () => {
-    let session = buildSession({ members: 4 });
+    let session = PairingScenario.of({ members: 4 });
     session = unwrap(session.withFixedPartner(m(1), m(2)));
     const first = nextRound(session, 2);
-    const outcome = planner(8).redo(PairingContextBuilder.forRedo(first.session)!);
+    const outcome = planner(8).redo((first.session).redoContext()!);
     expect(outcome.ok && keyOf(outcome.plan)).toBe(keyOf(first.plan));
   });
 
   it('redo_withoutPrevious_behavesLikePlan', () => {
-    const context = PairingContextBuilder.forNextRound(buildSession({ members: 8, courtCount: 2 }));
+    const context = (PairingScenario.of({ members: 8, courtCount: 2 })).nextContext();
     expect(planner(4).redo(context)).toEqual(planner(4).plan(context));
   });
 
   it('redo_keepsSameParticipantsAndNeverExceedsHistoryConditions', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
-      const built = playRounds(buildSession({ members: 9, courtCount: 2 }), 2, seed);
-      const context = PairingContextBuilder.forRedo(built.session)!;
+      const built = playRounds(PairingScenario.of({ members: 9, courtCount: 2 }), 2, seed);
+      const context = (built.session).redoContext()!;
       const outcome = planner(seed + 20).redo(context);
       expect(outcome.ok && [...playersOf(outcome.plan), ...values(outcome.plan.resting)].sort((a, b) => a - b)).toEqual(range(9).map((i) => i + 1));
     }

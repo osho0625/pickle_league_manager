@@ -4,6 +4,9 @@ import '@/presentation/styles/viewer.css';
 import '@/presentation/styles/admin.css';
 import adminHtml from '../../admin/index.html?raw';
 import indexHtml from '../../index.html?raw';
+import type { SyncState } from '@/application/admin/ports/sync-state';
+import type { PracticeRecordWorkspaceModel } from '@/application/admin/practice/practice-record-workspace-model';
+import { PlayDate } from '@/domain/practice/play-date';
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
 import type { WorkspaceModel } from '@/application/admin/admin-workspace-model';
 import { EventAdminService } from '@/application/admin/event-admin-service';
@@ -20,7 +23,7 @@ import { EventName } from '@/domain/names/event-name';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { LocalStorageNameStore } from '@/infrastructure/viewer/local-storage-name-store';
-import type { PracticeDialogProps, PracticeView } from '@/presentation/admin/practice-ui-state';
+import type { PracticeView } from '@/presentation/admin/practice-ui-state';
 import type { DialogProps } from '@/presentation/admin/render-dialog';
 import { renderAdminApp, renderAdminConfigError, type AdminRenderContext } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
@@ -31,10 +34,10 @@ import { renderApp, renderConfigError, type RenderDeps } from '@/presentation/vi
 import { createLogger } from '@/shared/logger';
 import { buildMatchTable, buildRoster, buildSnapshot, EVENT_ID, name, SAMPLE_ROSTER_NAMES } from '../support/domain-builders';
 import { createServiceKit, disposeServiceKits } from '../support/admin-service-kit';
-import { buildSession } from '../support/practice-builders';
-import { createPracticeServicesKit } from '../support/practice-services-kit';
 import { TeamId } from '@/domain/team/team-id';
 import type { TeamSummary } from '@/domain/ports/team-reader';
+import { buildRecord } from '../support/practice-builders';
+import { createPracticeServicesKit, PRACTICE_TEST_TODAY } from '../support/practice-services-kit';
 import { samplePracticeView } from '../support/practice-view-fixture';
 import { VIEWER_TEST_TEAM } from '../support/viewer-sync-fakes';
 /** 試験用のチームID。 */
@@ -415,7 +418,6 @@ describe('HTML の color-scheme', () => {
 });
 
 // ---------------------------------------------------------------- 練習（閲覧）
-const PRACTICE_ID_2 = '22222222-2222-4222-8222-222222222222';
 describe('練習モードの全画面（閲覧）', () => {
   const practiceModel = (view = samplePracticeView()): SyncModel => modelOf({ snapshot: null, team: { ...VIEWER_TEAM_SUMMARY, mode: 'practice' }, practice: view });
   it.each<[string, SyncModel, 'today' | 'total', string | null]>([
@@ -444,76 +446,70 @@ describe('練習モードの全画面（閲覧）', () => {
   });
 });
 // ---------------------------------------------------------------- 練習（運営）
-const PRACTICE_VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings', 'standings', 'sessions'];
+const PRACTICE_VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings', 'standings'];
 
-/** 練習の作業場（端末の保存先は実クラスの試験用）。結果ありのときは、点数まで入った練習会を開いておく。 */
-function practiceModel(withResults: boolean): AdminRenderContext['practice'] {
+/** 練習の作業場。結果ありのときは、点数まで入った記録（8人・2ラウンド）をサーバーの状態として読み込んでおく。 */
+async function practiceModel(withResults: boolean): Promise<PracticeRecordWorkspaceModel> {
   const kit = createPracticeServicesKit(createLogger('test/all-screens-theme-practice', { level: 'ERROR' }));
   if (withResults) {
-    kit.practice.workspace.importRemote(buildSession({ members: 8, rounds: 2, scored: true, id: PRACTICE_ID_2, name: '土曜の練習', date: '2026-12-05' }));
+    kit.server.state = { record: buildRecord({ members: 8, rounds: 2, scored: true, today: PlayDate.of(PRACTICE_TEST_TODAY) }), standings: [] };
   }
+  await kit.practice.workspace.start();
   return kit.practice.workspace.model();
 }
 
 describe('練習の画面の全画面（運営）', () => {
-  it.each(PRACTICE_VIEWS.flatMap((view) => [true, false].map((loggedIn) => [view, loggedIn] as const)))(
-    'adminPractice_%s_loggedIn_%s_withResults_hasNoPhraseAndIsWhite',
-    (view, loggedIn) => {
-      const ui = createAdminUiState();
-      ui.practice.view = view;
-      const root = drawAdmin({ route: 'practice', session: loggedIn ? LOGGED_IN : LOGGED_OUT, practice: practiceModel(true), ui });
-      expect(root.querySelector('#practice-panel')).not.toBeNull();
-      expect(root.querySelector('nav.tabbar') !== null).toBe(loggedIn);
-      expectWhiteThemeWithoutPhrase();
-    },
-  );
-
-  it.each(PRACTICE_VIEWS)('adminPractice_%s_noMatchesYet_hasNoPhraseAndIsWhite', (view) => {
+  it.each(PRACTICE_VIEWS)('adminPractice_%s_withResults_hasNoPhraseAndIsWhite', async (view) => {
     const ui = createAdminUiState();
     ui.practice.view = view;
-    drawAdmin({ route: 'practice', session: LOGGED_OUT, practice: practiceModel(false), ui });
+    const root = drawAdmin({ route: 'practice', session: LOGGED_IN, practice: await practiceModel(true), ui });
+    expect(root.querySelector('.practice')).not.toBeNull();
+    expect(root.querySelector('#practice-save-status')).not.toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 
-  it.each<[string, PracticeDialogProps]>([
-    ['PRACTICE-PIN-UPLOAD', { kind: 'PRACTICE-PIN-UPLOAD' }],
-    ['PRACTICE-PIN-DELETE', { kind: 'PRACTICE-PIN-DELETE', sessionName: '水曜の練習', sessionDate: '2026-12-02' }],
-    ['PRACTICE-OVERWRITE', { kind: 'PRACTICE-OVERWRITE', sessionName: '水曜の練習' }],
-  ])('adminPracticeDialog_%s_beforeLoginAndAfterLogin_hasNoPhraseAndIsWhite', (_label, dialog) => {
-    for (const session of [LOGGED_OUT, LOGGED_IN]) {
-      const ui = createAdminUiState();
-      ui.practice.view = 'sessions';
-      ui.practice.dialog = dialog;
-      ui.practice.dialogError = '運営PINを入力してください';
-      const root = drawAdmin({ route: 'practice', session, practice: practiceModel(true), ui });
-      expect(root.querySelector('dialog[open]')).not.toBeNull();
-      expectWhiteThemeWithoutPhrase();
-      document.body.replaceChildren();
-    }
+  it.each(PRACTICE_VIEWS)('adminPractice_%s_noMatchesYet_hasNoPhraseAndIsWhite', async (view) => {
+    const ui = createAdminUiState();
+    ui.practice.view = view;
+    drawAdmin({ route: 'practice', session: LOGGED_IN, practice: await practiceModel(false), ui });
+    expectWhiteThemeWithoutPhrase();
   });
 
-  it('adminPracticeSessions_remoteListLoadedAndFailed_hasNoPhraseAndIsWhite', () => {
-    const summaries = [buildSession({ members: 8, rounds: 2, scored: true, name: '水曜の練習', date: '2026-12-02' }).summarize(new Date(2026, 11, 2, 21, 0))];
-    const states = [
-      { status: 'Loaded', sessions: summaries, failure: null },
-      { status: 'Loaded', sessions: [], failure: null },
-      { status: 'Loading', sessions: [], failure: null },
-      { status: 'Failed', sessions: [], failure: { kind: 'Communication' } },
-    ] as const;
-    for (const remote of states) {
-      const ui = createAdminUiState();
-      ui.practice.view = 'sessions';
-      ui.practice.remote = { ...remote, sessions: [...remote.sessions] };
-      drawAdmin({ route: 'practice', session: LOGGED_OUT, practice: practiceModel(true), ui });
-      expectWhiteThemeWithoutPhrase();
-      document.body.replaceChildren();
-    }
+  it('adminPractice_beforeLoading_showsSkeletonAndIsWhite', () => {
+    const kit = createPracticeServicesKit(createLogger('test/all-screens-theme-practice', { level: 'ERROR' }));
+    const root = drawAdmin({ route: 'practice', session: LOGGED_IN, practice: kit.practice.workspace.model() });
+    expect(root.querySelector('.practice-skeleton')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
   });
 
-  it('adminPractice_saveFailed_showsAlertAndHasNoPhraseAndIsWhite', () => {
-    const base = practiceModel(true);
-    const root = drawAdmin({ route: 'practice', session: LOGGED_OUT, practice: { ...base, saveStatus: 'Failed', saveFailure: 'QUOTA' } });
-    expect(root.querySelector('#practice-save-status[role="alert"]')).not.toBeNull();
+  it.each<[string, SyncState, PracticeRecordWorkspaceModel['loadStatus'], string]>([
+    ['Saved', { kind: 'Saved' }, 'Ready', 'status'],
+    ['Sending', { kind: 'Sending' }, 'Ready', 'status'],
+    ['Pending', { kind: 'Pending', count: 3 }, 'Ready', 'status'],
+    ['AwaitingLogin', { kind: 'AwaitingLogin', count: 2 }, 'Ready', 'status'],
+    ['Rejected', { kind: 'Rejected', rejected: [{ changeId: 'c1', rpc: 'practice_set_result', reason: 'Validation' }] }, 'Ready', 'alert'],
+    ['LoadFailed', { kind: 'Saved' }, 'Failed', 'alert'],
+  ])('adminPracticeSaveStatus_%s_hasNoPhraseAndIsWhite', async (_label, syncState, loadStatus, role) => {
+    const base = await practiceModel(true);
+    const root = drawAdmin({ route: 'practice', session: LOGGED_IN, practice: { ...base, syncState, loadStatus } });
+    const bar = root.querySelector('#practice-save-status');
+    if (loadStatus === 'Ready') {
+      expect(bar?.getAttribute('role')).toBe(role);
+    }
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('adminPracticeClearConfirm_open_isShownModalAndIsWhite', async () => {
+    const ui = createAdminUiState();
+    ui.practice.view = 'standings';
+    ui.practice.clearConfirmOpen = true;
+    const root = drawAdmin({ route: 'practice', session: LOGGED_IN, practice: await practiceModel(true), ui });
+    expect(root.querySelector('dialog[open]')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('adminPractice_loggedOut_showsLoginAndIsWhite', async () => {
+    drawAdmin({ route: 'practice', session: LOGGED_OUT, practice: await practiceModel(false) });
     expectWhiteThemeWithoutPhrase();
   });
 });

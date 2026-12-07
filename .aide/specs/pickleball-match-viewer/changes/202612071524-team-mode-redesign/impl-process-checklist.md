@@ -470,8 +470,8 @@
 | T-095::spec_review | T-095 | DevRpcSerializer・DevRpcResultMapper | 設計準拠レビュー | ✅ done | s10p6 | 自己確認（自己代行） |
 | T-095::quality_review | T-095 | DevRpcSerializer・DevRpcResultMapper | コード品質レビュー | ✅ done | s10p6 | 自己確認（自己代行） |
 | T-096::implement | T-096 | SupabaseDevGateway | 実装 | ✅ done | s10p6 | SupabaseDevGateway を追加（typecheck・lint PASS） |
-| T-096::write_test | T-096 | SupabaseDevGateway | テスト実装 | ➖ skip | s10p6 | 統合試験（supabase-dev-gateway.integration.test.ts）は未作成 |
-| T-096::run_test | T-096 | SupabaseDevGateway | テスト実行 | ⏳ CI待ち | s10p6 | 統合試験の作成と実行は CI の db-test |
+| T-096::write_test | T-096 | SupabaseDevGateway | テスト実装 | ✅ done | s10fin | supabase-dev-gateway.integration.test.ts を追加（14ケース。typecheck・lint PASS）。実行は CI の db-test |
+| T-096::run_test | T-096 | SupabaseDevGateway | テスト実行 | ⏳ CI待ち | s10fin | 統合試験は CI の db-test で実行（SUPABASE_TEST_DEV_PIN は globalSetup が登録） |
 | T-096::spec_review | T-096 | SupabaseDevGateway | 設計準拠レビュー | ✅ done | s10p6 | 自己確認（自己代行） |
 | T-096::quality_review | T-096 | SupabaseDevGateway | コード品質レビュー | ✅ done | s10p6 | 自己確認（自己代行） |
 | T-097::implement | T-097 | 運営 routing.ts・ui-state.ts・login-state.ts（モード・entry・ログイン） | 実装 | ✅ done | s10p3b | routing.ts（#/mode・entry）・ui-state.ts（modeSaving・modeError）・login-state.ts |
@@ -544,26 +544,26 @@
 | T-110::run_test | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | テスト実行 | ✅ done | s10p5d | PASS |
 | T-110::spec_review | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
 | T-110::quality_review | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
-| T-111::implement | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | 実装 | ⬜ todo | — | — |
-| T-111::write_test | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | テスト実装 | ⬜ todo | — | — |
-| T-111::run_test | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | テスト実行 | ⬜ todo | — | — |
-| T-111::spec_review | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-111::quality_review | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | コード品質レビュー | ⬜ todo | — | — |
-| T-112::implement | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | 実装 | ⬜ todo | — | — |
-| T-112::write_test | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | テスト実装 | ⬜ todo | — | — |
-| T-112::run_test | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | テスト実行 | ⬜ todo | — | — |
-| T-112::spec_review | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | 設計準拠レビュー | ⬜ todo | — | — |
-| T-112::quality_review | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | コード品質レビュー | ⬜ todo | — | — |
-| T-113::implement | T-113 | 運営 render-share.ts・share-url.ts | 実装 | ⬜ todo | — | — |
-| T-113::write_test | T-113 | 運営 render-share.ts・share-url.ts | テスト実装 | ⬜ todo | — | — |
-| T-113::run_test | T-113 | 運営 render-share.ts・share-url.ts | テスト実行 | ⬜ todo | — | — |
-| T-113::spec_review | T-113 | 運営 render-share.ts・share-url.ts | 設計準拠レビュー | ⬜ todo | — | — |
-| T-113::quality_review | T-113 | 運営 render-share.ts・share-url.ts | コード品質レビュー | ⬜ todo | — | — |
-| T-114::implement | T-114 | 運営 main.ts（起動順・後始末の束ね） | 実装 | ⬜ todo | — | — |
-| T-114::write_test | T-114 | 運営 main.ts（起動順・後始末の束ね） | テスト実装 | ⬜ todo | — | — |
-| T-114::run_test | T-114 | 運営 main.ts（起動順・後始末の束ね） | テスト実行 | ⬜ todo | — | — |
-| T-114::spec_review | T-114 | 運営 main.ts（起動順・後始末の束ね） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-114::quality_review | T-114 | 運営 main.ts（起動順・後始末の束ね） | コード品質レビュー | ⬜ todo | — | — |
+| T-111::implement | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | 実装 | ✅ done | s10p11 | render-admin-app: 練習の画面を未ログインで開けなくした（ログイン済みのみ）。ヘッダー（モード切替・ログアウト）とトーストは付け、練習画面では交流戦のタブバーを出さない。practiceGuestHeader を削除 |
+| T-111::write_test | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | テスト実装 | ✅ done | s10p11 | render-admin-app.browser.test.ts を更新 |
+| T-111::run_test | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | テスト実行 | ✅ done | s10p11 | PASS |
+| T-111::spec_review | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | 設計準拠レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-111::quality_review | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | コード品質レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-112::implement | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | 実装 | ✅ done | s10p11 | 実質は s10p3b・s10p5d で配線済み。今回は routing の整理のみ |
+| T-112::write_test | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | テスト実装 | ✅ done | s10p11 | handlers.browser.test.ts の練習ブロック11件・handler-actions.browser.test.ts を更新 |
+| T-112::run_test | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | テスト実行 | ✅ done | s10p11 | PASS |
+| T-112::spec_review | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | 設計準拠レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-112::quality_review | T-112 | 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts | コード品質レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-113::implement | T-113 | 運営 render-share.ts・share-url.ts | 実装 | ✅ done | s10p11 | render-share は変更なし。main.ts の publicUrl を ShareLinkBuilder.publicUrl(teamId, …) の「?team=<チームID>」付きに。QR も同じ URL |
+| T-113::write_test | T-113 | 運営 render-share.ts・share-url.ts | テスト実装 | ✅ done | s10p11 | 既存の試験 |
+| T-113::run_test | T-113 | 運営 render-share.ts・share-url.ts | テスト実行 | ✅ done | s10p11 | PASS |
+| T-113::spec_review | T-113 | 運営 render-share.ts・share-url.ts | 設計準拠レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-113::quality_review | T-113 | 運営 render-share.ts・share-url.ts | コード品質レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-114::implement | T-114 | 運営 main.ts（起動順・後始末の束ね） | 実装 | ✅ done | s10p11 | main.ts: ログイン状態で ModeService.restoreFromServer(SupabaseTeamReader, teamId) を呼び、取得できたら hashchange で再描画（AC-125）。mode-service.ts に restoreFromServer を追加 |
+| T-114::write_test | T-114 | 運営 main.ts（起動順・後始末の束ね） | テスト実装 | ✅ done | s10p11 | mode-service.browser.test.ts に5件 |
+| T-114::run_test | T-114 | 運営 main.ts（起動順・後始末の束ね） | テスト実行 | ✅ done | s10p11 | PASS |
+| T-114::spec_review | T-114 | 運営 main.ts（起動順・後始末の束ね） | 設計準拠レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-114::quality_review | T-114 | 運営 main.ts（起動順・後始末の束ね） | コード品質レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
 | T-117::implement | T-117 | 閲覧 routing.ts・dom.ts・view-text.ts | 実装 | ✅ done | s10p7b | routing.ts（ViewerRoute=home|round|today|total、parseHash(hash,family)、#/practice 廃止）・view-text.ts（teamError・unpublished 追加、タブ文言削除）。dom.ts は変更なし |
 | T-117::write_test | T-117 | 閲覧 routing.ts・dom.ts・view-text.ts | テスト実装 | ✅ done | s10p7b | 試験更新 |
 | T-117::run_test | T-117 | 閲覧 routing.ts・dom.ts・view-text.ts | テスト実行 | ✅ done | s10p7b | PASS |
@@ -644,16 +644,16 @@
 | T-135::run_test | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | テスト実行 | ➖ skip | s10p10 | CI の db-test ⏸（Docker なし） |
 | T-135::spec_review | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | 設計準拠レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
 | T-135::quality_review | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | コード品質レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
-| T-136::implement | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
+| T-136::implement | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | 実装（試験・スクリプトの作成） | ✅ done | s10p12 | practice-builders を PracticeRecord 用に書き直し（buildRecord・buildRound・matchIdOf ほか）。pairing-scenario.ts を新規。practice-handler-kit・services-kit は s10p5d の新版を使用 |
 | T-136::write_test | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-136::run_test | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | テスト実行 | ⬜ todo | — | — |
-| T-136::spec_review | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-136::quality_review | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | コード品質レビュー | ⬜ todo | — | — |
-| T-137::implement | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
+| T-136::run_test | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | テスト実行 | ✅ done | s10p12 | pairing-planner 3本・pairing-context.test を新部品に移行。unit PASS |
+| T-136::spec_review | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | 設計準拠レビュー | ✅ done | s10p12 | 自己確認（自己代行） |
+| T-136::quality_review | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | コード品質レビュー | ✅ done | s10p12 | 自己確認（自己代行） |
+| T-137::implement | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | 実装（試験・スクリプトの作成） | ✅ done | s10p11 | s10p5d の practice-services-kit 更新で admin-handler-kit の型エラーは解消済み。変更不要 |
 | T-137::write_test | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-137::run_test | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | テスト実行 | ⬜ todo | — | — |
-| T-137::spec_review | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-137::quality_review | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | コード品質レビュー | ⬜ todo | — | — |
+| T-137::run_test | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | テスト実行 | ✅ done | s10p11 | typecheck 0件 |
+| T-137::spec_review | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | 設計準拠レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
+| T-137::quality_review | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | コード品質レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
 | T-140::implement | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | 実装（試験・スクリプトの作成） | ✅ done | s10p10 | team-isolation・token-revocation・mode-switch の統合試験3ファイル |
 | T-140::write_test | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | テスト実装 | ✅ done | s10p10 | 計 11 ケース |
 | T-140::run_test | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | テスト実行 | ➖ skip | s10p10 | CI の db-test ⏸ |
@@ -664,11 +664,11 @@
 | T-141::run_test | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | テスト実行 | ➖ skip | s10p10 | CI の db-test ⏸ |
 | T-141::spec_review | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | 設計準拠レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
 | T-141::quality_review | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | コード品質レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
-| T-142::implement | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
+| T-142::implement | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | 実装（試験・スクリプトの作成） | ✅ done | s10p12 | all-screens-theme の練習の節を新画面に書き換え（81件）。practice-flow.browser.test.ts 新規1件（360px 幅）。contrast.test.ts に練習の新部品を追加（94件） |
 | T-142::write_test | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-142::run_test | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | テスト実行 | ⬜ todo | — | — |
-| T-142::spec_review | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | 設計準拠レビュー | ⬜ todo | — | — |
-| T-142::quality_review | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | コード品質レビュー | ⬜ todo | — | — |
+| T-142::run_test | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | テスト実行 | ✅ done | s10p12 | browser PASS |
+| T-142::spec_review | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | 設計準拠レビュー | ✅ done | s10p12 | 自己確認（自己代行） |
+| T-142::quality_review | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | コード品質レビュー | ✅ done | s10p12 | 自己確認（自己代行） |
 | T-143::implement | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | 実装（試験・スクリプトの作成） | ✅ done | s10p10 | dev-page-flow.browser.test.ts（パドル10回→dev/→ログイン） |
 | T-143::write_test | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | テスト実装 | ✅ done | s10p10 | 3 ケース |
 | T-143::run_test | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | テスト実行 | ✅ done | s10p10 | tests/presentation/dev 4 ファイル 36 件 PASS |
@@ -684,10 +684,10 @@
 | T-030::run_test | T-030 | CI deploy.yml: db-test ジョブ・workflow_dispatch・deploy の needs | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外 |
 | T-030::spec_review | T-030 | CI deploy.yml: db-test ジョブ・workflow_dispatch・deploy の needs | 設計準拠レビュー | ✅ done | s10w1 | deploy.yml に db-test・workflow_dispatch・needs を追加。YAML 構文の解析 OK |
 | T-030::quality_review | T-030 | CI deploy.yml: db-test ジョブ・workflow_dispatch・deploy の needs | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
-| T-043::implement | T-043 | pgTAP 09_rpc_practice_sessions の削除 | 実装 | ✅ done | s10p1b | 09_rpc_practice_sessions.test.sql を削除。tests/ 側の廃止対象は担当外で未実施（一部完了） |
+| T-043::implement | T-043 | pgTAP 09_rpc_practice_sessions の削除 | 実装 | ✅ done | s10p1b | 09_rpc_practice_sessions.test.sql を削除（s10p1b）。tests/ 側の旧試験の削除も s10p12 で完了 |
 | T-043::write_test | T-043 | pgTAP 09_rpc_practice_sessions の削除 | テスト実装 | ➖ skip | — | 非プログラム成果物（実行ロジックなし）のためテスト工程は対象外 |
-| T-043::run_test | T-043 | pgTAP 09_rpc_practice_sessions の削除 | テスト実行 | ⬜ todo | — | 削除後に typecheck・lint・unit が通ることを確認（既存試験の削除を含む） |
-| T-043::spec_review | T-043 | pgTAP 09_rpc_practice_sessions の削除 | 設計準拠レビュー | ⬜ todo | — | — |
+| T-043::run_test | T-043 | pgTAP 09_rpc_practice_sessions の削除 | テスト実行 | ✅ done | s10p12 | typecheck・lint・unit PASS（tests/ 側の旧試験削除後） |
+| T-043::spec_review | T-043 | pgTAP 09_rpc_practice_sessions の削除 | 設計準拠レビュー | ✅ done | s10p12 | 自己確認（自己代行） |
 | T-043::quality_review | T-043 | pgTAP 09_rpc_practice_sessions の削除 | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
 | T-048::implement | T-048 | eslint.config.js（dev層・importルール） | 実装 | ✅ done | s10p9 | eslint.config.js: infrastructure/admin に infrastructure/supabase/practice-row-mapper$ の許可を1つ追加（dev 3層の規則は s10p6b が追加済み） |
 | T-048::write_test | T-048 | eslint.config.js（dev層・importルール） | テスト実装 | ➖ skip | s10p9 | 非プログラム成果物のため対象外 |
@@ -699,15 +699,15 @@
 | T-049::run_test | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | テスト実行 | ➖ skip | s10p9 | ドキュメントのため対象外 |
 | T-049::spec_review | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
 | T-049::quality_review | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | コード品質レビュー | ➖ skip | s10p9 | ドキュメントのため対象外 |
-| T-115::implement | T-115 | admin.css（追加のみ） | 実装 | ⬜ todo | — | — |
+| T-115::implement | T-115 | admin.css（追加のみ） | 実装 | ✅ done | s10p11 | admin.css に追加のみ: .save-status・.gender-buttons・.toggle・.drum-roll*・.court-card・360px 以下の縦積み・reduced-motion |
 | T-115::write_test | T-115 | admin.css（追加のみ） | テスト実装 | ➖ skip | — | 非プログラム成果物（実行ロジックなし）のためテスト工程は対象外 |
 | T-115::run_test | T-115 | admin.css（追加のみ） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外 |
-| T-115::spec_review | T-115 | admin.css（追加のみ） | 設計準拠レビュー | ⬜ todo | — | — |
+| T-115::spec_review | T-115 | admin.css（追加のみ） | 設計準拠レビュー | ✅ done | s10p11 | 自己確認（自己代行） |
 | T-115::quality_review | T-115 | admin.css（追加のみ） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
-| T-116::implement | T-116 | 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか） | 実装 | ⬜ todo | — | — |
+| T-116::implement | T-116 | 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか） | 実装 | ✅ done | s10p12 | 廃止ファイル4本（render-practice-score・sessions・handler-practice-remote・render-practice-dialog）は s10p5d が削除済み。参照 0 を検索で確認 |
 | T-116::write_test | T-116 | 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか） | テスト実装 | ➖ skip | — | 非プログラム成果物（実行ロジックなし）のためテスト工程は対象外 |
-| T-116::run_test | T-116 | 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか） | テスト実行 | ⬜ todo | — | 削除後に typecheck・lint・unit が通ることを確認（既存試験の削除を含む） |
-| T-116::spec_review | T-116 | 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか） | 設計準拠レビュー | ⬜ todo | — | — |
+| T-116::run_test | T-116 | 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか） | テスト実行 | ✅ done | s10p12 | PASS |
+| T-116::spec_review | T-116 | 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか） | 設計準拠レビュー | ✅ done | s10p12 | 自己確認（自己代行） |
 | T-116::quality_review | T-116 | 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
 | T-125::implement | T-125 | viewer.css（追加のみ） | 実装 | ✅ done | s10p7b | viewer.css に追加のみ（.common-header・.paddle-icon・.practice-today・aria-current） |
 | T-125::write_test | T-125 | viewer.css（追加のみ） | テスト実装 | ➖ skip | s10p7b | 非プログラム |
@@ -724,14 +724,14 @@
 | T-134::run_test | T-134 | vite.config.ts（dev エントリの追加） | テスト実行 | ✅ done | s10p6b | vite build で dev エントリ出力を確認 |
 | T-134::spec_review | T-134 | vite.config.ts（dev エントリの追加） | 設計準拠レビュー | ✅ done | s10p6b | 自己確認（自己代行） |
 | T-134::quality_review | T-134 | vite.config.ts（dev エントリの追加） | コード品質レビュー | ✅ done | s10p6b | 自己確認（自己代行） |
-| T-138::implement | T-138 | 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure） | 実装 | ⬜ todo | — | — |
+| T-138::implement | T-138 | 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure） | 実装 | ✅ done | s10p12 | 旧練習会の型・ポート・実装・試験を削除（約48ファイル）。active・nextId・MAX_TOTAL・legacy-member-id・旧PairingContextBuilder・旧エラーコードも除去 |
 | T-138::write_test | T-138 | 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure） | テスト実装 | ➖ skip | — | 非プログラム成果物（実行ロジックなし）のためテスト工程は対象外 |
-| T-138::run_test | T-138 | 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure） | テスト実行 | ⬜ todo | — | 削除後に typecheck・lint・unit が通ることを確認（既存試験の削除を含む） |
-| T-138::spec_review | T-138 | 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure） | 設計準拠レビュー | ⬜ todo | — | — |
+| T-138::run_test | T-138 | 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure） | テスト実行 | ✅ done | s10p12 | typecheck 0件・lint 0件・unit 2478件・browser 1096件 PASS |
+| T-138::spec_review | T-138 | 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure） | 設計準拠レビュー | ✅ done | s10p12 | 自己確認（自己代行） |
 | T-138::quality_review | T-138 | 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
-| T-139::implement | T-139 | tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway） | 実装 | ⬜ todo | — | — |
+| T-139::implement | T-139 | tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway） | 実装 | ✅ done | s10p12 | tests/support の in-memory-practice-session-repository/store・recording-practice-upload-gateway（各 .test.ts 含む）6ファイルを削除 |
 | T-139::write_test | T-139 | tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway） | テスト実装 | ➖ skip | — | 非プログラム成果物（実行ロジックなし）のためテスト工程は対象外 |
-| T-139::run_test | T-139 | tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway） | テスト実行 | ⬜ todo | — | 削除後に typecheck・lint・unit が通ることを確認（既存試験の削除を含む） |
-| T-139::spec_review | T-139 | tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway） | 設計準拠レビュー | ⬜ todo | — | — |
+| T-139::run_test | T-139 | tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway） | テスト実行 | ✅ done | s10p12 | PASS |
+| T-139::spec_review | T-139 | tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway） | 設計準拠レビュー | ✅ done | s10p12 | 自己確認（自己代行） |
 | T-139::quality_review | T-139 | tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
 

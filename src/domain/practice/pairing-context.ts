@@ -2,13 +2,10 @@ import { DomainValidationError } from '@/domain/errors/domain-errors';
 import { effectiveGender } from '@/domain/practice/gender';
 import type { MatchupRules } from '@/domain/practice/matchup-rules';
 import type { MemberId } from '@/domain/practice/member-id';
-import type { MemberSetting } from '@/domain/practice/member-settings';
-import { PAIR_KINDS } from '@/domain/practice/pair-kind';
 import type { PairKind } from '@/domain/practice/pair-kind';
 import type { PlayDate } from '@/domain/practice/play-date';
 import type { PracticeRecord } from '@/domain/practice/practice-record';
 import type { PracticeRound } from '@/domain/practice/practice-round';
-import type { PracticeSession } from '@/domain/practice/practice-session';
 import type { RoundPlan } from '@/domain/practice/round-plan';
 
 /** ペア決めの対象になる1人（性別は未設定を男に置き換え済み。設定は相互化済みで、参加者に含まれる人だけを参照する）。 */
@@ -40,9 +37,6 @@ export interface PairingContext {
   /** 作り直しのときだけ。直前の配置（これと同じものを避ける）。 */
   readonly previous: RoundPlan | null;
 }
-
-/** 名簿から外れた人に使う設定（3種類すべて許可・相手の指定なし）。 */
-const DEFAULT_SETTING: MemberSetting = { allowedPairKinds: PAIR_KINDS, avoidPair: [], avoidOpponent: [], fixedPartner: null };
 
 /** 2人の組の鍵（「小さいID-大きいID」）。 */
 export function pairKey(a: string, b: string): string {
@@ -94,50 +88,6 @@ function countRepeats(history: readonly PracticeRound[]): { pairs: Map<string, n
     }
   }
   return { pairs, opponents };
-}
-
-/** `ids` に含まれる人だけを残す。 */
-function within(ids: readonly MemberId[], keep: ReadonlySet<string>): readonly MemberId[] {
-  return ids.filter((id) => keep.has(id.value));
-}
-
-function participantOf(session: PracticeSession, id: MemberId, setting: MemberSetting, keep: ReadonlySet<string>): PairingParticipant {
-  const member = session.roster.find(id);
-  if (member === undefined) {
-    throw new DomainValidationError([{ field: 'participants', code: 'INVALID_FORMAT' }]);
-  }
-  return {
-    id,
-    gender: effectiveGender(member.gender),
-    allowedPairKinds: setting.allowedPairKinds,
-    avoidPair: within(setting.avoidPair, keep),
-    avoidOpponent: within(setting.avoidOpponent, keep),
-    fixedPartner: setting.fixedPartner !== null && keep.has(setting.fixedPartner.value) ? setting.fixedPartner : null,
-  };
-}
-
-function assemble(
-  session: PracticeSession,
-  ids: readonly MemberId[],
-  history: readonly PracticeRound[],
-  newcomers: readonly MemberId[],
-  previous: RoundPlan | null,
-  useSettings: (id: MemberId) => MemberSetting,
-): PairingContext {
-  const keep = toValues(ids);
-  const windowRounds = newcomers.length > 0 ? [] : history.slice(windowStart(history));
-  const repeats = countRepeats(history);
-  return {
-    participants: ids.map((id) => participantOf(session, id, useSettings(id), keep)),
-    courtCount: session.courtCount,
-    matchupRules: session.matchupRules,
-    windowGames: countGames(windowRounds, ids),
-    totalGames: countGames(history, ids),
-    newcomers,
-    pairCounts: repeats.pairs,
-    opponentCounts: repeats.opponents,
-    previous,
-  };
 }
 
 /** 参加者だけを対象に、記録（今日のラウンドの履歴）からペア決めの入力を作る。 */
@@ -206,42 +156,5 @@ export const RecordPairingContextBuilder = {
       resting: latest.resting,
     };
     return assembleFromRecord(record, latest.participants, history, newcomers, previous, courtCount);
-  },
-} as const;
-/** `PracticeSession`（旧練習会。T-138 で削除）からペア決めの入力を作る（読み取りのみ）。 */
-export const PairingContextBuilder = {
-  /**
-   * 次のラウンドを作る入力。履歴は全ラウンド。最初のラウンドは全員が同じ状態（AC-012）。
-   * @param session 練習会
-   */
-  forNextRound(session: PracticeSession): PairingContext {
-    const latest = session.latestRound();
-    const before = latest === undefined ? new Set<string>() : toValues(latest.participants);
-    const newcomers = latest === undefined ? [] : session.participants.filter((id) => !before.has(id.value));
-    return assemble(session, session.participants, session.rounds, newcomers, null, (id) => session.settings.get(id));
-  },
-
-  /**
-   * 最新ラウンドを作り直す入力。参加者は最新ラウンドの参加者（AC-036）で、履歴は最新を除く。
-   * 削除済みの人は名簿の記録から性別を取り、設定は既定値にする。
-   * @param session 練習会
-   * @returns ラウンドがなければ null
-   */
-  forRedo(session: PracticeSession): PairingContext | null {
-    const latest = session.latestRound();
-    if (latest === undefined) {
-      return null;
-    }
-    const history = session.rounds.slice(0, -1);
-    const beforeLatest = history[history.length - 1];
-    const prior = beforeLatest === undefined ? null : toValues(beforeLatest.participants);
-    const newcomers = prior === null ? [] : latest.participants.filter((id) => !prior.has(id.value));
-    const previous: RoundPlan = {
-      matches: latest.matches.map((match) => ({ pairA: match.pairA, pairB: match.pairB })),
-      resting: latest.resting,
-    };
-    return assemble(session, latest.participants, history, newcomers, previous, (id) =>
-      session.roster.find(id)?.active === true ? session.settings.get(id) : DEFAULT_SETTING,
-    );
   },
 } as const;

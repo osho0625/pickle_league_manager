@@ -44,12 +44,15 @@ import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
+import { SupabaseTeamReader } from '@/infrastructure/supabase/supabase-team-reader';
+import { ShareLinkBuilder } from '@/domain/team/share-link-builder';
 import { commitScore } from '@/presentation/admin/handler-practice-play';
 import { bindAdminHandlers } from '@/presentation/admin/handlers';
 import { renderAdminConfigError, renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { buildPublicViewerUrl } from '@/presentation/admin/share-url';
 import { createAdminUiState } from '@/presentation/admin/ui-state';
+import type { TeamId } from '@/domain/team/team-id';
 import { ConfigurationError, readConnectionConfig } from '@/shared/connection-config';
 import { formatLocalDate } from '@/shared/format-date';
 import { createLogger } from '@/shared/logger';
@@ -162,6 +165,7 @@ function main(): void {
       sync: practiceSync,
     };
     const mode = new ModeService(gateway, executor, logger);
+    const teamReader = new SupabaseTeamReader(client, translator, { requestTimeoutMs: READ_TIMEOUT_MS });
     const services = {
       mode,
       session,
@@ -175,6 +179,10 @@ function main(): void {
     };
     const ui = createAdminUiState();
     ui.teamIdInput = readLastTeamId(resolveLocalStorage());
+    const publicUrlOf = (teamId: TeamId | undefined): string => {
+      const base = buildPublicViewerUrl(window.location.href);
+      return teamId === undefined ? base : ShareLinkBuilder.publicUrl(teamId, base);
+    };
     bindAdminHandlers({
       root,
       services,
@@ -188,7 +196,7 @@ function main(): void {
           now: new Date(),
           pending: undo.pending(new Date()),
           ui,
-          publicUrl: buildPublicViewerUrl(window.location.href),
+          publicUrl: publicUrlOf(session.current()?.teamId),
           previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
           drawQr: renderQrCode,
           practice: practiceWorkspace.model(),
@@ -224,6 +232,12 @@ function main(): void {
         void practiceWorkspace.start();
         loggedInTeamId = teamId;
         writeLastTeamId(resolveLocalStorage(), teamId);
+        // 再読み込みでは、サーバーの現在のモードを取得して前回のモードの画面を開く（AC-125）。
+        void mode.restoreFromServer(teamReader, session.current()!.teamId).then((restored) => {
+          if (restored && loggedInTeamId === teamId) {
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+          }
+        });
       }
     });
     // 旧方式の保存データ（運営PIN・旧練習）は、ログイン状態の復元より前に1回だけ削除する（AC-134）。

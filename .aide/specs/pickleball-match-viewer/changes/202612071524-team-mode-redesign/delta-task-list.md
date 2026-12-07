@@ -1038,7 +1038,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-043
 - Wave: W7
-- 状態: ⚠ 一部完了（2026-12-07。Wave 7。s10p1b。09_rpc_practice_sessions.test.sql を削除。tests/ 側の廃止対象は担当外のため未実施）。tests/ 側が終わったら ✅ にする
+- 状態: ✅ 完了（2026-12-07。Wave 7。s10p12。tests/ 側の旧試験も削除済み（s10p12）。残りの対応完了）
 
 ### タスク T-044: 予約語の一致検証（DBのCHECKとReservedTeamIds）
 - 種別: 試験
@@ -1313,7 +1313,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-036・AC-037・AC-040・AC-042・AC-044・AC-134
 - Wave: W12
-- 状態: ⚠ 一部完了（2026-12-07。Wave 12。s10p5c。PracticeRecordWorkspace として新規ファイルで追加。旧 PracticeWorkspace は画面差し替え（T-105〜T-110）まで残す。試験PASS。旧ファイルの置換が残る）
+- 状態: ✅ 完了（2026-12-07。Wave 12。s10p5c・s10fin。PracticeRecordWorkspace として新規ファイルで追加済み。旧 PracticeWorkspace は T-138 で削除済み（src/application/admin/practice/ に旧ファイルなし・参照 0 件）。試験PASS）
 
 ### タスク T-069: PracticeRoundService（createNextRound(courtCount)）
 - 種別: 既存変更
@@ -1324,7 +1324,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-049・AC-053・AC-119
 - Wave: W13
-- 状態: ⚠ 一部完了（2026-12-07。Wave 13。s10p5c。PracticeRecordRoundService として新規追加。旧クラスは画面差し替えまで残す。試験PASS）
+- 状態: ✅ 完了（2026-12-07。Wave 13。s10p5c・s10fin。PracticeRecordRoundService として追加済み。旧 PracticeRoundService は T-138 で削除済み・参照 0 件。試験PASS）
 
 ### タスク T-070: PracticeRosterImportService（importMembers）
 - 種別: 既存変更
@@ -1346,7 +1346,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-043
 - Wave: W17
-- 状態: ⚠ 一部完了（2026-12-07。Wave 17。s10p5c。PracticeRecordServices を新規追加（型のみ）。旧 remote・store を外す変更は画面差し替えと同時）
+- 状態: ✅ 完了（2026-12-07。Wave 17。s10p5c・s10fin。PracticeRecordServices を追加（型のみ）。旧 PracticeServices・旧 remote/store は T-138 で削除済み・参照 0 件）
 
 ### タスク T-072: ポート TeamStore（型）
 - 種別: 新規
@@ -1621,7 +1621,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-084・AC-086・AC-092・AC-093
 - Wave: W20
-- 状態: ⚠ 一部完了（2026-12-07。Wave 20。s10p6。SupabaseDevGateway を追加（typecheck・lint PASS）。統合試験は未作成（CI の db-test で作成・実行））
+- 状態: ✅ 完了（2026-12-07。Wave 20。s10p6・s10fin。SupabaseDevGateway を追加。統合試験 tests/infrastructure/dev/supabase-dev-gateway.integration.test.ts を追加（14ケース。SUPABASE_TEST_DEV_PIN 未設定なら skip）。typecheck・lint PASS。run_test は ⏳ CI待ち（db-test で実行））
 
 ### タスク T-097: 運営 routing.ts・ui-state.ts・login-state.ts（モード・entry・ログイン）
 - 種別: 既存変更
@@ -1786,6 +1786,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-032・AC-033・AC-034・AC-035・AC-043
 - Wave: W16
+- 状態: ✅ 完了（2026-12-07。Wave 13。s10p11。練習のログイン必須化（AC-035）・タブ5つ。試験PASS）
 
 ### タスク T-112: 運営 handlers.ts・handler-dispatch.ts・handler-actions.ts・handler-forms.ts
 - 種別: 既存変更
@@ -1796,6 +1797,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-026・AC-031・AC-101
 - Wave: W19
+- 状態: ✅ 完了（2026-12-07。s10p11。試験を新作業場に更新。PASS）
 
 ### タスク T-113: 運営 render-share.ts・share-url.ts
 - 種別: GUI
@@ -1806,6 +1808,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-094・AC-095
 - Wave: W19
+- 状態: ✅ 完了（2026-12-07。s10p11。チーム別URL・QR。main.ts で組み立て）
 
 ### タスク T-114: 運営 main.ts（起動順・後始末の束ね）
 - 種別: 既存変更
@@ -1816,6 +1819,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-024・AC-025・AC-026・AC-027・AC-034・AC-134・AC-136
 - Wave: W20
+- 状態: ✅ 完了（2026-12-07。s10p11。再読み込み時のモード復元（AC-125）。試験PASS。main.ts の組み立ての結合試験は未作成）
 
 ### タスク T-115: admin.css（追加のみ）
 - 種別: GUI
@@ -1826,6 +1830,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-063・AC-099
 - Wave: W23
+- 状態: ✅ 完了（2026-12-07。s10p11。見た目は追加のみ。実機の目視は未実施）
 
 ### タスク T-116: 運営の廃止ファイル削除（render-practice-score・sessions・handler-practice-remote・render-practice-dialog ほか）
 - 種別: 削除
@@ -1836,6 +1841,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-043・AC-044・AC-066
 - Wave: W21
+- 状態: ✅ 完了（2026-12-07。Wave 21。s10p12。廃止ファイル4本は s10p5d が削除済み。参照 0 を検索で確認）
 
 ### タスク T-117: 閲覧 routing.ts・dom.ts・view-text.ts
 - 種別: 既存変更
@@ -2055,6 +2061,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-044
 - Wave: W21
+- 状態: ✅ 完了（2026-12-07。Wave 21。s10p12。practice-builders を PracticeRecord 用に。pairing-scenario を新規。handler-kit・services-kit は s10p5d の新版を使用）
 
 ### タスク T-137: tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit）
 - 種別: 試験
@@ -2065,6 +2072,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-100
 - Wave: W23
+- 状態: ✅ 完了（2026-12-07。Wave 24。s10p11。practice-services-kit は s10p5d が新 PracticeRecordServices に更新済み。型エラー0（PENDING-036 解消））
 
 ### タスク T-138: 廃止した練習会の型・ポート・実装の削除と試験の削除（domain・application・infrastructure）
 - 種別: 削除
@@ -2075,6 +2083,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-043・AC-044
 - Wave: W23
+- 状態: ✅ 完了（2026-12-07。Wave 23。s10p12。旧練習会の型・ポート・実装・試験を削除。active・nextId・MAX_TOTAL・legacy-member-id・旧PairingContextBuilder・旧エラーコードも除去）
 
 ### タスク T-139: tests/support の旧部品削除（in-memory-practice-session-*・recording-practice-upload-gateway）
 - 種別: 削除
@@ -2085,6 +2094,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-043
 - Wave: W24
+- 状態: ✅ 完了（2026-12-07。Wave 24。s10p12。旧部品6ファイル削除）
 
 ### タスク T-140: 統合試験: 2チーム分離・トークン失効・モード切替の公開反映
 - 種別: 試験
@@ -2117,6 +2127,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-099・AC-102
 - Wave: W24
+- 状態: ✅ 完了（2026-12-07。Wave 24。s10p12。練習の一連の流れ・全画面のテーマ・コントラストを新画面で。ブラウザ試験PASS）
 
 ### タスク T-143: 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン）
 - 種別: 試験

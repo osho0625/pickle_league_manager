@@ -390,3 +390,35 @@
 - 設計: パドルは dev/ へ実ページ遷移
 - 実装: navigate の呼び出しと main.ts の直接起動をつなぐ形の試験
 - 対応: 対応なし
+## DS-98（2026-12-07。s10p11。T-111）
+- 設計: 練習モードにもタブバーがある想定
+- 実装: ADMIN_TAB_ROUTES から practice を除いた（交流戦は5タブ。練習モードはタブバーなし。切り替えはヘッダーの「モード切替」）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-99（2026-12-07。s10p11。T-114）
+- 設計: モード復元は運営用の新 RPC
+- 実装: 公開の get_team（SupabaseTeamReader）で取得する。ModeService.restoreFromServer(reader, teamId) を追加
+- 対応: 設計書反映の Step で追記
+## DS-100（2026-12-07。s10p11。T-114）
+- 設計: 再描画の方法は未記載
+- 実装: bindAdminHandlers に再描画の公開口がないため、hashchange を手動発火して再描画する
+- 対応: 対応なし（公開口の追加は別途検討）
+## DS-101（2026-12-07。s10p11。T-113）
+- 設計: 共有 URL の形は未記載
+- 実装: ShareLinkBuilder がチームIDを ?team= に付ける。未ログイン時は基準 URL
+- 対応: 設計書反映の Step で追記
+## DS-102（2026-12-07。s10p12。T-138）
+- 設計: 旧 PairingContextBuilder は削除した人も最新ラウンドの作り直しで性別を引き継ぐ
+- 実装: PracticeRecord が行ごと削除し名前スナップショットを持たないため、この挙動を廃止（forRedo_withMemberRemovedFromRoster を削除。DS-85 系の既存方針と同じ）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-103（2026-12-07。s10p12。T-136）
+- 設計: ペア決めの試験用部品は buildSession
+- 実装: tests/support/pairing-scenario.ts（PairingScenario。記録＋コート数を持つ値）を新設。buildSession は廃止
+- 対応: 設計書反映の Step で追記
+## DS-104（2026-12-07。s10p12。T-138）
+- 設計: PracticeRound.playDate・PracticeMatch.id の null 許容を必須化
+- 実装: null 許容は旧練習会の互換のため残した。コメント「旧練習会〔T-138 で削除〕」も未更新
+- 対応: PENDING として登録（必須化は別タスク）
+## DS-105（2026-12-07。s10p12。T-138）
+- 設計: コメントに旧型名がない
+- 実装: round-plan.ts のコメントが PracticeSession を参照している（古い）
+- 対応: PENDING として登録（コメントの修正）

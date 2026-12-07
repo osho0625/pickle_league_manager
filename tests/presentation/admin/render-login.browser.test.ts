@@ -40,15 +40,12 @@ describe('renderLogin: 構成要素', () => {
     expect(pick<HTMLAnchorElement>(root, 'a[href="../"]').textContent).toBe('参加者向けページへ戻る');
   });
 
-  it('renderLogin_initial_hasPracticeLinkToPracticeRouteBelowTheForm', () => {
+  it('renderLogin_initial_hasNoPracticeLink_AC035', () => {
     const root = draw();
-    const link = pick<HTMLAnchorElement>(root, 'a[href="#/practice"]');
-    expect(link.textContent).toBe('練習（PINなしで使えます）');
-    expect(root.querySelectorAll('a')).toHaveLength(2);
-    expect(pick(root, 'form').compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(root.querySelector('a[href="#/practice"]')).toBeNull();
+    expect(root.querySelectorAll('a')).toHaveLength(1);
   });
-
-  it('renderLogin_withPracticeLink_keepsLoginFormAndHeadingUnchanged', () => {
+  it('renderLogin_pinEntered_keepsLoginFormAndHeadingUnchanged', () => {
     const root = draw({ pinInput: 'abcdefgh' });
     expect(pick(root, 'h1').textContent).toBe('運営ログイン');
     expect(pick(root, 'form').dataset['form']).toBe('login');

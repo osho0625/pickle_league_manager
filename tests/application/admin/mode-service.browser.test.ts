@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ModeService } from '@/application/admin/mode-service';
+import type { TeamReader, TeamSummary } from '@/domain/ports/team-reader';
+import type { DisplayMode } from '@/domain/team/display-mode';
+import { TeamId } from '@/domain/team/team-id';
 import { createServiceKit, disposeServiceKits, SERVICE_KIT_TOKEN } from '../../support/admin-service-kit';
 
 /**
@@ -61,5 +64,40 @@ describe('ModeService.select（接続できないとき）', () => {
     }
     expect(outcome.error.kind).toBe('NotLoggedIn');
     expect(kit.sink.includes('admin_set_mode')).toBe(false);
+  });
+});
+
+const RESTORE_TEAM = TeamId.create('restore-team');
+function readerOf(result: DisplayMode | null | Error): TeamReader {
+  return {
+    find: async (): Promise<TeamSummary | null> => {
+      if (result instanceof Error) {
+        throw result;
+      }
+      return result === null ? null : { id: RESTORE_TEAM, displayName: '試験', mode: result, currentEventId: null, revision: 1, practiceRevision: 1 };
+    },
+  };
+}
+describe('ModeService.restoreFromServer（再読み込み時のモード復元。AC-125）', () => {
+  it.each(['practice', 'match'] as const)('restoreFromServer_serverMode_%s_replacesUnselected', async (mode) => {
+    const { service } = newService(true);
+    expect(await service.restoreFromServer(readerOf(mode), RESTORE_TEAM)).toBe(true);
+    expect(service.current()).toBe(mode);
+  });
+  it('restoreFromServer_alreadyChosenByOperator_isNotOverwritten', async () => {
+    const { service } = newService(true);
+    service.restore('match');
+    expect(await service.restoreFromServer(readerOf('practice'), RESTORE_TEAM)).toBe(false);
+    expect(service.current()).toBe('match');
+  });
+  it.each([null, 'unselected'] as const)('restoreFromServer_teamMissingOrUnselected_%s_staysUnselected', async (result) => {
+    const { service } = newService(true);
+    expect(await service.restoreFromServer(readerOf(result), RESTORE_TEAM)).toBe(false);
+    expect(service.current()).toBe('unselected');
+  });
+  it('restoreFromServer_readFails_staysUnselectedWithoutThrowing', async () => {
+    const { service } = newService(true);
+    expect(await service.restoreFromServer(readerOf(new Error('boom')), RESTORE_TEAM)).toBe(false);
+    expect(service.current()).toBe('unselected');
   });
 });

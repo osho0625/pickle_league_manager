@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PairingContextBuilder } from '@/domain/practice/pairing-context';
 import { PairingEvaluator } from '@/domain/practice/pairing-evaluator';
 import { EXHAUSTIVE_LIMIT, HILL_CLIMB_RESTARTS, HILL_CLIMB_STEPS } from '@/domain/practice/pairing-limits';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
 import { PairingSearch, type SearchInput } from '@/domain/practice/pairing-search';
 import type { PracticeResult } from '@/domain/practice/practice-error';
-import type { PracticeSession } from '@/domain/practice/practice-session';
 import { pairingContext } from '../../support/pairing-test-context';
-import { buildSession } from '../../support/practice-builders';
+import { PairingScenario } from '../../support/pairing-scenario';
 import { SeededPairingRandom } from '../../support/seeded-pairing-random';
 /**
  * `plan` にかけてよい時間（ms）。壁時計の検査は「桁違いに遅くなっていないか」だけを見る粗い安全網とする（DS-23）。
@@ -62,16 +60,16 @@ describe('PairingPlanner の性能（delta-design-tests.md 1.1）', { timeout: T
     expect(fastestMs(() => planner(3).plan(context))).toBeLessThan(PLAN_BUDGET_MS);
   });
   it('plan_with100PlayersAfterTenRoundsAndSettings_finishesWithinBudget', () => {
-    let session: PracticeSession = buildSession({ members: 100, courtCount: 25 });
+    let session: PairingScenario = PairingScenario.of({ members: 100, courtCount: 25 });
     session = unwrap(session.withFixedPartner(session.roster.members[0]!.id, session.roster.members[1]!.id));
     for (let round = 0; round < 10; round += 1) {
-      const outcome = planner(round + 1).plan(PairingContextBuilder.forNextRound(session));
+      const outcome = planner(round + 1).plan((session).nextContext());
       if (!outcome.ok) {
         throw new Error(outcome.failure.code);
       }
       session = unwrap(session.appendRound(outcome.plan));
     }
-    const context = PairingContextBuilder.forNextRound(session);
+    const context = (session).nextContext();
     expect(planner(11).plan(context).ok).toBe(true);
     expect(fastestMs(() => planner(11).plan(context))).toBeLessThan(PLAN_BUDGET_MS);
   });

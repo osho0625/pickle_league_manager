@@ -38,7 +38,7 @@ export interface AdminRenderContext {
   readonly now: Date;
   readonly pending: PendingUndo | null;
   readonly ui: AdminUiState;
-  /** 練習会の作業場の現在値（練習の画面。ログイン前から使う）。 */
+  /** 練習会の作業場の現在値（練習の画面）。 */
   readonly practice: PracticeRecordWorkspaceModel;
   /** 練習の画面が使う今日（JST。YYYY-MM-DD）とドラムロール確定の保存。省略時は今日をローカル日付、保存なし。 */
   readonly practiceActions?: { readonly today: string; readonly onScore: ScoreCommit };
@@ -58,7 +58,6 @@ const TAB_LABELS: Readonly<Record<(typeof ADMIN_TAB_ROUTES)[number], { icon: str
   import: { icon: '⇪', text: '取込' },
   settings: { icon: '⚙', text: '設定' },
   share: { icon: '▣', text: '共有' },
-  practice: { icon: '◎', text: '練習' },
 };
 const MILLISECONDS_PER_SECOND = 1000;
 
@@ -215,23 +214,13 @@ function appScreen(ctx: AdminRenderContext): HTMLElement[] {
   return [header(ctx), noticeElement(ctx.ui.notice), body(ctx), ...(toast === null ? [] : [toast]), tabBar(ctx.route)];
 }
 
-/** 未ログインの練習の画面の簡素なヘッダー（ログイン画面へ戻るリンクと見出し）。 */
-function practiceGuestHeader(): HTMLElement {
-  return h('header', { class: 'admin-header' }, [
-    h('div', { class: 'row' }, [h('a', { class: 'event-button', text: '← ログイン画面へ', attrs: { href: '#/login' } })]),
-    h('div', { class: 'status-row', text: '練習（運営PINなしで使えます）' }),
-  ]);
-}
 /**
- * 練習の画面。ログイン済みは既存のヘッダー・トースト・タブバーを付け、未ログインは簡素なヘッダーだけにする（AC-001）。
+ * 練習の画面（練習モード）。ヘッダーとトーストを付け、交流戦のタブバーは付けない（ログイン必須。AC-035）。
  */
-function practiceScreen(ctx: AdminRenderContext, loggedIn: boolean): HTMLElement[] {
+function practiceScreen(ctx: AdminRenderContext): HTMLElement[] {
   const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? formatLocalDate(ctx.now), onScore: ctx.practiceActions?.onScore ?? (() => undefined), reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches })]);
-  if (!loggedIn) {
-    return [practiceGuestHeader(), noticeElement(ctx.ui.notice), main];
-  }
   const toast = renderUndoToast(ctx.pending);
-  return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast]), tabBar('practice')];
+  return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast])];
 }
 function drawQrIfShown(root: HTMLElement, ctx: AdminRenderContext): void {
   const canvas = root.querySelector<HTMLCanvasElement>(`#${QR_CANVAS_ID}`);
@@ -259,10 +248,10 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
   const previous = captureFocus(root);
   const scrollY = window.scrollY;
   try {
-    const isPractice = ctx.route === 'practice';
     const loggedIn = ctx.session.state === 'LoggedIn' && ctx.route !== 'login';
+    const isPractice = loggedIn && ctx.route === 'practice';
     if (isPractice) {
-      root.replaceChildren(...practiceScreen(ctx, loggedIn));
+      root.replaceChildren(...practiceScreen(ctx));
     } else {
       root.replaceChildren(...(loggedIn ? appScreen(ctx) : loginScreen(ctx)));
     }

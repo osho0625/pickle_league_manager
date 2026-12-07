@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { RestoreRoundOperation } from '@/application/admin/undo/restore-round-operation';
+import { MemberId } from '@/domain/practice/member-id';
+import { PracticeRecord } from '@/domain/practice/practice-record';
 import { CurrentRound } from '@/domain/schedule/current-round';
 import {
   askJumpRound,
@@ -33,7 +35,6 @@ import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-
 import { Roster } from '@/domain/event/roster';
 import { buildRoster, buildSnapshot, EVENT_ID, ref, SAMPLE_ROSTER_NAMES } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
-import { buildSession } from '../../support/practice-builders';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot } from '../../support/admin-browser-dom';
 
@@ -42,7 +43,6 @@ afterEach(async () => {
   await disposeServiceKits();
 });
 
-const PRACTICE_SESSION_ID = '33333333-3333-4333-8333-333333333333';
 const COMMUNICATION_TEXT = '保存できませんでした（通信エラー）。もう一度お試しください';
 const ABSENT_TEXT = 'この人は欠席として記録されています';
 const NOT_IN_ROSTER_TEXT = '名簿にない名前です。保存すると名簿に加わります';
@@ -127,24 +127,25 @@ describe('logout', () => {
     expect(hashes).toEqual(['#/progress']);
   });
 
-  it('logout_withPracticeDialogOpen_closesDialogAndEmptiesPinButKeepsPracticeSession', () => {
+  it('logout_withClearConfirmOpen_closesConfirmButKeepsPracticeRecord', async () => {
     const { ctx, ui, practiceKit } = createHandlerKit('test/actions');
-    practiceKit.practice.workspace.importRemote(buildSession({ members: 3, id: PRACTICE_SESSION_ID, name: '端末の練習', date: '2026-12-01' }));
-    ui.practice.dialog = { kind: 'PRACTICE-PIN-UPLOAD' };
-    ui.practice.dialogContext = { kind: 'upload' };
-    ui.practice.dialogPin = 'practice-pin';
-    ui.practice.dialogError = '運営PINを入力してください';
-    ui.practice.dialogBusy = true;
+    const added = PracticeRecord.empty().addMember('端末の人', 'UNSET', MemberId.of('00000000-0000-4000-9000-000000000001'));
+    if (!added.ok) {
+      throw new Error('setup');
+    }
+    practiceKit.server.state = { record: added.value, standings: [] };
+    await practiceKit.practice.workspace.start();
+    ui.practice.clearConfirmOpen = true;
     logout(ctx);
-    expect([ui.practice.dialog, ui.practice.dialogContext, ui.practice.dialogPin, ui.practice.dialogError, ui.practice.dialogBusy]).toEqual([null, null, '', null, false]);
-    expect(practiceKit.practice.workspace.model().session?.name.value).toBe('端末の練習');
+    expect(ui.practice.clearConfirmOpen).toBe(false);
+    expect(practiceKit.practice.workspace.model().record.roster.members[0]?.name.value).toBe('端末の人');
   });
 
-  it('logout_withoutPracticeDialog_leavesPracticeUiAsItWas', () => {
+  it('logout_withoutClearConfirm_leavesPracticeUiAsItWas', () => {
     const { ctx, ui } = createHandlerKit('test/actions');
     ui.practice.view = 'roster';
     logout(ctx);
-    expect(ui.practice.dialog).toBeNull();
+    expect(ui.practice.clearConfirmOpen).toBe(false);
     expect(ui.practice.view).toBe('roster');
   });
 });

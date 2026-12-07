@@ -18,8 +18,6 @@ export interface LoginProps {
 export const TEAM_ID_INPUT_ID = 'team-id-input';
 /** PIN入力欄の ID（フォーカスの復元・入力イベントの識別に使う）。 */
 export const PIN_INPUT_ID = 'pin-input';
-/** 練習の画面（運営 PIN なしで使える）への入口のリンクの文言。 */
-export const PRACTICE_LINK_TEXT = '練習（PINなしで使えます）';
 /** ログインボタンの ID。 */
 export const LOGIN_SUBMIT_ID = 'login-submit';
 
@@ -92,7 +90,6 @@ export function renderLogin(props: LoginProps): HTMLElement {
   return h('main', { class: 'admin-main login-main' }, [
     h('h1', { text: '運営ログイン' }),
     form,
-    h('p', { class: 'sub small' }, [h('a', { text: PRACTICE_LINK_TEXT, attrs: { href: '#/practice' } })]),
     h('p', { class: 'sub small' }, [h('a', { text: '参加者向けページへ戻る', attrs: { href: '../' } })]),
   ]);
 }

@@ -32,7 +32,7 @@ describe('PracticeRecord members', () => {
   it('addMember_startsNotParticipating', () => {
     const record = recordWith(2, false);
     expect(record.roster.participants()).toHaveLength(0);
-    expect(record.roster.activeCount()).toBe(2);
+    expect(record.roster.count()).toBe(2);
   });
 
   it('addMember_withDuplicateName_fails', () => {
@@ -69,7 +69,7 @@ describe('PracticeRecord members', () => {
     expect(imported.added).toBe(1);
     expect(imported.skipped).toBe(2);
     expect(imported.record.roster.find(id(201))?.isParticipating()).toBe(false);
-    expect(imported.record.roster.activeCount()).toBe(100);
+    expect(imported.record.roster.count()).toBe(100);
   });
 });
 
@@ -157,7 +157,7 @@ describe('PracticeRecord rounds and results', () => {
   it('clearAllMatches_keepsRosterAndSettings', () => {
     const record = okOf(recordWith(4).appendRound(PLAN, TODAY, 1, [matchId(1)])).clearAllMatches();
     expect(record.rounds).toEqual([]);
-    expect(record.roster.activeCount()).toBe(4);
+    expect(record.roster.count()).toBe(4);
   });
 
   it('todayRound_returnsLatestOfTodayOnly', () => {

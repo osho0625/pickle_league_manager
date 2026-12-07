@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { MemberId } from '@/domain/practice/member-id';
 import { matchupKindOf } from '@/domain/practice/matchup-kind';
 import { pairKindOf } from '@/domain/practice/pair-kind';
-import { PairingContextBuilder } from '@/domain/practice/pairing-context';
 import { PairingEvaluator } from '@/domain/practice/pairing-evaluator';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
 import type { PracticeResult } from '@/domain/practice/practice-error';
-import type { PracticeSession } from '@/domain/practice/practice-session';
 import type { RoundPlan } from '@/domain/practice/round-plan';
 import { pairingContext } from '../../support/pairing-test-context';
-import { buildSession } from '../../support/practice-builders';
+import { PairingScenario } from '../../support/pairing-scenario';
 import { SeededPairingRandom } from '../../support/seeded-pairing-random';
 import { memberIdOf, memberNumberOf, numberPairKey, plainPairKey, gamesMap } from '../../support/member-ids';
 /** 乱数の種を変える回数（種によって保証が崩れないことを確かめる）。 */
@@ -29,14 +27,14 @@ function unwrap<T>(result: PracticeResult<T>): T {
   return result.value;
 }
 /** 次のラウンドを作って追加する。 */
-function nextRound(session: PracticeSession, seed: number): { session: PracticeSession; plan: RoundPlan } {
-  const outcome = planner(seed).plan(PairingContextBuilder.forNextRound(session));
+function nextRound(session: PairingScenario, seed: number): { session: PairingScenario; plan: RoundPlan } {
+  const outcome = planner(seed).plan((session).nextContext());
   if (!outcome.ok) {
     throw new Error(outcome.failure.code);
   }
   return { session: unwrap(session.appendRound(outcome.plan)), plan: outcome.plan };
 }
-function playRounds(session: PracticeSession, rounds: number, seed: number): { session: PracticeSession; plans: RoundPlan[] } {
+function playRounds(session: PairingScenario, rounds: number, seed: number): { session: PairingScenario; plans: RoundPlan[] } {
   let current = session;
   const plans: RoundPlan[] = [];
   for (let r = 0; r < rounds; r += 1) {
@@ -50,7 +48,7 @@ const pairsOf = (plan: RoundPlan): string[] => plan.matches.flatMap((x) => [plai
 const playersOf = (plan: RoundPlan): number[] => plan.matches.flatMap((x) => [...x.pairA, ...x.pairB].map(memberNumberOf));
 const matchupsOf = (plan: RoundPlan): string[] =>
   plan.matches.map((x) => `${plainPairKey(memberNumberOf(x.pairA[0]), memberNumberOf(x.pairA[1]))}/${plainPairKey(memberNumberOf(x.pairB[0]), memberNumberOf(x.pairB[1]))}`);
-function spread(session: PracticeSession, ids: readonly number[], fromRound = 0): number {
+function spread(session: PairingScenario, ids: readonly number[], fromRound = 0): number {
   const games = ids.map((id) => session.rounds.slice(fromRound).filter((round) => round.playing().some((p) => memberNumberOf(p) === id)).length);
   return Math.max(...games) - Math.min(...games);
 }
@@ -64,7 +62,7 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
     [12, 3, 4, HEAVY_SEED_COUNT],
   ])('plan_with%iPlayers%iCourts_keepsWindowGamesWithinOneForEverySeed_AC019', (members, courts, rounds, seedCount) => {
     for (const seed of seeds.slice(0, seedCount)) {
-      let session = buildSession({ members, courtCount: courts });
+      let session = PairingScenario.of({ members, courtCount: courts });
       for (let r = 0; r < rounds; r += 1) {
         session = nextRound(session, seed * 1000 + r).session;
         expect(spread(session, range(members)), `種${seed}・ラウンド${r + 1}`).toBeLessThanOrEqual(1);
@@ -73,7 +71,7 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
   }, HEAVY_TIMEOUT_MS);
   it('plan_withEightPlayersTwoCourtsThreeRounds_neverRepeatsPairOrMatchupForEverySeed_AC022', () => {
     for (const seed of seeds) {
-      const { plans } = playRounds(buildSession({ members: 8, courtCount: 2 }), 3, seed);
+      const { plans } = playRounds(PairingScenario.of({ members: 8, courtCount: 2 }), 3, seed);
       const pairs = plans.flatMap(pairsOf);
       expect(new Set(pairs).size, `種${seed}: ペア`).toBe(pairs.length);
       const matchups = plans.flatMap(matchupsOf);
@@ -83,7 +81,7 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
   it('plan_withMixedKindsBanned_onlyMatchesSameKindPairsForEverySeed_AC026', () => {
     const genders = ['MALE', 'MALE', 'MALE', 'MALE', 'FEMALE', 'FEMALE', 'FEMALE', 'FEMALE'] as const;
     for (const seed of seeds) {
-      const session = buildSession({ members: 8, courtCount: 2, genders: [...genders] })
+      const session = PairingScenario.of({ members: 8, courtCount: 2, genders: [...genders] })
         .withMatchupAllowed('MM_FF', false)
         .withMatchupAllowed('MM_MX', false)
         .withMatchupAllowed('FF_MX', false);
@@ -100,7 +98,7 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
   });
   it('plan_withOnlyFourMenAndMaleDoublesBanned_stillMakesTheMatchForEverySeed_AC033', () => {
     for (const seed of seeds) {
-      const context = PairingContextBuilder.forNextRound(buildSession({ members: 4 }).withMatchupAllowed('MM_MM', false));
+      const context = (PairingScenario.of({ members: 4 }).withMatchupAllowed('MM_MM', false)).nextContext();
       const outcome = planner(seed).plan(context);
       expect(outcome.ok && playersOf(outcome.plan).sort()).toEqual([1, 2, 3, 4]);
       expect(outcome.ok && planner(seed).costOf(context, outcome.plan)[2]).toBe(1);
@@ -108,14 +106,14 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
   });
   it('plan_withTenPlayersThreeCourts_usesTwoCourtsAndRestsTwoForEverySeed_AC077', () => {
     for (const seed of seeds) {
-      const outcome = planner(seed).plan(PairingContextBuilder.forNextRound(buildSession({ members: 10, courtCount: 3 })));
+      const outcome = planner(seed).plan((PairingScenario.of({ members: 10, courtCount: 3 })).nextContext());
       expect(outcome.ok && outcome.usedCourts, `種${seed}`).toBe(2);
       expect(outcome.ok && outcome.plan.resting.length).toBe(2);
     }
   });
   it('plan_whenParticipantJoinsAfterRounds_newcomerPlaysNextAndWindowStaysWithinOneForEverySeed_AC079_AC080', () => {
     for (const seed of seeds) {
-      let session = unwrap(buildSession({ members: 6, courtCount: 1 }).removeParticipant(m(6)));
+      let session = unwrap(PairingScenario.of({ members: 6, courtCount: 1 }).removeParticipant(m(6)));
       session = playRounds(session, 3, seed).session;
       session = unwrap(session.addParticipant(m(6)));
       const before = session.rounds.length;
@@ -161,8 +159,8 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
   });
   it('redo_withManyCandidates_neverWorsensConditionsAndKeepsParticipantsForEverySeed_AC036', () => {
     for (const seed of seeds) {
-      const built = nextRound(buildSession({ members: 8, courtCount: 2 }), seed);
-      const context = PairingContextBuilder.forRedo(built.session);
+      const built = nextRound(PairingScenario.of({ members: 8, courtCount: 2 }), seed);
+      const context = (built.session).redoContext();
       expect(context).not.toBeNull();
       const outcome = planner(seed + 500).redo(context!);
       expect(outcome.ok, `種${seed}`).toBe(true);

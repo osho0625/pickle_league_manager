@@ -80,7 +80,6 @@ export function mapPracticeState(envelope: Json): PracticeState {
         Participation.fromBoolean(m['participating'] === true),
       ),
     ),
-    members.length + 1,
   );
   const idOfName = new Map(roster.members.map((m) => [m.name.value, m.id] as const));
   const idOf = (name: unknown): MemberId => idOfName.get(str(name, 'name')) ?? fail('名簿にいない名前');

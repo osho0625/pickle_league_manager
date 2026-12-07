@@ -548,6 +548,7 @@
 - 関連ファイル: pickle_league_manager/src/presentation/admin/、tests/presentation/admin/、tests/support/
 - 推奨対応workflow: 変更（Step10 の続き）
 - 対応状況: 未対応
+- 追記（記録担当8）: s10p11・s10p12 で (1) 運営の browser 試験の型エラー更新・(3) admin.css・(4) 旧クラス・旧ファイルの削除・(5) 練習のログイン必須化・(6) モード復元は対応済み。(2) 360px 幅の通し試験は practice-flow.browser.test.ts を追加済み。残りは PENDING-041（結合試験・実機確認）
 
 ### PENDING-036: T-137 admin-handler-kit.ts の型エラー1件（T-136 待ち）
 - 発生日時: 2026-12-07 22:30
@@ -560,6 +561,7 @@
 - 関連ファイル: pickle_league_manager/tests/support/admin-handler-kit.ts、tests/support/practice-services-kit.ts
 - 推奨対応workflow: 変更（Step10 の続き）
 - 対応状況: 未対応
+- 追記（記録担当8）: s10p5d の practice-services-kit 更新で型エラーは解消済み。T-137 は ✅ 完了。本件は解消
 
 ### PENDING-037: 統合試験・backup-prod-json の実環境での確認
 - 発生日時: 2026-12-07 22:30
@@ -571,4 +573,52 @@
 - 詳細: CI の db-test で確認: globalSetup の private.set_team_pin・private.set_dev_pin_hash 呼び出し（$2a$・gen_salt('bf', 10)）、app_state の insert が team_id だけで通ること、supabase status -o env の ANON_KEY の変数名（CLI 3.5.0 で PUBLISHABLE_KEY に変わっていると失敗）、get_team の revision が setMode で +1 になること、practice_clear_all 後に公開ビューへ反映されること。T-083〜T-085・T-092 の統合試験も CI。backup-prod-json.mjs の実接続は本番作業（切替手順の手順2）。統合試験は同じ DB を共有するため --no-file-parallelism が前提
 - 関連ファイル: pickle_league_manager/tests/support/integration-global-setup.mjs、tests/integration/、.github/workflows/deploy.yml、scripts/backup-prod-json.mjs
 - 推奨対応workflow: 変更（CI の結果・本番作業で確認）
+- 対応状況: 未対応
+
+### PENDING-038: 未使用になったファイルの整理（match-score・team・match-table-repository 系）
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当8）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 低
+- 詳細: 利用側がなくなったが未削除: src/domain/practice/match-score.ts（+test）、src/domain/team/team.ts（+test）、src/domain/ports/match-table-repository.ts、src/infrastructure/supabase/supabase-match-table-repository.ts（+integration test）。ADR・設計上の扱いを確認してから削除するか判断が必要（s10p12）
+- 関連ファイル: pickle_league_manager/src/domain/practice/match-score.ts、src/domain/team/team.ts、src/domain/ports/match-table-repository.ts、src/infrastructure/supabase/supabase-match-table-repository.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-039: ドラムロールの選択されていない数字のコントラスト不足（約2.58:1）
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当8）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 中
+- 詳細: .drum-roll__item（color var(--sub)・opacity 0.55）の選択されていない数字は白背景上で約 2.58:1（#9ca2a9）。選択行は 17.74:1。隣の数字の文字として 3:1 以上にするなら opacity を 0.75 前後以上にする。contrast.test.ts は選択行のみ検査しており、非選択の検査も追加したい（s10p12 の指摘）
+- 関連ファイル: pickle_league_manager/src/presentation/styles/admin.css、tests/presentation/styles/contrast.test.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 解消（2026-12-07。s10fin。admin.css の .drum-roll__item の opacity を 0.55 → 0.85 に変更し、非選択の数字は約 5.1:1 になった。contrast.test.ts に非選択の数字の検査を追加）
+
+### PENDING-040: PracticeRound.playDate・PracticeMatch.id の null 許容の必須化と古いコメント
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当8）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 低
+- 詳細: 旧練習会の互換で null 許容のまま（DS-104）。「旧練習会〔T-138 で削除〕」のコメントと round-plan.ts の PracticeSession 参照コメント（DS-105）も未更新
+- 関連ファイル: pickle_league_manager/src/domain/practice/、round-plan.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-041: main.ts の組み立ての結合試験・360px 幅の実機確認
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当8）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: (1) main.ts の共有 URL・restoreFromServer のつなぎの結合試験が未作成（T-114）。(2) 実機・360px 幅でのドラムロールと CSS の目視確認が未実施（T-115）。(3) all-screens-theme の admin 練習の試験が nav.tabbar を期待していないかの確認（browser は全件 PASS）
+- 関連ファイル: pickle_league_manager/src/presentation/admin/main.ts、src/presentation/styles/admin.css
+- 推奨対応workflow: 変更（Step10 の続き）
 - 対応状況: 未対応
