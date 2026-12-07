@@ -91,6 +91,12 @@ describe('SupabaseEventChangeNotifier.start', () => {
     expect(signals.map((s) => s.kind)).toEqual(['CurrentEventChanged', 'ModeChanged']);
   });
 
+  it('start_whenAppStateModeIsNull_emitsModeChangedWithoutWarning', () => {
+    const fake = fakeClient();
+    const { signals } = start(fake);
+    fake.emit('app_state', 'UPDATE', { current_event_id: EVENT_ID, mode: null, practice_revision: 1 });
+    expect(signals.map((s) => s.kind)).toEqual(['CurrentEventChanged', 'ModeChanged']);
+  });
   it('start_whenPracticeRevisionIncreases_emitsPracticeChangedOnlyAfterBaseline', () => {
     const fake = fakeClient();
     const { signals } = start(fake);

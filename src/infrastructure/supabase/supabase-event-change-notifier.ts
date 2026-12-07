@@ -52,9 +52,10 @@ function toCurrentEventChanged(payload: RealtimePostgresChangesPayload<Record<st
   return typeof id === 'string' ? { kind: 'CurrentEventChanged', eventId: EventId.of(id) } : null;
 }
 
-/** `app_state` の変更通知から、表示モードの変更の合図を作る。mode を読めなければ null。 */
+/** `app_state` の変更通知から、表示モードの変更の合図を作る。mode は未設定（null）もあり得る。列が無ければ読めなかったものとして null。 */
 function toModeChanged(payload: RealtimePostgresChangesPayload<Record<string, unknown>>): ChangeSignal | null {
-  return typeof newRowOf(payload)?.['mode'] === 'string' ? { kind: 'ModeChanged' } : null;
+  const mode = newRowOf(payload)?.['mode'];
+  return typeof mode === 'string' || mode === null ? { kind: 'ModeChanged' } : null;
 }
 /**
  * `EventChangeNotifier` の Supabase Realtime 実装。`events`（INSERT・UPDATE）と `app_state`（UPDATE）を

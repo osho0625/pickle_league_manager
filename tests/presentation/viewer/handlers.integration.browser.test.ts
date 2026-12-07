@@ -22,8 +22,6 @@ import { cleanupDom, mountRoot, must } from '../../support/browser-dom';
 import { waitUntil } from '../../support/wait-until';
 import { TeamId } from '@/domain/team/team-id';
 import { FailingPracticeViewReader, FixedModeTeamReader, MemoryTeamStore } from '../../support/viewer-sync-fakes';
-/** 試験用のチームID。 */
-const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
 /**
  * 閲覧ページの操作（名前選択・保存・取消・Realtime追従・ラウンド切替の固定表示と追従）を、試験用 Supabase（実サービス）と実ブラウザで確かめる統合試験
@@ -34,6 +32,17 @@ const environment = readBrowserIntegrationEnvironment();
 /** 現在イベントを切り替える試験なので、他のファイルと共有しない専用チームを使う。 */
 const VIEWER_TEAM = TeamId.create(INTEGRATION_DEDICATED_TEAMS.viewerHandlers);
 const context = createContext(environment, VIEWER_TEAM.value);
+
+/** 保存形式（チーム別の `{teamId, name}`）で選択名を事前に保存する。 */
+function saveSelectedName(name: string): void {
+  window.localStorage.setItem(SELECTED_NAME_STORAGE_KEY, JSON.stringify({ teamId: VIEWER_TEAM.value, name }));
+}
+
+/** 保存されている選択名を読む。未保存なら null。 */
+function savedName(): string | null {
+  const stored = window.localStorage.getItem(SELECTED_NAME_STORAGE_KEY);
+  return stored === null ? null : (JSON.parse(stored) as { name: string }).name;
+}
 const WAIT_MS = 20_000;
 const logger = createLogger('test/handlers-integration', { level: 'ERROR' });
 const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
@@ -53,7 +62,7 @@ function mountViewer(): Viewer {
   const repository = new SupabaseEventRepository(context.client, new SnapshotMapper(), new SupabaseErrorTranslator(), { requestTimeoutMs: 10_000 });
   const notifier = new SupabaseEventChangeNotifier(context.client, { channelName: `viewer-handlers-it-${crypto.randomUUID()}` });
   const service = new ViewerSyncService(new FixedModeTeamReader('match', VIEWER_TEAM), repository, new FailingPracticeViewReader(), new MemoryTeamStore(), notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
-  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
+  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), VIEWER_TEAM);
   const practice = new PracticeViewerService();
   const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS };
   const rerender = (): void =>
@@ -109,11 +118,11 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
     expect(must(viewer.root, '.selected-name').textContent).toContain('山田 さん');
     expect(viewer.root.querySelector('dialog')).toBeNull();
     expect(viewer.root.querySelector('.match-time')).not.toBeNull();
-    expect(window.localStorage.getItem(SELECTED_NAME_STORAGE_KEY)).toBe('山田');
+    expect(savedName()).toBe('山田');
   });
 
   it('pickName_afterReload_showsMyMatchWithoutAnyTap', async () => {
-    window.localStorage.setItem(SELECTED_NAME_STORAGE_KEY, '佐藤');
+    saveSelectedName('佐藤');
     const viewer = mountViewer();
     await untilLive(viewer);
     expect(must(viewer.root, '.selected-name').textContent).toContain('佐藤 さん');
@@ -121,7 +130,7 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
   });
 
   it('pickName_whenCancelled_keepsSelectionUnchanged', async () => {
-    window.localStorage.setItem(SELECTED_NAME_STORAGE_KEY, '山田');
+    saveSelectedName('山田');
     const viewer = mountViewer();
     await untilLive(viewer);
     click(viewer.root, '#open-picker');
@@ -129,17 +138,17 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
     click(viewer.root, '#close-picker');
     expect(viewer.root.querySelector('dialog')).toBeNull();
     expect(must(viewer.root, '.selected-name').textContent).toContain('山田 さん');
-    expect(window.localStorage.getItem(SELECTED_NAME_STORAGE_KEY)).toBe('山田');
+    expect(savedName()).toBe('山田');
   });
 
   it('pickName_changeName_replacesTheSavedName', async () => {
-    window.localStorage.setItem(SELECTED_NAME_STORAGE_KEY, '山田');
+    saveSelectedName('山田');
     const viewer = mountViewer();
     await untilLive(viewer);
     click(viewer.root, '#open-picker');
     click(viewer.root, 'button[data-name="中村"]');
     expect(must(viewer.root, '.selected-name').textContent).toContain('中村 さん');
-    expect(window.localStorage.getItem(SELECTED_NAME_STORAGE_KEY)).toBe('中村');
+    expect(savedName()).toBe('中村');
   });
 
   it('pickName_withNameNotInRoster_isIgnoredAndNothingIsSaved', async () => {
@@ -154,7 +163,7 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
   });
 
   it('pickName_nameMissingFromMatchTable_showsNotInTableWarning', async () => {
-    window.localStorage.setItem(SELECTED_NAME_STORAGE_KEY, '小林');
+    saveSelectedName('小林');
     const viewer = mountViewer();
     await untilLive(viewer);
     expect(must(viewer.root, '.warn').textContent).toBe('このイベントの試合表に名前がありません（欠席または未登録）');
@@ -247,7 +256,7 @@ describe('現在ラウンド画面の固定表示と追従（AC-014・015・016�
 describe('自分の試合のラウンドカードの追従と固定表示（AC-021・025・026）', () => {
   beforeEach(async () => {
     await context.seeder.setCurrentRound(currentEventId, 1);
-    window.localStorage.setItem(SELECTED_NAME_STORAGE_KEY, '山田');
+    saveSelectedName('山田');
   });
 
   it('homeRoundCard_withoutPin_followsTheNextMatch', async () => {
