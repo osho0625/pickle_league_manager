@@ -35,7 +35,22 @@ describe('renderLogin: 構成要素', () => {
     expect(input.autocomplete).toBe('off');
     expect(pick(root, 'button.pin-toggle').textContent).toBe('表示');
     expect(pick(root, `#${LOGIN_SUBMIT_ID}`).textContent).toBe('ログイン');
-    expect(pick<HTMLAnchorElement>(root, 'a').textContent).toBe('参加者向けページへ戻る');
+    expect(pick<HTMLAnchorElement>(root, 'a[href="../"]').textContent).toBe('参加者向けページへ戻る');
+  });
+
+  it('renderLogin_initial_hasPracticeLinkToPracticeRouteBelowTheForm', () => {
+    const root = draw();
+    const link = pick<HTMLAnchorElement>(root, 'a[href="#/practice"]');
+    expect(link.textContent).toBe('練習（PINなしで使えます）');
+    expect(root.querySelectorAll('a')).toHaveLength(2);
+    expect(pick(root, 'form').compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('renderLogin_withPracticeLink_keepsLoginFormAndHeadingUnchanged', () => {
+    const root = draw({ pinInput: 'abcdefgh' });
+    expect(pick(root, 'h1').textContent).toBe('運営ログイン');
+    expect(pick(root, 'form').dataset['form']).toBe('login');
+    expect(pick(root, 'form').querySelectorAll('a')).toHaveLength(0);
   });
 
   it('renderLogin_inputIsLabelledForAccessibility', () => {

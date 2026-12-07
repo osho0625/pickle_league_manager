@@ -1,14 +1,17 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ParticipantSelection } from '@/application/viewer/participant-selection';
+import { PracticeViewerService } from '@/application/viewer/practice/practice-viewer-service';
 import { NO_PINNED_ROUNDS } from '@/application/viewer/round-navigation';
 import { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import { ViewerSyncService } from '@/application/viewer/viewer-sync-service';
 import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
+import { PracticeSessionMapper } from '@/infrastructure/supabase/practice-session-mapper';
 import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
+import { SupabasePracticeSessionRepository } from '@/infrastructure/supabase/supabase-practice-session-repository';
 import { BrowserVisibilityNotifier } from '@/infrastructure/viewer/browser-visibility-notifier';
 import { LocalStorageNameStore, SELECTED_NAME_STORAGE_KEY } from '@/infrastructure/viewer/local-storage-name-store';
 import { bindHandlers, type ViewerUiState } from '@/presentation/viewer/handlers';
@@ -47,7 +50,12 @@ function mountViewer(): Viewer {
   const notifier = new SupabaseEventChangeNotifier(context.client, { channelName: `viewer-handlers-it-${crypto.randomUUID()}` });
   const service = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
-  const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS };
+  const practice = new PracticeViewerService(
+    new SupabasePracticeSessionRepository(context.client, new PracticeSessionMapper(logger), new SupabaseErrorTranslator(), { requestTimeoutMs: 10_000 }),
+    logger,
+    () => new Date(),
+  );
+  const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, practiceView: 'list' };
   const rerender = (): void =>
     renderApp(root, service.model(), {
       query,
@@ -57,8 +65,10 @@ function mountViewer(): Viewer {
       saveFailed: ui.saveFailed,
       loadingSlow: ui.loadingSlow,
       pinned: ui.pinned,
+      practice: practice.model(),
+      practiceView: ui.practiceView,
     });
-  const unbind = bindHandlers({ root, syncService: service, selection, query, rerender, ui });
+  const unbind = bindHandlers({ root, syncService: service, selection, query, practice, rerender, ui });
   service.start();
   cleanups.push(() => {
     unbind();

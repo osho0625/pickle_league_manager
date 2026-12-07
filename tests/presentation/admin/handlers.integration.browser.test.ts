@@ -17,6 +17,7 @@ import { createAdminUiState, type AdminUiState } from '@/presentation/admin/ui-s
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { buildTemplateCsv } from '@/presentation/admin/template-csv';
 import { createAdminStack } from '../../support/admin-integration';
+import { createPracticeServicesKit } from '../../support/practice-services-kit';
 import { readBrowserIntegrationEnvironment } from '../../support/integration-environment-browser';
 import { createContext, seedEvent } from '../../support/integration-seed';
 import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-browser-dom';
@@ -62,6 +63,7 @@ function mountAdmin(): Mounted {
     editService: new MatchTableEditService(stack.gateway, stack.executor, undo, stack.logger),
     roundSwitch: new RoundSwitchService(stack.gateway, stack.executor, undo, stack.logger),
     eventAdmin: new EventAdminService(stack.repository, stack.gateway, stack.executor, stack.logger),
+    practice: createPracticeServicesKit(stack.logger).practice,
   };
   const ui = createAdminUiState();
   const root = mountAdminRoot();
@@ -78,6 +80,7 @@ function mountAdmin(): Mounted {
           now: new Date(),
           pending: undo.pending(new Date()),
           ui,
+          practice: services.practice.workspace.model(),
           publicUrl: 'https://example.github.io/pickle_league_manager/',
           previewSchedule: (draft, roundCount) => services.eventAdmin.previewSchedule(draft, roundCount),
           drawQr: renderQrCode,
