@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { AdminSession } from '@/application/admin/admin-session';
-import { createAdminStack, TEST_TEAM_ID } from '../../support/admin-integration';
+import { createAdminStack } from '../../support/admin-integration';
 import { createIntegrationContext } from '../../support/integration-fixture';
+import { INTEGRATION_DEDICATED_TEAMS } from '../../support/integration-seed';
 import { sleep } from '../../support/wait-until';
 
 /**
  * 認証状態の遷移を、試験用 Supabase の実RPC（正しいチームIDとPIN・誤PIN・失敗ロック・ロック解除）で確かめる
  * （`npm run test:integration` でのみ実行）。時刻は引数で渡すため遷移の判定は時計に依存しないが、
  * サーバー側のロック解除（60秒）は実時間で待つ。
- * 事前条件: 試験用DBにマイグレーション6本が適用済みで、試験用チーム（TEST_TEAM_ID）と運営PINが登録済み（testing/test-db-pin-registration.md）。
- * 注意: 5回連続の誤PINで試験用DBが60秒ロックされる。他の統合試験と並行して実行しない（`--no-file-parallelism`）。
+ * 事前条件: 試験用DBに専用チーム（INTEGRATION_DEDICATED_TEAMS.lock）と運営PINが登録済み（CI は globalSetup が作る）。
+ * 注意: 5回連続の誤PINでそのチームが60秒ロックされる。他の統合試験が同じチームでログインして失敗しないよう、この試験だけの専用チームを使う。
  */
-const context = createIntegrationContext();
+const TEST_TEAM_ID = INTEGRATION_DEDICATED_TEAMS.lock;
+const context = createIntegrationContext(TEST_TEAM_ID);
 const PIN = context.environment.adminPin;
 const WRONG_PIN = 'wrong-pin-for-integration-test';
 const LOCK_SECONDS = 60;

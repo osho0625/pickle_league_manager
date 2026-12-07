@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createIntegrationContext } from '../support/integration-fixture';
 import { callRpc } from '../support/integration-rpc';
-import { createContext, TEST_TEAM_B_ID } from '../support/integration-seed';
+import { createContext, INTEGRATION_DEDICATED_TEAMS } from '../support/integration-seed';
 import { readIntegrationEnvironment } from '../support/integration-environment';
 /**
  * トークンの失効（AC-029・100）を、ローカルの使い捨て Supabase の実 RPC で確かめる（CI の db-test で実行）。
  * ログアウトは自分のトークンだけを失効させる。開発者による運営PINの再設定は、そのチームの全トークンを失効させる（他チームは無傷）。
  */
 const environment = readIntegrationEnvironment();
-const contextA = createIntegrationContext();
+/** チームBの運営PINを一時的に再設定するため、他の統合試験（並列）と共有しない専用の2チームを使う。 */
+const TEST_TEAM_B_ID = INTEGRATION_DEDICATED_TEAMS.tokenB;
+const contextA = createIntegrationContext(INTEGRATION_DEDICATED_TEAMS.tokenA);
 const contextB = createContext(environment, TEST_TEAM_B_ID);
 
 async function loginToken(context: typeof contextA, pin: string): Promise<string> {

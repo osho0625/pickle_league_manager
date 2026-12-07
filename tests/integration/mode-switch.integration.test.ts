@@ -1,13 +1,16 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { createIntegrationContext } from '../support/integration-fixture';
 import { callRpc } from '../support/integration-rpc';
-import { createContext, TEST_TEAM_B_ID, TEST_TEAM_ID } from '../support/integration-seed';
+import { createContext, INTEGRATION_DEDICATED_TEAMS } from '../support/integration-seed';
 import { readIntegrationEnvironment } from '../support/integration-environment';
 /**
  * モード切替の公開反映（AC-021・123）を、ローカルの使い捨て Supabase の実 RPC で確かめる（CI の db-test で実行）。
  * 運営がモードを切り替えると、公開の get_team の mode と revision に反映され、他チームには影響しない。
  */
-const contextA = createIntegrationContext();
+/** 版数（revision）の増え方を数えるため、他の統合試験（並列）と共有しない専用の2チームを使う。 */
+const TEST_TEAM_ID = INTEGRATION_DEDICATED_TEAMS.modeA;
+const TEST_TEAM_B_ID = INTEGRATION_DEDICATED_TEAMS.modeB;
+const contextA = createIntegrationContext(TEST_TEAM_ID);
 const contextB = createContext(readIntegrationEnvironment(), TEST_TEAM_B_ID);
 
 interface PublicTeam {

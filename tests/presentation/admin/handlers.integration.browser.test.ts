@@ -25,6 +25,7 @@ import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-brows
 import { ref } from '../../support/domain-builders';
 import { sleep, waitUntil } from '../../support/wait-until';
 import { TeamId } from '@/domain/team/team-id';
+import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
 const TEAM = TeamId.create('integration-test');
 
 /**
@@ -125,6 +126,8 @@ afterEach(async () => {
     unbind();
   }
   cleanupAdminDom();
+  // 保存済みのトークンが残ると、次の試験の mountAdmin() が復元してログイン済みで始まり、ログイン欄が出ない
+  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
   await context.client.removeAllChannels();
 });
 

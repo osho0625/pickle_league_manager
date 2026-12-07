@@ -454,7 +454,17 @@ describe('SupabaseAdminCommandGateway（試験用Supabase）', () => {
     it('assignRestPlayer_toFilledSlot_returnsSlotNotOpen', async () => {
       await tableWithKobayashiOnRoster();
       expectOk(await gateway.assignRestPlayer(token, id, ref(2, 'B', 3), name('小林')));
-      expect(await gateway.assignRestPlayer(token, id, ref(2, 'B', 3), name('小林'))).toMatchObject({ ok: false, code: 'SLOT_NOT_OPEN' });
+      // ラウンド2の休憩者は中村・小林。埋まった枠へ別の休憩者を入れようとすると拒否される
+      expect(await gateway.assignRestPlayer(token, id, ref(2, 'B', 3), name('中村'))).toMatchObject({ ok: false, code: 'SLOT_NOT_OPEN' });
+      expect((await reload()).matchTable!.slotAt(ref(2, 'B', 3)).name()?.value).toBe('小林');
+    });
+
+    it('assignRestPlayer_withSameNameAsFilledSlot_isIdempotentSuccess', async () => {
+      await tableWithKobayashiOnRoster();
+      expectOk(await gateway.assignRestPlayer(token, id, ref(2, 'B', 3), name('小林')));
+      // 再送（同じ人を同じ枠へ）は成功として扱う（交流戦の既存の振る舞い。pgTAP 05 と同じ）
+      expectOk(await gateway.assignRestPlayer(token, id, ref(2, 'B', 3), name('小林')));
+      expect((await reload()).matchTable!.slotAt(ref(2, 'B', 3)).name()?.value).toBe('小林');
     });
 
     it('assignRestPlayer_withPlayerAlreadyPlayingInRound_returnsNotRestPlayer', async () => {

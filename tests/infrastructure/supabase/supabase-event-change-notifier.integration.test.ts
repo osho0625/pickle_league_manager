@@ -2,8 +2,10 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ChangeSignal, ConnectionState, EventChangeListener, Unsubscribe } from '@/domain/ports/event-change-notifier';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { createIntegrationContext, SEEDED_MATCHES, seedEvent } from '../../support/integration-fixture';
+import { INTEGRATION_DEDICATED_TEAMS } from '../../support/integration-seed';
 import { TeamId } from '@/domain/team/team-id';
-const TEAM = TeamId.create('integration-test');
+/** 通知の件数を数えるため、他の統合試験（並列）の更新が混ざらない専用チームを使う。 */
+const TEAM = TeamId.create(INTEGRATION_DEDICATED_TEAMS.notify);
 
 /**
  * 試験用 Supabase の Realtime（実サービス）に対する統合試験（`npm run test:integration` でのみ実行）。
@@ -11,7 +13,7 @@ const TEAM = TeamId.create('integration-test');
  */
 const WAIT_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 2_000;
-const context = createIntegrationContext();
+const context = createIntegrationContext(TEAM.value);
 let eventId = '';
 
 /** 受け取った通知を記録するリスナー。`failOnFirstChange` が true なら最初の通知で例外を投げる。 */

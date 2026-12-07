@@ -5,12 +5,24 @@ import { loadEnv } from 'vite';
  * CI の db-test ジョブ（supabase start）だけで動く。次のどれかに当てはまれば何もしない（本番・共有の試験用DBには書かない）。
  * - SUPABASE_TEST_DB_URL が未設定（試験用チームは手元の試験用DBに手動で登録済みの前提）
  * - 接続先のホストが 127.0.0.1・localhost ではない
- * 登録するもの: チーム integration-test・integration-test-b（運営PINは SUPABASE_TEST_ADMIN_PIN。両チーム共通）、
+ * 登録するもの: チーム integration-test・integration-test-b と用途別の専用チーム（運営PINは SUPABASE_TEST_ADMIN_PIN。全チーム共通）、
  * SUPABASE_TEST_DEV_PIN が設定されていれば開発者PINのハッシュ。PIN・接続文字列は出力しない。繰り返し実行しても同じ状態になる。
  */
 const TEAMS = [
   { id: 'integration-test', displayName: '統合試験A' },
   { id: 'integration-test-b', displayName: '統合試験B' },
+  // 用途別の専用チーム（tests/support/integration-seed.ts の INTEGRATION_DEDICATED_TEAMS と同じID）。
+  // チーム全体の状態（ロック・現在イベント・モード・PIN・通知）を変える試験が、並列の他の試験に干渉しないようにする。
+  { id: 'integration-test-lock', displayName: '統合試験 ロック' },
+  { id: 'integration-test-notify', displayName: '統合試験 通知' },
+  { id: 'integration-test-wksp', displayName: '統合試験 編集対象' },
+  { id: 'integration-test-iso-a', displayName: '統合試験 分離A' },
+  { id: 'integration-test-iso-b', displayName: '統合試験 分離B' },
+  { id: 'integration-test-mode-a', displayName: '統合試験 モードA' },
+  { id: 'integration-test-mode-b', displayName: '統合試験 モードB' },
+  { id: 'integration-test-token-a', displayName: '統合試験 トークンA' },
+  { id: 'integration-test-token-b', displayName: '統合試験 トークンB' },
+  { id: 'integration-test-practice', displayName: '統合試験 練習' },
 ];
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 export default async function setup() {

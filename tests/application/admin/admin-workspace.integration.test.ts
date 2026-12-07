@@ -4,15 +4,17 @@ import { EventId } from '@/domain/names/event-id';
 import { createAdminStack } from '../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
 import { sleep, waitUntil } from '../../support/wait-until';
+import { INTEGRATION_DEDICATED_TEAMS } from '../../support/integration-seed';
 import { TeamId } from '@/domain/team/team-id';
-const TEAM = TeamId.create('integration-test');
+/** 現在イベントの切替・再取得の有無を確かめるため、他の統合試験（並列）の操作が混ざらない専用チームを使う。 */
+const TEAM = TeamId.create(INTEGRATION_DEDICATED_TEAMS.workspace);
 
 /**
  * 編集対象の保持・他端末の変更の検知（実Realtime・実ポーリング）を、試験用 Supabase で確かめる
  * （`npm run test:integration` でのみ実行）。「他端末」は、別のゲートウェイ経由の実RPCで表す。
  * 事前条件: 試験用DBにマイグレーション6本が適用済みで、試験用PINが登録済み（testing/test-db-pin-registration.md）。
  */
-const context = createIntegrationContext();
+const context = createIntegrationContext(TEAM.value);
 const WAIT_MS = 20_000;
 const SETTLE_MS = 3_000;
 const SLOW_POLL = { pollIntervalMs: 600_000 };
@@ -20,6 +22,7 @@ let eventA = '';
 let eventB = '';
 const workspaces: AdminWorkspace[] = [];
 
+/** 運営ページと同じく、チームを渡して start してから使う（start 前の openEvent は取得先のチームが無く、何も読まない）。 */
 function newWorkspace(config: { pollIntervalMs: number }): AdminWorkspace {
   const stack = createAdminStack(context);
   const workspace = new AdminWorkspace(stack.repository, stack.notifier, stack.logger, config);
@@ -65,12 +68,14 @@ describe('AdminWorkspace（試験用Supabase）', () => {
 
   it('openEvent_withUnknownEvent_becomesErrorNoEvent', async () => {
     const workspace = newWorkspace(SLOW_POLL);
+    workspace.start(TEAM);
     await workspace.openEvent(EventId.of(crypto.randomUUID()));
     expect(workspace.model()).toMatchObject({ status: 'Error', error: 'NoEvent', snapshot: null });
   });
 
   it('openEvent_withNull_returnsToCurrentEvent', async () => {
     const workspace = newWorkspace(SLOW_POLL);
+    workspace.start(TEAM);
     await workspace.openEvent(EventId.of(eventB));
     await workspace.openEvent(null);
     expect(workspace.model().snapshot?.event.id.value).toBe(eventA);
@@ -78,6 +83,7 @@ describe('AdminWorkspace（試験用Supabase）', () => {
 
   it('reload_afterOwnOperation_showsNewValueImmediately', async () => {
     const workspace = newWorkspace(SLOW_POLL);
+    workspace.start(TEAM);
     await workspace.openEvent(EventId.of(eventA));
     await context.seeder.setCurrentRound(eventA, 3);
     await workspace.reload();
@@ -105,9 +111,9 @@ describe('AdminWorkspace（試験用Supabase）', () => {
 
   it('start_whenOtherEventIsUpdated_doesNotRefetchSnapshotOfShownEvent', async () => {
     const workspace = newWorkspace(SLOW_POLL);
-    await workspace.openEvent(EventId.of(eventA));
     workspace.start(TEAM);
     await waitUntil(() => workspace.model().connection === 'Connected', 'Connected', WAIT_MS);
+    await workspace.openEvent(EventId.of(eventA));
     const fetchedAt = workspace.model().lastFetchedAt;
     await context.seeder.setCurrentRound(eventB, 0);
     await sleep(SETTLE_MS);

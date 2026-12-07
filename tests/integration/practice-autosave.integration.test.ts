@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createIntegrationContext } from '../support/integration-fixture';
 import { callRpc } from '../support/integration-rpc';
-import { TEST_TEAM_ID } from '../support/integration-seed';
+import { INTEGRATION_DEDICATED_TEAMS } from '../support/integration-seed';
 /**
  * 練習の自動保存・再送・公開反映（AC-036〜042）を、ローカルの使い捨て Supabase の実 RPC で確かめる（CI の db-test で実行）。
  * 保存は行単位の後勝ちで、同じ操作を再送しても結果が変わらない（冪等）。保存した内容は公開の get_practice_view に反映される。
  */
-const context = createIntegrationContext();
+/** 練習の全消去・参加者を変えるため、他の統合試験（並列）と共有しない専用チームを使う。 */
+const TEST_TEAM_ID = INTEGRATION_DEDICATED_TEAMS.practice;
+const context = createIntegrationContext(TEST_TEAM_ID);
 
 interface PracticeView {
   readonly members: readonly { name: string; participating: boolean }[];

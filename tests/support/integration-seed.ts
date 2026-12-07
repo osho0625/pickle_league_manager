@@ -12,6 +12,30 @@ import { IntegrationSeeder } from './integration-seeder';
 export const TEST_TEAM_ID = 'integration-test';
 /** 2チーム分離の試験で使う、もう1つの登録済みチーム。 */
 export const TEST_TEAM_B_ID = 'integration-test-b';
+/**
+ * 共有の試験用チーム（TEST_TEAM_ID）に影響しないよう、ロック・現在イベント・モード・PIN・Realtime の通知数のように
+ * チーム全体の状態を変える試験は、用途別の専用チームを使う（統合試験のファイルは並列に動き、同じチームを共有すると干渉するため）。
+ * どれも CI は統合試験の globalSetup が作る（運営PINは TEST_TEAM_ID と共通）。
+ */
+export const INTEGRATION_DEDICATED_TEAMS = {
+  /** 誤PINを5回続けてロックさせる試験（admin-session）。 */
+  lock: 'integration-test-lock',
+  /** 通知の件数を数える試験（Realtime）。 */
+  notify: 'integration-test-notify',
+  /** 編集対象・現在イベントを確かめる試験（AdminWorkspace）。 */
+  workspace: 'integration-test-wksp',
+  /** チーム分離の試験（A・B）。 */
+  isolationA: 'integration-test-iso-a',
+  isolationB: 'integration-test-iso-b',
+  /** モード切替の試験（A・B）。 */
+  modeA: 'integration-test-mode-a',
+  modeB: 'integration-test-mode-b',
+  /** トークン失効の試験（A・B。B は運営PINを一時的に再設定する）。 */
+  tokenA: 'integration-test-token-a',
+  tokenB: 'integration-test-token-b',
+  /** 練習の自動保存の試験。 */
+  practice: 'integration-test-practice',
+} as const;
 /** 統合試験が作るイベントの内容（試験の期待値にも使う）。 */
 export const SEEDED_ROSTER = {
   team1: ['山田', '佐藤', '鈴木', '高橋'],
