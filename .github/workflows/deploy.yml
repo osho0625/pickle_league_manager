@@ -141,6 +141,11 @@ jobs:
           eval "$(supabase status -o env | sed 's/^/export /')"
           export VITE_SUPABASE_URL="$API_URL"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          export SUPABASE_TEST_URL="$API_URL"
+          export SUPABASE_TEST_PUBLISHABLE_KEY="$ANON_KEY"
+          # 使い捨てのローカル DB 用の試験用 PIN（実行ごとに乱数で作る。globalSetup が試験用チームと開発者PINに登録する）
+          export SUPABASE_TEST_ADMIN_PIN="$(openssl rand -hex 16)"
+          export SUPABASE_TEST_DEV_PIN="$(openssl rand -hex 16)"
           npm run test:integration
 
       - name: 移行リハーサル（DB を作り直すため最後に実行）

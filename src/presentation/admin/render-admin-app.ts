@@ -1,13 +1,14 @@
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
 import type { WorkspaceModel } from '@/application/admin/admin-workspace-model';
 import type { SchedulePreview } from '@/application/admin/event-admin-service';
-import type { PracticeWorkspaceModel } from '@/application/admin/practice/practice-workspace-model';
+import type { PracticeRecordWorkspaceModel } from '@/application/admin/practice/practice-record-workspace-model';
 import type { PendingUndo } from '@/application/admin/undo/undo-registry';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import type { DisplayMode } from '@/domain/team/display-mode';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { RoundNumber } from '@/domain/schedule/round-number';
 import { formatClock } from '@/shared/format-clock';
+import { formatLocalDate } from '@/shared/format-date';
 import { createLogger } from '@/shared/logger';
 import { h } from '@/presentation/admin/dom';
 import { describeLogin } from '@/presentation/admin/login-state';
@@ -19,7 +20,8 @@ import { renderImport } from '@/presentation/admin/render-import';
 import { renderLogin } from '@/presentation/admin/render-login';
 import { renderModeSelect } from '@/presentation/admin/render-mode-select';
 import { renderPractice } from '@/presentation/admin/render-practice';
-import { renderPracticeDialog } from '@/presentation/admin/render-practice-dialog';
+import { renderPracticeClearConfirm } from '@/presentation/admin/render-practice-clear-confirm';
+import type { ScoreCommit } from '@/presentation/admin/render-practice-round';
 import { renderProgress } from '@/presentation/admin/render-progress';
 import { renderSettings } from '@/presentation/admin/render-settings';
 import { QR_CANVAS_ID, QR_ERROR_SELECTOR, renderShare } from '@/presentation/admin/render-share';
@@ -37,7 +39,9 @@ export interface AdminRenderContext {
   readonly pending: PendingUndo | null;
   readonly ui: AdminUiState;
   /** 練習会の作業場の現在値（練習の画面。ログイン前から使う）。 */
-  readonly practice: PracticeWorkspaceModel;
+  readonly practice: PracticeRecordWorkspaceModel;
+  /** 練習の画面が使う今日（JST。YYYY-MM-DD）とドラムロール確定の保存。省略時は今日をローカル日付、保存なし。 */
+  readonly practiceActions?: { readonly today: string; readonly onScore: ScoreCommit };
   /** 閲覧ページの固定URL（A-SHARE）。 */
   readonly publicUrl: string;
   /** 時刻プレビューの計算（`EventAdminService.previewSchedule`）。 */
@@ -222,7 +226,7 @@ function practiceGuestHeader(): HTMLElement {
  * 練習の画面。ログイン済みは既存のヘッダー・トースト・タブバーを付け、未ログインは簡素なヘッダーだけにする（AC-001）。
  */
 function practiceScreen(ctx: AdminRenderContext, loggedIn: boolean): HTMLElement[] {
-  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, loggedIn })]);
+  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? formatLocalDate(ctx.now), onScore: ctx.practiceActions?.onScore ?? (() => undefined), reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches })]);
   if (!loggedIn) {
     return [practiceGuestHeader(), noticeElement(ctx.ui.notice), main];
   }
@@ -262,9 +266,8 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
     } else {
       root.replaceChildren(...(loggedIn ? appScreen(ctx) : loginScreen(ctx)));
     }
-    const practiceDialog = ctx.ui.practice.dialog;
-    if (isPractice && practiceDialog !== null) {
-      const dialog = renderPracticeDialog({ props: practiceDialog, error: ctx.ui.practice.dialogError, busy: ctx.ui.practice.dialogBusy });
+    if (isPractice && ctx.ui.practice.clearConfirmOpen) {
+      const dialog = renderPracticeClearConfirm({ busy: ctx.ui.practice.clearBusy });
       root.append(dialog);
       dialog.showModal();
     } else if (loggedIn && !isPractice && ctx.ui.dialog !== null) {
@@ -282,7 +285,7 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
     );
     return;
   }
-  restoreFocus(root, previous, ctx.ui.returnFocusKey, ctx.ui.dialog !== null || ctx.ui.practice.dialog !== null);
+  restoreFocus(root, previous, ctx.ui.returnFocusKey, ctx.ui.dialog !== null || ctx.ui.practice.clearConfirmOpen);
   window.scrollTo(0, scrollY);
 }
 

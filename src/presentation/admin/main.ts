@@ -7,14 +7,16 @@ import { EventAdminService } from '@/application/admin/event-admin-service';
 import { MatchTableEditService } from '@/application/admin/match-table-edit-service';
 import { MatchTableImportService } from '@/application/admin/match-table-import-service';
 import { ModeService } from '@/application/admin/mode-service';
-import { PracticeRemoteService } from '@/application/admin/practice/practice-remote-service';
-import { PracticeRosterImportService } from '@/application/admin/practice/practice-roster-import-service';
-import { PracticeRoundService } from '@/application/admin/practice/practice-round-service';
-import { PracticeWorkspace } from '@/application/admin/practice/practice-workspace';
+import { PracticeRecordRosterImportService } from '@/application/admin/practice/practice-record-roster-import-service';
+import { PracticeRecordRoundService } from '@/application/admin/practice/practice-record-round-service';
+import type { PracticeRecordServices } from '@/application/admin/practice/practice-record-services';
+import { PracticeRecordWorkspace } from '@/application/admin/practice/practice-record-workspace';
+import { PracticeSyncService } from '@/application/admin/practice/practice-sync-service';
 import { RoundSwitchService } from '@/application/admin/round-switch-service';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
+import { PlayDate } from '@/domain/practice/play-date';
 import { RosterCsvParser } from '@/domain/practice/roster-csv-parser';
 import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payload-serializer';
 import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
@@ -22,24 +24,27 @@ import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resol
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
 import { LegacyStorageCleaner } from '@/infrastructure/admin/legacy-storage-cleaner';
 import { LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
-import { LocalStoragePracticeSessionStore } from '@/infrastructure/admin/local-storage-practice-session-store';
+import { BrowserConnectivityMonitor } from '@/infrastructure/admin/browser-connectivity-monitor';
+import { LocalStoragePracticeQueueStore } from '@/infrastructure/admin/local-storage-practice-queue-store';
 import { MathPairingRandom } from '@/infrastructure/admin/math-pairing-random';
-import { PracticeUploadResultMapper } from '@/infrastructure/admin/practice-upload-result-mapper';
+import { PracticeRpcResultMapper } from '@/infrastructure/admin/practice-rpc-result-mapper';
+import { PracticeRpcSerializer } from '@/infrastructure/admin/practice-rpc-serializer';
+import { PracticeRpcTransport } from '@/infrastructure/admin/practice-rpc-transport';
 import {
   DEFAULT_MAX_IMPORT_BYTES,
   loadSheetJsModule,
   SheetJsMatchTableFileParser,
 } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
 import { SupabaseAdminCommandGateway } from '@/infrastructure/admin/supabase-admin-command-gateway';
-import { SupabasePracticeUploadGateway } from '@/infrastructure/admin/supabase-practice-upload-gateway';
+import { SupabasePracticeCommandGateway } from '@/infrastructure/admin/supabase-practice-command-gateway';
+import { SupabasePracticeStateReader } from '@/infrastructure/admin/supabase-practice-state-reader';
 import { TextDecoderRosterCsvReader } from '@/infrastructure/admin/text-decoder-roster-csv-reader';
-import { PracticeSessionMapper } from '@/infrastructure/supabase/practice-session-mapper';
 import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
-import { SupabasePracticeSessionRepository } from '@/infrastructure/supabase/supabase-practice-session-repository';
 import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client-factory';
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
+import { commitScore } from '@/presentation/admin/handler-practice-play';
 import { bindAdminHandlers } from '@/presentation/admin/handlers';
 import { renderAdminConfigError, renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
@@ -125,25 +130,36 @@ function main(): void {
     const undo = new UndoRegistry();
     const workspace = new AdminWorkspace(eventRepository, notifier, logger);
     const eventAdmin = new EventAdminService(eventRepository, gateway, executor, logger);
-    const practiceWorkspace = new PracticeWorkspace(
-      new LocalStoragePracticeSessionStore(resolveLocalStorage(), logger),
-      { newSessionId: () => crypto.randomUUID(), today: () => formatLocalDate(new Date()), now: () => new Date() },
+    const practiceTransport = new PracticeRpcTransport(client, new PracticeRpcResultMapper(new AdminRpcResultMapper()), translator, logger, {
+      requestTimeoutMs: WRITE_TIMEOUT_MS,
+    });
+    const practiceSync = new PracticeSyncService(
+      new SupabasePracticeCommandGateway(practiceTransport, new PracticeRpcSerializer()),
+      new LocalStoragePracticeQueueStore(window.localStorage),
+      executor,
+      new BrowserConnectivityMonitor(window),
+      (fn, delayMs) => {
+        const timer = setTimeout(fn, delayMs);
+        return () => clearTimeout(timer);
+      },
       logger,
     );
-    const practice = {
+    const practiceWorkspace = new PracticeRecordWorkspace(
+      new SupabasePracticeStateReader(practiceTransport, logger),
+      executor,
+      practiceSync,
+      { today: () => PlayDate.of(formatLocalDate(new Date())), now: () => new Date(), newId: () => crypto.randomUUID() },
+      logger,
+    );
+    const practice: PracticeRecordServices = {
       workspace: practiceWorkspace,
-      rounds: new PracticeRoundService(practiceWorkspace, new PairingPlanner(new MathPairingRandom())),
-      rosterImport: new PracticeRosterImportService(
+      rounds: new PracticeRecordRoundService(practiceWorkspace, new PairingPlanner(new MathPairingRandom())),
+      rosterImport: new PracticeRecordRosterImportService(
         practiceWorkspace,
         new TextDecoderRosterCsvReader(new ImportTextDecoder(), { maxBytes: MAX_ROSTER_CSV_BYTES }),
         new RosterCsvParser(),
       ),
-      remote: new PracticeRemoteService(
-        new SupabasePracticeSessionRepository(client, new PracticeSessionMapper(logger), translator, { requestTimeoutMs: READ_TIMEOUT_MS }),
-        new SupabasePracticeUploadGateway(client, new PracticeUploadResultMapper(), translator, logger, { requestTimeoutMs: WRITE_TIMEOUT_MS }),
-        practiceWorkspace,
-        logger,
-      ),
+      sync: practiceSync,
     };
     const mode = new ModeService(gateway, executor, logger);
     const services = {
@@ -159,8 +175,6 @@ function main(): void {
     };
     const ui = createAdminUiState();
     ui.teamIdInput = readLastTeamId(resolveLocalStorage());
-    // 最初の描画で練習会が復元済みになるよう、ハンドラの登録（最初の描画）より前に開始する。
-    practiceWorkspace.start();
     bindAdminHandlers({
       root,
       services,
@@ -178,6 +192,12 @@ function main(): void {
           previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
           drawQr: renderQrCode,
           practice: practiceWorkspace.model(),
+          practiceActions: {
+            today: practiceWorkspace.today().value,
+            onScore: (matchId, side, value) => {
+              commitScore(practiceWorkspace, matchId, side, value);
+            },
+          },
         }),
     });
     // ログアウト・トークン無効の時は、取り消し・モード・ワークスペースの購読を破棄する（AC-027・AC-136）。
@@ -189,6 +209,7 @@ function main(): void {
         mode.restore('unselected');
         if (loggedInTeamId !== null) {
           workspace.stop();
+          practiceSync.dispose();
         }
         loggedInTeamId = null;
         return;
@@ -199,6 +220,8 @@ function main(): void {
           undo.clear();
         }
         workspace.start(session.current()!.teamId);
+        practiceSync.restore(teamId);
+        void practiceWorkspace.start();
         loggedInTeamId = teamId;
         writeLastTeamId(resolveLocalStorage(), teamId);
       }

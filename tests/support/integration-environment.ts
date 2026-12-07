@@ -5,6 +5,8 @@ export interface IntegrationEnvironment {
   readonly url: string;
   readonly publishableKey: string;
   readonly adminPin: string;
+  /** 開発者PIN（任意。設定されたときだけ、開発者RPCを使う統合試験が動く）。 */
+  readonly devPin: string | null;
 }
 
 const REQUIRED_VARIABLES = ['SUPABASE_TEST_URL', 'SUPABASE_TEST_PUBLISHABLE_KEY', 'SUPABASE_TEST_ADMIN_PIN'] as const;
@@ -24,5 +26,6 @@ export function readIntegrationEnvironment(): IntegrationEnvironment {
     url: read('SUPABASE_TEST_URL'),
     publishableKey: read('SUPABASE_TEST_PUBLISHABLE_KEY'),
     adminPin: read('SUPABASE_TEST_ADMIN_PIN'),
+    devPin: (process.env['SUPABASE_TEST_DEV_PIN'] ?? fileValues['SUPABASE_TEST_DEV_PIN'] ?? '').trim() || null,
   };
 }

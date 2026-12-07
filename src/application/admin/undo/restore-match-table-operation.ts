@@ -14,7 +14,7 @@ export class RestoreMatchTableOperation implements UndoableOperation {
   readonly ttlMs = IMPORT_UNDO_TTL_MS;
 
   /**
-   * @param executor PIN付きでRPCを実行する実行器
+   * @param executor トークン付きでRPCを実行する実行器
    * @param gateway 運営操作のゲートウェイ
    * @param eventId 対象イベント
    * @param previous 上書き前の試合表
@@ -30,9 +30,9 @@ export class RestoreMatchTableOperation implements UndoableOperation {
 
   /**
    * 試合表と名簿・欠席者を上書き前の内容に同時に置き換える。復元後のラウンド数を現在ラウンドが超える場合はRPCが未開始へ戻す。
-   * @throws {AdminOperationError} RPCが失敗したとき（未ログイン・PIN無効・検証失敗・通信失敗など）
+   * @throws {AdminOperationError} RPCが失敗したとき（未ログイン・トークン無効・検証失敗・通信失敗など）
    */
   async undo(): Promise<void> {
-    await this.executor.run((pin) => this.gateway.importMatchTable(pin, this.eventId, this.previous, this.previousRoster));
+    await this.executor.run((token) => this.gateway.importMatchTable(token, this.eventId, this.previous, this.previousRoster));
   }
 }

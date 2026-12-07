@@ -330,3 +330,63 @@
 - 設計: dev/index.html のアイコン href
 - 実装: /icons/admin-*.png（base なし）。vite のビルドで base 付きに書き換わることを実ビルドの check:dist 成功で確認
 - 対応: 対応なし（確認済み）
+## DS-83（2026-12-07。s10p5d。T-101）
+- 設計: gender-buttons は文字列を返す想定
+- 実装: HTMLElement を返す（innerHTML を使わない）。bind 不要（data-action="practice-gender" を親の振り分けが受ける）
+- 対応: 設計書反映の Step で追記
+## DS-84（2026-12-07。s10p5d。T-106）
+- 設計: ドラムロール確定の受け方は未記載
+- 実装: render の入力 onScore（AdminRenderContext.practiceActions.onScore）で受け、commitScore(workspace, matchId, side, value) が record.recordResult＋operation setResult を行う。もう一方が未入力なら 0
+- 対応: 設計書反映の Step で追記
+## DS-85（2026-12-07。s10p5d。T-106）
+- 設計: コート数は作業場の保持値
+- 実装: ui.courtCountInput（空なら参加者数÷4、1〜25）。作業場に保持しない
+- 対応: 設計書反映の Step で記述を揃える
+## DS-86（2026-12-07。s10p5d。T-109）
+- 設計: 全消去の後処理は未記載
+- 実装: sync.clearAll() 後に workspace.reload()
+- 対応: 設計書反映の Step で追記
+## DS-87（2026-12-07。s10p5d。T-100）
+- 設計: 「再送する」の呼び出し先は未記載
+- 実装: sync.resume() を使う（再送の即時実行用の公開メソッドがないため）
+- 対応: 設計書反映の Step で追記
+## DS-88（2026-12-07。s10p9。T-061）
+- 設計: 対象は restore-rest-operation・restore-roster-operation
+- 実装: 実体は restore-match-table・restore-open-slots・restore-rename・restore-round の4種
+- 対応: delta-task-list.md の T-061 と delta-design-existing-changes.md の「restore-*.ts（4）」を実体の名前に直す
+## DS-89（2026-12-07。s10p9。T-080）
+- 設計: PracticeRowMapper は行 ↔ ドメインの1つのマッパー
+- 実装: 閲覧は名前だけの PracticeView、運営は PracticeRecord＋名簿の突き合わせで形が違うため、行単位の関数（性別コード・点数・4名・順位）だけを practice-row-mapper.ts に置いた。運営の practice-state-mapper.ts は同じ変換を自前で持つ（点数が範囲外のとき閲覧は例外、運営は未入力扱い）
+- 対応: 練習担当が practice-state-mapper.ts を共用関数に置換（eslint の許可は追加済み。PENDING-034）
+## DS-90（2026-12-07。s10p9。T-047）
+- 設計: バックアップ JSON の形式は出力先と内容のみ
+- 実装: rest.json・db.json の2ファイル。DB の表は information_schema.tables（public の BASE TABLE）から動的に列挙
+- 対応: 設計書反映の Step で追記
+## DS-91（2026-12-07。s10p9。T-048）
+- 設計: viewer→dev の禁止行を eslint に置く想定
+- 実装: 許可リスト方式のため専用の禁止行は作らず、許可リストの外として成立
+- 対応: 対応なし
+## DS-92（2026-12-07。s10p10。T-135）
+- 設計: 試験用チームの登録はシード SQL または開発者 RPC
+- 実装: vitest の globalSetup（pg で直接 SQL）。dev_create_team は開発者PINが先に要り、CI の使い捨て DB にはその行がないため。接続先がローカルのときだけ動く
+- 対応: delta-design-tests.md 6.1 に追記
+## DS-93（2026-12-07。s10p10。T-135）
+- 設計: 環境変数名は既存の統合試験の名前に従う
+- 実装: SUPABASE_TEST_URL・PUBLISHABLE_KEY・ADMIN_PIN のまま。DEV_PIN は任意の追加。deploy.yml は VITE_* に加えて SUPABASE_TEST_* を渡す
+- 対応: 対応なし
+## DS-94（2026-12-07。s10p10。T-135）
+- 設計: 名簿は単独で置換できる想定
+- 実装: 名簿は試合表と一緒にしか置換できない（admin_replace_roster 廃止）。IntegrationSeeder.replaceRoster は最後に取り込んだ試合表を再取込。試合表なしのイベントは名簿が空
+- 対応: 既存の統合試験（supabase-event-repository.integration など）の期待値の見直しが要る可能性。CI で確認
+## DS-95（2026-12-07。s10p10。T-141）
+- 設計: S6・S7 は PracticeSyncService まで通す
+- 実装: RPC 直接でサーバー側の契約（冪等・applied:false・TOKEN_INVALID の保持→再送）を確認する範囲
+- 対応: T-136 の kit 完成後に PracticeSyncService＋実ゲートウェイの結合試験を追加する余地あり
+## DS-96（2026-12-07。s10p10。T-135）
+- 設計: 統合試験のチーム ID は環境変数
+- 実装: 定数（TEST_TEAM_ID・TEST_TEAM_B_ID）。環境変数化は未対応
+- 対応: 対応なし（s10p3b の DS候補と同じ）
+## DS-97（2026-12-07。s10p10。T-143）
+- 設計: パドルは dev/ へ実ページ遷移
+- 実装: navigate の呼び出しと main.ts の直接起動をつなぐ形の試験
+- 対応: 対応なし

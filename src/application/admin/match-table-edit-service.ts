@@ -113,7 +113,7 @@ export function findRenameWarnings(renamed: MatchTable, roster: Roster, ref: Slo
 export class MatchTableEditService {
   /**
    * @param gateway 運営操作のゲートウェイ
-   * @param executor PIN付き実行器
+   * @param executor トークン付き実行器
    * @param undo 取り消しの登録先
    * @param logger ロガー
    * @param now 時計（Undoの期限の起点）。既定は現在時刻
@@ -178,7 +178,7 @@ export class MatchTableEditService {
       throw rejectionError(plan.rejection);
     }
     const eventId = snapshot.event.id;
-    const outcome = await this.executor.run((pin) => this.gateway.renameMember(pin, eventId, ref, name, scope));
+    const outcome = await this.executor.run((token) => this.gateway.renameMember(token, eventId, ref, name, scope));
     if (outcome.slots.length === 0) {
       this.logger.debug('他の端末が先に変更していたため、変更はありませんでした');
       return NO_CHANGE;
@@ -218,7 +218,7 @@ export class MatchTableEditService {
       return NO_CHANGE;
     }
     const eventId = table.eventId;
-    const outcome = await this.executor.run((pin) => this.gateway.openSlotFromRound(pin, eventId, ref));
+    const outcome = await this.executor.run((token) => this.gateway.openSlotFromRound(token, eventId, ref));
     if (outcome.name === null) {
       this.logger.debug('他の端末が先にOPENにしていたため、変更はありませんでした');
       return NO_CHANGE;
@@ -242,7 +242,7 @@ export class MatchTableEditService {
     const roster = snapshot.event.roster;
     this.guard(() => table.assignRestPlayer(ref, name, roster));
     const eventId = snapshot.event.id;
-    await this.executor.run((pin) => this.gateway.assignRestPlayer(pin, eventId, ref, name));
+    await this.executor.run((token) => this.gateway.assignRestPlayer(token, eventId, ref, name));
     this.logger.info('OPEN枠に休憩者を割り当てました');
     return NO_CHANGE;
   }

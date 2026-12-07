@@ -1082,7 +1082,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-007・AC-008・AC-100
 - Wave: W7
-- 状態: ⚠ 一部完了（2026-12-07。Wave 7。s10p8。smoke-prod-rpc.mjs・snapshot-prod-before.mjs。単体 PASS。backup-prod-json.mjs は未作成（PENDING-032））
+- 状態: ✅ 完了（2026-12-07。Wave 7。s10p9。backup-prod-json.mjs・lib/prod-backup.mjs を追加（17ケース PASS）。3本すべて完了。実接続は本番作業（PENDING-032 解消））
 
 ### タスク T-048: eslint.config.js（dev層・importルール）
 - 種別: 既存変更
@@ -1093,6 +1093,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-098
 - Wave: W17
+- 状態: ✅ 完了（2026-12-07。Wave 17。s10p9。dev 3層の規則は s10p6b が追加済み。infrastructure/admin に practice-row-mapper$ の許可を追加。eslint 0 件）
 
 ### タスク T-049: 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example）
 - 種別: 文書
@@ -1103,6 +1104,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-085
 - Wave: W24
+- 状態: ✅ 完了（2026-12-07。Wave 24。s10p9。docs/release-team-cutover.md 新規（手順0〜8・チェックリスト・ロック復旧・運営PIN再設定）。operations-checklist・README・.env.example 更新。PIN の値は書いていない）
 
 ### タスク T-050: ポート AdminLogin・AdminToken・AdminTokenStore（型）
 - 種別: 新規
@@ -1179,6 +1181,7 @@ graph TD
 - 試験: 単体＋ブラウザ
 - 対応 AC: AC-004・AC-100・AC-125
 - Wave: W21
+- 状態: ✅ 完了（2026-12-07。Wave 21。s10p9。T-023 で実装済みを確認。既存の単体・ブラウザ試験 PASS）
 
 ### タスク T-057: EventAdminService（team引数）
 - 種別: 既存変更
@@ -1189,6 +1192,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-100・AC-101
 - Wave: W22
+- 状態: ✅ 完了（2026-12-07。Wave 22。s10p9。listEvents(team)・loadForReview(team, id)。引数名を token に是正。PASS）
 
 ### タスク T-058: MatchTableEditService
 - 種別: 既存変更
@@ -1199,6 +1203,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-100・AC-101
 - Wave: W22
+- 状態: ✅ 完了（2026-12-07。Wave 22。s10p9。MatchTableEditService。引数名を token に是正。PASS）
 
 ### タスク T-059: MatchTableImportService
 - 種別: 既存変更
@@ -1209,6 +1214,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-100・AC-101
 - Wave: W22
+- 状態: ✅ 完了（2026-12-07。Wave 22。s10p9。MatchTableImportService。JSDoc を TokenRejected に是正。PASS）
 
 ### タスク T-060: RoundSwitchService
 - 種別: 既存変更
@@ -1219,6 +1225,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-100・AC-101
 - Wave: W22
+- 状態: ✅ 完了（2026-12-07。Wave 22。s10p9。RoundSwitchService。是正。PASS）
 
 ### タスク T-061: Undo の restore 操作4種（ゲートウェイ署名追従）
 - 種別: 既存変更
@@ -1229,6 +1236,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-100・AC-101
 - Wave: W22
+- 状態: ✅ 完了（2026-12-07。Wave 22。s10p9。restore 実体は4種（restore-match-table・open-slots・rename・round）。タスク定義の restore-rest・restore-roster は実在しない（DS-88）。引数名・コメントを是正。PASS）
 
 ### タスク T-062: UndoRegistry（ログアウト・別チームログインで clear）
 - 種別: 既存変更
@@ -1327,7 +1335,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-065・AC-135
 - Wave: W14
-- 状態: ⏸ 実装済み・試験未作成（2026-12-07。Wave 14。s10p5c。PracticeRecordRosterImportService を新規追加。試験は未作成（PENDING-029）。旧クラスは画面差し替えまで残す）
+- 状態: ✅ 完了（2026-12-07。Wave 14。s10p9。PracticeRecordRosterImportService。試験10ケース PASS（PENDING-029 解消））
 
 ### タスク T-071: PracticeServices（組み立て）
 - 種別: 既存変更
@@ -1437,6 +1445,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-075・AC-120・AC-131
 - Wave: W13
+- 状態: ✅ 完了（2026-12-07。Wave 13。s10p9。practice-row-mapper.ts 新規（行単位の変換4関数。RPC 名なし）。閲覧の supabase-practice-view-reader.ts を共用に置換。15ケース PASS。運営の practice-state-mapper.ts は未置換（DS-89））
 
 ### タスク T-081: SupabaseTeamReader
 - 種別: 新規
@@ -1469,6 +1478,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-004・AC-100
 - Wave: W17
+- 状態: ✅ 完了（2026-12-07。Wave 17。s10p9。T-023 済みを確認。統合試験は CI の db-test）
 
 ### タスク T-084: SupabaseMatchTableRepository・SnapshotMapper
 - 種別: 既存変更
@@ -1479,6 +1489,7 @@ graph TD
 - 試験: 単体＋統合（統合は CI の db-test）
 - 対応 AC: AC-004・AC-100・AC-102
 - Wave: W17
+- 状態: ✅ 完了（2026-12-07。Wave 17。s10p9。snapshot-mapper.test.ts に1ケース追加。単体 PASS。統合は CI）
 
 ### タスク T-085: SupabaseEventChangeNotifier（チーム別購読）
 - 種別: 既存変更
@@ -1489,6 +1500,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-004・AC-037
 - Wave: W17
+- 状態: ✅ 完了（2026-12-07。Wave 17。s10p9。supabase-event-change-notifier.test.ts 新規8ケース PASS。統合は CI）
 
 ### タスク T-086: SupabaseAdminCommandGateway・AdminRpcResultMapper（p_token・login/logout/setMode）
 - 種別: 既存変更
@@ -1565,6 +1577,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-042
 - Wave: W18
+- 状態: ✅ 完了（2026-12-07。Wave 18。s10p9。supabase-practice-state-reader.test.ts 新規3ケース PASS。統合は CI）
 
 ### タスク T-093: LocalStorageTeamStore・LegacyStorageCleaner（閲覧）
 - 種別: 新規
@@ -1652,6 +1665,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-038・AC-039・AC-040・AC-041
 - Wave: W13
+- 状態: ✅ 完了（2026-12-07。Wave 13。s10p5d。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-101: 運営 gender-buttons.ts
 - 種別: GUI
@@ -1662,6 +1676,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-061・AC-062・AC-063
 - Wave: W10
+- 状態: ✅ 完了（2026-12-07。Wave 10。s10p5d。gender-buttons.ts。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-102: 運営 participation-toggle.ts
 - 種別: GUI
@@ -1672,6 +1687,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-048
 - Wave: W11
+- 状態: ✅ 完了（2026-12-07。Wave 11。s10p5d。participation-toggle.ts。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-103: DrumRollModel（純粋ロジック）
 - 種別: 新規
@@ -1693,6 +1709,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-066・AC-067・AC-068・AC-069・AC-071・AC-073・AC-074・AC-099・AC-104
 - Wave: W9
+- 状態: ✅ 完了（2026-12-07。Wave 9。s10p5d。drum-roll.ts。drum-roll.browser.test.ts 7件 PASS）
 
 ### タスク T-105: 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts）
 - 種別: GUI
@@ -1703,6 +1720,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-048・AC-051・AC-061・AC-062・AC-063・AC-064・AC-065・AC-120・AC-135・AC-144
 - Wave: W14
+- 状態: ✅ 完了（2026-12-07。Wave 14。s10p5d。名簿画面。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-106: 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts）
 - 種別: GUI
@@ -1713,6 +1731,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-049・AC-050・AC-053・AC-066・AC-067・AC-068・AC-069・AC-070・AC-071・AC-072・AC-105・AC-119
 - Wave: W14
+- 状態: ✅ 完了（2026-12-07。Wave 14。s10p5d。試合の画面。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-107: 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts）
 - 種別: GUI
@@ -1723,6 +1742,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-055・AC-056・AC-057・AC-058・AC-059・AC-060・AC-122・AC-137
 - Wave: W14
+- 状態: ✅ 完了（2026-12-07。Wave 14。s10p5d。設定画面。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-108: 運営 成績の画面（render-practice-standings.ts）
 - 種別: GUI
@@ -1733,6 +1753,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-070・AC-077
 - Wave: W14
+- 状態: ✅ 完了（2026-12-07。Wave 14。s10p5d。成績画面。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-109: 運営 記録全消去の確認（render-practice-clear-confirm.ts）
 - 種別: GUI
@@ -1743,6 +1764,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-130
 - Wave: W12
+- 状態: ✅ 完了（2026-12-07。Wave 12。s10p5d。全消去の確認。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-110: 運営 練習の振り分け（render-practice.ts・handler-practice.ts）
 - 種別: GUI
@@ -1753,6 +1775,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-044・AC-045・AC-047・AC-055
 - Wave: W15
+- 状態: ✅ 完了（2026-12-07。Wave 15。s10p5d。練習画面の骨格。試験PASS。試験は practice-screens.browser.test.ts に同居）
 
 ### タスク T-111: 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ）
 - 種別: GUI
@@ -1999,7 +2022,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-081・AC-084・AC-116
 - Wave: W23
-- 状態: ✅ 完了（2026-12-07。Wave 23。s10p6b。main.ts・dev/index.html・public-url.ts。vite build 成功。main.browser.test.ts は未作成）
+- 状態: ✅ 完了（2026-12-07。Wave 23。s10p6b。main.ts・dev/index.html・public-url.ts。vite build 成功。main.browser.test.ts を追加（s10p10。4 ケース PASS））
 
 ### タスク T-134: vite.config.ts（dev エントリの追加）
 - 種別: 既存変更
@@ -2021,6 +2044,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-004・AC-100
 - Wave: W18
+- 状態: ✅ 完了（2026-12-07。Wave 18。s10p10。統合試験の準備を team_login のトークン方式に更新。試験用チーム2つは globalSetup が登録。型・lint 0 件。実行は CI の db-test）
 
 ### タスク T-136: tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit）
 - 種別: 試験
@@ -2071,6 +2095,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-004・AC-021・AC-029・AC-100・AC-101・AC-123
 - Wave: W20
+- 状態: ✅ 完了（2026-12-07。Wave 20。s10p10。2チーム分離・トークン失効・モード切替の公開反映の統合試験を3ファイルで作成。型・lint 0 件。実行は CI）
 
 ### タスク T-141: 統合試験: 練習の自動保存・再送・公開反映
 - 種別: 試験
@@ -2081,6 +2106,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-036・AC-037・AC-038・AC-039・AC-040・AC-041・AC-042
 - Wave: W20
+- 状態: ✅ 完了（2026-12-07。Wave 20。s10p10。練習の保存・再送・公開反映の統合試験を RPC 直接で作成。実行は CI。PracticeSyncService まで通す結合は未（DS-95））
 
 ### タスク T-142: ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト
 - 種別: 試験
@@ -2101,6 +2127,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-081・AC-082・AC-083・AC-084・AC-115・AC-117
 - Wave: W24
+- 状態: ✅ 完了（2026-12-07。Wave 24。s10p10。パドル10回タップ→dev/→ログインのブラウザ試験を3ケースで作成。PASS）
 
 
 ## 網羅性チェック結果

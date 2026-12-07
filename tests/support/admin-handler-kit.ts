@@ -33,7 +33,7 @@ export interface HandlerKit {
 /**
  * 操作（アクション）の試験用に、実サービスと記録付きの描画・通知・遷移を持つ部品を作る。
  * @param moduleName ロガーのモジュール名
- * @param options `snapshot`: 編集対象のスナップショット。`now`: 現在時刻。`loggedIn`: PINを保持したログイン状態にするか
+ * @param options `snapshot`: 編集対象のスナップショット。`now`: 現在時刻。`loggedIn`: トークンを保持したログイン状態にするか
  */
 export function createHandlerKit(
   moduleName: string,

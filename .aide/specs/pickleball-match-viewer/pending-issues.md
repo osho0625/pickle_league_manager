@@ -372,6 +372,7 @@
 - 対応状況: 未対応
 - 追記（記録担当5）: T-088・T-089（serializer・mapper・gateway・state reader）は s10p5b で完了。PracticeStateReader.read は GatewayResult を返す（DS-55）。残りは T-068〜T-071・T-092・T-100〜T-102・T-104〜T-115・T-138（旧画面の一括置換。まとまった枠で担当を割り当てる）。依存の T-088・T-089 は満たされた
 - 追記（記録担当6）: s10p5c が T-068〜T-071 を新規ファイル PracticeRecord*（旧画面を残したまま）で追加（DS-69）。T-070 は試験未作成（PENDING-029）。画面の一括差し替え（T-100〜T-115）・T-138 の手順: 新画面を PracticeRecordServices で作る→main.ts を切り替える→旧画面・旧 Workspace・practice-session 系を削除→新クラスを旧名へ改名。まとまった枠で担当を割り当てる
+- 追記（記録担当7）: s10p5d が運営の練習画面（T-100〜T-110）を新ワークスペースに差し替え、main.ts を PracticeRecordServices に接続。旧クラス・旧ファイルの削除は T-138・T-116 で行う。残作業は PENDING-035
 
 ### PENDING-022: 閲覧・開発者ページの画面系（T-023・T-075・T-076・T-080〜T-082・T-117・T-119〜T-134）が未着手
 - 発生日時: 2026-12-07 20:00
@@ -472,6 +473,7 @@
 - 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-record-*.ts、tests/application/admin/practice/
 - 推奨対応workflow: 変更（Step10 の続き）
 - 対応状況: 未対応
+- 追記（記録担当7）: T-070 の試験（practice-record-roster-import-service.test.ts 10ケース）は s10p9 が作成し PASS。この部分は解消。PracticeRecordWorkspace の reload・refreshProgress の試験と、30秒再取得の確認は PENDING-035 に引き継ぐ
 
 ### PENDING-030: 閲覧ページの統合試験と実機確認
 - 発生日時: 2026-12-07 21:30
@@ -508,6 +510,7 @@
 - 関連ファイル: pickle_league_manager/scripts/backup-prod-json.mjs
 - 推奨対応workflow: 変更（Step10 の続き）
 - 対応状況: 未対応
+- 追記（記録担当7）: s10p9 が scripts/backup-prod-json.mjs・scripts/lib/prod-backup.mjs を作成（17ケース PASS）。本件は解消。実接続の確認は PENDING-037
 
 ### PENDING-033: check-secret-leak の実行時間と unit の1件失敗
 - 発生日時: 2026-12-07 21:30
@@ -519,4 +522,53 @@
 - 詳細: s10p7b の全体 unit で tests/scripts/check-secret-leak.test.ts が1件失敗（26秒。リポジトリ全体の走査。s10p8 の範囲の単体は PASS。他担当の変更の影響か環境かは未切り分け）。git log --all -p の量による実リポジトリでの実行時間も未測定
 - 関連ファイル: pickle_league_manager/scripts/check-secret-leak.mjs、tests/scripts/check-secret-leak.test.ts
 - 推奨対応workflow: 変更（Step10 の最終確認）
+- 対応状況: 未対応
+- 追記（記録担当7）: s10p9 が原因を、子プロセス（node・git）を起動する各ケースが全体の並列実行で既定の5秒を超えることと判断し、describe に timeout: 30_000 を設定。全体の npm test での再確認が残る。なお失敗が続く場合は vitest.config.ts の unit の testTimeout を延ばす案がある
+
+### PENDING-034: 運営の practice-state-mapper.ts を practice-row-mapper.ts の共用関数へ置換
+- 発生日時: 2026-12-07 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当7）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 低
+- 詳細: 閲覧と運営で同じ行変換を二重に持つ（DS-89）。点数が範囲外のときの扱いが閲覧は例外、運営は未入力扱いで異なるため、置換時に挙動の揃え方を決める。eslint の許可は追加済み
+- 関連ファイル: pickle_league_manager/src/infrastructure/admin/practice-state-mapper.ts、src/infrastructure/supabase/practice-row-mapper.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-035: 運営の練習画面の残作業（試験・CSS・旧ファイル・ルート）
+- 発生日時: 2026-12-07 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当7）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: (1) handlers.browser.test.ts・handler-actions.browser.test.ts・render-admin-app.browser.test.ts・all-screens-theme.browser.test.ts・handlers.integration.browser.test.ts の型エラー（PracticeUiState の dialog 系・旧 services.practice 前提。T-111・T-112 で更新）。(2) practice-layout（360px 幅）・practice-flow（通し）相当の browser 試験が未作成。(3) admin.css（T-115）未着手: .save-status・.gender-buttons・.toggle・.drum-roll*・.court-card。(4) 旧 PracticeWorkspace・PracticeRoundService と tests/support の in-memory-practice-session-*・recording-practice-upload-gateway・practice-builders は未削除（T-138・T-116）。(5) #/practice が未ログインでも開ける旧仕様（T-111）。(6) main.ts の restore タイミングとモード連動（T-114）。(7) タブを離れた後のドラムロール確定待ちは再描画後も 400ms 後に onCommit が走る（destroy は呼ばない）
+- 関連ファイル: pickle_league_manager/src/presentation/admin/、tests/presentation/admin/、tests/support/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-036: T-137 admin-handler-kit.ts の型エラー1件（T-136 待ち）
+- 発生日時: 2026-12-07 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当7）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: tests/support/admin-handler-kit.ts(60,5): Property 'sync' is missing in type 'PracticeServices' but required in type 'PracticeRecordServices'。practice-services-kit.ts（T-136）が未更新。T-136 完了後に admin-handler-kit の practice を新しい kit の戻りに合わせる。T-137 は未完了
+- 関連ファイル: pickle_league_manager/tests/support/admin-handler-kit.ts、tests/support/practice-services-kit.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-037: 統合試験・backup-prod-json の実環境での確認
+- 発生日時: 2026-12-07 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当7）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: CI の db-test で確認: globalSetup の private.set_team_pin・private.set_dev_pin_hash 呼び出し（$2a$・gen_salt('bf', 10)）、app_state の insert が team_id だけで通ること、supabase status -o env の ANON_KEY の変数名（CLI 3.5.0 で PUBLISHABLE_KEY に変わっていると失敗）、get_team の revision が setMode で +1 になること、practice_clear_all 後に公開ビューへ反映されること。T-083〜T-085・T-092 の統合試験も CI。backup-prod-json.mjs の実接続は本番作業（切替手順の手順2）。統合試験は同じ DB を共有するため --no-file-parallelism が前提
+- 関連ファイル: pickle_league_manager/tests/support/integration-global-setup.mjs、tests/integration/、.github/workflows/deploy.yml、scripts/backup-prod-json.mjs
+- 推奨対応workflow: 変更（CI の結果・本番作業で確認）
 - 対応状況: 未対応

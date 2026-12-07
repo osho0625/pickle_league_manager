@@ -52,7 +52,7 @@ export class MatchTableImportService {
    * @param validator 取込行の検証（ドメインサービス）
    * @param eventRepository イベントの整合した読み取り（保存直前の試合表・名簿・欠席者の取得）
    * @param gateway 運営操作のゲートウェイ
-   * @param executor PIN付き実行器
+   * @param executor トークン付き実行器
    * @param undo 取り消しの登録先
    * @param logger ロガー
    * @param now 時計（Undoの期限の起点）。既定は現在時刻
@@ -98,7 +98,7 @@ export class MatchTableImportService {
    * @param preview `analyze` の結果
    * @param confirmedOverwrite 上書きの確認（DLG-1）を得たか
    * @throws {Error} 取込できないプレビュー、または上書きの確認なしの上書き（プログラミング誤り）
-   * @throws {AdminOperationError} 保存失敗（Validation・PinRejected・Communication 等）、
+   * @throws {AdminOperationError} 保存失敗（Validation・TokenRejected・Communication 等）、
    *   上書き前の試合表・名簿を取得できない（Communication 等）、取込先のイベントが無い・確認後に他の運営者が試合表を取り込んでいた（Conflict）
    */
   async commit(team: TeamId, preview: ImportPreview, confirmedOverwrite: boolean): Promise<ImportCommitResult> {
@@ -110,7 +110,7 @@ export class MatchTableImportService {
       throw new Error('上書きの確認なしに試合表を上書きできません');
     }
     const { previous, previousRoster } = await this.loadPrevious(team, table, preview.mode, confirmedOverwrite);
-    const outcome = await this.executor.run((pin) => this.gateway.importMatchTable(pin, table.eventId, table, null));
+    const outcome = await this.executor.run((token) => this.gateway.importMatchTable(token, table.eventId, table, null));
     if (previous !== null) {
       this.undo.register(new RestoreMatchTableOperation(this.executor, this.gateway, table.eventId, previous, previousRoster), this.now());
     }

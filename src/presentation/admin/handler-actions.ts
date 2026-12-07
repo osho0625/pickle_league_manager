@@ -19,7 +19,7 @@ import {
 import { focusKeyOf } from '@/presentation/admin/focus-memory';
 import { ABSENT_TEXT } from '@/presentation/admin/handler-rename';
 import { messageOfIssue, messageOfOperationError } from '@/presentation/admin/messages';
-import { closeDialog as closePracticeDialog } from '@/presentation/admin/handler-practice-remote';
+import { stopStandingsRefresh } from '@/presentation/admin/handler-practice';
 import { DIALOG_ERROR_ID, DIALOG_INPUT_ID, DIALOG_WARNING_ID } from '@/presentation/admin/render-dialog';
 
 const logger = createLogger('presentation/admin-actions');
@@ -86,7 +86,8 @@ export function logout(ctx: ActionContext): void {
   ui.reviewing = null;
   ui.dialog = null;
   ui.dialogContext = null;
-  closePracticeDialog(ctx);
+  ctx.ui.practice.clearConfirmOpen = false;
+  stopStandingsRefresh();
   ui.notice = null;
   ctx.navigate('#/progress');
   ctx.rerender();

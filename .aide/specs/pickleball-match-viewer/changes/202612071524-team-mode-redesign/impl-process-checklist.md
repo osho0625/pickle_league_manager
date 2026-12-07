@@ -234,11 +234,11 @@
 | T-046::run_test | T-046 | check-secret-leak.mjs（リリース前の混入検査。CI非対象） | テスト実行 | ✅ done | s10p8 | s10p8 の範囲で PASS。s10p7b の unit で1件失敗（PENDING-033） |
 | T-046::spec_review | T-046 | check-secret-leak.mjs（リリース前の混入検査。CI非対象） | 設計準拠レビュー | ✅ done | s10p8 | 自己確認（自己代行） |
 | T-046::quality_review | T-046 | check-secret-leak.mjs（リリース前の混入検査。CI非対象） | コード品質レビュー | ✅ done | s10p8 | 自己確認（自己代行） |
-| T-047::implement | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | 実装 | ✅ done | s10p8 | smoke-prod-rpc.mjs の更新・snapshot-prod-before.mjs（新規）・lib/prod-snapshot.mjs(.d.mts)。backup-prod-json.mjs は未作成（PENDING-032） |
-| T-047::write_test | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | テスト実装 | ✅ done | s10p8 | smoke-prod-rpc.test.ts 更新・prod-snapshot.test.ts 新規 |
-| T-047::run_test | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | テスト実行 | ✅ done | s10p8 | PASS。実通信は本番作業 |
-| T-047::spec_review | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | 設計準拠レビュー | ✅ done | s10p8 | 自己確認（自己代行） |
-| T-047::quality_review | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | コード品質レビュー | ✅ done | s10p8 | 自己確認（自己代行） |
+| T-047::implement | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | 実装 | ✅ done | s10p9 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・lib/prod-snapshot.mjs に加え backup-prod-json.mjs・lib/prod-backup.mjs(.d.mts) を追加 |
+| T-047::write_test | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | テスト実装 | ✅ done | s10p9 | smoke-prod-rpc.test.ts・prod-snapshot.test.ts・backup-prod-json.test.ts（17 ケース） |
+| T-047::run_test | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | テスト実行 | ✅ done | s10p9 | PASS。実接続は本番作業 |
+| T-047::spec_review | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-047::quality_review | T-047 | smoke-prod-rpc.mjs・snapshot-prod-before.mjs・backup-prod-json.mjs | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
 | T-050::implement | T-050 | ポート AdminLogin・AdminToken・AdminTokenStore（型） | 実装 | ✅ done | s10p2 | 型のみ。typecheck PASS |
 | T-050::write_test | T-050 | ポート AdminLogin・AdminToken・AdminTokenStore（型） | テスト実装 | ➖ skip | — | 型・定数だけ（実行ロジックなし）のためテスト工程は対象外。tsc（typecheck）で検査 |
 | T-050::run_test | T-050 | ポート AdminLogin・AdminToken・AdminTokenStore（型） | テスト実行 | ➖ skip | — | 型・定数だけのため対象外 |
@@ -269,36 +269,36 @@
 | T-055::run_test | T-055 | ModeService | テスト実行 | ✅ done | s10p3b | browser PASS |
 | T-055::spec_review | T-055 | ModeService | 設計準拠レビュー | ✅ done | s10p3b | 自己確認（自己代行） |
 | T-055::quality_review | T-055 | ModeService | コード品質レビュー | ✅ done | s10p3b | 自己確認（自己代行） |
-| T-056::implement | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | 実装 | ⬜ todo | — | — |
-| T-056::write_test | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | テスト実装 | ⬜ todo | — | — |
-| T-056::run_test | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | テスト実行 | ⬜ todo | — | — |
-| T-056::spec_review | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-056::quality_review | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | コード品質レビュー | ⬜ todo | — | — |
-| T-057::implement | T-057 | EventAdminService（team引数） | 実装 | ⬜ todo | — | — |
-| T-057::write_test | T-057 | EventAdminService（team引数） | テスト実装 | ⬜ todo | — | — |
-| T-057::run_test | T-057 | EventAdminService（team引数） | テスト実行 | ⬜ todo | — | — |
-| T-057::spec_review | T-057 | EventAdminService（team引数） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-057::quality_review | T-057 | EventAdminService（team引数） | コード品質レビュー | ⬜ todo | — | — |
-| T-058::implement | T-058 | MatchTableEditService | 実装 | ⬜ todo | — | — |
-| T-058::write_test | T-058 | MatchTableEditService | テスト実装 | ⬜ todo | — | — |
-| T-058::run_test | T-058 | MatchTableEditService | テスト実行 | ⬜ todo | — | — |
-| T-058::spec_review | T-058 | MatchTableEditService | 設計準拠レビュー | ⬜ todo | — | — |
-| T-058::quality_review | T-058 | MatchTableEditService | コード品質レビュー | ⬜ todo | — | — |
-| T-059::implement | T-059 | MatchTableImportService | 実装 | ⬜ todo | — | — |
-| T-059::write_test | T-059 | MatchTableImportService | テスト実装 | ⬜ todo | — | — |
-| T-059::run_test | T-059 | MatchTableImportService | テスト実行 | ⬜ todo | — | — |
-| T-059::spec_review | T-059 | MatchTableImportService | 設計準拠レビュー | ⬜ todo | — | — |
-| T-059::quality_review | T-059 | MatchTableImportService | コード品質レビュー | ⬜ todo | — | — |
-| T-060::implement | T-060 | RoundSwitchService | 実装 | ⬜ todo | — | — |
-| T-060::write_test | T-060 | RoundSwitchService | テスト実装 | ⬜ todo | — | — |
-| T-060::run_test | T-060 | RoundSwitchService | テスト実行 | ⬜ todo | — | — |
-| T-060::spec_review | T-060 | RoundSwitchService | 設計準拠レビュー | ⬜ todo | — | — |
-| T-060::quality_review | T-060 | RoundSwitchService | コード品質レビュー | ⬜ todo | — | — |
-| T-061::implement | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | 実装 | ⬜ todo | — | — |
-| T-061::write_test | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | テスト実装 | ⬜ todo | — | — |
-| T-061::run_test | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | テスト実行 | ⬜ todo | — | — |
-| T-061::spec_review | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-061::quality_review | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | コード品質レビュー | ⬜ todo | — | — |
+| T-056::implement | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | 実装 | ✅ done | s10p9 | T-023 で実装済みを確認（AdminWorkspace.start(team)・fetchWorkspaceData(repository, team, target)） |
+| T-056::write_test | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | テスト実装 | ✅ done | s10p9 | 既存の単体・ブラウザ試験 |
+| T-056::run_test | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | テスト実行 | ✅ done | s10p9 | admin-workspace 系 browser 7 ファイル 135 件 PASS |
+| T-056::spec_review | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-056::quality_review | T-056 | AdminWorkspace・Model・Fetch（start(team)・mode） | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-057::implement | T-057 | EventAdminService（team引数） | 実装 | ✅ done | s10p9 | listEvents(team)・loadForReview(team, id)。実行器の引数名を pin→token に是正 |
+| T-057::write_test | T-057 | EventAdminService（team引数） | テスト実装 | ✅ done | s10p9 | 既存の試験 |
+| T-057::run_test | T-057 | EventAdminService（team引数） | テスト実行 | ✅ done | s10p9 | 単体＋ブラウザ PASS |
+| T-057::spec_review | T-057 | EventAdminService（team引数） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-057::quality_review | T-057 | EventAdminService（team引数） | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-058::implement | T-058 | MatchTableEditService | 実装 | ✅ done | s10p9 | MatchTableEditService: ゲートウェイ呼び出しの引数名を token に是正 |
+| T-058::write_test | T-058 | MatchTableEditService | テスト実装 | ✅ done | s10p9 | 既存の試験 |
+| T-058::run_test | T-058 | MatchTableEditService | テスト実行 | ✅ done | s10p9 | 単体＋ブラウザ PASS |
+| T-058::spec_review | T-058 | MatchTableEditService | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-058::quality_review | T-058 | MatchTableEditService | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-059::implement | T-059 | MatchTableImportService | 実装 | ✅ done | s10p9 | MatchTableImportService: JSDoc の PinRejected→TokenRejected に是正 |
+| T-059::write_test | T-059 | MatchTableImportService | テスト実装 | ✅ done | s10p9 | 既存の試験 |
+| T-059::run_test | T-059 | MatchTableImportService | テスト実行 | ✅ done | s10p9 | 単体＋ブラウザ PASS |
+| T-059::spec_review | T-059 | MatchTableImportService | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-059::quality_review | T-059 | MatchTableImportService | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-060::implement | T-060 | RoundSwitchService | 実装 | ✅ done | s10p9 | RoundSwitchService: 是正 |
+| T-060::write_test | T-060 | RoundSwitchService | テスト実装 | ✅ done | s10p9 | 既存の試験 |
+| T-060::run_test | T-060 | RoundSwitchService | テスト実行 | ✅ done | s10p9 | 単体＋ブラウザ PASS |
+| T-060::spec_review | T-060 | RoundSwitchService | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-060::quality_review | T-060 | RoundSwitchService | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-061::implement | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | 実装 | ✅ done | s10p9 | restore-operations 4種（match-table・open-slots・rename・round）の引数名・コメントを是正。ゲートウェイ署名（token）に追従済み |
+| T-061::write_test | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | テスト実装 | ✅ done | s10p9 | restore-operations.browser |
+| T-061::run_test | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | テスト実行 | ✅ done | s10p9 | PASS |
+| T-061::spec_review | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-061::quality_review | T-061 | Undo の restore 操作4種（ゲートウェイ署名追従） | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
 | T-062::implement | T-062 | UndoRegistry（ログアウト・別チームログインで clear） | 実装 | ✅ done | s10p3b | main.ts: ログアウト・トークン無効で undo.clear、別チームログインで undo.clear |
 | T-062::write_test | T-062 | UndoRegistry（ログアウト・別チームログインで clear） | テスト実装 | ✅ done | s10p3b | 関連の restore-* 試験を更新 |
 | T-062::run_test | T-062 | UndoRegistry（ログアウト・別チームログインで clear） | テスト実行 | ✅ done | s10p3b | unit・browser（関連分）PASS |
@@ -340,10 +340,10 @@
 | T-069::spec_review | T-069 | PracticeRoundService（createNextRound(courtCount)） | 設計準拠レビュー | ✅ done | s10p5c | 自己確認（自己代行） |
 | T-069::quality_review | T-069 | PracticeRoundService（createNextRound(courtCount)） | コード品質レビュー | ✅ done | s10p5c | 自己確認（自己代行） |
 | T-070::implement | T-070 | PracticeRosterImportService（importMembers） | 実装 | ✅ done | s10p5c | PracticeRecordRosterImportService（importCsv→importMembers。新しい人は不参加、既存は変えず skipped） |
-| T-070::write_test | T-070 | PracticeRosterImportService（importMembers） | テスト実装 | ⬜ todo | s10p5c | 試験未作成（PENDING-029） |
-| T-070::run_test | T-070 | PracticeRosterImportService（importMembers） | テスト実行 | ⬜ todo | s10p5c | 試験未作成のため未実施 |
-| T-070::spec_review | T-070 | PracticeRosterImportService（importMembers） | 設計準拠レビュー | ✅ done | s10p5c | 自己確認（自己代行） |
-| T-070::quality_review | T-070 | PracticeRosterImportService（importMembers） | コード品質レビュー | ✅ done | s10p5c | 自己確認（自己代行） |
+| T-070::write_test | T-070 | PracticeRosterImportService（importMembers） | テスト実装 | ✅ done | s10p9 | practice-record-roster-import-service.test.ts 10 ケース（AC-065・AC-135） |
+| T-070::run_test | T-070 | PracticeRosterImportService（importMembers） | テスト実行 | ✅ done | s10p9 | 単体 PASS |
+| T-070::spec_review | T-070 | PracticeRosterImportService（importMembers） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-070::quality_review | T-070 | PracticeRosterImportService（importMembers） | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
 | T-071::implement | T-071 | PracticeServices（組み立て） | 実装 | ✅ done | s10p5c | PracticeRecordServices{workspace,rounds,rosterImport,sync} の型のみ追加 |
 | T-071::write_test | T-071 | PracticeServices（組み立て） | テスト実装 | ➖ skip | s10p5c | 型のみのため対象外 |
 | T-071::run_test | T-071 | PracticeServices（組み立て） | テスト実行 | ➖ skip | s10p5c | 型のみ |
@@ -389,11 +389,11 @@
 | T-079::run_test | T-079 | TeamAdminService | テスト実行 | ✅ done | s10p2 | team-admin-service 試験 17件 PASS |
 | T-079::spec_review | T-079 | TeamAdminService | 設計準拠レビュー | ✅ done | s10p2 | team-admin-service 試験 17件 PASS |
 | T-079::quality_review | T-079 | TeamAdminService | コード品質レビュー | ✅ done | s10p2 | team-admin-service 試験 17件 PASS |
-| T-080::implement | T-080 | PracticeRowMapper | 実装 | ⬜ todo | — | — |
-| T-080::write_test | T-080 | PracticeRowMapper | テスト実装 | ⬜ todo | — | — |
-| T-080::run_test | T-080 | PracticeRowMapper | テスト実行 | ⬜ todo | — | — |
-| T-080::spec_review | T-080 | PracticeRowMapper | 設計準拠レビュー | ⬜ todo | — | — |
-| T-080::quality_review | T-080 | PracticeRowMapper | コード品質レビュー | ⬜ todo | — | — |
+| T-080::implement | T-080 | PracticeRowMapper | 実装 | ✅ done | s10p9 | practice-row-mapper.ts 新規（genderOfCode・matchResultOfRow・matchNamesOfRow・standingOfRow）。閲覧 reader を共用に置換 |
+| T-080::write_test | T-080 | PracticeRowMapper | テスト実装 | ✅ done | s10p9 | practice-row-mapper.test.ts 15 ケース |
+| T-080::run_test | T-080 | PracticeRowMapper | テスト実行 | ✅ done | s10p9 | PASS（既存 view-reader 試験も PASS） |
+| T-080::spec_review | T-080 | PracticeRowMapper | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-080::quality_review | T-080 | PracticeRowMapper | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
 | T-081::implement | T-081 | SupabaseTeamReader | 実装 | ✅ done | s10p7b | SupabaseTeamReader.find（get_team。team:null→null、形式不正・通信失敗は DataAccessError）。toTeamSummary |
 | T-081::write_test | T-081 | SupabaseTeamReader | テスト実装 | ✅ done | s10p7b | 単体 supabase-team-reader.test.ts 7 ケース。統合は CI |
 | T-081::run_test | T-081 | SupabaseTeamReader | テスト実行 | ✅ done | s10p7b | 単体 PASS・型・lint。統合試験（db-test）は CI ⏸ |
@@ -404,21 +404,21 @@
 | T-082::run_test | T-082 | SupabasePracticeViewReader | テスト実行 | ✅ done | s10p7b | 単体 PASS。統合試験（db-test）は CI ⏸ |
 | T-082::spec_review | T-082 | SupabasePracticeViewReader | 設計準拠レビュー | ✅ done | s10p7b | 自己確認（自己代行） |
 | T-082::quality_review | T-082 | SupabasePracticeViewReader | コード品質レビュー | ✅ done | s10p7b | 自己確認（自己代行） |
-| T-083::implement | T-083 | SupabaseEventRepository（team引数） | 実装 | ⬜ todo | — | — |
-| T-083::write_test | T-083 | SupabaseEventRepository（team引数） | テスト実装 | ⬜ todo | — | — |
-| T-083::run_test | T-083 | SupabaseEventRepository（team引数） | テスト実行 | ⬜ todo | — | 単体はローカル、統合試験は CI（db-test）で実施（ローカルに Docker がないため） |
-| T-083::spec_review | T-083 | SupabaseEventRepository（team引数） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-083::quality_review | T-083 | SupabaseEventRepository（team引数） | コード品質レビュー | ⬜ todo | — | — |
-| T-084::implement | T-084 | SupabaseMatchTableRepository・SnapshotMapper | 実装 | ⬜ todo | — | — |
-| T-084::write_test | T-084 | SupabaseMatchTableRepository・SnapshotMapper | テスト実装 | ⬜ todo | — | — |
-| T-084::run_test | T-084 | SupabaseMatchTableRepository・SnapshotMapper | テスト実行 | ⬜ todo | — | 単体はローカル、統合試験は CI（db-test）で実施（ローカルに Docker がないため） |
-| T-084::spec_review | T-084 | SupabaseMatchTableRepository・SnapshotMapper | 設計準拠レビュー | ⬜ todo | — | — |
-| T-084::quality_review | T-084 | SupabaseMatchTableRepository・SnapshotMapper | コード品質レビュー | ⬜ todo | — | — |
-| T-085::implement | T-085 | SupabaseEventChangeNotifier（チーム別購読） | 実装 | ⬜ todo | — | — |
-| T-085::write_test | T-085 | SupabaseEventChangeNotifier（チーム別購読） | テスト実装 | ⬜ todo | — | — |
-| T-085::run_test | T-085 | SupabaseEventChangeNotifier（チーム別購読） | テスト実行 | ⬜ todo | — | 単体はローカル、統合試験は CI（db-test）で実施（ローカルに Docker がないため） |
-| T-085::spec_review | T-085 | SupabaseEventChangeNotifier（チーム別購読） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-085::quality_review | T-085 | SupabaseEventChangeNotifier（チーム別購読） | コード品質レビュー | ⬜ todo | — | — |
+| T-083::implement | T-083 | SupabaseEventRepository（team引数） | 実装 | ✅ done | s10p9 | T-023 で実装済みを確認（SupabaseEventRepository の team 引数） |
+| T-083::write_test | T-083 | SupabaseEventRepository（team引数） | テスト実装 | ➖ skip | s10p9 | 統合試験は CI（db-test）⏸ |
+| T-083::run_test | T-083 | SupabaseEventRepository（team引数） | テスト実行 | ➖ skip | s10p9 | 統合は CI ⏸ |
+| T-083::spec_review | T-083 | SupabaseEventRepository（team引数） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-083::quality_review | T-083 | SupabaseEventRepository（team引数） | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-084::implement | T-084 | SupabaseMatchTableRepository・SnapshotMapper | 実装 | ✅ done | s10p9 | findByEventId(team, id)・SnapshotMapper は未知の team_id を読み飛ばす |
+| T-084::write_test | T-084 | SupabaseMatchTableRepository・SnapshotMapper | テスト実装 | ✅ done | s10p9 | snapshot-mapper.test.ts に team_id 付き1ケース追加 |
+| T-084::run_test | T-084 | SupabaseMatchTableRepository・SnapshotMapper | テスト実行 | ✅ done | s10p9 | 単体 PASS。統合は CI ⏸ |
+| T-084::spec_review | T-084 | SupabaseMatchTableRepository・SnapshotMapper | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-084::quality_review | T-084 | SupabaseMatchTableRepository・SnapshotMapper | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-085::implement | T-085 | SupabaseEventChangeNotifier（チーム別購読） | 実装 | ✅ done | s10p9 | T-023 で実装済みを確認（team_id 絞り込みの変更通知） |
+| T-085::write_test | T-085 | SupabaseEventChangeNotifier（チーム別購読） | テスト実装 | ✅ done | s10p9 | supabase-event-change-notifier.test.ts 8 ケース |
+| T-085::run_test | T-085 | SupabaseEventChangeNotifier（チーム別購読） | テスト実行 | ✅ done | s10p9 | 単体 PASS。統合は CI ⏸ |
+| T-085::spec_review | T-085 | SupabaseEventChangeNotifier（チーム別購読） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-085::quality_review | T-085 | SupabaseEventChangeNotifier（チーム別購読） | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
 | T-086::implement | T-086 | SupabaseAdminCommandGateway・AdminRpcResultMapper（p_token・login/logout/setMode） | 実装 | ✅ done | s10p3b | 実装済み（前任） |
 | T-086::write_test | T-086 | SupabaseAdminCommandGateway・AdminRpcResultMapper（p_token・login/logout/setMode） | テスト実装 | ✅ done | s10p3b | supabase-admin-command-gateway の試験を login/logout/setMode 追加・verifyPin/renameSlot 削除・p_token に更新 |
 | T-086::run_test | T-086 | SupabaseAdminCommandGateway・AdminRpcResultMapper（p_token・login/logout/setMode） | テスト実行 | ✅ done | s10p3b | unit・browser（関連分）PASS。統合試験は試験用DB未接続のため未実行（PENDING-019） |
@@ -449,11 +449,11 @@
 | T-091::run_test | T-091 | BrowserConnectivityMonitor | テスト実行 | ✅ done | s10p5 | PASS |
 | T-091::spec_review | T-091 | BrowserConnectivityMonitor | 設計準拠レビュー | ✅ done | s10p5 | 自己確認（自己代行） |
 | T-091::quality_review | T-091 | BrowserConnectivityMonitor | コード品質レビュー | ✅ done | s10p5 | 自己確認（自己代行） |
-| T-092::implement | T-092 | SupabasePracticeStateReader | 実装 | ⬜ todo | — | — |
-| T-092::write_test | T-092 | SupabasePracticeStateReader | テスト実装 | ⬜ todo | — | — |
-| T-092::run_test | T-092 | SupabasePracticeStateReader | テスト実行 | ⬜ todo | — | 単体はローカル、統合試験は CI（db-test）で実施（ローカルに Docker がないため） |
-| T-092::spec_review | T-092 | SupabasePracticeStateReader | 設計準拠レビュー | ⬜ todo | — | — |
-| T-092::quality_review | T-092 | SupabasePracticeStateReader | コード品質レビュー | ⬜ todo | — | — |
+| T-092::implement | T-092 | SupabasePracticeStateReader | 実装 | ✅ done | s10p9 | 実装済みを確認（practice_get_state を p_token で1回呼ぶ） |
+| T-092::write_test | T-092 | SupabasePracticeStateReader | テスト実装 | ✅ done | s10p9 | supabase-practice-state-reader.test.ts 3 ケース |
+| T-092::run_test | T-092 | SupabasePracticeStateReader | テスト実行 | ✅ done | s10p9 | 単体 PASS。統合は CI ⏸ |
+| T-092::spec_review | T-092 | SupabasePracticeStateReader | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-092::quality_review | T-092 | SupabasePracticeStateReader | コード品質レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
 | T-093::implement | T-093 | LocalStorageTeamStore・LegacyStorageCleaner（閲覧） | 実装 | ✅ done | s10p6 | LocalStorageTeamStore・閲覧版 LegacyStorageCleaner（v1 キーと pickle.practice. 接頭辞を削除） |
 | T-093::write_test | T-093 | LocalStorageTeamStore・LegacyStorageCleaner（閲覧） | テスト実装 | ✅ done | s10p6 | ブラウザ試験を新規 |
 | T-093::run_test | T-093 | LocalStorageTeamStore・LegacyStorageCleaner（閲覧） | テスト実行 | ✅ done | s10p6 | PASS |
@@ -489,61 +489,61 @@
 | T-099::run_test | T-099 | 運営 render-mode-select.ts | テスト実行 | ✅ done | s10p3b | browser PASS |
 | T-099::spec_review | T-099 | 運営 render-mode-select.ts | 設計準拠レビュー | ✅ done | s10p3b | 自己確認（自己代行） |
 | T-099::quality_review | T-099 | 運営 render-mode-select.ts | コード品質レビュー | ✅ done | s10p3b | 自己確認（自己代行） |
-| T-100::implement | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | 実装 | ⬜ todo | — | — |
-| T-100::write_test | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | テスト実装 | ⬜ todo | — | — |
-| T-100::run_test | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | テスト実行 | ⬜ todo | — | — |
-| T-100::spec_review | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | 設計準拠レビュー | ⬜ todo | — | — |
-| T-100::quality_review | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | コード品質レビュー | ⬜ todo | — | — |
-| T-101::implement | T-101 | 運営 gender-buttons.ts | 実装 | ⬜ todo | — | — |
-| T-101::write_test | T-101 | 運営 gender-buttons.ts | テスト実装 | ⬜ todo | — | — |
-| T-101::run_test | T-101 | 運営 gender-buttons.ts | テスト実行 | ⬜ todo | — | — |
-| T-101::spec_review | T-101 | 運営 gender-buttons.ts | 設計準拠レビュー | ⬜ todo | — | — |
-| T-101::quality_review | T-101 | 運営 gender-buttons.ts | コード品質レビュー | ⬜ todo | — | — |
-| T-102::implement | T-102 | 運営 participation-toggle.ts | 実装 | ⬜ todo | — | — |
-| T-102::write_test | T-102 | 運営 participation-toggle.ts | テスト実装 | ⬜ todo | — | — |
-| T-102::run_test | T-102 | 運営 participation-toggle.ts | テスト実行 | ⬜ todo | — | — |
-| T-102::spec_review | T-102 | 運営 participation-toggle.ts | 設計準拠レビュー | ⬜ todo | — | — |
-| T-102::quality_review | T-102 | 運営 participation-toggle.ts | コード品質レビュー | ⬜ todo | — | — |
+| T-100::implement | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | 実装 | ✅ done | s10p5d | practice-messages・practice-ui-state（練習会・PIN・remote 削除、clearConfirm 系追加、view は roster|play|settings|standings）・render-save-status（Saved/Sending/Pending+再送/AwaitingLogin/Rejected/読み込み失敗） |
+| T-100::write_test | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-100::run_test | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | テスト実行 | ✅ done | s10p5d | PASS |
+| T-100::spec_review | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-100::quality_review | T-100 | 運営 render-save-status.ts・practice-messages.ts・practice-ui-state.ts | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-101::implement | T-101 | 運営 gender-buttons.ts | 実装 | ✅ done | s10p5d | gender-buttons.ts（renderGenderButtons(selected, field): HTMLElement。3ボタン aria-pressed＋✓） |
+| T-101::write_test | T-101 | 運営 gender-buttons.ts | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-101::run_test | T-101 | 運営 gender-buttons.ts | テスト実行 | ✅ done | s10p5d | PASS |
+| T-101::spec_review | T-101 | 運営 gender-buttons.ts | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-101::quality_review | T-101 | 運営 gender-buttons.ts | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-102::implement | T-102 | 運営 participation-toggle.ts | 実装 | ✅ done | s10p5d | participation-toggle.ts（role=switch・aria-checked・「参加」「不参加」） |
+| T-102::write_test | T-102 | 運営 participation-toggle.ts | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-102::run_test | T-102 | 運営 participation-toggle.ts | テスト実行 | ✅ done | s10p5d | PASS |
+| T-102::spec_review | T-102 | 運営 participation-toggle.ts | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-102::quality_review | T-102 | 運営 participation-toggle.ts | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
 | T-103::implement | T-103 | DrumRollModel（純粋ロジック） | 実装 | ✅ done | s10p5 | presentation/admin/drum-roll-model.ts（DrumRollModel） |
 | T-103::write_test | T-103 | DrumRollModel（純粋ロジック） | テスト実装 | ✅ done | s10p5 | drum-roll-model.test.ts |
 | T-103::run_test | T-103 | DrumRollModel（純粋ロジック） | テスト実行 | ✅ done | s10p5 | PASS |
 | T-103::spec_review | T-103 | DrumRollModel（純粋ロジック） | 設計準拠レビュー | ✅ done | s10p5 | 自己確認（自己代行） |
 | T-103::quality_review | T-103 | DrumRollModel（純粋ロジック） | コード品質レビュー | ✅ done | s10p5 | 自己確認（自己代行） |
-| T-104::implement | T-104 | DrumRoll（DOM・入力・確定） | 実装 | ⬜ todo | — | — |
-| T-104::write_test | T-104 | DrumRoll（DOM・入力・確定） | テスト実装 | ⬜ todo | — | — |
-| T-104::run_test | T-104 | DrumRoll（DOM・入力・確定） | テスト実行 | ⬜ todo | — | — |
-| T-104::spec_review | T-104 | DrumRoll（DOM・入力・確定） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-104::quality_review | T-104 | DrumRoll（DOM・入力・確定） | コード品質レビュー | ⬜ todo | — | — |
-| T-105::implement | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | 実装 | ⬜ todo | — | — |
-| T-105::write_test | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | テスト実装 | ⬜ todo | — | — |
-| T-105::run_test | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | テスト実行 | ⬜ todo | — | — |
-| T-105::spec_review | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-105::quality_review | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | コード品質レビュー | ⬜ todo | — | — |
-| T-106::implement | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | 実装 | ⬜ todo | — | — |
-| T-106::write_test | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | テスト実装 | ⬜ todo | — | — |
-| T-106::run_test | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | テスト実行 | ⬜ todo | — | — |
-| T-106::spec_review | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-106::quality_review | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | コード品質レビュー | ⬜ todo | — | — |
-| T-107::implement | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | 実装 | ⬜ todo | — | — |
-| T-107::write_test | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | テスト実装 | ⬜ todo | — | — |
-| T-107::run_test | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | テスト実行 | ⬜ todo | — | — |
-| T-107::spec_review | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-107::quality_review | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | コード品質レビュー | ⬜ todo | — | — |
-| T-108::implement | T-108 | 運営 成績の画面（render-practice-standings.ts） | 実装 | ⬜ todo | — | — |
-| T-108::write_test | T-108 | 運営 成績の画面（render-practice-standings.ts） | テスト実装 | ⬜ todo | — | — |
-| T-108::run_test | T-108 | 運営 成績の画面（render-practice-standings.ts） | テスト実行 | ⬜ todo | — | — |
-| T-108::spec_review | T-108 | 運営 成績の画面（render-practice-standings.ts） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-108::quality_review | T-108 | 運営 成績の画面（render-practice-standings.ts） | コード品質レビュー | ⬜ todo | — | — |
-| T-109::implement | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | 実装 | ⬜ todo | — | — |
-| T-109::write_test | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | テスト実装 | ⬜ todo | — | — |
-| T-109::run_test | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | テスト実行 | ⬜ todo | — | — |
-| T-109::spec_review | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-109::quality_review | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | コード品質レビュー | ⬜ todo | — | — |
-| T-110::implement | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | 実装 | ⬜ todo | — | — |
-| T-110::write_test | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | テスト実装 | ⬜ todo | — | — |
-| T-110::run_test | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | テスト実行 | ⬜ todo | — | — |
-| T-110::spec_review | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-110::quality_review | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | コード品質レビュー | ⬜ todo | — | — |
+| T-104::implement | T-104 | DrumRoll（DOM・入力・確定） | 実装 | ✅ done | s10p5d | drum-roll.ts（ドラッグ・ホイール・キー操作・400ms デバウンス・値が変わったときだけ onCommit・reducedMotion） |
+| T-104::write_test | T-104 | DrumRoll（DOM・入力・確定） | テスト実装 | ✅ done | s10p5d | drum-roll.browser.test.ts 7件 |
+| T-104::run_test | T-104 | DrumRoll（DOM・入力・確定） | テスト実行 | ✅ done | s10p5d | browser PASS |
+| T-104::spec_review | T-104 | DrumRoll（DOM・入力・確定） | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-104::quality_review | T-104 | DrumRoll（DOM・入力・確定） | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-105::implement | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | 実装 | ✅ done | s10p5d | render-practice-roster・handler-practice-roster（参加トグル・性別ボタン・全員参加／不参加 setAllParticipation 1回・CSV・修正・削除） |
+| T-105::write_test | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-105::run_test | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | テスト実行 | ✅ done | s10p5d | PASS |
+| T-105::spec_review | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-105::quality_review | T-105 | 運営 名簿の画面（render-practice-roster.ts・handler-practice-roster.ts） | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-106::implement | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | 実装 | ✅ done | s10p5d | render-practice-play・render-practice-round・handler-practice-play（次の試合・コート数 1〜25・ドラムロール・結果を消す・入れ替え・作り直し・commitScore） |
+| T-106::write_test | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-106::run_test | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | テスト実行 | ✅ done | s10p5d | PASS |
+| T-106::spec_review | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-106::quality_review | T-106 | 運営 試合の画面（render-practice-play.ts・render-practice-round.ts・handler-practice-play.ts） | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-107::implement | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | 実装 | ✅ done | s10p5d | render-practice-settings・handler-practice-settings（参加の人だけ・注記・固定ペア相手不参加の注記・setMemberSetting） |
+| T-107::write_test | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-107::run_test | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | テスト実行 | ✅ done | s10p5d | PASS |
+| T-107::spec_review | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-107::quality_review | T-107 | 運営 対戦設定の画面（render-practice-settings.ts・handler-practice-settings.ts） | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-108::implement | T-108 | 運営 成績の画面（render-practice-standings.ts） | 実装 | ✅ done | s10p5d | render-practice-standings（引き分け列）・成績タブで表示中30秒ごとに refreshProgress（handler-practice.ts の switchView） |
+| T-108::write_test | T-108 | 運営 成績の画面（render-practice-standings.ts） | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-108::run_test | T-108 | 運営 成績の画面（render-practice-standings.ts） | テスト実行 | ✅ done | s10p5d | PASS |
+| T-108::spec_review | T-108 | 運営 成績の画面（render-practice-standings.ts） | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-108::quality_review | T-108 | 運営 成績の画面（render-practice-standings.ts） | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-109::implement | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | 実装 | ✅ done | s10p5d | render-practice-clear-confirm（dialog・キャンセルが先）。確定は sync.clearAll → workspace.reload |
+| T-109::write_test | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-109::run_test | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | テスト実行 | ✅ done | s10p5d | PASS |
+| T-109::spec_review | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-109::quality_review | T-109 | 運営 記録全消去の確認（render-practice-clear-confirm.ts） | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-110::implement | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | 実装 | ✅ done | s10p5d | render-practice・handler-practice（4切替・保存状態バーを下部・練習会タブ／アップロード／PIN ダイアログ廃止） |
+| T-110::write_test | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | テスト実装 | ✅ done | s10p5d | 試験は practice-screens.browser.test.ts に同居 |
+| T-110::run_test | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | テスト実行 | ✅ done | s10p5d | PASS |
+| T-110::spec_review | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | 設計準拠レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
+| T-110::quality_review | T-110 | 運営 練習の振り分け（render-practice.ts・handler-practice.ts） | コード品質レビュー | ✅ done | s10p5d | 自己確認（自己代行） |
 | T-111::implement | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | 実装 | ⬜ todo | — | — |
 | T-111::write_test | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | テスト実装 | ⬜ todo | — | — |
 | T-111::run_test | T-111 | 運営 render-admin-app.ts（ヘッダー・モード切替・タブ5つ） | テスト実行 | ⬜ todo | — | — |
@@ -635,15 +635,15 @@
 | T-132::spec_review | T-132 | 開発者 handlers.ts | 設計準拠レビュー | ✅ done | s10p6b | 自己確認（自己代行） |
 | T-132::quality_review | T-132 | 開発者 handlers.ts | コード品質レビュー | ✅ done | s10p6b | 自己確認（自己代行） |
 | T-133::implement | T-133 | 開発者 main.ts・dev/index.html | 実装 | ✅ done | s10p6b | main.ts（localStorage・sessionStorage 不使用）・dev/index.html（アイコン3種・noindex）・public-url.ts |
-| T-133::write_test | T-133 | 開発者 main.ts・dev/index.html | テスト実装 | ➖ skip | s10p6b | main.browser.test.ts は未作成（Supabase 接続設定を要する） |
+| T-133::write_test | T-133 | 開発者 main.ts・dev/index.html | テスト実装 | ✅ done | s10p10 | main.browser.test.ts 4 ケース PASS |
 | T-133::run_test | T-133 | 開発者 main.ts・dev/index.html | テスト実行 | ✅ done | s10p6b | vite build 成功 |
 | T-133::spec_review | T-133 | 開発者 main.ts・dev/index.html | 設計準拠レビュー | ✅ done | s10p6b | 自己確認（自己代行） |
 | T-133::quality_review | T-133 | 開発者 main.ts・dev/index.html | コード品質レビュー | ✅ done | s10p6b | 自己確認（自己代行） |
-| T-135::implement | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
-| T-135::write_test | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-135::run_test | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | テスト実行 | ⬜ todo | — | CI（db-test）で実施（ローカルに Docker がないため） |
-| T-135::spec_review | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-135::quality_review | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | コード品質レビュー | ⬜ todo | — | — |
+| T-135::implement | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | 実装（試験・スクリプトの作成） | ✅ done | s10p10 | integration-seeder（team_login のトークン方式）・integration-seed・admin-integration・integration-global-setup.mjs（試験用チーム2つ）・integration-rpc.ts・vitest globalSetup・deploy.yml の db-test 環境変数 |
+| T-135::write_test | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | テスト実装 | ➖ skip | s10p10 | 対象ファイルに含む |
+| T-135::run_test | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | テスト実行 | ➖ skip | s10p10 | CI の db-test ⏸（Docker なし） |
+| T-135::spec_review | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | 設計準拠レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
+| T-135::quality_review | T-135 | tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration） | コード品質レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
 | T-136::implement | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
 | T-136::write_test | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
 | T-136::run_test | T-136 | tests/support 練習の試験用部品（practice-builders・practice-handler-kit・practice-services-kit） | テスト実行 | ⬜ todo | — | — |
@@ -654,26 +654,26 @@
 | T-137::run_test | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | テスト実行 | ⬜ todo | — | — |
 | T-137::spec_review | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | 設計準拠レビュー | ⬜ todo | — | — |
 | T-137::quality_review | T-137 | tests/support 管理側の試験用部品（admin-handler-kit・admin-service-kit） | コード品質レビュー | ⬜ todo | — | — |
-| T-140::implement | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
-| T-140::write_test | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-140::run_test | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | テスト実行 | ⬜ todo | — | CI（db-test）で実施（ローカルに Docker がないため） |
-| T-140::spec_review | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | 設計準拠レビュー | ⬜ todo | — | — |
-| T-140::quality_review | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | コード品質レビュー | ⬜ todo | — | — |
-| T-141::implement | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
-| T-141::write_test | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-141::run_test | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | テスト実行 | ⬜ todo | — | CI（db-test）で実施（ローカルに Docker がないため） |
-| T-141::spec_review | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | 設計準拠レビュー | ⬜ todo | — | — |
-| T-141::quality_review | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | コード品質レビュー | ⬜ todo | — | — |
+| T-140::implement | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | 実装（試験・スクリプトの作成） | ✅ done | s10p10 | team-isolation・token-revocation・mode-switch の統合試験3ファイル |
+| T-140::write_test | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | テスト実装 | ✅ done | s10p10 | 計 11 ケース |
+| T-140::run_test | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | テスト実行 | ➖ skip | s10p10 | CI の db-test ⏸ |
+| T-140::spec_review | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | 設計準拠レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
+| T-140::quality_review | T-140 | 統合試験: 2チーム分離・トークン失効・モード切替の公開反映 | コード品質レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
+| T-141::implement | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | 実装（試験・スクリプトの作成） | ✅ done | s10p10 | practice-autosave.integration.test.ts（RPC 直接） |
+| T-141::write_test | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | テスト実装 | ✅ done | s10p10 | 5 ケース |
+| T-141::run_test | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | テスト実行 | ➖ skip | s10p10 | CI の db-test ⏸ |
+| T-141::spec_review | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | 設計準拠レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
+| T-141::quality_review | T-141 | 統合試験: 練習の自動保存・再送・公開反映 | コード品質レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
 | T-142::implement | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
 | T-142::write_test | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
 | T-142::run_test | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | テスト実行 | ⬜ todo | — | — |
 | T-142::spec_review | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | 設計準拠レビュー | ⬜ todo | — | — |
 | T-142::quality_review | T-142 | ブラウザ試験: 練習の一連の流れ・全画面のテーマ・コントラスト | コード品質レビュー | ⬜ todo | — | — |
-| T-143::implement | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | 実装（試験・スクリプトの作成） | ⬜ todo | — | — |
-| T-143::write_test | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | テスト実装 | ➖ skip | — | 本タスク自体が試験の作成のため対象外 |
-| T-143::run_test | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | テスト実行 | ⬜ todo | — | — |
-| T-143::spec_review | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-143::quality_review | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | コード品質レビュー | ⬜ todo | — | — |
+| T-143::implement | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | 実装（試験・スクリプトの作成） | ✅ done | s10p10 | dev-page-flow.browser.test.ts（パドル10回→dev/→ログイン） |
+| T-143::write_test | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | テスト実装 | ✅ done | s10p10 | 3 ケース |
+| T-143::run_test | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | テスト実行 | ✅ done | s10p10 | tests/presentation/dev 4 ファイル 36 件 PASS |
+| T-143::spec_review | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | 設計準拠レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
+| T-143::quality_review | T-143 | 開発者ページ・パドルのブラウザ試験（10回タップ→dev/→ログイン） | コード品質レビュー | ✅ done | s10p10 | 自己確認（自己代行） |
 
 ## 非プログラム成果物タスク
 
@@ -689,16 +689,16 @@
 | T-043::run_test | T-043 | pgTAP 09_rpc_practice_sessions の削除 | テスト実行 | ⬜ todo | — | 削除後に typecheck・lint・unit が通ることを確認（既存試験の削除を含む） |
 | T-043::spec_review | T-043 | pgTAP 09_rpc_practice_sessions の削除 | 設計準拠レビュー | ⬜ todo | — | — |
 | T-043::quality_review | T-043 | pgTAP 09_rpc_practice_sessions の削除 | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
-| T-048::implement | T-048 | eslint.config.js（dev層・importルール） | 実装 | ⬜ todo | — | — |
-| T-048::write_test | T-048 | eslint.config.js（dev層・importルール） | テスト実装 | ➖ skip | — | 非プログラム成果物（実行ロジックなし）のためテスト工程は対象外 |
-| T-048::run_test | T-048 | eslint.config.js（dev層・importルール） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外 |
-| T-048::spec_review | T-048 | eslint.config.js（dev層・importルール） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-048::quality_review | T-048 | eslint.config.js（dev層・importルール） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
-| T-049::implement | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | 実装 | ⬜ todo | — | — |
-| T-049::write_test | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | テスト実装 | ➖ skip | — | 非プログラム成果物（実行ロジックなし）のためテスト工程は対象外 |
-| T-049::run_test | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外 |
-| T-049::spec_review | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | 設計準拠レビュー | ⬜ todo | — | — |
-| T-049::quality_review | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | コード品質レビュー | ➖ skip | — | 非プログラム成果物のため対象外 |
+| T-048::implement | T-048 | eslint.config.js（dev層・importルール） | 実装 | ✅ done | s10p9 | eslint.config.js: infrastructure/admin に infrastructure/supabase/practice-row-mapper$ の許可を1つ追加（dev 3層の規則は s10p6b が追加済み） |
+| T-048::write_test | T-048 | eslint.config.js（dev層・importルール） | テスト実装 | ➖ skip | s10p9 | 非プログラム成果物のため対象外 |
+| T-048::run_test | T-048 | eslint.config.js（dev層・importルール） | テスト実行 | ➖ skip | s10p9 | 非プログラム成果物のため対象外 |
+| T-048::spec_review | T-048 | eslint.config.js（dev層・importルール） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-048::quality_review | T-048 | eslint.config.js（dev層・importルール） | コード品質レビュー | ➖ skip | s10p9 | 非プログラム成果物のため対象外 |
+| T-049::implement | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | 実装 | ✅ done | s10p9 | docs/release-team-cutover.md（新規）・docs/operations-checklist.md・README.md・.env.example |
+| T-049::write_test | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | テスト実装 | ➖ skip | s10p9 | ドキュメントのため対象外 |
+| T-049::run_test | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | テスト実行 | ➖ skip | s10p9 | ドキュメントのため対象外 |
+| T-049::spec_review | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | 設計準拠レビュー | ✅ done | s10p9 | 自己確認（自己代行） |
+| T-049::quality_review | T-049 | 文書（release-team-cutover.md・operations-checklist.md・README.md・.env.example） | コード品質レビュー | ➖ skip | s10p9 | ドキュメントのため対象外 |
 | T-115::implement | T-115 | admin.css（追加のみ） | 実装 | ⬜ todo | — | — |
 | T-115::write_test | T-115 | admin.css（追加のみ） | テスト実装 | ➖ skip | — | 非プログラム成果物（実行ロジックなし）のためテスト工程は対象外 |
 | T-115::run_test | T-115 | admin.css（追加のみ） | テスト実行 | ➖ skip | — | 非プログラム成果物のため対象外 |

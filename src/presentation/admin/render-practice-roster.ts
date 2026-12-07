@@ -1,8 +1,9 @@
-import type { Gender } from '@/domain/practice/gender';
 import type { PracticeError } from '@/domain/practice/practice-error';
 import type { PracticeMember } from '@/domain/practice/practice-member';
 import { PracticeRoster } from '@/domain/practice/practice-roster';
 import { h } from '@/presentation/admin/dom';
+import { renderGenderButtons } from '@/presentation/admin/gender-buttons';
+import { renderParticipationToggle } from '@/presentation/admin/participation-toggle';
 import { describeGender, messageOfImportError, messageOfPracticeError } from '@/presentation/admin/practice-messages';
 import type { PracticeUiState } from '@/presentation/admin/practice-ui-state';
 /** 名簿の画面に渡す値。 */
@@ -10,31 +11,17 @@ export interface RosterRenderInput {
   readonly roster: PracticeRoster;
   readonly ui: PracticeUiState;
 }
-const GENDERS: readonly Gender[] = ['MALE', 'FEMALE', 'UNSET'];
 const CSV_HELP =
-  '名前,性別 の2列、または名前だけの1列。UTF-8 と Shift_JIS に対応。1行目が「名前」で始まる行は見出しとして飛ばします（1MBまで）。';
+  '名前,性別 の2列、または名前だけの1列。UTF-8 と Shift_JIS に対応。1行目が「名前」で始まる行は見出しとして飛ばします（1MBまで）。取り込んだ人は不参加で入ります。';
 const NAME_FIELD_ID = 'practice-member-name';
-const GENDER_FIELD_ID = 'practice-member-gender';
 const EDIT_NAME_FIELD_ID = 'practice-edit-name';
-const EDIT_GENDER_FIELD_ID = 'practice-edit-gender';
 const NAME_ERROR_ID = 'practice-member-error';
 const EDIT_ERROR_ID = 'practice-edit-error';
 /** 失敗の理由の段落（なければ null）。 */
 function renderError(error: PracticeError | null, id: string): HTMLElement | null {
   return error === null ? null : h('p', { class: 'err small', text: messageOfPracticeError(error), attrs: { id, role: 'alert' } });
 }
-/** 性別の選択欄。 */
-function renderGenderSelect(id: string, action: string, selected: Gender): HTMLElement {
-  const options = GENDERS.map((gender) => {
-    const attrs: Record<string, string> = { value: gender };
-    if (gender === selected) {
-      attrs['selected'] = '';
-    }
-    return h('option', { text: describeGender(gender), attrs });
-  });
-  return h('select', { attrs: { id, 'data-input': action, 'aria-label': '性別' } }, options);
-}
-/** 追加フォーム。 */
+/** 追加フォーム（名前＋性別ボタン。性別の既定は未設定）。 */
 function renderAddForm(ui: PracticeUiState): HTMLElement {
   const invalid = ui.rosterError !== null;
   const children: Array<HTMLElement | null> = [
@@ -51,7 +38,7 @@ function renderAddForm(ui: PracticeUiState): HTMLElement {
         ...(invalid ? { 'aria-describedby': NAME_ERROR_ID } : {}),
       },
     }),
-    renderGenderSelect(GENDER_FIELD_ID, 'practice-member-gender', ui.memberGenderInput),
+    renderGenderButtons(ui.memberGenderInput, 'add'),
     h('button', { class: 'btn', text: '追加', attrs: { type: 'submit', id: 'practice-member-add' } }),
     renderError(ui.rosterError, NAME_ERROR_ID),
   ];
@@ -70,7 +57,7 @@ function renderImport(summary: PracticeUiState['importSummary']): HTMLElement {
   }
   return h('div', { class: 'practice-import' }, parts);
 }
-/** 修正中の行。 */
+/** 修正中の行（名前＋性別ボタン）。 */
 function renderEditRow(member: PracticeMember, ui: PracticeUiState): HTMLElement {
   const error = renderError(ui.editError, EDIT_ERROR_ID);
   const children: Array<HTMLElement | null> = [
@@ -86,7 +73,7 @@ function renderEditRow(member: PracticeMember, ui: PracticeUiState): HTMLElement
         ...(error === null ? {} : { 'aria-describedby': EDIT_ERROR_ID }),
       },
     }),
-    renderGenderSelect(EDIT_GENDER_FIELD_ID, 'practice-edit-gender', ui.editGenderInput),
+    renderGenderButtons(ui.editGenderInput, 'edit'),
     h('button', { class: 'btn', text: '保存', attrs: { type: 'submit', id: 'practice-edit-save' } }),
     h('button', { class: 'btn secondary', text: '取消', attrs: { type: 'button', id: 'practice-edit-cancel', 'data-action': 'practice-member-edit-cancel' } }),
     error,
@@ -95,10 +82,11 @@ function renderEditRow(member: PracticeMember, ui: PracticeUiState): HTMLElement
     h('form', { attrs: { 'data-form': 'practice-member-edit', novalidate: '' } }, children.filter((c): c is HTMLElement => c !== null)),
   ]);
 }
-/** 通常の行。 */
+/** 通常の行（参加トグル・名前・性別バッジ・修正・削除）。 */
 function renderMemberRow(member: PracticeMember): HTMLElement {
-  const id = String(member.id.value);
+  const id = member.id.value;
   return h('li', { class: 'practice-member' }, [
+    renderParticipationToggle(member),
     h('span', { class: 'practice-name', text: member.name.value }),
     h('span', { class: 'badge', text: describeGender(member.gender) }),
     h('button', {
@@ -113,18 +101,27 @@ function renderMemberRow(member: PracticeMember): HTMLElement {
     }),
   ]);
 }
+/** 「全員を参加」「全員を不参加」（名簿0人のとき無効）。 */
+function renderBulk(empty: boolean): HTMLElement {
+  const attrs = (id: string, action: string): Record<string, string> => ({ type: 'button', id, 'data-action': action, ...(empty ? { disabled: '' } : {}) });
+  return h('div', { class: 'practice-bulk' }, [
+    h('button', { class: 'btn secondary', text: '全員を参加', attrs: attrs('practice-participation-all', 'practice-participation-all') }),
+    h('button', { class: 'btn secondary', text: '全員を不参加', attrs: attrs('practice-participation-none', 'practice-participation-none') }),
+  ]);
+}
 /**
- * 名簿の画面を作る（追加フォーム・CSV の取込・一覧・人数）。削除は確認なし（名簿から外すだけ。AC-076）。名前は `textContent` で入れる。
+ * 名簿の画面を作る（追加フォーム・CSV の取込・全員の参加切替・一覧・人数）。削除は確認なし（AC-076）。名前は `textContent` で入れる。
  * @param input 名簿と画面の状態
- * @returns 名簿の要素
  */
 export function renderRoster(input: RosterRenderInput): HTMLElement {
   const { roster, ui } = input;
-  const rows = roster.active().map((member) => (ui.editingMemberId === member.id.value ? renderEditRow(member, ui) : renderMemberRow(member)));
+  const rows = roster.members.map((member) => (ui.editingMemberId === member.id.value ? renderEditRow(member, ui) : renderMemberRow(member)));
+  const participating = roster.participants().length;
   return h('section', { class: 'practice-roster' }, [
     renderAddForm(ui),
     renderImport(ui.importSummary),
-    h('p', { class: 'practice-roster-count', text: `${roster.activeCount()} / ${PracticeRoster.MAX_ACTIVE}名`, attrs: { role: 'status' } }),
+    renderBulk(roster.members.length === 0),
+    h('p', { class: 'practice-roster-count', text: `${roster.members.length} / ${PracticeRoster.MAX_ACTIVE}名（参加 ${participating} 名）`, attrs: { role: 'status' } }),
     h('ul', { class: 'practice-member-list' }, rows),
   ]);
 }

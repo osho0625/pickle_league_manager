@@ -85,7 +85,10 @@ export default tseslint.config(
     files: ['src/infrastructure/admin/**/*.ts'],
     rules: {
       'no-restricted-imports': importRule(
-        ['domain/', 'shared/', 'application/admin/ports/', 'infrastructure/admin/', 'infrastructure/supabase/supabase-error-translator$'],
+        [
+          'domain/', 'shared/', 'application/admin/ports/', 'infrastructure/admin/',
+          'infrastructure/supabase/supabase-error-translator$', 'infrastructure/supabase/practice-row-mapper$',
+        ],
         ['@supabase/supabase-js'],
       ),
     },

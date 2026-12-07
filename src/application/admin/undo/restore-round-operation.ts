@@ -13,7 +13,7 @@ export class RestoreRoundOperation implements UndoableOperation {
   readonly ttlMs = ROUND_UNDO_TTL_MS;
 
   /**
-   * @param executor PIN付きでRPCを実行する実行器
+   * @param executor トークン付きでRPCを実行する実行器
    * @param gateway 運営操作のゲートウェイ
    * @param eventId 対象イベント
    * @param previous 切替前の現在ラウンド
@@ -27,9 +27,9 @@ export class RestoreRoundOperation implements UndoableOperation {
 
   /**
    * 切替前のラウンドへ戻す。
-   * @throws {AdminOperationError} RPCが失敗したとき（未ログイン・PIN無効・範囲外・通信失敗など）
+   * @throws {AdminOperationError} RPCが失敗したとき（未ログイン・トークン無効・範囲外・通信失敗など）
    */
   async undo(): Promise<void> {
-    await this.executor.run((pin) => this.gateway.setCurrentRound(pin, this.eventId, this.previous));
+    await this.executor.run((token) => this.gateway.setCurrentRound(token, this.eventId, this.previous));
   }
 }

@@ -87,7 +87,8 @@ describe('GitLogScanner', () => {
     expect(JSON.stringify(findings)).not.toContain(value);
   });
 });
-describe('scripts/check-secret-leak.mjs', () => {
+// 子プロセス（node・git）を起動する試験。全体の並列実行では既定の5秒を超えることがあるため、30秒に延ばす（PENDING-033）。
+describe('scripts/check-secret-leak.mjs', { timeout: 30_000 }, () => {
   it('環境変数がなければ終了コード2、短すぎる値も2（値を出さない）', () => {
     const repo = makeRepo();
     const none = run(repo, {});

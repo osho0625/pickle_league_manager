@@ -9,15 +9,14 @@ import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-erro
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
 import { createLogger, type Logger } from '@/shared/logger';
-import type { IntegrationContext } from './integration-seed';
+import { TEST_TEAM_ID, type IntegrationContext } from './integration-seed';
 import { RecordingSink } from './recording-sink';
 
 /** 運営RPCは bcrypt 検証を含むため、読み取りより長く取る（設計の既定と同じ15秒）。 */
 export const ADMIN_REQUEST_TIMEOUT_MS = 15_000;
 
 
-/** 試験用DBに登録済みのチームID（運営PINは SUPABASE_TEST_ADMIN_PIN。testing/test-db-pin-registration.md）。 */
-export const TEST_TEAM_ID = 'integration-test';
+export { TEST_TEAM_B_ID, TEST_TEAM_ID } from './integration-seed';
 
 /** 統合試験で使う、試験用Supabaseに接続した実の運営スタック（ダミー不使用）。 */
 export interface AdminIntegrationStack {
@@ -65,8 +64,8 @@ export function createAdminStack(
 }
 
 /** 試験用PINでログインする。失敗したら試験を止める（PINは含めない）。 */
-export async function loginForTest(stack: AdminIntegrationStack, pin: string): Promise<void> {
-  const outcome = await stack.session.login(TEST_TEAM_ID, pin, new Date());
+export async function loginForTest(stack: AdminIntegrationStack, pin: string, teamId: string = TEST_TEAM_ID): Promise<void> {
+  const outcome = await stack.session.login(teamId, pin, new Date());
   if (outcome.kind !== 'Success') {
     throw new Error(`試験用PINでのログインに失敗しました（${outcome.kind}）。試験用DBの失敗ロックが残っている場合は60秒待ってください`);
   }

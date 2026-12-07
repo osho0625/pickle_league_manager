@@ -19,6 +19,8 @@ const ALLOWED_TEXT = '○ 許可';
 const FORBIDDEN_TEXT = '× 禁止';
 const PRIORITY_NOTE = '条件を満たせないときは、人ごとの設定より先に、ここを破ります。';
 const SYMMETRY_NOTE = '指定は相手側にも同じ扱いで効きます。';
+const KEPT_NOTE = '不参加の人の設定は残っています。参加にすると再び効きます';
+const PARTNER_ABSENT_NOTE = '相手は不参加のため、この条件は今は使われません';
 const ERROR_ID = 'practice-settings-error';
 /** 許可・禁止を文字と記号で示すスイッチ（色だけに頼らない）。 */
 function renderSwitch(options: { id: string; action: string; label: string; on: boolean; data: Readonly<Record<string, string>> }): HTMLElement {
@@ -93,11 +95,12 @@ function renderMemberSetting(member: PracticeMember, setting: MemberSetting, oth
     h('h4', { text: 'この人とは必ずペアにする' }),
     renderMemberButtons({ members: others, idPrefix: `practice-fixed-${own}`, action: 'practice-fixed-partner', extra: { 'data-member': own }, pressed: (id) => fixed !== null && fixed.equals(id) }),
     ...clear,
+    ...(fixed !== null && !others.some((other) => other.id.equals(fixed)) ? [h('p', { class: 'sub small', text: PARTNER_ABSENT_NOTE, attrs: { role: 'status' } })] : []),
   ]);
 }
 /** 人ごとの設定（人の選択と、開いた人の設定）。 */
 function renderMembers(input: SettingsRenderInput): HTMLElement {
-  const members = input.roster.active();
+  const members = input.roster.participants();
   const selectedId = input.ui.settingsMemberId;
   const selected = members.find((member) => member.id.value === selectedId);
   const picker = renderMemberButtons({
@@ -109,7 +112,7 @@ function renderMembers(input: SettingsRenderInput): HTMLElement {
   });
   const parts: HTMLElement[] = [h('h3', { class: 'card-title', text: '人ごとの設定' }), picker];
   if (members.length === 0) {
-    parts.push(h('p', { class: 'practice-empty', text: '名簿タブで人を追加してください', attrs: { role: 'status' } }));
+    parts.push(h('p', { class: 'practice-empty', text: '参加の人がいません。名簿の画面で参加にしてください', attrs: { role: 'status' } }));
   }
   if (selected !== undefined) {
     const others = members.filter((member) => member.id.value !== selected.id.value);
@@ -129,6 +132,6 @@ export function renderSettings(input: SettingsRenderInput): HTMLElement {
   if (error !== null) {
     parts.push(h('p', { class: 'err small', text: messageOfPracticeError(error), attrs: { id: ERROR_ID, role: 'alert' } }));
   }
-  parts.push(renderMatchups(input.rules), renderMembers(input));
+  parts.push(renderMatchups(input.rules), renderMembers(input), h('p', { class: 'sub small', text: KEPT_NOTE }));
   return h('section', { class: 'practice-settings' }, parts);
 }
