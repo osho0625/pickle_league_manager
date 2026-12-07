@@ -19,6 +19,7 @@ import {
 import { focusKeyOf } from '@/presentation/admin/focus-memory';
 import { ABSENT_TEXT } from '@/presentation/admin/handler-rename';
 import { messageOfIssue, messageOfOperationError } from '@/presentation/admin/messages';
+import { closeDialog as closePracticeDialog } from '@/presentation/admin/handler-practice-remote';
 import { DIALOG_ERROR_ID, DIALOG_INPUT_ID, DIALOG_WARNING_ID } from '@/presentation/admin/render-dialog';
 
 const logger = createLogger('presentation/admin-actions');
@@ -43,7 +44,7 @@ export async function login(ctx: ActionContext): Promise<void> {
   ctx.rerender();
 }
 
-/** ログアウト。PIN・取り消し・入力中の内容をすべて破棄する。 */
+/** ログアウト。PIN・取り消し・入力中の内容をすべて破棄する（端末内の練習の内容は残す）。 */
 export function logout(ctx: ActionContext): void {
   const { ui, services } = ctx;
   services.session.logout();
@@ -56,6 +57,7 @@ export function logout(ctx: ActionContext): void {
   ui.reviewing = null;
   ui.dialog = null;
   ui.dialogContext = null;
+  closePracticeDialog(ctx);
   ui.notice = null;
   ctx.navigate('#/progress');
   ctx.rerender();

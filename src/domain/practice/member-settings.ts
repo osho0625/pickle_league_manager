@@ -1,0 +1,197 @@
+import { MemberId } from '@/domain/practice/member-id';
+import { PAIR_KINDS } from '@/domain/practice/pair-kind';
+import type { PairKind } from '@/domain/practice/pair-kind';
+import type { PracticeResult } from '@/domain/practice/practice-error';
+
+/** 人ごとの設定。既定は3種類のペアすべて許可・相手の指定なし（AC-083）。 */
+export interface MemberSetting {
+  /** 入ってよいペアの種類（`PAIR_KINDS` の順）。 */
+  readonly allowedPairKinds: readonly PairKind[];
+  /** 「ペアにしない」相手（ID の昇順）。 */
+  readonly avoidPair: readonly MemberId[];
+  /** 「対戦させない」相手（ID の昇順）。 */
+  readonly avoidOpponent: readonly MemberId[];
+  /** 必ずペアにする相手。1人まで。 */
+  readonly fixedPartner: MemberId | null;
+}
+
+/** 設定の一覧の1件（JSON 用）。 */
+export interface MemberSettingEntry {
+  readonly id: MemberId;
+  readonly setting: MemberSetting;
+}
+
+const DEFAULT_SETTING: MemberSetting = {
+  allowedPairKinds: PAIR_KINDS,
+  avoidPair: [],
+  avoidOpponent: [],
+  fixedPartner: null,
+};
+
+/** 設定が既定値と同じか。 */
+function isDefault(setting: MemberSetting): boolean {
+  return (
+    setting.allowedPairKinds.length === PAIR_KINDS.length &&
+    setting.avoidPair.length === 0 &&
+    setting.avoidOpponent.length === 0 &&
+    setting.fixedPartner === null
+  );
+}
+
+/** ID の集合に1件足す・外す（昇順・重複なし）。 */
+function toggled(ids: readonly MemberId[], id: MemberId, on: boolean): readonly MemberId[] {
+  const rest = ids.filter((existing) => !existing.equals(id));
+  return on ? [...rest, id].sort(MemberId.compare) : rest;
+}
+
+/**
+ * 人ごとの設定の集まり（値オブジェクト）。矛盾する設定を保存させない（AC-086）。
+ * 「ペアにしない」「対戦させない」「固定ペア」はお互いに効く（AC-084）。更新は新しいインスタンスを返す。
+ */
+export class MemberSettingsBook {
+  private constructor(private readonly settings: ReadonlyMap<number, MemberSetting>) {}
+
+  /** 設定のない集まり（全員が既定値）。 */
+  static empty(): MemberSettingsBook {
+    return new MemberSettingsBook(new Map());
+  }
+
+  /**
+   * 保存された設定から復元する。整合の検証は呼び出し側が済ませている前提。既定値と同じ設定は持たない。
+   * @param entries 人ごとの設定
+   */
+  static restore(entries: readonly MemberSettingEntry[]): MemberSettingsBook {
+    const map = new Map<number, MemberSetting>();
+    for (const entry of entries) {
+      if (!isDefault(entry.setting)) {
+        map.set(entry.id.value, entry.setting);
+      }
+    }
+    return new MemberSettingsBook(map);
+  }
+
+  /** その人の設定。登録がなければ既定値。 */
+  get(id: MemberId): MemberSetting {
+    return this.settings.get(id.value) ?? DEFAULT_SETTING;
+  }
+
+  /** 既定値と異なる人だけの設定（ID の昇順。JSON 用）。 */
+  entries(): readonly MemberSettingEntry[] {
+    return [...this.settings.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([value, setting]) => ({ id: MemberId.of(value), setting }));
+  }
+
+  /**
+   * その人が入ってよいペアの種類を変える（AC-028）。
+   * @returns 新しい集まり
+   */
+  withPairKindAllowed(id: MemberId, kind: PairKind, allowed: boolean): MemberSettingsBook {
+    const current = this.get(id);
+    const allowedKinds = PAIR_KINDS.filter((k) => (k === kind ? allowed : current.allowedPairKinds.includes(k)));
+    return this.update(id, { ...current, allowedPairKinds: allowedKinds });
+  }
+
+  /**
+   * 「ペアにしない」をお互いに設定・解除する（AC-030・AC-084）。
+   * @returns 新しい集まり。失敗は `SELF_REFERENCE`、固定ペアの2人を設定するときの `FIXED_AND_AVOID_PAIR`（AC-086）
+   */
+  withAvoidPair(a: MemberId, b: MemberId, on: boolean): PracticeResult<MemberSettingsBook> {
+    if (a.equals(b)) {
+      return { ok: false, error: { code: 'SELF_REFERENCE' } };
+    }
+    if (on && this.get(a).fixedPartner?.equals(b) === true) {
+      return { ok: false, error: { code: 'FIXED_AND_AVOID_PAIR' } };
+    }
+    const next = this.update(a, { ...this.get(a), avoidPair: toggled(this.get(a).avoidPair, b, on) }).update(b, {
+      ...this.get(b),
+      avoidPair: toggled(this.get(b).avoidPair, a, on),
+    });
+    return { ok: true, value: next };
+  }
+
+  /**
+   * 「対戦させない」をお互いに設定・解除する（AC-031・AC-084）。
+   * @returns 新しい集まり。失敗は `SELF_REFERENCE`
+   */
+  withAvoidOpponent(a: MemberId, b: MemberId, on: boolean): PracticeResult<MemberSettingsBook> {
+    if (a.equals(b)) {
+      return { ok: false, error: { code: 'SELF_REFERENCE' } };
+    }
+    const next = this.update(a, { ...this.get(a), avoidOpponent: toggled(this.get(a).avoidOpponent, b, on) }).update(b, {
+      ...this.get(b),
+      avoidOpponent: toggled(this.get(b).avoidOpponent, a, on),
+    });
+    return { ok: true, value: next };
+  }
+
+  /**
+   * 固定ペアをお互いに設定する。`b` が null なら `a` の固定ペアを解除し、相手側も解除する（AC-032）。
+   * 同じ相手への再指定は変更なしで成功する。
+   * @returns 新しい集まり。失敗は `SELF_REFERENCE`・`FIXED_AND_AVOID_PAIR`（AC-086）・`FIXED_PARTNER_TAKEN`（1人1人まで）
+   */
+  withFixedPartner(a: MemberId, b: MemberId | null): PracticeResult<MemberSettingsBook> {
+    if (b === null) {
+      return { ok: true, value: this.releaseFixed(a) };
+    }
+    if (a.equals(b)) {
+      return { ok: false, error: { code: 'SELF_REFERENCE' } };
+    }
+    if (this.get(a).avoidPair.some((id) => id.equals(b))) {
+      return { ok: false, error: { code: 'FIXED_AND_AVOID_PAIR' } };
+    }
+    const partnerOfA = this.get(a).fixedPartner;
+    const partnerOfB = this.get(b).fixedPartner;
+    if ((partnerOfA !== null && !partnerOfA.equals(b)) || (partnerOfB !== null && !partnerOfB.equals(a))) {
+      return { ok: false, error: { code: 'FIXED_PARTNER_TAKEN' } };
+    }
+    return {
+      ok: true,
+      value: this.update(a, { ...this.get(a), fixedPartner: b }).update(b, { ...this.get(b), fixedPartner: a }),
+    };
+  }
+
+  /**
+   * 名簿から外れた人の設定と、他の人の設定にある参照（相手の指定・固定ペア）を消す（AC-076）。
+   * @returns 新しい集まり
+   */
+  dropMember(id: MemberId): MemberSettingsBook {
+    const map = new Map<number, MemberSetting>();
+    for (const [value, setting] of this.settings) {
+      if (value === id.value) {
+        continue;
+      }
+      const cleaned: MemberSetting = {
+        allowedPairKinds: setting.allowedPairKinds,
+        avoidPair: setting.avoidPair.filter((other) => !other.equals(id)),
+        avoidOpponent: setting.avoidOpponent.filter((other) => !other.equals(id)),
+        fixedPartner: setting.fixedPartner?.equals(id) === true ? null : setting.fixedPartner,
+      };
+      if (!isDefault(cleaned)) {
+        map.set(value, cleaned);
+      }
+    }
+    return new MemberSettingsBook(map);
+  }
+
+  /** 固定ペアを解除する（相手側も）。 */
+  private releaseFixed(a: MemberId): MemberSettingsBook {
+    const partner = this.get(a).fixedPartner;
+    let next = this.update(a, { ...this.get(a), fixedPartner: null });
+    if (partner !== null) {
+      next = next.update(partner, { ...next.get(partner), fixedPartner: null });
+    }
+    return next;
+  }
+
+  /** 1人の設定を差し替えた新しい集まり（既定値と同じなら持たない）。 */
+  private update(id: MemberId, setting: MemberSetting): MemberSettingsBook {
+    const map = new Map(this.settings);
+    if (isDefault(setting)) {
+      map.delete(id.value);
+    } else {
+      map.set(id.value, setting);
+    }
+    return new MemberSettingsBook(map);
+  }
+}

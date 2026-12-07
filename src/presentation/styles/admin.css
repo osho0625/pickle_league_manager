@@ -535,3 +535,332 @@ table.pv td {
 .review {
   margin-top: 24px;
 }
+
+/*
+ * 練習（ペア決め）の画面（A-PRACTICE・A-PDLG）。gui-design の変更差分 4章に従い、新しい色の変数は足さない。
+ * タップ領域は48px以上。幅320pxでも横にずれない（名前は折り返し、点数の部品は1行に収める）。
+ */
+.practice-heading {
+  margin-bottom: 8px;
+}
+.practice-heading .card-title {
+  margin-bottom: 4px;
+}
+.practice-heading .notice {
+  margin: 4px 0 0;
+}
+.practice-skeleton {
+  margin: 16px 0;
+  color: var(--sub);
+}
+.practice-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+.practice-tabs .chip {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 2px;
+}
+.practice-tabs .chip[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+.practice-panel {
+  min-width: 0;
+}
+.practice-empty {
+  margin: 12px 0;
+  color: var(--sub);
+}
+.practice-bulk {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.practice-bulk .btn {
+  flex: 1 1 0;
+  margin: 0;
+}
+.practice-participants-panel {
+  margin: 0 0 12px;
+}
+.practice-participants-panel > summary {
+  min-height: 48px;
+  padding: 10px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+.practice-participants {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.practice-member-buttons {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.practice .name-button[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.practice-court-count {
+  margin: 12px 0;
+}
+.practice-round {
+  margin: 0 0 16px;
+}
+.practice-round.latest {
+  padding: 0;
+}
+.practice-round.past {
+  margin: 0 0 8px;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.practice-round.past > summary {
+  min-height: 48px;
+  padding: 10px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+.practice-round-ops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.practice-round-ops .btn {
+  flex: 1 1 40%;
+  margin: 0;
+}
+.practice-round-ops p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.practice-match {
+  margin-bottom: 12px;
+}
+.practice-match-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.practice-side {
+  min-width: 0;
+}
+.practice-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+.practice-pair .name-button {
+  width: auto;
+  flex: 1 1 40%;
+  padding: 0 8px;
+}
+.practice-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.practice-vs {
+  margin: 4px 0;
+  color: var(--sub);
+  font-weight: 700;
+  text-align: center;
+}
+.practice-resting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0 0;
+  color: var(--info);
+}
+.practice-score {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+}
+.practice-score .btn.practice-score-button {
+  width: auto;
+  min-width: 48px;
+  min-height: 48px;
+  flex: 1 1 0;
+  margin: 0;
+  padding: 0 4px;
+  border-color: var(--accent);
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 1rem;
+}
+.practice-score-value {
+  min-width: 40px;
+  flex: 1 1 auto;
+  font-size: 1.5rem;
+  font-weight: 800;
+  text-align: center;
+}
+.practice-roster-count {
+  margin: 8px 0;
+  color: var(--sub);
+  font-weight: 700;
+}
+.practice-add-form {
+  margin: 0 0 12px;
+}
+.practice-import {
+  margin: 12px 0;
+}
+.practice-member-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.practice-member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.practice-member .practice-name {
+  flex: 1 1 8em;
+}
+.practice-member .btn {
+  width: auto;
+  flex: none;
+  margin: 0;
+  padding: 0 12px;
+}
+.practice-member.editing {
+  display: block;
+}
+.practice-member.editing form {
+  margin: 0;
+}
+.practice select {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 2px solid var(--ctl);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.practice-matchups,
+.practice-member-setting,
+.practice-members-settings {
+  margin: 0 0 12px;
+}
+.btn.secondary.practice-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  margin: 0 0 8px;
+  padding: 0 12px;
+  border-color: var(--ctl);
+  color: var(--text);
+  text-align: left;
+}
+.btn.secondary.practice-switch[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+.btn.secondary.practice-switch[aria-pressed='true']::after {
+  content: '✓ 許可';
+  color: var(--accent);
+}
+.btn.secondary.practice-switch[aria-pressed='false']::after {
+  content: '✕ 禁止';
+  color: var(--err);
+}
+table.practice-standings {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+table.practice-standings caption {
+  padding: 0;
+  line-height: 0;
+}
+table.practice-standings th,
+table.practice-standings td {
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+table.practice-standings thead th {
+  background: var(--surface);
+  font-size: 0.8125rem;
+}
+table.practice-standings .practice-number {
+  text-align: right;
+}
+.practice-standings-panel {
+  margin: 0 0 12px;
+}
+.practice-sessions {
+  min-width: 0;
+}
+.practice-session-info,
+.practice-start-new,
+.practice-local-sessions,
+.practice-remote {
+  margin: 0 0 16px;
+}
+.practice-start-new .field-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+.practice-start-new input[type='checkbox'],
+.practice-start-new .field-label input {
+  width: 24px;
+  min-height: 24px;
+  flex: none;
+}
+.practice-local-sessions ul,
+.practice-remote ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.practice-session-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.practice-session-row .practice-name {
+  flex: 1 1 10em;
+}
+.practice-session-row .btn {
+  width: auto;
+  flex: none;
+  margin: 0;
+  padding: 0 12px;
+}
+.practice-dialog .field {
+  margin: 12px 0;
+}
+.dialog-content {
+  min-width: 0;
+}

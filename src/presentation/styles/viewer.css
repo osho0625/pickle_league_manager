@@ -405,3 +405,191 @@
   background: var(--accent);
   color: var(--bg);
 }
+
+/*
+ * 練習タブ（V-PRACTICE）。gui-design の変更差分 4章に従い、新しい色の変数は足さない。
+ * 練習日のボタンは48px以上。幅320pxでも横にずれない（表は列幅を固定し、名前は折り返す）。
+ */
+.practice-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.practice-title {
+  margin: 0;
+}
+
+.practice-header .btn.practice-refresh {
+  width: auto;
+  min-height: 48px;
+  flex: none;
+  margin: 0;
+  padding: 0 14px;
+  font-size: 1rem;
+}
+
+.practice-main .notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 2px solid var(--info);
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.practice-main .notice.error {
+  border-color: var(--err);
+  background: var(--err-surface);
+  color: var(--err);
+}
+
+.practice-main .notice.error::before {
+  content: '✕ ';
+}
+
+.practice-toggles {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.practice-toggles .btn.practice-toggle {
+  min-height: 48px;
+  flex: 1 1 0;
+  margin: 0;
+  background: var(--bg);
+  color: var(--accent);
+}
+
+.practice-toggles .btn.practice-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.practice-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-list li {
+  margin: 0 0 8px;
+}
+
+.practice-list .btn.practice-open {
+  display: grid;
+  gap: 2px;
+  min-height: 72px;
+  margin: 0;
+  padding: 8px 12px;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  text-align: left;
+}
+
+.practice-open-date {
+  font-size: 1.25rem;
+}
+
+.practice-open-counts {
+  color: var(--sub);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.practice-empty {
+  margin: 12px 0;
+  color: var(--sub);
+}
+
+.practice-detail .btn.practice-back {
+  width: auto;
+  min-height: 48px;
+  margin: 0 0 12px;
+  padding: 0 14px;
+  font-size: 1rem;
+}
+
+.practice-detail-title {
+  margin: 0 0 12px;
+}
+
+.practice-round h3 {
+  margin: 0 0 8px;
+}
+
+.practice-round-table {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: 1rem;
+  table-layout: fixed;
+}
+
+.practice-round-table caption {
+  padding: 0;
+  line-height: 0;
+}
+
+.practice-round-table th,
+.practice-round-table td {
+  min-height: 48px;
+  padding: 6px 2px;
+  border: 1px solid var(--line);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.practice-round-table th {
+  width: 40px;
+}
+
+.practice-round-table .practice-number {
+  width: 30px;
+  font-weight: 700;
+}
+
+.practice-round-table .practice-versus {
+  width: 26px;
+  color: var(--sub);
+}
+
+.practice-rest {
+  margin: 8px 0 0;
+  color: var(--info);
+}
+
+.practice-loading {
+  min-height: 20px;
+}
+
+table.practice-standings {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+table.practice-standings caption {
+  padding: 0;
+  line-height: 0;
+}
+
+table.practice-standings th,
+table.practice-standings td {
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+
+table.practice-standings thead th {
+  background: var(--surface);
+  font-size: 0.8125rem;
+}
+
+table.practice-standings .practice-number {
+  text-align: right;
+}

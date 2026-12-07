@@ -1,6 +1,7 @@
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
 import type { WorkspaceModel } from '@/application/admin/admin-workspace-model';
 import type { SchedulePreview } from '@/application/admin/event-admin-service';
+import type { PracticeWorkspaceModel } from '@/application/admin/practice/practice-workspace-model';
 import type { PendingUndo } from '@/application/admin/undo/undo-registry';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
@@ -15,6 +16,8 @@ import { renderEdit } from '@/presentation/admin/render-edit';
 import { renderEvents } from '@/presentation/admin/render-events';
 import { renderImport } from '@/presentation/admin/render-import';
 import { renderLogin } from '@/presentation/admin/render-login';
+import { renderPractice } from '@/presentation/admin/render-practice';
+import { renderPracticeDialog } from '@/presentation/admin/render-practice-dialog';
 import { renderProgress } from '@/presentation/admin/render-progress';
 import { renderSettings } from '@/presentation/admin/render-settings';
 import { QR_CANVAS_ID, QR_ERROR_SELECTOR, renderShare } from '@/presentation/admin/render-share';
@@ -29,6 +32,8 @@ export interface AdminRenderContext {
   readonly now: Date;
   readonly pending: PendingUndo | null;
   readonly ui: AdminUiState;
+  /** 練習会の作業場の現在値（練習の画面。ログイン前から使う）。 */
+  readonly practice: PracticeWorkspaceModel;
   /** 閲覧ページの固定URL（A-SHARE）。 */
   readonly publicUrl: string;
   /** 時刻プレビューの計算（`EventAdminService.previewSchedule`）。 */
@@ -45,6 +50,7 @@ const TAB_LABELS: Readonly<Record<(typeof ADMIN_TAB_ROUTES)[number], { icon: str
   import: { icon: '⇪', text: '取込' },
   settings: { icon: '⚙', text: '設定' },
   share: { icon: '▣', text: '共有' },
+  practice: { icon: '◎', text: '練習' },
 };
 const MILLISECONDS_PER_SECOND = 1000;
 
@@ -193,6 +199,24 @@ function appScreen(ctx: AdminRenderContext): HTMLElement[] {
   return [header(ctx), noticeElement(ctx.ui.notice), body(ctx), ...(toast === null ? [] : [toast]), tabBar(ctx.route)];
 }
 
+/** 未ログインの練習の画面の簡素なヘッダー（ログイン画面へ戻るリンクと見出し）。 */
+function practiceGuestHeader(): HTMLElement {
+  return h('header', { class: 'admin-header' }, [
+    h('div', { class: 'row' }, [h('a', { class: 'event-button', text: '← ログイン画面へ', attrs: { href: '#/login' } })]),
+    h('div', { class: 'status-row', text: '練習（運営PINなしで使えます）' }),
+  ]);
+}
+/**
+ * 練習の画面。ログイン済みは既存のヘッダー・トースト・タブバーを付け、未ログインは簡素なヘッダーだけにする（AC-001）。
+ */
+function practiceScreen(ctx: AdminRenderContext, loggedIn: boolean): HTMLElement[] {
+  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, loggedIn })]);
+  if (!loggedIn) {
+    return [practiceGuestHeader(), noticeElement(ctx.ui.notice), main];
+  }
+  const toast = renderUndoToast(ctx.pending);
+  return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast]), tabBar('practice')];
+}
 function drawQrIfShown(root: HTMLElement, ctx: AdminRenderContext): void {
   const canvas = root.querySelector<HTMLCanvasElement>(`#${QR_CANVAS_ID}`);
   if (canvas === null) {
@@ -219,14 +243,24 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
   const previous = captureFocus(root);
   const scrollY = window.scrollY;
   try {
+    const isPractice = ctx.route === 'practice';
     const loggedIn = ctx.session.state === 'LoggedIn' && ctx.route !== 'login';
-    root.replaceChildren(...(loggedIn ? appScreen(ctx) : loginScreen(ctx)));
-    if (loggedIn && ctx.ui.dialog !== null) {
+    if (isPractice) {
+      root.replaceChildren(...practiceScreen(ctx, loggedIn));
+    } else {
+      root.replaceChildren(...(loggedIn ? appScreen(ctx) : loginScreen(ctx)));
+    }
+    const practiceDialog = ctx.ui.practice.dialog;
+    if (isPractice && practiceDialog !== null) {
+      const dialog = renderPracticeDialog({ props: practiceDialog, error: ctx.ui.practice.dialogError, busy: ctx.ui.practice.dialogBusy });
+      root.append(dialog);
+      dialog.showModal();
+    } else if (loggedIn && !isPractice && ctx.ui.dialog !== null) {
       const dialog = renderDialog(ctx.ui.dialog);
       root.append(dialog);
       dialog.showModal();
     }
-    if (loggedIn) {
+    if (loggedIn && !isPractice) {
       drawQrIfShown(root, ctx);
     }
   } catch (cause) {
@@ -236,7 +270,7 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
     );
     return;
   }
-  restoreFocus(root, previous, ctx.ui.returnFocusKey, ctx.ui.dialog !== null);
+  restoreFocus(root, previous, ctx.ui.returnFocusKey, ctx.ui.dialog !== null || ctx.ui.practice.dialog !== null);
   window.scrollTo(0, scrollY);
 }
 

@@ -3,6 +3,7 @@ import type { ValidationIssue } from '@/domain/common/validation-issue';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import type { SlotRef } from '@/domain/match-table/slot-ref';
 import type { DialogProps } from '@/presentation/admin/render-dialog';
+import { createPracticeUiState, type PracticeUiState } from '@/presentation/admin/practice-ui-state';
 import type { ImportViewState } from '@/presentation/admin/render-import';
 import type { SettingsFormValues } from '@/presentation/admin/settings-form';
 
@@ -55,6 +56,8 @@ export interface AdminUiState {
   dialogContext: DialogContext | null;
   /** ダイアログを閉じたあとにフォーカスを戻す要素の目印。 */
   returnFocusKey: string | null;
+  /** 練習の画面の入力・状態（ログイン前から使う。交流戦の状態とは独立）。 */
+  practice: PracticeUiState;
 }
 
 /**
@@ -80,5 +83,6 @@ export function createAdminUiState(): AdminUiState {
     dialog: null,
     dialogContext: null,
     returnFocusKey: null,
+    practice: createPracticeUiState(),
   };
 }

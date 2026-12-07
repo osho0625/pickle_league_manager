@@ -1,9 +1,12 @@
-﻿import type { ParticipantSelection } from '@/application/viewer/participant-selection';
+import type { ParticipantSelection } from '@/application/viewer/participant-selection';
+import type { PracticeViewerService } from '@/application/viewer/practice/practice-viewer-service';
 import { NO_PINNED_ROUNDS, type PinnedRounds } from '@/application/viewer/round-navigation';
 import type { ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import type { ViewerSyncService } from '@/application/viewer/viewer-sync-service';
 import { PlayerName } from '@/domain/names/player-name';
-import { parseHash } from '@/presentation/viewer/routing';
+import { handlePracticeAction } from '@/presentation/viewer/handler-practice';
+import type { PracticeTabView } from '@/presentation/viewer/render-practice';
+import { isRoundScreen, parseHash } from '@/presentation/viewer/routing';
 import { createLogger } from '@/shared/logger';
 
 /** 画面の状態（名前選択シートの開閉・固定表示など）。描画の入力になり、操作ハンドラが更新する。 */
@@ -13,6 +16,8 @@ export interface ViewerUiState {
   loadingSlow: boolean;
   /** 画面ごとの固定表示のラウンド。null は固定なし（基準のラウンドに追従）。端末の画面内だけの状態で、保存しない。 */
   pinned: PinnedRounds;
+  /** 練習タブの中の切り替え（練習日の一覧／通算成績）。 */
+  practiceView: PracticeTabView;
 }
 
 /** `bindHandlers` に渡す部品。 */
@@ -21,6 +26,8 @@ export interface HandlerContext {
   readonly syncService: ViewerSyncService;
   readonly selection: ParticipantSelection;
   readonly query: ViewerHomeQuery;
+  /** 練習タブの読み込み・表示データ（交流戦の同期とは独立）。 */
+  readonly practice: PracticeViewerService;
   /** 画面全体を描き直す（`ui` と `syncService.model()` の現在値で描く）。 */
   readonly rerender: () => void;
   readonly ui: ViewerUiState;
@@ -64,7 +71,11 @@ function showRound(ctx: HandlerContext, element: HTMLElement): boolean {
   if (!POSITIVE_INTEGER.test(round) || (pin !== '' && pin !== round)) {
     return false;
   }
-  ctx.ui.pinned = { ...ctx.ui.pinned, [parseHash(location.hash)]: pin === '' ? null : Number(pin) };
+  const route = parseHash(location.hash);
+  if (!isRoundScreen(route)) {
+    return false;
+  }
+  ctx.ui.pinned = { ...ctx.ui.pinned, [route]: pin === '' ? null : Number(pin) };
   return true;
 }
 
@@ -143,6 +154,7 @@ export function bindHandlers(ctx: HandlerContext): Unbind {
           void ctx.syncService.retry();
           return;
         default:
+          handlePracticeAction({ practice: ctx.practice, ui, rerender: refresh }, element);
           return;
       }
       refresh();
@@ -158,9 +170,18 @@ export function bindHandlers(ctx: HandlerContext): Unbind {
     }
   };
 
+  /** 練習タブを開いたときは、一覧から始め直して読み込む（タブを開いたときと「更新」を押したときだけ読む。AC-103）。 */
+  const openPracticeTab = (): void => {
+    if (parseHash(location.hash) === 'practice') {
+      ui.practiceView = 'list';
+      ctx.practice.closeSession();
+      void ctx.practice.load();
+    }
+  };
   /** 画面（タブ）を移ったら、固定表示を持ち越さず基準の表示に戻す。 */
   const onHashChange = (): void => {
     ui.pinned = NO_PINNED_ROUNDS;
+    openPracticeTab();
     refresh();
   };
 
@@ -168,9 +189,12 @@ export function bindHandlers(ctx: HandlerContext): Unbind {
   root.addEventListener('cancel', onCancel, true);
   window.addEventListener('hashchange', onHashChange);
   const unsubscribe = ctx.syncService.subscribe(() => refresh());
+  const unsubscribePractice = ctx.practice.subscribe(() => refresh());
+  openPracticeTab();
 
   return () => {
     unsubscribe();
+    unsubscribePractice();
     if (loadingTimer !== null) {
       clearTimeout(loadingTimer);
     }

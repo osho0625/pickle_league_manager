@@ -1,4 +1,5 @@
 import type { ParticipantSelection } from '@/application/viewer/participant-selection';
+import type { PracticeViewerModel } from '@/application/viewer/practice/practice-viewer-model';
 import type { PinnedRounds } from '@/application/viewer/round-navigation';
 import type { CurrentRoundView, HeaderInfo, ViewerHomeQuery } from '@/application/viewer/viewer-home-query';
 import type { SyncModel, SyncStatus } from '@/application/viewer/viewer-sync-service';
@@ -7,6 +8,7 @@ import type { PlayerName } from '@/domain/names/player-name';
 import { h } from '@/presentation/viewer/dom';
 import { renderHome } from '@/presentation/viewer/render-home';
 import { renderPickerSheet } from '@/presentation/viewer/render-picker';
+import { renderPracticeScreen, type PracticeTabView } from '@/presentation/viewer/render-practice';
 import { renderRound } from '@/presentation/viewer/render-round';
 import { renderStateScreen } from '@/presentation/viewer/render-state';
 import type { ViewerRoute } from '@/presentation/viewer/routing';
@@ -26,6 +28,10 @@ export interface RenderDeps {
   readonly loadingSlow: boolean;
   /** 画面ごとの固定表示（前後のラウンドを見ているとき）。固定なしは `NO_PINNED_ROUNDS`。 */
   readonly pinned: PinnedRounds;
+  /** 「練習」タブの表示データ（交流戦の同期状態とは独立）。 */
+  readonly practice: PracticeViewerModel;
+  /** 練習タブの中の切り替え（練習日の一覧／通算成績）。 */
+  readonly practiceView: PracticeTabView;
 }
 
 const logger = createLogger('presentation/viewer-render-app');
@@ -61,6 +67,7 @@ function tabs(route: ViewerRoute): HTMLElement {
   return h('nav', { class: 'tabs', attrs: { role: 'tablist', 'aria-label': '表示の切り替え' } }, [
     tab('home', M.tabHome, '#/'),
     tab('round', M.tabRound, '#/round'),
+    tab('practice', M.tabPractice, '#/practice'),
   ]);
 }
 
@@ -99,6 +106,10 @@ function bodyOf(snapshot: EventSnapshot, selected: PlayerName | null, deps: Rend
 
 /** 同期状態に応じた画面の部品を作る。 */
 function buildScreen(model: SyncModel, deps: RenderDeps): HTMLElement[] {
+  // 練習タブは同期状態（取得失敗・読み込み中・イベント未選択）によらず描く（交流戦の取得状態に左右されない）。
+  if (deps.route === 'practice') {
+    return renderPracticeScreen({ model: deps.practice, view: deps.practiceView, now: new Date() }, tabs(deps.route));
+  }
   if (model.status === 'Failed') {
     return [renderStateScreen(model.failure ?? 'FetchFailed')];
   }
@@ -134,7 +145,7 @@ export function renderApp(root: HTMLElement, model: SyncModel, deps: RenderDeps)
   const scrollY = window.scrollY;
   try {
     root.replaceChildren(...buildScreen(model, deps));
-    if (deps.pickerOpen && model.snapshot !== null && model.status !== 'Failed') {
+    if (deps.pickerOpen && deps.route !== 'practice' && model.snapshot !== null && model.status !== 'Failed') {
       const dialog = renderPickerSheet(deps.query.buildPicker(model.snapshot, deps.selection.current()));
       root.append(dialog);
       (dialog as HTMLDialogElement).showModal();

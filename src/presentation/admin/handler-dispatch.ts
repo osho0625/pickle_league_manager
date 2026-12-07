@@ -21,6 +21,7 @@ import {
   undoLast,
 } from '@/presentation/admin/handler-actions';
 import { commitImport, downloadTemplate, startCommitImport } from '@/presentation/admin/handler-forms';
+import { dispatchPracticeAction } from '@/presentation/admin/handler-practice';
 import { chooseRenameScope } from '@/presentation/admin/handler-rename';
 import { closeDialog, type ActionContext } from '@/presentation/admin/handler-support';
 
@@ -163,12 +164,15 @@ function dispatchPageAction(ctx: ActionContext, element: HTMLElement, action: st
 }
 
 /**
- * クリックされた要素の `data-action` に応じた操作を呼ぶ。未知の `data-action` は無視する。
+ * クリックされた要素の `data-action` に応じた操作を呼ぶ。`practice-` で始まるものは練習の振り分けへ渡す。未知の `data-action` は無視する。
  * @param ctx 操作の部品
  * @param element `data-action` を持つ要素
  * @param goBack 「戻る」（直前のタブへ）の操作
  */
 export function dispatchAction(ctx: ActionContext, element: HTMLElement, goBack: () => void): void {
+  if (dispatchPracticeAction(ctx, element)) {
+    return;
+  }
   const action = element.dataset['action'];
   if (!dispatchSessionAndEditAction(ctx, element, action)) {
     dispatchPageAction(ctx, element, action, goBack);
