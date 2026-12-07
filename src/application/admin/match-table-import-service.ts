@@ -11,6 +11,7 @@ import type { MatchTableImportValidator } from '@/domain/match-table-import/matc
 import { MatchTableImportReport } from '@/domain/match-table-import/match-table-import-report';
 import type { MatchTable } from '@/domain/match-table/match-table';
 import type { EventRepository } from '@/domain/ports/event-repository';
+import type { TeamId } from '@/domain/team/team-id';
 import type { Logger } from '@/shared/logger';
 
 /** 取込の種類。New=初回取込、Overwrite=既存の試合表の上書き。 */
@@ -93,13 +94,14 @@ export class MatchTableImportService {
   /**
    * プレビューの試合表を保存する（試合表の置換と名簿の再作成は原子的）。保存の直前に最新のスナップショットを取得し、
    * 上書き前の試合表と名簿・欠席者を保持して、保存成功後に取り消し（10秒）を登録する。初回取込には取り消しを付けない（戻す先がない）。
+   * @param team 取込先のチーム
    * @param preview `analyze` の結果
    * @param confirmedOverwrite 上書きの確認（DLG-1）を得たか
    * @throws {Error} 取込できないプレビュー、または上書きの確認なしの上書き（プログラミング誤り）
    * @throws {AdminOperationError} 保存失敗（Validation・PinRejected・Communication 等）、
    *   上書き前の試合表・名簿を取得できない（Communication 等）、取込先のイベントが無い・確認後に他の運営者が試合表を取り込んでいた（Conflict）
    */
-  async commit(preview: ImportPreview, confirmedOverwrite: boolean): Promise<ImportCommitResult> {
+  async commit(team: TeamId, preview: ImportPreview, confirmedOverwrite: boolean): Promise<ImportCommitResult> {
     const table = preview.report.matchTable;
     if (!preview.canCommit || table === null) {
       throw new Error('取込できないプレビューは保存できません');
@@ -107,7 +109,7 @@ export class MatchTableImportService {
     if (preview.mode === 'Overwrite' && !confirmedOverwrite) {
       throw new Error('上書きの確認なしに試合表を上書きできません');
     }
-    const { previous, previousRoster } = await this.loadPrevious(table, preview.mode, confirmedOverwrite);
+    const { previous, previousRoster } = await this.loadPrevious(team, table, preview.mode, confirmedOverwrite);
     const outcome = await this.executor.run((pin) => this.gateway.importMatchTable(pin, table.eventId, table, null));
     if (previous !== null) {
       this.undo.register(new RestoreMatchTableOperation(this.executor, this.gateway, table.eventId, previous, previousRoster), this.now());
@@ -134,13 +136,14 @@ export class MatchTableImportService {
    * 上書きの確認も得ていないときは、意図しない上書きを避けて失敗させる。
    */
   private async loadPrevious(
+    team: TeamId,
     table: MatchTable,
     mode: ImportMode,
     confirmedOverwrite: boolean,
   ): Promise<{ readonly previous: MatchTable | null; readonly previousRoster: Roster }> {
     let latest: EventSnapshot | null;
     try {
-      latest = await this.eventRepository.loadById(table.eventId);
+      latest = await this.eventRepository.loadById(team, table.eventId);
     } catch (cause) {
       this.logger.error('上書き前の試合表・名簿を取得できませんでした', cause);
       throw fromDataAccessError(cause);

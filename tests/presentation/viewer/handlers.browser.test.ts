@@ -21,6 +21,7 @@ import { InMemoryPracticeSessionRepository } from '../../support/in-memory-pract
 import { buildSession } from '../../support/practice-builders';
 import { sleep, waitUntil } from '../../support/wait-until';
 import { TeamId } from '@/domain/team/team-id';
+import { FailingPracticeViewReader, FailingTeamReader, MemoryTeamStore, VIEWER_TEST_TEAM } from '../../support/viewer-sync-fakes';
 /** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
 const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
@@ -48,7 +49,7 @@ function createService(): ViewerSyncService {
   clients.push(client);
   const repository = new SupabaseEventRepository(client, new SnapshotMapper(), new SupabaseErrorTranslator(), { requestTimeoutMs: 5_000 });
   const notifier = new SupabaseEventChangeNotifier(client, { channelName: `handlers-test-${crypto.randomUUID()}` });
-  const service = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
+  const service = new ViewerSyncService(new FailingTeamReader(), repository, new FailingPracticeViewReader(), new MemoryTeamStore(), notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
   services.push(service);
   return service;
 }
@@ -248,7 +249,7 @@ describe('bindHandlers: ラウンド切替（show-round）', () => {
 describe('bindHandlers: 再読み込み・読み込み中・解除', () => {
   it('bindHandlers_clickReload_whenFailed_retriesFetch', async () => {
     const { root, service } = setup();
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', 'Failed への遷移');
     const button = document.createElement('button');
     button.dataset['action'] = 'reload';
@@ -267,7 +268,7 @@ describe('bindHandlers: 再読み込み・読み込み中・解除', () => {
 
   it('bindHandlers_whenLoadingFinishesBefore2Seconds_neverSetsLoadingSlow', async () => {
     const { service, ui } = setup();
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', 'Failed への遷移');
     await sleep(2_300);
     expect(ui.loadingSlow).toBe(false);
@@ -302,7 +303,7 @@ describe('bindHandlers: 再読み込み・読み込み中・解除', () => {
     root.append(open, show);
     open.click();
     show.click();
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', 'Failed への遷移');
     expect(ui.pickerOpen).toBe(false);
     expect(ui.pinned).toEqual(NO_PINNED_ROUNDS);

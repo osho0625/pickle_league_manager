@@ -8,6 +8,8 @@ import { RoundNumber } from '@/domain/schedule/round-number';
 import { createAdminStack, loginForTest } from '../../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../../support/integration-fixture';
 import { name, ref } from '../../../support/domain-builders';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * OPEN化（起点以降の同名の枠）の取り消しを、ローカル Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
@@ -34,7 +36,7 @@ describe('RestoreOpenSlotsOperation.undo（試験用Supabase）', () => {
     const { stack, eventId } = await prepare();
     const opened = await stack.executor.run((pin) => stack.gateway.openSlotFromRound(pin, eventId, ORIGIN));
     expect(opened.slots).toHaveLength(2);
-    const afterOpen = (await stack.repository.loadById(eventId))!;
+    const afterOpen = (await stack.repository.loadById(TEAM, eventId))!;
     expect(afterOpen.matchTable!.slotAt(ORIGIN).isOpen()).toBe(true);
     expect(afterOpen.matchTable!.slotAt(LATER).isOpen()).toBe(true);
     expect(afterOpen.event.roster.absentFromRoundOf(name('山田'))?.value).toBe(2);
@@ -43,7 +45,7 @@ describe('RestoreOpenSlotsOperation.undo（試験用Supabase）', () => {
       skipped.push(count),
     );
     await operation.undo();
-    const restored = (await stack.repository.loadById(eventId))!;
+    const restored = (await stack.repository.loadById(TEAM, eventId))!;
     expect(restored.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
     expect(restored.matchTable!.slotAt(LATER).name()?.value).toBe('山田');
     expect(restored.matchTable!.slotAt(EARLIER).name()?.value).toBe('山田');
@@ -60,7 +62,7 @@ describe('RestoreOpenSlotsOperation.undo（試験用Supabase）', () => {
       skipped.push(count),
     );
     await operation.undo();
-    const restored = (await stack.repository.loadById(eventId))!;
+    const restored = (await stack.repository.loadById(TEAM, eventId))!;
     expect(restored.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
     expect(restored.matchTable!.slotAt(LATER).name()?.value).toBe('別の人');
     expect(skipped).toEqual([1]);
@@ -80,7 +82,7 @@ describe('RestoreOpenSlotsOperation.undo（試験用Supabase）', () => {
     const operation = new RestoreOpenSlotsOperation(stack.executor, stack.gateway, eventId, opened.name!, opened.slots, opened.previousAbsentFromRound);
     await operation.undo();
     await operation.undo();
-    const restored = (await stack.repository.loadById(eventId))!;
+    const restored = (await stack.repository.loadById(TEAM, eventId))!;
     expect(restored.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
     expect(restored.event.roster.absentFromRoundOf(name('山田'))).toBeNull();
   }, 60_000);
@@ -94,7 +96,7 @@ describe('RestoreOpenSlotsOperation.undo（試験用Supabase）', () => {
     registry.register(operation, T0);
     await expect(registry.undoLast(new Date(T0.getTime() + 1_000))).rejects.toBeInstanceOf(AdminOperationError);
     expect(registry.pending(new Date(T0.getTime() + 1_000))).not.toBeNull();
-    expect((await stack.repository.loadById(eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
+    expect((await stack.repository.loadById(TEAM, eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
   }, 60_000);
 
   it('undoLast_throughRegistry_restoresWithinFiveSecondsOnly', async () => {
@@ -104,11 +106,11 @@ describe('RestoreOpenSlotsOperation.undo（試験用Supabase）', () => {
     const make = () => new RestoreOpenSlotsOperation(stack.executor, stack.gateway, eventId, opened.name!, opened.slots, opened.previousAbsentFromRound);
     registry.register(make(), T0);
     expect(await registry.undoLast(new Date(T0.getTime() + 4_999))).toBe('Undone');
-    expect((await stack.repository.loadById(eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
+    expect((await stack.repository.loadById(TEAM, eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
     await stack.executor.run((pin) => stack.gateway.openSlotFromRound(pin, eventId, ORIGIN));
     registry.register(make(), T0);
     expect(await registry.undoLast(new Date(T0.getTime() + 5_000))).toBe('Expired');
-    expect((await stack.repository.loadById(eventId))!.matchTable!.slotAt(ORIGIN).isOpen()).toBe(true);
+    expect((await stack.repository.loadById(TEAM, eventId))!.matchTable!.slotAt(ORIGIN).isOpen()).toBe(true);
   }, 60_000);
 
   it('label_and_ttl_matchTheSlotOpenUndoContract', async () => {

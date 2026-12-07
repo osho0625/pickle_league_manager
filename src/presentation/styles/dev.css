@@ -1,0 +1,125 @@
+/* 開発者ページ専用のスタイル（運営ページの admin.css とは共有しない）。 */
+.dev-main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.login-main {
+  padding-top: 32px;
+}
+.field,
+.login-form {
+  margin: 12px 0;
+}
+.field label,
+.field-label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+input {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 2px solid var(--ctl);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.pin-input {
+  min-height: 56px;
+}
+.login-message {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+.login-message.err {
+  color: var(--err);
+}
+.login-message.warn {
+  color: var(--warn);
+}
+.btn.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--bg);
+}
+.notice {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--ok-surface);
+  color: var(--ok);
+  font-weight: 700;
+}
+.team-toolbar {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.team-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.team-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.team-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.team-name {
+  font-weight: 700;
+}
+.team-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dev-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgb(17 24 39 / 55%);
+}
+.dialog-content {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.dialog-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.dialog-actions .btn {
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+.qr-body {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.qr-canvas {
+  max-width: 100%;
+}

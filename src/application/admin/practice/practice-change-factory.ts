@@ -35,6 +35,7 @@ function memberArgs(after: PracticeRecord, id: MemberId): Record<string, unknown
     name: member?.name.value ?? '',
     gender: member?.gender ?? 'UNSET',
     participating: member?.isParticipating() ?? false,
+    position: Math.max(0, after.roster.members.findIndex((m) => m.id.equals(id))),
   };
 }
 
@@ -49,14 +50,14 @@ function settingArgs(after: PracticeRecord, id: MemberId): Record<string, unknow
   };
 }
 
-function matchArgs(match: PracticeMatch): Record<string, unknown> {
+function matchArgs(match: PracticeMatch, nameOf: (id: MemberId) => string): Record<string, unknown> {
   return {
     id: match.id,
     court: match.courtNumber,
-    p1a: match.pairA[0].value,
-    p1b: match.pairA[1].value,
-    p2a: match.pairB[0].value,
-    p2b: match.pairB[1].value,
+    p1a: nameOf(match.pairA[0]),
+    p1b: nameOf(match.pairA[1]),
+    p2a: nameOf(match.pairB[0]),
+    p2b: nameOf(match.pairB[1]),
     score1: match.result.a,
     score2: match.result.b,
   };
@@ -102,7 +103,7 @@ export function createPracticeChanges(op: PracticeOperation, after: PracticeReco
           roundNo: op.round.number,
           courtCount: op.round.matches.length,
           restNames: op.round.resting.map((id) => after.roster.nameOf(id)),
-          matches: op.round.matches.map((m) => ({ ...matchArgs(m), score1: null, score2: null })),
+          matches: op.round.matches.map((m) => ({ ...matchArgs(m, (id) => after.roster.nameOf(id)), score1: null, score2: null })),
         }),
       ];
     }

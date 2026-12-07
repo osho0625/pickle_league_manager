@@ -14,6 +14,8 @@ import { createAdminStack, loginForTest, type AdminIntegrationStack } from '../.
 import { buildEvent, ref } from '../../support/domain-builders';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
 import { loadSheetJsForNode } from '../../support/load-sheetjs-for-node';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 取込サービスの保存・上書き・Undo を、試験用 Supabase の実RPC・実パーサー・実ファイルで確かめる（`npm run test:integration` でのみ実行）。
@@ -64,7 +66,7 @@ async function prepare(withMatches: boolean, loggedIn = true): Promise<Scene> {
 }
 
 async function snapshotOf(scene: Scene): Promise<EventSnapshot> {
-  const snapshot = await scene.stack.repository.loadById(scene.eventId);
+  const snapshot = await scene.stack.repository.loadById(TEAM, scene.eventId);
   if (snapshot === null) {
     throw new Error('試験用イベントを読み取れませんでした');
   }
@@ -79,7 +81,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
   it('commit_firstImportOfUtf8Csv_savesTableWithoutUndo', async () => {
     const scene = await prepare(false);
     const preview = await scene.service.analyze({ fileName: 'a.csv', bytes: fixtureBytes('match-table-utf8.csv') }, await snapshotOf(scene));
-    const result = await scene.service.commit(preview, false);
+    const result = await scene.service.commit(TEAM, preview, false);
     expect(result).toEqual({ roundCount: 3, currentRoundReset: false, rosterCount: 8, undoAvailable: false });
     expect((await snapshotOf(scene)).matchTable?.roundCount()).toBe(3);
     expect(scene.undo.pending(T0)).toBeNull();
@@ -88,7 +90,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
   it.each(['match-table-sjis.csv', 'match-table.xlsx'])('commit_firstImportOf_%s_savesSameTableAsUtf8', async (fileName) => {
     const scene = await prepare(false);
     const preview = await scene.service.analyze({ fileName, bytes: fixtureBytes(fileName) }, await snapshotOf(scene));
-    await scene.service.commit(preview, false);
+    await scene.service.commit(TEAM, preview, false);
     const saved = describeTable((await snapshotOf(scene)).matchTable);
     expect(saved).toHaveLength(6);
     expect(saved[3]).toContain('伊藤');
@@ -99,7 +101,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
     const before = describeTable((await snapshotOf(scene)).matchTable);
     const preview = await scene.service.analyze({ fileName: 'one.csv', bytes: csvBytes(['1,A,山田・佐藤,鈴木・高橋']) }, await snapshotOf(scene));
     expect(preview.mode).toBe('Overwrite');
-    const result = await scene.service.commit(preview, true);
+    const result = await scene.service.commit(TEAM, preview, true);
     expect(result).toEqual({ roundCount: 1, currentRoundReset: true, rosterCount: 4, undoAvailable: true });
     const after = await snapshotOf(scene);
     expect(after.matchTable?.roundCount()).toBe(1);
@@ -112,7 +114,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
   it('commit_undoAfterTenSeconds_isExpiredAndKeepsNewTable', async () => {
     const scene = await prepare(true);
     const preview = await scene.service.analyze({ fileName: 'one.csv', bytes: csvBytes(['1,A,山田・佐藤,鈴木・高橋']) }, await snapshotOf(scene));
-    await scene.service.commit(preview, true);
+    await scene.service.commit(TEAM, preview, true);
     expect(await scene.undo.undoLast(new Date(T0.getTime() + 10_000))).toBe('Expired');
     expect((await snapshotOf(scene)).matchTable?.roundCount()).toBe(1);
   }, 60_000);
@@ -121,7 +123,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
     const scene = await prepare(true);
     const before = describeTable((await snapshotOf(scene)).matchTable);
     const preview = await scene.service.analyze({ fileName: 'one.csv', bytes: csvBytes(['1,A,山田・佐藤,鈴木・高橋']) }, await snapshotOf(scene));
-    await expect(scene.service.commit(preview, false)).rejects.toThrow('上書きの確認');
+    await expect(scene.service.commit(TEAM, preview, false)).rejects.toThrow('上書きの確認');
     expect(describeTable((await snapshotOf(scene)).matchTable)).toEqual(before);
   }, 60_000);
 
@@ -131,7 +133,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
     const before = describeTable((await snapshotOf(scene)).matchTable);
     const preview = await scene.service.analyze({ fileName: 'one.csv', bytes: csvBytes(['1,A,山田・佐藤,鈴木・高橋']) }, stale);
     expect(preview.mode).toBe('New');
-    await expect(scene.service.commit(preview, false)).rejects.toMatchObject({ kind: 'Conflict' });
+    await expect(scene.service.commit(TEAM, preview, false)).rejects.toMatchObject({ kind: 'Conflict' });
     expect(describeTable((await snapshotOf(scene)).matchTable)).toEqual(before);
   }, 60_000);
 
@@ -139,7 +141,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
     const scene = await prepare(true, false);
     const before = describeTable((await snapshotOf(scene)).matchTable);
     const preview = await scene.service.analyze({ fileName: 'one.csv', bytes: csvBytes(['1,A,山田・佐藤,鈴木・高橋']) }, await snapshotOf(scene));
-    await expect(scene.service.commit(preview, true)).rejects.toMatchObject({ kind: 'NotLoggedIn' });
+    await expect(scene.service.commit(TEAM, preview, true)).rejects.toMatchObject({ kind: 'NotLoggedIn' });
     expect(describeTable((await snapshotOf(scene)).matchTable)).toEqual(before);
     expect(scene.undo.pending(T0)).toBeNull();
   }, 60_000);
@@ -148,7 +150,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
     const scene = await prepare(false);
     const preview = await scene.service.analyze({ fileName: 'x.csv', bytes: csvBytes(['1,A,山田・新人,鈴木・高橋']) }, await snapshotOf(scene));
     expect(preview.report.warnings).toEqual([]);
-    const result = await scene.service.commit(preview, false);
+    const result = await scene.service.commit(TEAM, preview, false);
     expect(result.rosterCount).toBe(4);
     const saved = await snapshotOf(scene);
     expect(describeTable(saved.matchTable)[0]).toContain('新人');
@@ -163,7 +165,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
     expect(before.event.roster.absentFromRoundOf(PlayerName.of('山田'))?.value).toBe(2);
     const stale = EventSnapshot.of(before.event, before.matchTable);
     const preview = await scene.service.analyze({ fileName: 'one.csv', bytes: csvBytes(['1,A,新1・新2,新3・新4']) }, stale);
-    await scene.service.commit(preview, true);
+    await scene.service.commit(TEAM, preview, true);
     expect((await snapshotOf(scene)).event.roster.absent).toHaveLength(0);
     expect(await scene.undo.undoLast(new Date(T0.getTime() + 9_999))).toBe('Undone');
     const restored = await snapshotOf(scene);
@@ -176,7 +178,7 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
     const scene = await prepare(true);
     const preview = await scene.service.analyze({ fileName: 'one.csv', bytes: csvBytes(['1,A,新1・新2,新3・新4']) }, await snapshotOf(scene));
     await scene.stack.executor.run((pin) => scene.stack.gateway.openSlotFromRound(pin, scene.eventId, ref(2, 'A', 0)));
-    await scene.service.commit(preview, true);
+    await scene.service.commit(TEAM, preview, true);
     expect(await scene.undo.undoLast(new Date(T0.getTime() + 9_999))).toBe('Undone');
     expect((await snapshotOf(scene)).event.roster.absentFromRoundOf(PlayerName.of('山田'))?.value).toBe(2);
   }, 60_000);
@@ -185,6 +187,6 @@ describe('MatchTableImportService.commit（試験用Supabase）', () => {
     const scene = await prepare(false);
     const missing = EventSnapshot.of(buildEvent({ id: EventId.of(crypto.randomUUID()) }), null);
     const preview = await scene.service.analyze({ fileName: 'x.csv', bytes: csvBytes(['1,A,山田・佐藤,鈴木・高橋']) }, missing);
-    await expect(scene.service.commit(preview, false)).rejects.toMatchObject({ kind: 'Conflict', code: 'NOT_FOUND' });
+    await expect(scene.service.commit(TEAM, preview, false)).rejects.toMatchObject({ kind: 'Conflict', code: 'NOT_FOUND' });
   }, 60_000);
 });

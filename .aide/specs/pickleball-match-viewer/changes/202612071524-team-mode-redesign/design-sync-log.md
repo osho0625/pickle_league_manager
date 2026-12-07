@@ -218,3 +218,51 @@
 - 設計: 05 から除いた削除 RPC の異常系（DS-28）
 - 実装: 07 の「試合表の検証失敗」の節に admin_import_match_table の異常系を11件＋NULL で置換（コート不正・REQUIRED・ラウンド0/31・コート数超過・DUPLICATE・欠番・RESERVED_WORD・枠が4つでない・オブジェクトでない要素・181件の TOO_LONG）。期待値は private.match_table_issues のソースから導いた
 - 対応: CI の結果で確認。DS-28 は対応済み
+## DS-55（2026-12-07。s10p5b。T-064・T-089）
+- 設計: PracticeStateReader.read は Promise<PracticeState>
+- 実装: Promise<GatewayResult<PracticeState>> を返す（infrastructure は application の AdminOperationError を import できないため）。呼び出し側は AuthorizedCommandExecutor.run で包む
+- 対応: 設計書反映の Step で記述を揃える
+## DS-56（2026-12-07。s10p5b。T-088）
+- 設計: 設計3章の practice-rpc-result-mapper は薄く AdminRpcResultMapper に委譲
+- 実装: そのとおり。加えて共通送信口 PracticeRpcTransport（RPC 1回呼び・タイムアウト・通信失敗の GatewayResult 化）を追加
+- 対応: 設計書反映の Step で追記
+## DS-57（2026-12-07。s10p5b。T-065・T-088）
+- 設計: factory の args
+- 実装: memberArgs に position（名簿の位置。RPC が必須）を追加。saveRound の試合の p1a〜p2b は MemberId ではなく名前（RPC は名前を保存）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-58（2026-12-07。s10p5b。T-088）
+- 設計: importMembers の p_members の要素形
+- 実装: upsert と同じ {id,name,gender,position} と仮定（SQL の項目は未確認）
+- 対応: CI の db-test で確認（PENDING-025）
+## DS-59（2026-12-07。s10p6b。T-129）
+- 設計: dev 一覧のモード列（DS候補-2）
+- 実装: モード列を出さない設計で進めた。DevTeamEntry.mode は型に残るが画面は使わない。dev_list_teams への mode 追加は不要
+- 対応: DS-47 と合わせて決着。設計書反映の Step で記述を揃える
+## DS-60（2026-12-07。s10p6b。T-127〜T-133）
+- 設計: presentation/dev のファイル一覧
+- 実装: 設計にない render-dev-app.ts（画面状態から全体を描く）・dom.ts（h）・public-url.ts（公開ルート URL の組み立て）・styles/dev.css を追加
+- 対応: delta-program-structure.md に追記
+## DS-61（2026-12-07。s10p6b。T-129）
+- 設計: dev 一覧の操作
+- 実装: 「更新」ボタン（data-action="reload"）を追加。通信失敗後に実行済みか不明なため、一覧を読み直してから再操作できるようにした
+- 対応: 設計書反映の Step で追記
+## DS-62（2026-12-07。s10p6b。T-132）
+- 設計: 通信失敗・TEAM_NOT_FOUND の後
+- 実装: 一覧を自動で読み直す
+- 対応: 設計書反映の Step で追記
+## DS-63（2026-12-07。s10p6b。T-132）
+- 設計: DEV_PIN_INVALID・DEV_LOCKED が操作中に返った場合
+- 実装: セッションを破棄してログイン画面へ戻す
+- 対応: 設計書反映の Step で追記
+## DS-64（2026-12-07。s10p7。T-075）
+- 設計: ViewerSyncService のコンストラクタ引数・FailureReason
+- 実装: TeamReader・PracticeViewReader・TeamStore を追加（find が null のとき TeamStore.clear() が必要）。FailureReason に TeamNotFound を追加
+- 対応: 差分設計 presentation-viewer 1章に追記
+## DS-65（2026-12-07。s10p7。T-023）
+- 設計: MatchTableImportService.commit の team の引数位置
+- 実装: 先頭引数にした。運営側の呼び出し元は session.current()?.teamId
+- 対応: 設計書反映の Step で追記
+## DS-66（2026-12-07。s10p7。T-023）
+- 設計: SupabaseEventChangeNotifier の ModeChanged は版数が増えたとき
+- 実装: app_state の UPDATE ごとに（mode が読めれば）出す。mode 変更だけを区別する列が無いため。再取得は版数比較で無駄を省く。PracticeChanged は practice_revision の増加時のみ（初回は基準値を覚えるだけ）
+- 対応: 設計書反映の Step で追記

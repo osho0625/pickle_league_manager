@@ -23,7 +23,7 @@ function timeOf(snapshot: EventSnapshot, round: number): string {
 }
 
 function modelOf(status: SyncStatus, lastFetchedAt: Date | null): SyncModel {
-  return { status, snapshot: null, lastFetchedAt, failure: null, consecutiveFailures: 0, connection: 'Connected' };
+  return { status, snapshot: null, team: null, practice: null, lastFetchedAt, failure: null, consecutiveFailures: 0, connection: 'Connected' };
 }
 
 describe('VIEWER_MESSAGES', () => {

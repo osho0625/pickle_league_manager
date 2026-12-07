@@ -4,6 +4,8 @@ import { EventId } from '@/domain/names/event-id';
 import { createAdminStack } from '../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
 import { sleep, waitUntil } from '../../support/wait-until';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 編集対象の保持・他端末の変更の検知（実Realtime・実ポーリング）を、試験用 Supabase で確かめる
@@ -38,7 +40,7 @@ afterEach(() => {
 describe('AdminWorkspace（試験用Supabase）', () => {
   it('start_withCurrentEvent_loadsSnapshotAndSummaries', async () => {
     const workspace = newWorkspace(SLOW_POLL);
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => workspace.model().status === 'Ready', 'Ready への遷移', WAIT_MS);
     const model = workspace.model();
     expect(model.snapshot?.event.id.value).toBe(eventA);
@@ -51,7 +53,7 @@ describe('AdminWorkspace（試験用Supabase）', () => {
 
   it('openEvent_withOtherEvent_switchesTargetAndKeepsCurrentEventId', async () => {
     const workspace = newWorkspace(SLOW_POLL);
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => workspace.model().status === 'Ready', '初回 Ready', WAIT_MS);
     await workspace.openEvent(EventId.of(eventB));
     const model = workspace.model();
@@ -84,7 +86,7 @@ describe('AdminWorkspace（試験用Supabase）', () => {
 
   it('start_whenOtherTerminalChangesRound_pushesNewSnapshotViaRealtime', async () => {
     const workspace = newWorkspace(SLOW_POLL);
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => workspace.model().status === 'Ready' && workspace.model().connection === 'Connected', 'Ready かつ Connected', WAIT_MS);
     const before = workspace.model().snapshot!.event.revision;
     await context.seeder.setCurrentRound(eventA, 1);
@@ -94,7 +96,7 @@ describe('AdminWorkspace（試験用Supabase）', () => {
 
   it('start_whenOtherTerminalSwitchesCurrentEvent_updatesCurrentEventId', async () => {
     const workspace = newWorkspace(SLOW_POLL);
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => workspace.model().status === 'Ready' && workspace.model().connection === 'Connected', 'Ready かつ Connected', WAIT_MS);
     await context.seeder.setCurrentEvent(eventB);
     await waitUntil(() => workspace.model().currentEventId?.value === eventB, '現在イベント変更の反映', WAIT_MS);
@@ -104,7 +106,7 @@ describe('AdminWorkspace（試験用Supabase）', () => {
   it('start_whenOtherEventIsUpdated_doesNotRefetchSnapshotOfShownEvent', async () => {
     const workspace = newWorkspace(SLOW_POLL);
     await workspace.openEvent(EventId.of(eventA));
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => workspace.model().connection === 'Connected', 'Connected', WAIT_MS);
     const fetchedAt = workspace.model().lastFetchedAt;
     await context.seeder.setCurrentRound(eventB, 0);
@@ -114,7 +116,7 @@ describe('AdminWorkspace（試験用Supabase）', () => {
 
   it('stop_afterStart_stopsFollowingOtherTerminal', async () => {
     const workspace = newWorkspace(SLOW_POLL);
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => workspace.model().status === 'Ready', 'Ready', WAIT_MS);
     workspace.stop();
     const frozen = workspace.model().snapshot!.event.revision;

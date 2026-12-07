@@ -7,6 +7,8 @@ import { EventId } from '@/domain/names/event-id';
 import { createAdminStack, loginForTest, type AdminIntegrationStack } from '../../support/admin-integration';
 import { ref, name } from '../../support/domain-builders';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 枠の編集サービスを、試験用 Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
@@ -44,7 +46,7 @@ async function prepare(): Promise<Scene> {
 }
 
 async function snapshotOf(scene: Scene): Promise<EventSnapshot> {
-  const snapshot = await scene.stack.repository.loadById(scene.eventId);
+  const snapshot = await scene.stack.repository.loadById(TEAM, scene.eventId);
   if (snapshot === null) {
     throw new Error('試験用イベントを読み取れませんでした');
   }

@@ -2,6 +2,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ChangeSignal, ConnectionState, EventChangeListener, Unsubscribe } from '@/domain/ports/event-change-notifier';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { createIntegrationContext, SEEDED_MATCHES, seedEvent } from '../../support/integration-fixture';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 試験用 Supabase の Realtime（実サービス）に対する統合試験（`npm run test:integration` でのみ実行）。
@@ -46,7 +48,7 @@ const stops: Unsubscribe[] = [];
 
 /** 購読を開始し、`Connected` になるまで待つ。 */
 async function startAndConnect(notifier: SupabaseEventChangeNotifier, listener: RecordingListener): Promise<Unsubscribe> {
-  const stop = notifier.start(listener);
+  const stop = notifier.start(TEAM, listener);
   stops.push(stop);
   await waitUntil(() => listener.states.includes('Connected'), 'Connected の通知');
   return stop;
@@ -70,7 +72,7 @@ describe('SupabaseEventChangeNotifier（試験用Supabase）', () => {
       const notifier = newNotifier();
       expect(notifier.connectionState()).toBe('Connecting');
       const listener = new RecordingListener();
-      stops.push(notifier.start(listener));
+      stops.push(notifier.start(TEAM, listener));
       expect(notifier.connectionState()).toBe('Connecting');
       expect(listener.states[0]).toBe('Connecting');
     });

@@ -311,7 +311,11 @@ export async function makeCurrent(ctx: ActionContext): Promise<void> {
 /** 過去イベントの閲覧（読み取り専用）。 */
 export async function reviewEvent(ctx: ActionContext, element: HTMLElement): Promise<void> {
   const raw = element.dataset['eventId'] ?? '';
-  const result = await attempt(ctx, () => ctx.services.eventAdmin.loadForReview(EventId.of(raw)));
+  const team = ctx.services.session.current()?.teamId;
+  if (team === undefined) {
+    return;
+  }
+  const result = await attempt(ctx, () => ctx.services.eventAdmin.loadForReview(team, EventId.of(raw)));
   if (!result.ok) {
     return;
   }

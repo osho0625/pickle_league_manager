@@ -1,3 +1,4 @@
+import type { GatewayResult } from '@/application/admin/ports/admin-command-gateway';
 import type { AdminToken } from '@/application/admin/ports/admin-login';
 import type { PlayerStanding } from '@/domain/practice/practice-standings';
 import type { PracticeRecord } from '@/domain/practice/practice-record';
@@ -8,7 +9,7 @@ export interface PracticeState {
   readonly standings: readonly PlayerStanding[];
 }
 
-/** 運営の練習の状態の読み取り（R5 practice_get_state）。失敗は AdminOperationError で reject する。 */
+/** 運営の練習の状態の読み取り（R5 practice_get_state）。失敗は GatewayResult の失敗で返す（AuthorizedCommandExecutor.run が AdminOperationError にする）。 */
 export interface PracticeStateReader {
-  read(token: AdminToken): Promise<PracticeState>;
+  read(token: AdminToken): Promise<GatewayResult<PracticeState>>;
 }

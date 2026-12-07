@@ -818,6 +818,7 @@ graph TD
 - 試験: 試験なし（型・定数のみ。tsc で検査）
 - 対応 AC: AC-004・AC-005・AC-096
 - Wave: W9
+- 状態: ✅ 完了（2026-12-07。Wave 9。s10p7。ポートと Supabase 実装を team 対応。運営の利用側は該当箇所のみ置換。typecheck・unit・admin ブラウザ PASS。DB 結合は CI の db-test）
 
 ### タスク T-024: マイグレーション 節A〜E（前提検査・teams・private表・既存データ移行・private関数）
 - 種別: DB
@@ -1374,6 +1375,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-019・AC-020・AC-021・AC-022・AC-037・AC-123・AC-124
 - Wave: W10
+- 状態: ✅ 完了（2026-12-07。Wave 10。s10p7。ViewerSyncService のモード分岐・チーム削除・ポーリング。単体5ケース PASS。閲覧 main.ts は暫定（T-081・T-082・T-124 で置換））
 
 ### タスク T-076: PracticeViewerService・Model（今日の試合・通算）
 - 種別: 既存変更
@@ -1509,6 +1511,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-036・AC-103
 - Wave: W13
+- 状態: ✅ 完了（2026-12-07。Wave 13。s10p5b。serializer・mapper。試験PASS。roundKey は送信前に除く）
 
 ### タスク T-089: SupabasePracticeCommandGateway
 - 種別: 新規
@@ -1519,6 +1522,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-036・AC-037・AC-128
 - Wave: W16
+- 状態: ✅ 完了（2026-12-07。Wave 16。s10p5b。gateway・state reader・transport・state mapper。統合試験は CI の db-test ⏸。単体は mapper を serializer 試験に同居）
 
 ### タスク T-090: LocalStoragePracticeQueueStore
 - 種別: 新規
@@ -1910,6 +1914,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-086・AC-116
 - Wave: W18
+- 状態: ✅ 完了（2026-12-07。Wave 18。s10p6b。dev-ui-state.ts（入力中PINは状態に持たない）・messages.ts。単体 dev-ui-state 5・messages 10 ケース PASS）
 
 ### タスク T-128: 開発者 render-login.ts
 - 種別: GUI
@@ -1920,6 +1925,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-084・AC-116
 - Wave: W19
+- 状態: ✅ 完了（2026-12-07。Wave 19。s10p6b。render-login.ts。render.browser.test.ts に収録）
 
 ### タスク T-129: 開発者 render-teams.ts
 - 種別: GUI
@@ -1930,6 +1936,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-086・AC-087
 - Wave: W19
+- 状態: ✅ 完了（2026-12-07。Wave 19。s10p6b。render-teams.ts。同上）
 
 ### タスク T-130: 開発者 render-dialogs.ts
 - 種別: GUI
@@ -1940,6 +1947,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-086・AC-088・AC-089・AC-090・AC-092・AC-111・AC-133
 - Wave: W20
+- 状態: ✅ 完了（2026-12-07。Wave 20。s10p6b。render-dialogs.ts。同上）
 
 ### タスク T-131: 開発者 render-qr-code.ts
 - 種別: GUI
@@ -1950,6 +1958,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-091
 - Wave: W20
+- 状態: ✅ 完了（2026-12-07。Wave 20。s10p6b。render-qr-code.ts。黒モジュール描画を実ブラウザで確認）
 
 ### タスク T-132: 開発者 handlers.ts
 - 種別: 新規
@@ -1960,6 +1969,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-084・AC-086・AC-088・AC-089・AC-090・AC-091
 - Wave: W21
+- 状態: ✅ 完了（2026-12-07。Wave 21。s10p6b。handlers.ts。handlers.browser.test.ts 12 ケース PASS）
 
 ### タスク T-133: 開発者 main.ts・dev/index.html
 - 種別: 新規
@@ -1970,6 +1980,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-081・AC-084・AC-116
 - Wave: W23
+- 状態: ✅ 完了（2026-12-07。Wave 23。s10p6b。main.ts・dev/index.html・public-url.ts。vite build 成功。main.browser.test.ts は未作成）
 
 ### タスク T-134: vite.config.ts（dev エントリの追加）
 - 種別: 既存変更
@@ -1980,6 +1991,7 @@ graph TD
 - 試験: 試験なし（非プログラム成果物）
 - 対応 AC: AC-098
 - Wave: W24
+- 状態: ✅ 完了（2026-12-07。Wave 24。s10p6b。vite.config.ts の input に dev を追加。vite build で確認）
 
 ### タスク T-135: tests/support 統合試験の準備（integration-seed・integration-seeder・admin-integration）
 - 種別: 試験

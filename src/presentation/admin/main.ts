@@ -197,9 +197,8 @@ function main(): void {
       if (teamId !== null && teamId !== loggedInTeamId) {
         if (loggedInTeamId !== null) {
           undo.clear();
-        } else {
-          workspace.start();
         }
+        workspace.start(session.current()!.teamId);
         loggedInTeamId = teamId;
         writeLastTeamId(resolveLocalStorage(), teamId);
       }
@@ -207,7 +206,6 @@ function main(): void {
     // 旧方式の保存データ（運営PIN・旧練習）は、ログイン状態の復元より前に1回だけ削除する（AC-134）。
     new LegacyStorageCleaner(resolveLocalStorage(), resolveSessionStorage(), logger).clean();
     session.restore();
-    workspace.start();
     logger.info('運営ページを起動');
   } catch (cause) {
     logger.error('運営ページを起動できませんでした', cause);

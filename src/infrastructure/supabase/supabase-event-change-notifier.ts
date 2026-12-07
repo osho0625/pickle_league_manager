@@ -7,6 +7,7 @@ import type {
   EventChangeNotifier,
   Unsubscribe,
 } from '@/domain/ports/event-change-notifier';
+import type { TeamId } from '@/domain/team/team-id';
 import { createLogger } from '@/shared/logger';
 
 const SCHEMA = 'public';
@@ -48,6 +49,10 @@ function toCurrentEventChanged(payload: RealtimePostgresChangesPayload<Record<st
   return typeof id === 'string' ? { kind: 'CurrentEventChanged', eventId: EventId.of(id) } : null;
 }
 
+/** `app_state` の変更通知から、表示モードの変更の合図を作る。mode を読めなければ null。 */
+function toModeChanged(payload: RealtimePostgresChangesPayload<Record<string, unknown>>): ChangeSignal | null {
+  return typeof newRowOf(payload)?.['mode'] === 'string' ? { kind: 'ModeChanged' } : null;
+}
 /**
  * `EventChangeNotifier` の Supabase Realtime 実装。`events`（INSERT・UPDATE）と `app_state`（UPDATE）を
  * 1つのチャンネルで購読する。DELETE は RLS が適用されないため購読しない。`matches`・`roster_members` は
@@ -57,6 +62,8 @@ function toCurrentEventChanged(payload: RealtimePostgresChangesPayload<Record<st
 export class SupabaseEventChangeNotifier implements EventChangeNotifier {
   private state: ConnectionState = 'Connecting';
   private stopCurrent: Unsubscribe | null = null;
+  /** 直前に見た練習の版数。増えたときだけ PracticeChanged を出す。 */
+  private lastPracticeRevision: number | null = null;
 
   constructor(
     private readonly client: SupabaseClient,
@@ -66,11 +73,13 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
   /**
    * 購読を開始する。すでに購読中なら、前の購読を解除してから開始する（購読は同時に1つだけ）。
    * 接続の失敗は例外にせず、`Disconnected` の通知で表す。
+   * @param team 購読するチーム。チャンネル名とフィルタ（`team_id=eq.<id>`）に使う
    * @param listener 変更の合図と接続状態の受け手。リスナーの例外はここで捕捉する
    * @returns 購読を解除する関数（二重に呼んでも無害）
    */
-  start(listener: EventChangeListener): Unsubscribe {
+  start(team: TeamId, listener: EventChangeListener): Unsubscribe {
     this.stopCurrent?.();
+    this.lastPracticeRevision = null;
     let active = true;
     const notifyState = (state: ConnectionState): void => {
       if (!active) {
@@ -93,7 +102,7 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
       });
     };
     notifyState('Connecting');
-    const channel = this.subscribe(notifySignal, notifyState);
+    const channel = this.subscribe(team, notifySignal, notifyState);
     const stop: Unsubscribe = () => {
       if (!active) {
         return;
@@ -113,16 +122,20 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
 
   /** チャンネルを作って購読を要求する。 */
   private subscribe(
+    team: TeamId,
     notifySignal: (convert: () => ChangeSignal | null) => void,
     notifyState: (state: ConnectionState) => void,
   ): RealtimeChannel {
+    const filter = `team_id=eq.${team.value}`;
     return this.client
-      .channel(this.options.channelName)
-      .on('postgres_changes', { event: 'INSERT', schema: SCHEMA, table: EVENTS_TABLE }, (payload) => notifySignal(() => toEventUpdated(payload)))
-      .on('postgres_changes', { event: 'UPDATE', schema: SCHEMA, table: EVENTS_TABLE }, (payload) => notifySignal(() => toEventUpdated(payload)))
-      .on('postgres_changes', { event: 'UPDATE', schema: SCHEMA, table: APP_STATE_TABLE }, (payload) =>
-        notifySignal(() => toCurrentEventChanged(payload)),
-      )
+      .channel(`${this.options.channelName}-${team.value}`)
+      .on('postgres_changes', { event: 'INSERT', schema: SCHEMA, table: EVENTS_TABLE, filter }, (payload) => notifySignal(() => toEventUpdated(payload)))
+      .on('postgres_changes', { event: 'UPDATE', schema: SCHEMA, table: EVENTS_TABLE, filter }, (payload) => notifySignal(() => toEventUpdated(payload)))
+      .on('postgres_changes', { event: 'UPDATE', schema: SCHEMA, table: APP_STATE_TABLE, filter }, (payload) => {
+        notifySignal(() => toCurrentEventChanged(payload));
+        notifySignal(() => toModeChanged(payload));
+        notifySignal(() => this.toPracticeChanged(payload));
+      })
       .subscribe((status) => {
         if (status === STATUS_SUBSCRIBED) {
           notifyState('Connected');
@@ -132,6 +145,17 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
       });
   }
 
+  /** 練習の版数が直前より増えたときだけ PracticeChanged にする。初回は基準値を覚えるだけで出さない。 */
+  private toPracticeChanged(payload: RealtimePostgresChangesPayload<Record<string, unknown>>): ChangeSignal | null {
+    const revision = newRowOf(payload)?.['practice_revision'];
+    const value = typeof revision === 'number' ? revision : typeof revision === 'string' ? Number(revision) : Number.NaN;
+    if (!Number.isFinite(value)) {
+      return null;
+    }
+    const previous = this.lastPracticeRevision;
+    this.lastPracticeRevision = value;
+    return previous !== null && value > previous ? { kind: 'PracticeChanged', practiceRevision: value } : null;
+  }
   /** 合図の変換・リスナーの呼び出しで起きた例外を捕捉し、購読を止めない。 */
   private callListener(call: () => void): void {
     try {

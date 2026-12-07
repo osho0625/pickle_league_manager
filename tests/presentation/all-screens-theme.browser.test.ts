@@ -147,7 +147,7 @@ describe('走査の自己確認（走査が空振りしないこと）', () => {
 
 // ---------------------------------------------------------------- 閲覧
 function modelOf(overrides: Partial<SyncModel> = {}): SyncModel {
-  return { status: 'Live', snapshot: buildSnapshot({ currentRound: 2 }), lastFetchedAt: FETCHED_AT, failure: null, consecutiveFailures: 0, connection: 'Connected', ...overrides };
+  return { status: 'Live', snapshot: buildSnapshot({ currentRound: 2 }), team: null, practice: null, lastFetchedAt: FETCHED_AT, failure: null, consecutiveFailures: 0, connection: 'Connected', ...overrides };
 }
 
 const IDLE_PRACTICE: PracticeViewerModel = { status: 'Idle', sessions: [], standings: [], loadedAt: null, failure: null, detail: { kind: 'None' } };

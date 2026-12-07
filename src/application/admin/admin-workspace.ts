@@ -9,6 +9,7 @@ import { fetchWorkspaceData, modelChangeOf } from '@/application/admin/admin-wor
 import type { EventId } from '@/domain/names/event-id';
 import type { ChangeSignal, ConnectionState, EventChangeNotifier, Unsubscribe } from '@/domain/ports/event-change-notifier';
 import type { EventRepository } from '@/domain/ports/event-repository';
+import type { TeamId } from '@/domain/team/team-id';
 import type { Logger } from '@/shared/logger';
 
 /**
@@ -27,6 +28,8 @@ export class AdminWorkspace {
   private inFlight: Promise<void> | null = null;
   private refetchRequested = false;
   private stopNotifier: Unsubscribe | null = null;
+  /** 開始時に渡されたチーム。停止後も保持し、再取得は開始中だけ行う。 */
+  private team: TeamId | null = null;
 
   constructor(
     private readonly eventRepository: EventRepository,
@@ -39,15 +42,19 @@ export class AdminWorkspace {
     this.current = this.idleModel();
   }
 
-  /** 変更通知の購読を始め、現在イベントを初回に読み込む。開始済みなら一度止めてからやり直す。 */
-  start(): void {
+  /**
+   * 指定チームの変更通知の購読を始め、現在イベントを初回に読み込む。開始済みなら一度止めてからやり直す。
+   * @param team ログイン中のチーム
+   */
+  start(team: TeamId): void {
     if (this.running) {
       this.stop();
     }
+    this.team = team;
     this.running = true;
     this.runId += 1;
     this.update({ ...this.idleModel(), status: 'Loading' });
-    this.stopNotifier = this.notifier.start({
+    this.stopNotifier = this.notifier.start(team, {
       onChange: (signal) => this.handleSignal(signal),
       onConnectionChange: (connection) => this.handleConnection(connection),
     });
@@ -129,9 +136,13 @@ export class AdminWorkspace {
 
   /** 1回取得して反映する。停止・対象切替で世代が変わっていたら結果を捨てる。 */
   private async fetchOnce(runId: number): Promise<void> {
+    const team = this.team;
+    if (team === null) {
+      return;
+    }
     let change: Partial<WorkspaceModel>;
     try {
-      change = modelChangeOf(await fetchWorkspaceData(this.eventRepository, this.current.targetEventId), this.now());
+      change = modelChangeOf(await fetchWorkspaceData(this.eventRepository, team, this.current.targetEventId), this.now());
     } catch (cause) {
       if (runId === this.runId) {
         this.logger.error('編集対象の取得に失敗しました', cause);

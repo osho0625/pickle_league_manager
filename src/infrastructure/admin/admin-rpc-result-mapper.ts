@@ -16,6 +16,8 @@ const KNOWN_CODES: Readonly<Record<GatewayErrorCode, true>> = {
   NAME_ALREADY_IN_ROUND: true,
   NAME_ABSENT_IN_ROUND: true,
   ROSTER_FULL: true,
+  DUPLICATE: true,
+  RESULT_OUT_OF_RANGE: true,
   COMMUNICATION: true,
   TIMEOUT: true,
   SERVICE_UNAVAILABLE: true,

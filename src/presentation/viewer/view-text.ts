@@ -68,6 +68,7 @@ export const VIEWER_MESSAGES = {
     NoCurrentEvent: { title: '現在表示できる交流戦がありません', detail: '運営が交流戦を選択すると表示されます' },
     FetchFailed: { title: '試合表を取得できませんでした', detail: '電波の良い場所で再読み込みしてください' },
     ServiceSuspected: { title: 'サービスが一時停止している可能性があります。', detail: '運営にお知らせください' },
+    TeamNotFound: { title: 'チームが見つかりません', detail: 'リンクが正しいか、運営にご確認ください' },
   },
 };
 

@@ -320,6 +320,7 @@
 - 推奨対応workflow: 変更（Step10 の続き。T-042）
 - 対応状況: 未対応
 - 追記（2026-12-07。記録担当4）: T-042（06〜08）は s10p1d が更新し、07 に admin_import_match_table の異常系（11件＋NULL）を置換した。T-034〜T-036（10〜12）・T-033（リハーサル）も作成済み。残りは実行確認。CI（draft PR #1、run 47802214209、コミット d8e3c6a）の結果: pgTAP 01（264）・02（141）・03（54）・05（36）・13（171）が PASS（計666件）。04 は「permission denied for function tok」（試験内の補助関数の権限）で失敗。06〜08 はこのコミットの後に更新（s10p1d）のため結果は次回の CI で確認する。10〜12・リハーサルも次回の CI で確認する
+- 追記（2026-12-07。記録担当5）: CI（draft PR #1、run 47804897471、コミット 9b9a5fe）の結果: pgTAP 12 ファイル 1085 件のうち 01・02・03・05・07・10・11・12・13 が PASS。04 は「permission denied for function tok」。06 は計画 40 件に対して実行 56 件（plan 数の不一致）。08 は「function like(text, unknown, unknown) does not exist」。移行リハーサルは pgTAP の失敗で未実行。04・06・08 の修正と、リハーサルの実行確認が残る
 
 ### PENDING-018: 運営画面の再読み込み時に、サーバー側の現在モードを取得する手段がない
 - 発生日時: 2026-12-07 19:40
@@ -368,6 +369,7 @@
 - 関連ファイル: pickle_league_manager/src/application/admin/practice/、src/presentation/admin/
 - 推奨対応workflow: 変更（Step10 の続き）
 - 対応状況: 未対応
+- 追記（記録担当5）: T-088・T-089（serializer・mapper・gateway・state reader）は s10p5b で完了。PracticeStateReader.read は GatewayResult を返す（DS-55）。残りは T-068〜T-071・T-092・T-100〜T-102・T-104〜T-115・T-138（旧画面の一括置換。まとまった枠で担当を割り当てる）。依存の T-088・T-089 は満たされた
 
 ### PENDING-022: 閲覧・開発者ページの画面系（T-023・T-075・T-076・T-080〜T-082・T-117・T-119〜T-134）が未着手
 - 発生日時: 2026-12-07 20:00
@@ -380,6 +382,7 @@
 - 関連ファイル: pickle_league_manager/src/application/viewer/、src/presentation/viewer/、src/presentation/dev/
 - 推奨対応workflow: 変更（Step10 の続き）
 - 対応状況: 未対応
+- 追記（記録担当5）: T-023・T-075・T-127〜T-134 は完了。閲覧 main.ts は暫定（provisional-team と UnavailableTeamReader・UnavailablePracticeViewReader）で、実機では取得に失敗する。T-081・T-082（SupabaseTeamReader・SupabasePracticeViewReader）と T-124（TeamResolver による起動順）で置き換える。残りは T-076・T-080〜T-082・T-117・T-119〜T-126
 
 ### PENDING-023: DevTeamEntry.mode と T-096 の統合試験
 - 発生日時: 2026-12-07 20:00
@@ -403,4 +406,52 @@
 - 詳細: 09_rpc_practice_sessions.test.sql は削除済み。残りは tests/infrastructure/supabase/supabase-practice-session-repository.test.ts。対応する src（SupabasePracticeSessionRepository など）の削除と一緒に行う。完了後に T-043 を ✅ にする
 - 関連ファイル: pickle_league_manager/tests/infrastructure/supabase/
 - 推奨対応workflow: 変更（T-138 と同時）
+- 対応状況: 未対応
+
+### PENDING-025: PracticeRpcSerializer の importMembers 要素形の確認
+- 発生日時: 2026-12-07 21:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当5）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 中
+- 詳細: p_members の各要素を upsert と同じ {id,name,gender,position} と仮定した（SQL の項目は未確認。DS-58）。CI の db-test で確認する
+- 関連ファイル: pickle_league_manager/src/infrastructure/admin/practice-rpc-serializer.ts
+- 推奨対応workflow: 変更（CI の結果で確認）
+- 対応状況: 未対応
+
+### PENDING-026: T-133 の main.browser.test.ts が未作成
+- 発生日時: 2026-12-07 21:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当5）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: 開発者ページの main.ts は Supabase 接続設定を要するため試験未作成。起動の統合は CI 側または別担当で行う
+- 関連ファイル: pickle_league_manager/tests/presentation/dev/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-027: scripts/check-dist.mjs・scripts/lib/dist-check.mjs の dev エントリ対応
+- 発生日時: 2026-12-07 21:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当5）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: 設計3章の対応。担当範囲外のため未編集。現状は dev/index.html を必須とせず、アイコン検査の pages にも入っていない。dev/index.html のアイコンは運営と同じ3リンクなので、検査に追加すればそのまま通る見込み
+- 関連ファイル: pickle_league_manager/scripts/check-dist.mjs、scripts/lib/dist-check.mjs
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-028: T-023・T-075 の差分設計への追記と integration 系試験の確認
+- 発生日時: 2026-12-07 21:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当5）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 低
+- 詳細: DS-64〜DS-66 を差分設計 presentation-viewer 1章へ追記する。tests/infrastructure/supabase/*.integration.test.ts・tests/application/admin/*.integration.test.ts はチーム引数を integration-test に置換しただけ。シード（integration-seed）が team_id 付きの行を作るかは CI の db-test・integration で確認する
+- 関連ファイル: pickle_league_manager/tests/infrastructure/supabase/、tests/application/admin/
+- 推奨対応workflow: 変更（CI の結果で確認）
 - 対応状況: 未対応

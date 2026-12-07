@@ -29,6 +29,8 @@ function modelOf(overrides: Partial<SyncModel> = {}): SyncModel {
   return {
     status: 'Live',
     snapshot: buildSnapshot({ currentRound: 1 }),
+    team: null,
+    practice: null,
     lastFetchedAt: FETCHED_AT,
     failure: null,
     consecutiveFailures: 0,

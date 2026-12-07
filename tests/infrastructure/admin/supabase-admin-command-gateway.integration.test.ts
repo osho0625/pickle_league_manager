@@ -14,6 +14,8 @@ import { buildEvent, buildMatchTable, buildRoster, name, ref, SAMPLE_SPECS, type
 import type { AdminToken } from '@/application/admin/ports/admin-login';
 import { createAdminStack, TEST_TEAM_ID } from '../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 運営ゲートウェイの全メソッド（login・logout・setMode を含む）（取込・OPEN化・名前変更・取り消しを含む）を、試験用 Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
@@ -38,7 +40,7 @@ function expectOk<T>(result: GatewayResult<T>): T {
 }
 
 async function reload() {
-  const snapshot = await repository.loadById(id);
+  const snapshot = await repository.loadById(TEAM, id);
   expect(snapshot).not.toBeNull();
   return snapshot!;
 }
@@ -84,7 +86,7 @@ describe('SupabaseAdminCommandGateway（試験用Supabase）', () => {
     it('createEvent_withNewId_createsEventWithDefaults', async () => {
       const newId = EventId.of(crypto.randomUUID());
       expectOk(await gateway.createEvent(token, newId, EventName.of('統合試験 新規')));
-      const created = await repository.loadById(newId);
+      const created = await repository.loadById(TEAM, newId);
       expect(created!.event.name.value).toBe('統合試験 新規');
       expect(created!.event.settings.courtCount).toBe(6);
       expect(created!.matchTable).toBeNull();
@@ -94,7 +96,7 @@ describe('SupabaseAdminCommandGateway（試験用Supabase）', () => {
       const newId = EventId.of(crypto.randomUUID());
       expectOk(await gateway.createEvent(token, newId, EventName.of('統合試験 冪等')));
       expectOk(await gateway.createEvent(token, newId, EventName.of('統合試験 冪等')));
-      const summaries = await repository.listSummaries();
+      const summaries = await repository.listSummaries(TEAM);
       expect(summaries.filter((summary) => summary.id.equals(newId))).toHaveLength(1);
     });
 
@@ -102,14 +104,14 @@ describe('SupabaseAdminCommandGateway（試験用Supabase）', () => {
       const newId = EventId.of(crypto.randomUUID());
       const result = await gateway.createEvent(WRONG_TOKEN, newId, EventName.of('作られない'));
       expect(result).toMatchObject({ ok: false, code: 'TOKEN_INVALID' });
-      expect(await repository.loadById(newId)).toBeNull();
+      expect(await repository.loadById(TEAM, newId)).toBeNull();
     });
   });
 
   describe('setCurrentEvent', () => {
     it('setCurrentEvent_withExistingEvent_makesItCurrent', async () => {
       expectOk(await gateway.setCurrentEvent(token, id));
-      expect((await repository.loadCurrent())!.event.id.equals(id)).toBe(true);
+      expect((await repository.loadCurrent(TEAM))!.event.id.equals(id)).toBe(true);
     });
 
     it('setCurrentEvent_withUnknownEvent_returnsNotFound', async () => {

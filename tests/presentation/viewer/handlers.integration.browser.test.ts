@@ -23,6 +23,7 @@ import { createContext, seedEvent } from '../../support/integration-seed';
 import { cleanupDom, mountRoot, must } from '../../support/browser-dom';
 import { waitUntil } from '../../support/wait-until';
 import { TeamId } from '@/domain/team/team-id';
+import { FailingPracticeViewReader, FixedModeTeamReader, MemoryTeamStore, VIEWER_TEST_TEAM } from '../../support/viewer-sync-fakes';
 /** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
 const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
@@ -51,7 +52,7 @@ function mountViewer(): Viewer {
   const root = mountRoot();
   const repository = new SupabaseEventRepository(context.client, new SnapshotMapper(), new SupabaseErrorTranslator(), { requestTimeoutMs: 10_000 });
   const notifier = new SupabaseEventChangeNotifier(context.client, { channelName: `viewer-handlers-it-${crypto.randomUUID()}` });
-  const service = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
+  const service = new ViewerSyncService(new FixedModeTeamReader('match'), repository, new FailingPracticeViewReader(), new MemoryTeamStore(), notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
   const practice = new PracticeViewerService(
     new SupabasePracticeSessionRepository(context.client, new PracticeSessionMapper(logger), new SupabaseErrorTranslator(), { requestTimeoutMs: 10_000 }),
@@ -72,7 +73,7 @@ function mountViewer(): Viewer {
       practiceView: ui.practiceView,
     });
   const unbind = bindHandlers({ root, syncService: service, selection, query, practice, rerender, ui });
-  service.start();
+  service.start(VIEWER_TEST_TEAM);
   cleanups.push(() => {
     unbind();
     service.stop();

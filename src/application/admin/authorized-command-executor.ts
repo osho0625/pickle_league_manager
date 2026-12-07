@@ -23,6 +23,8 @@ const KIND_OF_CODE: Readonly<Record<GatewayErrorCode, AdminOperationErrorKind>> 
   NAME_ALREADY_IN_ROUND: 'Conflict',
   NAME_ABSENT_IN_ROUND: 'Conflict',
   ROSTER_FULL: 'Conflict',
+  DUPLICATE: 'Validation',
+  RESULT_OUT_OF_RANGE: 'Validation',
   COMMUNICATION: 'Communication',
   TIMEOUT: 'Communication',
   SERVICE_UNAVAILABLE: 'ServiceUnavailable',

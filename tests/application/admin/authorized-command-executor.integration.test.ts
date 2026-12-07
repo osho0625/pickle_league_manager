@@ -5,6 +5,8 @@ import { EventId } from '@/domain/names/event-id';
 import { CurrentRound } from '@/domain/schedule/current-round';
 import { createAdminStack, loginForTest } from '../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * トークン付き実行器を、試験用 Supabase の実RPCと実の `AdminSession` で確かめる（`npm run test:integration` でのみ実行）。
@@ -31,14 +33,14 @@ describe('AuthorizedCommandExecutor.run（試験用Supabase）', () => {
     const eventId = EventId.of(await seedEvent(context, '統合試験 実行器', true));
     const value = await stack.executor.run((token) => stack.gateway.setCurrentRound(token, eventId, CurrentRound.of(3, 3)));
     expect(value).toBeUndefined();
-    expect((await stack.repository.loadById(eventId))!.event.currentRound.toInt()).toBe(3);
+    expect((await stack.repository.loadById(TEAM, eventId))!.event.currentRound.toInt()).toBe(3);
   }, 60_000);
 
   it('run_withImportMatchTable_returnsOutcomeValue', async () => {
     const stack = createAdminStack(context);
     await loginForTest(stack, PIN);
     const eventId = EventId.of(await seedEvent(context, '統合試験 実行器2', true));
-    const table = (await stack.repository.loadById(eventId))!.matchTable!;
+    const table = (await stack.repository.loadById(TEAM, eventId))!.matchTable!;
     const outcome = await stack.executor.run((token) => stack.gateway.importMatchTable(token, eventId, table, null));
     const rosterCount = new RosterExtractor().extract(table.matches).length;
     expect(outcome).toEqual({ roundCount: 3, currentRoundReset: false, rosterCount });

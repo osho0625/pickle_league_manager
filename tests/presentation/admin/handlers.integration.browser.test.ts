@@ -24,6 +24,8 @@ import { createContext, seedEvent } from '../../support/integration-seed';
 import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-browser-dom';
 import { ref } from '../../support/domain-builders';
 import { sleep, waitUntil } from '../../support/wait-until';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 運営ページの操作（ログイン・ラウンド切替と取り消し・名前編集・休憩者割当・取込と上書き・設定と名簿・イベント管理・未保存の確認）を、
@@ -91,7 +93,7 @@ function mountAdmin(): Mounted {
     }),
   );
   stack.session.restore();
-  workspace.start();
+  workspace.start(TEAM);
   return { root, services, ui };
 }
 

@@ -8,6 +8,8 @@ import { PlayerName } from '@/domain/names/player-name';
 import { createAdminStack, loginForTest } from '../../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../../support/integration-fixture';
 import { name, ref } from '../../../support/domain-builders';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 名前変更（範囲指定）の取り消しを、ローカル Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
@@ -47,17 +49,17 @@ function requestOf(outcome: RenameMemberOutcome): RestoreRenameRequest {
 describe('RestoreRenameOperation.undo（試験用Supabase）', () => {
   it('undo_afterRenamingFromRound_restoresNamesRosterAndAbsentRecord', async () => {
     const { stack, eventId } = await prepare();
-    const before = (await stack.repository.loadById(eventId))!;
+    const before = (await stack.repository.loadById(TEAM, eventId))!;
     const renamed = await stack.executor.run((pin) => stack.gateway.renameMember(pin, eventId, ORIGIN, NEW_NAME, 'FROM_ROUND'));
     expect(renamed.slots).toHaveLength(2);
-    const after = (await stack.repository.loadById(eventId))!;
+    const after = (await stack.repository.loadById(TEAM, eventId))!;
     expect(after.matchTable!.slotAt(ORIGIN).name()?.value).toBe('新人');
     expect(after.matchTable!.slotAt(LATER).name()?.value).toBe('新人');
     expect(after.matchTable!.slotAt(EARLIER).name()?.value).toBe('山田');
     expect(after.event.roster.absentFromRoundOf(name('山田'))?.value).toBe(2);
     const skipped: number[] = [];
     await new RestoreRenameOperation(stack.executor, stack.gateway, eventId, requestOf(renamed), (count) => skipped.push(count)).undo();
-    const restored = (await stack.repository.loadById(eventId))!;
+    const restored = (await stack.repository.loadById(TEAM, eventId))!;
     expect(restored.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
     expect(restored.matchTable!.slotAt(LATER).name()?.value).toBe('山田');
     expect(restored.event.roster.absentFromRoundOf(name('山田'))).toBeNull();
@@ -68,13 +70,13 @@ describe('RestoreRenameOperation.undo（試験用Supabase）', () => {
 
   it('undo_afterRenamingAll_putsOriginalNameBackAtItsOriginalRosterPosition', async () => {
     const { stack, eventId } = await prepare();
-    const before = (await stack.repository.loadById(eventId))!;
+    const before = (await stack.repository.loadById(TEAM, eventId))!;
     const renamed = await stack.executor.run((pin) => stack.gateway.renameMember(pin, eventId, ORIGIN, NEW_NAME, 'ALL'));
     expect(renamed.rosterRemovedIndex).not.toBeNull();
-    const after = (await stack.repository.loadById(eventId))!;
+    const after = (await stack.repository.loadById(TEAM, eventId))!;
     expect(after.event.roster.contains(name('山田'))).toBe(false);
     await new RestoreRenameOperation(stack.executor, stack.gateway, eventId, requestOf(renamed)).undo();
-    const restored = (await stack.repository.loadById(eventId))!;
+    const restored = (await stack.repository.loadById(TEAM, eventId))!;
     expect(restored.event.roster.allNames().map((n) => n.value)).toEqual(before.event.roster.allNames().map((n) => n.value));
     expect(restored.matchTable!.slotAt(EARLIER).name()?.value).toBe('山田');
   }, 60_000);
@@ -85,7 +87,7 @@ describe('RestoreRenameOperation.undo（試験用Supabase）', () => {
     await stack.executor.run((token) => stack.gateway.renameMember(token, eventId, LATER, name('別の人'), 'SLOT'));
     const skipped: number[] = [];
     await new RestoreRenameOperation(stack.executor, stack.gateway, eventId, requestOf(renamed), (count) => skipped.push(count)).undo();
-    const restored = (await stack.repository.loadById(eventId))!;
+    const restored = (await stack.repository.loadById(TEAM, eventId))!;
     expect(restored.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
     expect(restored.matchTable!.slotAt(LATER).name()?.value).toBe('別の人');
     expect(skipped).toEqual([1]);
@@ -103,9 +105,9 @@ describe('RestoreRenameOperation.undo（試験用Supabase）', () => {
     const renamed = await stack.executor.run((pin) => stack.gateway.renameMember(pin, eventId, ORIGIN, NEW_NAME, 'ALL'));
     const operation = new RestoreRenameOperation(stack.executor, stack.gateway, eventId, requestOf(renamed));
     await operation.undo();
-    const once = (await stack.repository.loadById(eventId))!;
+    const once = (await stack.repository.loadById(TEAM, eventId))!;
     await operation.undo();
-    const twice = (await stack.repository.loadById(eventId))!;
+    const twice = (await stack.repository.loadById(TEAM, eventId))!;
     expect(twice.event.roster.allNames().map((n) => n.value)).toEqual(once.event.roster.allNames().map((n) => n.value));
     expect(twice.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
   }, 60_000);
@@ -128,7 +130,7 @@ describe('RestoreRenameOperation.undo（試験用Supabase）', () => {
     registry.register(operation, T0);
     await expect(registry.undoLast(new Date(T0.getTime() + 1_000))).rejects.toBeInstanceOf(AdminOperationError);
     expect(registry.pending(new Date(T0.getTime() + 1_000))).not.toBeNull();
-    expect((await stack.repository.loadById(eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
+    expect((await stack.repository.loadById(TEAM, eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
   }, 60_000);
 
   it('undoLast_throughRegistry_restoresWithinFiveSecondsOnly', async () => {
@@ -138,11 +140,11 @@ describe('RestoreRenameOperation.undo（試験用Supabase）', () => {
     const make = () => new RestoreRenameOperation(stack.executor, stack.gateway, eventId, requestOf(renamed));
     registry.register(make(), T0);
     expect(await registry.undoLast(new Date(T0.getTime() + 4_999))).toBe('Undone');
-    expect((await stack.repository.loadById(eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
+    expect((await stack.repository.loadById(TEAM, eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('山田');
     await stack.executor.run((pin) => stack.gateway.renameMember(pin, eventId, ORIGIN, NEW_NAME, 'SLOT'));
     registry.register(make(), T0);
     expect(await registry.undoLast(new Date(T0.getTime() + 5_000))).toBe('Expired');
-    expect((await stack.repository.loadById(eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('新人');
+    expect((await stack.repository.loadById(TEAM, eventId))!.matchTable!.slotAt(ORIGIN).name()?.value).toBe('新人');
   }, 60_000);
 
   it('label_and_ttl_matchTheRenameUndoContract', async () => {
