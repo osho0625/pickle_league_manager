@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import { MatchScore } from '@/domain/practice/match-score';
-import { MemberId } from '@/domain/practice/member-id';
 import { PracticeMatch } from '@/domain/practice/practice-match';
+import { memberIdOf, memberNumberOf } from '../../support/member-ids';
 
-const id = (n: number) => MemberId.of(n);
+const id = (n: number) => memberIdOf(n);
 const match = (court = 1) => PracticeMatch.of(court, [id(1), id(2)], [id(3), id(4)]);
 
 describe('PracticeMatch.of / members / has', () => {
@@ -32,7 +32,7 @@ describe('PracticeMatch.of / members / has', () => {
   });
 
   it('members_returnsInOrderA1A2B1B2', () => {
-    expect(match().members().map((m) => m.value)).toEqual([1, 2, 3, 4]);
+    expect(match().members().map(memberNumberOf)).toEqual([1, 2, 3, 4]);
   });
 
   it('has_withPlayerAndOutsider_returnsTrueAndFalse', () => {

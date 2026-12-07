@@ -3,7 +3,8 @@ import type { Gender } from '@/domain/practice/gender';
 import { MATCHUP_KINDS } from '@/domain/practice/matchup-kind';
 import type { MatchupKind } from '@/domain/practice/matchup-kind';
 import { MatchupRules } from '@/domain/practice/matchup-rules';
-import { MemberId } from '@/domain/practice/member-id';
+import { legacyMemberId, legacyMemberNumber } from '@/domain/practice/legacy-member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { MemberSettingsBook } from '@/domain/practice/member-settings';
 import type { MemberSetting } from '@/domain/practice/member-settings';
 import { PAIR_KINDS } from '@/domain/practice/pair-kind';
@@ -20,6 +21,10 @@ import type { KnownIds, PracticeJsonIssue } from '@/domain/practice/practice-ses
 
 export type { PracticeJsonIssue } from '@/domain/practice/practice-session-json-reader';
 
+/** 旧保存形式の連番に直す（旧練習会の ID は必ず連番由来）。 */
+function num(id: MemberId): number {
+  return legacyMemberNumber(id) ?? 0;
+}
 /** 保存形式の版数。 */
 const SCHEMA_VERSION = 1;
 const GENDER_TO_TOKEN: Readonly<Record<Gender, string>> = { MALE: 'M', FEMALE: 'F', UNSET: 'U' };
@@ -34,7 +39,7 @@ function readMembers(value: unknown): PracticeMember[] {
   const members = asList(value, 'members', PracticeRoster.MAX_TOTAL).map((item, i) => {
     const path = `members[${i}]`;
     const raw = asObject(item, path);
-    const id = MemberId.of(asInt(raw.id, `${path}.id`, 1, Number.MAX_SAFE_INTEGER));
+    const id = legacyMemberId(asInt(raw.id, `${path}.id`, 1, Number.MAX_SAFE_INTEGER));
     const gender = typeof raw.gender === 'string' ? TOKEN_TO_GENDER[raw.gender] : undefined;
     if (gender === undefined || typeof raw.active !== 'boolean') {
       return bad(path);
@@ -60,7 +65,7 @@ function readRules(value: unknown): MatchupRules {
 }
 
 function readSettings(value: unknown, known: KnownIds): MemberSettingsBook {
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const entries = asList(value, 'memberSettings', known.size).map((item, i) => {
     const path = `memberSettings[${i}]`;
     const raw = asObject(item, path);
@@ -93,7 +98,7 @@ function build(value: unknown): PracticeSession {
   const known: KnownIds = new Set(members.map((m) => m.id.value));
   const activeIds: KnownIds = new Set(members.filter((m) => m.active).map((m) => m.id.value));
   const nextId = asInt(raw.nextMemberId, 'nextMemberId', 1, Number.MAX_SAFE_INTEGER);
-  if (members.some((m) => m.id.value >= nextId)) {
+  if (members.some((m) => num(m.id) >= nextId)) {
     return bad('nextMemberId', 'RANGE');
   }
   const participantIds = new Set(idList(raw.participants, 'participants', activeIds, activeIds.size).map((id) => id.value));
@@ -121,25 +126,25 @@ export const PracticeSessionJson = {
       name: session.name.value,
       date: session.date.value,
       courtCount: session.courtCount,
-      members: session.roster.members.map((m) => ({ id: m.id.value, name: m.name.value, gender: GENDER_TO_TOKEN[m.gender], active: m.active })),
+      members: session.roster.members.map((m) => ({ id: num(m.id), name: m.name.value, gender: GENDER_TO_TOKEN[m.gender], active: m.active })),
       nextMemberId: session.roster.nextId,
-      participants: session.participants.map((id) => id.value),
+      participants: session.participants.map(num),
       matchupRules: session.matchupRules.toRecord(),
       memberSettings: session.settings.entries().map(({ id, setting }) => ({
-        id: id.value,
+        id: num(id),
         pairKinds: setting.allowedPairKinds,
-        avoidPair: setting.avoidPair.map((x) => x.value),
-        avoidOpponent: setting.avoidOpponent.map((x) => x.value),
-        fixedPartner: setting.fixedPartner?.value ?? null,
+        avoidPair: setting.avoidPair.map(num),
+        avoidOpponent: setting.avoidOpponent.map(num),
+        fixedPartner: setting.fixedPartner === null ? null : num(setting.fixedPartner),
       })),
       rounds: session.rounds.map((round) => ({
         number: round.number,
-        participants: round.participants.map((id) => id.value),
-        resting: round.resting.map((id) => id.value),
+        participants: round.participants.map(num),
+        resting: round.resting.map(num),
         matches: round.matches.map((m) => ({
           court: m.courtNumber,
-          a: m.pairA.map((id) => id.value),
-          b: m.pairB.map((id) => id.value),
+          a: m.pairA.map(num),
+          b: m.pairB.map(num),
           scoreA: m.score.a?.value ?? null,
           scoreB: m.score.b?.value ?? null,
         })),

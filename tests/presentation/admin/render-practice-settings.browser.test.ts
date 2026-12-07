@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MATCHUP_KINDS } from '@/domain/practice/matchup-kind';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import type { PracticeSession } from '@/domain/practice/practice-session';
 import { createPracticeUiState, type PracticeUiState } from '@/presentation/admin/practice-ui-state';
 import { renderSettings } from '@/presentation/admin/render-practice-settings';
 import { buildSession } from '../../support/practice-builders';
+import { memberIdOf, memberKey } from '../../support/member-ids';
 function expectOk<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: { readonly code: string } }): T {
   if (!result.ok) {
     throw new Error(result.error.code);
@@ -14,7 +15,7 @@ function expectOk<T>(result: { readonly ok: true; readonly value: T } | { readon
 function render(session: PracticeSession, patch: Partial<PracticeUiState> = {}): HTMLElement {
   return renderSettings({ rules: session.matchupRules, roster: session.roster, settings: session.settings, ui: { ...createPracticeUiState(), ...patch } });
 }
-const id = (n: number): MemberId => MemberId.of(n);
+const id = (n: number): MemberId => memberIdOf(n);
 describe('renderSettings', () => {
   it('renderSettings_matchups_hasSixSwitchesAllAllowedByDefault_AC024', () => {
     const element = render(buildSession({ members: 4 }));
@@ -34,7 +35,7 @@ describe('renderSettings', () => {
     expect(render(buildSession({ members: 4 })).textContent).toContain('人ごとの設定より先に、ここを破ります');
   });
   it('renderSettings_memberPicker_listsActiveMembersAndMarksSelected', () => {
-    const element = render(buildSession({ members: 3 }), { settingsMemberId: 2 });
+    const element = render(buildSession({ members: 3 }), { settingsMemberId: memberKey(2) });
     const buttons = [...element.querySelectorAll<HTMLElement>('[data-action="practice-settings-open"]')];
     expect(buttons.map((b) => b.textContent)).toEqual(['P1', 'P2', 'P3']);
     expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
@@ -50,7 +51,7 @@ describe('renderSettings', () => {
   });
   it('renderSettings_selectedMember_showsPairKindSwitches_AC028', () => {
     const session = buildSession({ members: 4 }).withPairKindAllowed(id(1), 'MX', false);
-    const element = render(session, { settingsMemberId: 1 });
+    const element = render(session, { settingsMemberId: memberKey(1) });
     const switches = [...element.querySelectorAll<HTMLElement>('[data-action="practice-pair-kind"]')];
     expect(switches.map((s) => s.dataset['kind'])).toEqual(['MM', 'FF', 'MX']);
     expect(switches.map((s) => s.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false']);
@@ -61,7 +62,7 @@ describe('renderSettings', () => {
     let session = buildSession({ members: 4 });
     session = expectOk(session.withAvoidPair(id(1), id(2), true));
     session = expectOk(session.withAvoidOpponent(id(1), id(3), true));
-    const element = render(session, { settingsMemberId: 1 });
+    const element = render(session, { settingsMemberId: memberKey(1) });
     const pair = [...element.querySelectorAll<HTMLElement>('[data-action="practice-avoid-pair"]')];
     expect(pair.map((b) => b.dataset['other'])).toEqual(['2', '3', '4']);
     expect(pair.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
@@ -71,27 +72,27 @@ describe('renderSettings', () => {
   });
   it('renderSettings_fixedPartner_marksPartnerAndShowsClearButton_AC032', () => {
     const session = expectOk(buildSession({ members: 4 }).withFixedPartner(id(1), id(4)));
-    const element = render(session, { settingsMemberId: 1 });
+    const element = render(session, { settingsMemberId: memberKey(1) });
     const fixed = [...element.querySelectorAll<HTMLElement>('[data-action="practice-fixed-partner"]')];
     expect(fixed.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
     expect(element.querySelector('[data-action="practice-fixed-clear"]')?.textContent).toBe('固定ペアを解除');
   });
   it('renderSettings_withoutFixedPartner_hasNoClearButton', () => {
-    expect(render(buildSession({ members: 4 }), { settingsMemberId: 1 }).querySelector('[data-action="practice-fixed-clear"]')).toBeNull();
+    expect(render(buildSession({ members: 4 }), { settingsMemberId: memberKey(1) }).querySelector('[data-action="practice-fixed-clear"]')).toBeNull();
   });
   it('renderSettings_notesThatSettingsApplyToBothSides_AC084', () => {
-    expect(render(buildSession({ members: 4 }), { settingsMemberId: 1 }).textContent).toContain('相手側にも同じ扱いで効きます');
+    expect(render(buildSession({ members: 4 }), { settingsMemberId: memberKey(1) }).textContent).toContain('相手側にも同じ扱いで効きます');
   });
   it('renderSettings_settingsError_showsReasonAsAlert_AC086', () => {
-    const element = render(buildSession({ members: 4 }), { settingsMemberId: 1, settingsError: { code: 'FIXED_AND_AVOID_PAIR' } });
+    const element = render(buildSession({ members: 4 }), { settingsMemberId: memberKey(1), settingsError: { code: 'FIXED_AND_AVOID_PAIR' } });
     expect(element.querySelector('[role="alert"]')?.textContent).toBe('この2人には『必ずペア』と『ペアにしない』を同時に設定できません');
   });
   it('renderSettings_withoutError_hasNoAlert', () => {
-    expect(render(buildSession({ members: 4 }), { settingsMemberId: 1 }).querySelector('[role="alert"]')).toBeNull();
+    expect(render(buildSession({ members: 4 }), { settingsMemberId: memberKey(1) }).querySelector('[role="alert"]')).toBeNull();
   });
   it('renderSettings_ids_areUniqueAndNamesAreText', () => {
     const session = expectOk(buildSession({ members: 4 }).renameMember(id(2), '&lt;b&gt;太郎'));
-    const element = render(session, { settingsMemberId: 1 });
+    const element = render(session, { settingsMemberId: memberKey(1) });
     const ids = [...element.querySelectorAll('[id]')].map((n) => n.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(element.querySelector('b')).toBeNull();

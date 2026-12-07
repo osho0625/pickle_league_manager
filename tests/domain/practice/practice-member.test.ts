@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
 import { PracticeMember } from '@/domain/practice/practice-member';
 import { PracticeMemberName } from '@/domain/practice/practice-member-name';
+import { memberIdOf, memberNumberOf } from '../../support/member-ids';
 
-const base = () => PracticeMember.of(MemberId.of(1), PracticeMemberName.of('山口'), 'MALE');
+const base = () => PracticeMember.of(memberIdOf(1), PracticeMemberName.of('山口'), 'MALE');
 
 describe('PracticeMember.of', () => {
   it('of_createsActiveMemberWithGivenValues', () => {
     const member = base();
-    expect(member.id.value).toBe(1);
+    expect(memberNumberOf(member.id)).toBe(1);
     expect(member.name.value).toBe('山口');
     expect(member.gender).toBe('MALE');
     expect(member.active).toBe(true);
@@ -21,7 +21,7 @@ describe('PracticeMember.withName', () => {
     const next = original.withName(PracticeMemberName.of('田中'));
     expect(next).not.toBe(original);
     expect(next.name.value).toBe('田中');
-    expect(next.id.value).toBe(1);
+    expect(memberNumberOf(next.id)).toBe(1);
     expect(next.gender).toBe('MALE');
     expect(original.name.value).toBe('山口');
   });

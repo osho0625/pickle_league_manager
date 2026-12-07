@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import {
   openMemberSettings,
   setFixedPartner,
@@ -9,7 +9,8 @@ import {
   togglePairKind,
 } from '@/presentation/admin/handler-practice-settings';
 import { createPracticeHandlerKit, type PracticeHandlerKit } from '../../support/practice-handler-kit';
-const id = (n: number): MemberId => MemberId.of(n);
+import { memberIdOf } from '../../support/member-ids';
+const id = (n: number): MemberId => memberIdOf(n);
 function kitWithMembers(count: number): PracticeHandlerKit {
   const kit = createPracticeHandlerKit('practice-settings');
   const entries = Array.from({ length: count }, (_, i) => ({ name: `P${i + 1}`, gender: 'UNSET' as const }));

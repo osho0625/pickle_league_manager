@@ -1,0 +1,112 @@
+# 設計との差の記録（design-sync-log）
+
+## DS-1（2026-12-07。s10w1。T-009）
+- 設計: delta-design-practice-v2.md 1.4 は、`SESSION_NOT_FOUND`・`ALREADY_PARTICIPANT`・`NOT_PARTICIPANT` を削除し `RESULT_OUT_OF_RANGE` を追加するとしている。
+- 実装: `RESULT_OUT_OF_RANGE` だけを追加し、3コードは残した。理由: 3コードは `practice-session.ts`・`practice-workspace.ts`・`practice-messages.ts` と既存試験が使っており、削除すると型検査と既存試験が壊れる。これらの利用側は後続の「練習の廃止・置換」タスクで削除される。
+- 対応: 3コードの削除は、利用側を削除する最後のタスク（T-138 相当）で行う。`practice-messages.ts` には `RESULT_OUT_OF_RANGE` の文言を追加した（網羅型のため）。
+
+## DS-2（2026-12-07。s10w1。T-007）
+- 設計: delta-design-practice-v2.md 1.2 は `PracticeRoundNumber.next(existing)` が `PracticeRoundNumber` を返すとしている。
+- 実装: 上限（200）を超える場合に例外にせず `Result<PracticeRoundNumber, ValidationIssue>`（`OUT_OF_RANGE`）を返す。理由: ラウンド上限は通常の運用で起こりうる値で、例外にすると呼び出し側が try/catch を要する。
+- 対応: 利用側（PracticeRecord.appendRound。T-016 など）は `Result` を扱う。
+
+## DS-3（2026-12-07。s10w1。T-032）
+- 設計: delta-design-release.md 3章。
+- 実装: 追加の分割として `scripts/lib/hash-pin.mjs` に `pinIssue`・`hashPin`・`buildSetDevPinSql`・`buildSetTeamPinSql` を置き、`print-set-dev-pin-sql.mjs` の `buildSql`（試験用に export）が引数と環境変数から SQL を作る。`--operator <チームID>`（`set_team_pin_hash`）も同時に実装した（設計の表の2行目）。
+
+## DS-4（2026-12-07。s10w1。T-030）
+- 設計: delta-design-tests.md 6.1 は supabase/setup-cli を SHA 固定・CLI のバージョン固定とする。
+- 実装: `supabase/setup-cli@689adcfb…（v3.2.0）`、CLI `3.5.0`（npm の最新値）で固定した。ネットワーク上の公式確認はできていないため、初回の CI で不具合があれば更新する。統合試験の環境変数は `VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` を仮に渡している（既存の統合試験の読む変数名との一致は T-135 で確認）。移行リハーサルのステップは、スクリプトが未実装の間は存在確認でスキップする（T-033 で無条件実行に直す）。
+
+## DS-5（2026-12-07。s10p1。T-025）
+- 設計: team-auth の team_login は「形式不正は VALIDATION」としか書かない。
+- 実装: p_team_id が形式外、または p_pin が NULL・空・64文字超なら VALIDATION（field は teamId／pin）。短い誤 PIN は PIN_INVALID（総当たりの応答を同形にするため）。
+- 対応: 設計書への補足は不要。必要なら team-auth に1行追記。
+## DS-6（2026-12-07。s10p1。T-026）
+- 設計: dev_create_team の予約語は teams の CHECK で定める。
+- 実装: TEAM_ID_RESERVED を返すため、関数内にも同じ34語の定数を持つ。reserved-team-ids:begin/end のマーカーは teams の CHECK 側だけにある。
+- 対応: 一覧を変えるときは2か所（CHECK と関数内）を直す。T-044（予約語の一致検証）の対象に関数内定数を含めるか確認する。
+## DS-7（2026-12-07。s10p1。T-025〜T-027）
+- 設計: delta-infra-interface.md 3.1 は allowed_pair_kinds の値を "MM"・"FF"・"MIX" としている。
+- 実装: ドメインの PairKind は 'MM'|'FF'|'MX'。DB の既定値と検査は 'MX' にした。
+- 対応: 設計書側を MX に直した（delta-infra-interface.md 3.1。補足を末尾に追記）。
+## DS-8（2026-12-07。s10p1。T-027）
+- 設計: private.practice_settings_issue の p_members の中身を定めていない。
+- 実装: 名簿の人の id（uuid 文字列）の jsonb 配列とした。戻りコードは INVALID_FORMAT／UNKNOWN_MEMBER／SELF_REFERENCE／FIXED_PARTNER_CONFLICT。
+- 対応: T-028 の practice_* RPC はこの形で呼ぶ。
+## DS-9（2026-12-07。s10p1。T-026）
+- 設計: private 関数一覧に operator_pin_issue がない。
+- 実装: private.operator_pin_issue(text) を新設（運営PIN形式の事前検査。set_team_pin の条件と同じ）。
+- 対応: private 関数一覧に追記する候補（設計書反映の Step で扱う）。
+## DS-10（2026-12-07。s10p1。T-025）
+- 設計: 作業フォルダを .aide/specs/... と指示。
+- 実装: 実体は pickle_league_manager/.aide/specs/...（リポジトリ直下ではなく pickle_league_manager 配下）。
+- 対応: 以後の指示書のパスに注意。
+## DS-11（2026-12-07。s10p2。T-010）
+- 設計: MatchResult.scored・fromDrum は「PracticeError を返す」とだけ書き、throw か値かが不明。
+- 実装: PracticeRecord の他のメソッドと同じ PracticeResult<MatchResult>（値で返す）。点数は a・b（getter。結果なしは null）。equals と定数 MIN・MAX を追加。
+- 対応: 利用側（T-016 など）は Result を扱う。
+## DS-12（2026-12-07。s10p2。T-004・T-005）
+- 設計: Team は型 {id, displayName} のみ。
+- 実装: Team.of(id, displayName) を追加。DisplayMode は型と同名の定数オブジェクト（Participation と同じ書き方）で fromServer を提供。ShareLinkBuilder も定数オブジェクト。
+- 対応: 設計書反映の Step で記述を揃える。
+## DS-13（2026-12-07。s10p2。T-077）
+- 設計: DevGateway の戻り型の具体形がない。
+- 実装: DevResult<T>・DevFailure・DevErrorCode（12種）・DevTeamEntry{id,displayName,mode} を team-auth 3章と object-design の DevSession の記述から決めた。listTeams の要素にモードを含めた。createTeam などは検証済み型を受け取り、deleteTeam の確認IDだけ string（CONFIRM_MISMATCH で受ける）。
+- 対応: T-129 で不足があれば追加。
+## DS-14（2026-12-07。s10p2。T-003）
+- 設計: TeamDisplayName の20文字の数え方が未定。
+- 実装: コードポイント数で数える。DB 側が char_length なら一致する。
+- 対応: T-026 の dev_create_team／dev_rename_team の検査が同じ数え方か確認する（確認項目）。
+## DS-15（2026-12-07。s10p2。T-078）
+- 設計: DevSession.login の失敗の扱いを細かく定めていない。
+- 実装: 通信系以外の失敗（VALIDATION・TEAM_* など）は CommunicationError に寄せた（ログインで起きるのは DEV_PIN_INVALID・DEV_LOCKED・DEV_PIN_NOT_SET と通信系だけの想定）。
+- 対応: 必要なら設計書に追記。
+## DS-16（2026-12-07。s10p1b。T-028）
+- 設計: get_practice_view の存在しないチームの応答と成功応答の形が未定義
+- 実装: NOT_FOUND は {"ok": false, "code": "NOT_FOUND"}。成功時は {"ok": true, "api_version": 1, ...}（設計の JSON 例は ok を含まない）
+- 対応: クライアントの SupabasePracticeViewReader（T-082）・PracticeRowMapper（T-080）はこの形に合わせる
+## DS-17（2026-12-07。s10p1b。T-028）
+- 設計: practice_* の成功応答の項目が未定義
+- 実装: 成功応答に practice_revision（更新後の版数。applied:false のときは含めない）。practice_import_members は added・skipped・unchanged、practice_set_all_participation は changed を返す。practice_get_state・get_practice_view は today・api_version、practice_get_state は practice_revision も返す。ラウンドの JSON は round_no・court_count・rest_names・matches[{id(運営のみ)・court・p1a..p2b・score1・score2}]
+- 対応: クライアントの実装（T-080・T-082・T-084 など）はこの形に合わせる
+## DS-18（2026-12-07。s10p1b。T-031）
+- 設計: 設計の「試験: 単体」
+- 実装: 単体試験は作っていない（スクリプトが実 DB 接続と top-level の main を持ち、import できないため）
+- 対応: CI の db-test（run-db-tests・verify-db-concurrency の実行）で担保する
+## DS-19（2026-12-07。s10p1b。T-041・T-042）
+- 設計: delta-task-list の pgTAP ファイル名（04_rpc_admin_basic など）
+- 実装: 実在のファイル名（04_rpc_admin_event_and_settings 〜 08_rpc_rename_member）と異なる
+- 対応: T-041・T-042 の着手時に実在のファイルに合わせる。delta-task-list の記述の直しは設計書反映の Step で扱う
+## DS-20（2026-12-07。s10p1b。T-028）
+- 設計: practice_save_round の入力検査のコード
+- 実装: VALIDATION の issues で、field は camelCase 風（playDate・roundNo・courtCount・restNames・matches[i].court 等）、code は INVALID_FORMAT・OUT_OF_RANGE・DUPLICATE と name_issue の各コード。結果の範囲外（31 など）は OUT_OF_RANGE（practice_set_result だけが RESULT_OUT_OF_RANGE）
+- 対応: クライアントの serializer（T-088）で拒否コードの対応を確認する
+## DS-21（2026-12-07。s10p1b。T-028）
+- 設計: practice_upsert_member の名前の重複判定は「正規化後の完全一致」
+- 実装: NFKC 正規化＋前後の空白除去の完全一致で判定。保存する名前は前後の空白を除いたもの
+- 対応: 必要なら設計書に1行追記
+## DS-22（2026-12-07。s10p3。T-098）
+- 設計: describeLogin の入力の持ち方（設計は入力を取る関数）
+- 実装: 既存試験への影響を抑えるため、第5引数 extra（teamIdInput・rejected）の任意引数で拡張
+- 対応: 試験更新時に整理してよい
+## DS-23（2026-12-07。s10p3。T-053）
+- 設計: AdminSession.logout の同期・非同期
+- 実装: async（サーバー側の失効を待つ）。画面側は void で呼び待たない
+- 対応: 設計書の署名に async を補う候補
+## DS-24（2026-12-07。s10p3。T-087）
+- 設計: LegacyStorageCleaner の実行順
+- 実装: practiceWorkspace.start() の後に実行（旧練習の配線が残る間の暫定）
+- 対応: T-116・T-138 の後に順序を直す
+## DS-25（2026-12-07。s10p4。T-012）
+- 設計: delta-design-practice-v2.md 1.4 は「名簿の登録順（position）に 1 始まりの添字を振り、PairingContext の数値キーに使う」
+- 実装: PairingContext の windowGames・totalGames の鍵と pairKey を MemberId.value（uuid 文字列）にした。PairingEvaluator・PairingPlanner は内部で 0 始まりの添字に直すため、アルゴリズムの結果は変わらない
+- 対応: オーケストレータ判断（委任）: uuid 鍵のまま、設計 1.4 を直す。delta-design-practice-v2.md 1.4 に補足を入れた。T-021 は添字への写像を作らず uuid 鍵のまま PairingContext に渡す
+## DS-26（2026-12-07。s10p4。T-012）
+- 設計: 差分設計に旧練習会の連番 ID の扱いがない
+- 実装: 過渡措置として src/domain/practice/legacy-member-id.ts（legacyMemberId(n)・legacyMemberNumber(id)）を追加。practice-session.ts・practice-session-json.ts・practice-session-json-reader.ts が使い、旧 localStorage JSON（数値 ID）との互換を保つ
+- 対応: T-138 で削除する
+## DS-27（2026-12-07。s10p4。T-012）
+- 設計: MemberId.of の入力と失敗コード
+- 実装: 大文字の uuid は小文字にそろえる。形式違反のコードは INVALID_FORMAT（以前は OUT_OF_RANGE）
+- 対応: 設計書反映の Step で記述を揃える

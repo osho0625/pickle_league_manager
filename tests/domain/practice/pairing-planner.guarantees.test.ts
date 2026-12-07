@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { MemberId } from '@/domain/practice/member-id';
-import { MemberId as MemberIdValue } from '@/domain/practice/member-id';
 import { matchupKindOf } from '@/domain/practice/matchup-kind';
 import { pairKindOf } from '@/domain/practice/pair-kind';
-import { PairingContextBuilder, pairKey } from '@/domain/practice/pairing-context';
+import { PairingContextBuilder } from '@/domain/practice/pairing-context';
 import { PairingEvaluator } from '@/domain/practice/pairing-evaluator';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
 import type { PracticeResult } from '@/domain/practice/practice-error';
@@ -12,6 +11,7 @@ import type { RoundPlan } from '@/domain/practice/round-plan';
 import { pairingContext } from '../../support/pairing-test-context';
 import { buildSession } from '../../support/practice-builders';
 import { SeededPairingRandom } from '../../support/seeded-pairing-random';
+import { memberIdOf, memberNumberOf, numberPairKey, plainPairKey, gamesMap } from '../../support/member-ids';
 /** 乱数の種を変える回数（種によって保証が崩れないことを確かめる）。 */
 const SEED_COUNT = 100;
 const seeds = Array.from({ length: SEED_COUNT }, (_, i) => i + 1);
@@ -19,7 +19,7 @@ const seeds = Array.from({ length: SEED_COUNT }, (_, i) => i + 1);
 const HEAVY_SEED_COUNT = 20;
 /** 重い組（12人）の試験の制限時間（ms）。 */
 const HEAVY_TIMEOUT_MS = 60_000;
-const m = (n: number): MemberId => MemberIdValue.of(n);
+const m = (n: number): MemberId => memberIdOf(n);
 const planner = (seed: number): PairingPlanner => new PairingPlanner(new SeededPairingRandom(seed));
 const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1);
 function unwrap<T>(result: PracticeResult<T>): T {
@@ -46,12 +46,12 @@ function playRounds(session: PracticeSession, rounds: number, seed: number): { s
   }
   return { session: current, plans };
 }
-const pairsOf = (plan: RoundPlan): string[] => plan.matches.flatMap((x) => [pairKey(x.pairA[0].value, x.pairA[1].value), pairKey(x.pairB[0].value, x.pairB[1].value)]);
-const playersOf = (plan: RoundPlan): number[] => plan.matches.flatMap((x) => [...x.pairA, ...x.pairB].map((id) => id.value));
+const pairsOf = (plan: RoundPlan): string[] => plan.matches.flatMap((x) => [plainPairKey(memberNumberOf(x.pairA[0]), memberNumberOf(x.pairA[1])), plainPairKey(memberNumberOf(x.pairB[0]), memberNumberOf(x.pairB[1]))]);
+const playersOf = (plan: RoundPlan): number[] => plan.matches.flatMap((x) => [...x.pairA, ...x.pairB].map(memberNumberOf));
 const matchupsOf = (plan: RoundPlan): string[] =>
-  plan.matches.map((x) => `${pairKey(x.pairA[0].value, x.pairA[1].value)}/${pairKey(x.pairB[0].value, x.pairB[1].value)}`);
+  plan.matches.map((x) => `${plainPairKey(memberNumberOf(x.pairA[0]), memberNumberOf(x.pairA[1]))}/${plainPairKey(memberNumberOf(x.pairB[0]), memberNumberOf(x.pairB[1]))}`);
 function spread(session: PracticeSession, ids: readonly number[], fromRound = 0): number {
-  const games = ids.map((id) => session.rounds.slice(fromRound).filter((round) => round.playing().some((p) => p.value === id)).length);
+  const games = ids.map((id) => session.rounds.slice(fromRound).filter((round) => round.playing().some((p) => memberNumberOf(p) === id)).length);
   return Math.max(...games) - Math.min(...games);
 }
 describe('PairingPlanner の保証（乱数の種を100通り変えても崩れない）', () => {
@@ -88,7 +88,7 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
         .withMatchupAllowed('MM_MX', false)
         .withMatchupAllowed('FF_MX', false);
       const { plans } = playRounds(session, 3, seed);
-      const genderOf = (id: MemberId): 'MALE' | 'FEMALE' => (id.value <= 4 ? 'MALE' : 'FEMALE');
+      const genderOf = (id: MemberId): 'MALE' | 'FEMALE' => (memberNumberOf(id) <= 4 ? 'MALE' : 'FEMALE');
       for (const plan of plans) {
         for (const match of plan.matches) {
           const kindA = pairKindOf(genderOf(match.pairA[0]), genderOf(match.pairA[1]));
@@ -132,7 +132,7 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
     for (const seed of seeds) {
       const context = pairingContext(4, { 1: { fixed: 3, avoidOpponent: [2] }, 3: { fixed: 1 }, 2: { avoidOpponent: [1] } });
       const outcome = planner(seed).plan(context);
-      expect(outcome.ok && pairsOf(outcome.plan).sort(), `種${seed}`).toEqual([pairKey(1, 3), pairKey(2, 4)].sort());
+      expect(outcome.ok && pairsOf(outcome.plan).sort(), `種${seed}`).toEqual(['1-3', '2-4'].sort());
     }
   });
   it('plan_withMemberSettingAndBannedMatchup_prefersMemberSettingForEverySeed_AC088', () => {
@@ -140,22 +140,22 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
       const rules = pairingContext(4).matchupRules.with('MM_FF', false).with('MX_MX', false);
       const context = pairingContext(4, { 1: { kinds: ['FF', 'MX'] }, 3: { gender: 'FEMALE' }, 4: { gender: 'FEMALE' } }, { matchupRules: rules });
       const outcome = planner(seed).plan(context);
-      expect(outcome.ok && pairsOf(outcome.plan), `種${seed}`).not.toContain(pairKey(1, 2));
+      expect(outcome.ok && pairsOf(outcome.plan), `種${seed}`).not.toContain(numberPairKey(1, 2));
       expect(outcome.ok && planner(seed).costOf(context, outcome.plan)[1]).toBe(0);
     }
   });
   it('plan_withPastPairAndOpponent_choosesFewerRepeatedPairsForEverySeed_AC081', () => {
     for (const seed of seeds) {
-      const context = pairingContext(4, {}, { pairCounts: new Map([[pairKey(1, 2), 1]]), opponentCounts: new Map([[pairKey(1, 2), 1]]) });
+      const context = pairingContext(4, {}, { pairCounts: new Map([[numberPairKey(1, 2), 1]]), opponentCounts: new Map([[numberPairKey(1, 2), 1]]) });
       const outcome = planner(seed).plan(context);
-      expect(outcome.ok && pairsOf(outcome.plan), `種${seed}`).not.toContain(pairKey(1, 2));
+      expect(outcome.ok && pairsOf(outcome.plan), `種${seed}`).not.toContain(numberPairKey(1, 2));
     }
   });
   it('plan_withFixedPairWhosePartnerRests_seatsTheRemainingPlayerWithoutConditionForEverySeed_AC085', () => {
     for (const seed of seeds) {
-      const context = pairingContext(5, { 1: { fixed: 2 }, 2: { fixed: 1 } }, { windowGames: new Map([[1, 0], [2, 1], [3, 0], [4, 0], [5, 0]]) });
+      const context = pairingContext(5, { 1: { fixed: 2 }, 2: { fixed: 1 } }, { windowGames: gamesMap([[1, 0], [2, 1], [3, 0], [4, 0], [5, 0]]) });
       const outcome = planner(seed).plan(context);
-      expect(outcome.ok && outcome.plan.resting.map((id) => id.value), `種${seed}`).toEqual([2]);
+      expect(outcome.ok && outcome.plan.resting.map(memberNumberOf), `種${seed}`).toEqual([2]);
       expect(outcome.ok && planner(seed).costOf(context, outcome.plan)[0]).toBe(0);
     }
   });
@@ -171,7 +171,7 @@ describe('PairingPlanner の保証（乱数の種を100通り変えても崩れ�
         const redone = evaluator.costOfPlan(outcome.plan);
         const original = evaluator.costOfPlan(built.plan);
         expect(redone.slice(0, 3), `種${seed}`).toEqual(original.slice(0, 3));
-        expect([...playersOf(outcome.plan), ...outcome.plan.resting.map((id) => id.value)].sort((a, b) => a - b)).toEqual(range(8));
+        expect([...playersOf(outcome.plan), ...outcome.plan.resting.map(memberNumberOf)].sort((a, b) => a - b)).toEqual(range(8));
       }
     }
   });

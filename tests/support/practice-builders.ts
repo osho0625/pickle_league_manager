@@ -1,10 +1,11 @@
 import type { Gender } from '@/domain/practice/gender';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { PracticeDate } from '@/domain/practice/practice-date';
 import { PracticeSession } from '@/domain/practice/practice-session';
 import { PracticeSessionId } from '@/domain/practice/practice-session-id';
 import { PracticeSessionName } from '@/domain/practice/practice-session-name';
 import type { RoundPlan } from '@/domain/practice/round-plan';
+import { memberIdOf } from './member-ids';
 
 /** 試験用の練習会の既定の ID（UUID v4 の形）。 */
 export const PRACTICE_SESSION_ID = '11111111-1111-4111-8111-111111111111';
@@ -41,7 +42,7 @@ export function buildSession(options: BuildSessionOptions = {}): PracticeSession
   for (let i = 1; i <= memberCount; i += 1) {
     session = expectOk(session.addMember(`P${i}`, options.genders?.[i - 1] ?? 'UNSET'));
   }
-  const ids = Array.from({ length: memberCount }, (_, i) => MemberId.of(i + 1));
+  const ids = Array.from({ length: memberCount }, (_, i) => memberIdOf(i + 1));
   session = expectOk(session.withParticipants(ids));
   session = expectOk(session.withCourtCount(options.courtCount ?? PracticeSession.DEFAULT_COURT_COUNT));
   for (let r = 0; r < (options.rounds ?? 0); r += 1) {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PracticeWorkspace } from '@/application/admin/practice/practice-workspace';
 import type { PracticeWorkspaceModel } from '@/application/admin/practice/practice-workspace-model';
-import { MemberId } from '@/domain/practice/member-id';
 import type { PracticeResult } from '@/domain/practice/practice-error';
 import { PracticeSessionId } from '@/domain/practice/practice-session-id';
 import { PracticeSessionJson } from '@/domain/practice/practice-session-json';
@@ -9,6 +8,7 @@ import { createLogger } from '@/shared/logger';
 import { InMemoryPracticeSessionStore } from '../../../support/in-memory-practice-session-store';
 import { buildSession } from '../../../support/practice-builders';
 import { RecordingSink } from '../../../support/recording-sink';
+import { memberIdOf } from '../../../support/member-ids';
 
 const ID_NEW = '99999999-9999-4999-8999-999999999999';
 const ID_A = '11111111-1111-4111-8111-111111111111';
@@ -104,7 +104,7 @@ describe('PracticeWorkspace.startNew / open / importRemote / hasLocal', () => {
     workspace.start();
     workspace.update(addMember('山口'));
     workspace.update(addMember('田中'));
-    workspace.update((s) => s.removeMember(MemberId.of(1)));
+    workspace.update((s) => s.removeMember(memberIdOf(1)));
     workspace.startNew({ carryRoster: true });
     const session = workspace.model().session;
     expect(session?.roster.active().map((m) => m.name.value)).toEqual(['田中']);

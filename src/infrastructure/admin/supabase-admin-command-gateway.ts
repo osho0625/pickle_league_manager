@@ -4,12 +4,14 @@ import type {
   GatewayErrorCode,
   GatewayResult,
   ImportMatchTableOutcome,
+  LoginResult,
   OpenFromRoundOutcome,
   RenameMemberOutcome,
   RestoreOpenSlotsOutcome,
   RestoreRenameOutcome,
   RestoreRenameRequest,
 } from '@/application/admin/ports/admin-command-gateway';
+import type { AdminToken } from '@/application/admin/ports/admin-login';
 import type { DataAccessErrorKind } from '@/domain/errors/data-access-error';
 import type { Event } from '@/domain/event/event';
 import type { Roster } from '@/domain/event/roster';
@@ -23,6 +25,8 @@ import { PlayerName } from '@/domain/names/player-name';
 import { CourtId } from '@/domain/schedule/court-id';
 import type { CurrentRound } from '@/domain/schedule/current-round';
 import { RoundNumber } from '@/domain/schedule/round-number';
+import { DisplayMode } from '@/domain/team/display-mode';
+import { TeamId } from '@/domain/team/team-id';
 import type { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import type { Logger } from '@/shared/logger';
 import type { AdminRpcPayloadSerializer } from './admin-rpc-payload-serializer';
@@ -163,10 +167,20 @@ function pickRestoreRenameOutcome(envelope: RpcEnvelope): RestoreRenameOutcome {
     rosterRestored: pickBoolean(envelope, 'roster_restored', rpc),
   };
 }
+/** ログイン成功の戻りから、トークン・チームID・表示名・モードを読む。 */
+function pickLogin(envelope: RpcEnvelope): LoginResult {
+  const { token, team_id: teamId, display_name: displayName, mode } = envelope;
+  const id = typeof teamId === 'string' ? TeamId.tryCreate(teamId) : null;
+  if (typeof token !== 'string' || token === '' || id === null || typeof displayName !== 'string') {
+    throw new Error('team_login の戻りの形式が正しくありません');
+  }
+  return { token: token as AdminToken, teamId: id, displayName, mode: DisplayMode.fromServer(typeof mode === 'string' ? mode : null) };
+}
+
 /**
  * `AdminCommandGateway` の Supabase 実装。各メソッドは `client.rpc()` を1回だけ呼ぶ（リトライしない。再送は利用者の再操作＝冪等なRPC）。
  * 例外を送出せず、通信失敗・想定外の例外も `GatewayResult` の失敗で返す。
- * PINはRPCの引数にだけ入れ、ログ・結果には出さない（UR-022）。
+ * PIN・トークンはRPCの引数にだけ入れ、ログ・結果には出さない（UR-022）。
  * 通信系の失敗後は書き込みが実行済みか不明なため、呼び出し側は最新を再取得してから再操作させる。
  */
 export class SupabaseAdminCommandGateway implements AdminCommandGateway {
@@ -179,62 +193,67 @@ export class SupabaseAdminCommandGateway implements AdminCommandGateway {
     private readonly options: { readonly requestTimeoutMs: number },
   ) {}
 
-  /** `admin_verify_pin` でPINを検証する（ロック・失敗回数の更新はサーバー側）。 */
-  verifyPin(pin: string): Promise<GatewayResult<void>> {
-    return this.call('admin_verify_pin', { p_pin: pin }, NO_VALUE);
+  /** `team_login` でログインする（ロック・失敗回数の更新はサーバー側）。トークンと表示名・モードを返す。 */
+  login(teamId: string, pin: string): Promise<GatewayResult<LoginResult>> {
+    return this.call('team_login', { p_team_id: teamId, p_pin: pin }, pickLogin);
+  }
+
+  /** `team_logout` でトークンを失効させる（冪等）。 */
+  logout(token: AdminToken): Promise<GatewayResult<void>> {
+    return this.call('team_logout', { p_token: token }, NO_VALUE);
+  }
+
+  /** `admin_set_mode` で表示モードを切り替える。 */
+  setMode(token: AdminToken, mode: 'practice' | 'match'): Promise<GatewayResult<void>> {
+    return this.call('admin_set_mode', { p_token: token, p_mode: mode }, NO_VALUE);
   }
 
   /** `admin_create_event`。同じ `eventId` の再送は作成済みとして成功する。 */
-  createEvent(pin: string, eventId: EventId, name: EventName): Promise<GatewayResult<void>> {
-    return this.call('admin_create_event', { p_pin: pin, p_event_id: eventId.value, p_name: name.value }, NO_VALUE);
+  createEvent(token: AdminToken, eventId: EventId, name: EventName): Promise<GatewayResult<void>> {
+    return this.call('admin_create_event', { p_token: token, p_event_id: eventId.value, p_name: name.value }, NO_VALUE);
   }
 
   /** `admin_set_current_event`。 */
-  setCurrentEvent(pin: string, eventId: EventId): Promise<GatewayResult<void>> {
-    return this.call('admin_set_current_event', { p_pin: pin, p_event_id: eventId.value }, NO_VALUE);
+  setCurrentEvent(token: AdminToken, eventId: EventId): Promise<GatewayResult<void>> {
+    return this.call('admin_set_current_event', { p_token: token, p_event_id: eventId.value }, NO_VALUE);
   }
 
   /** `admin_update_event_settings`。名前・チーム名・開始時刻・試合の長さ・コート数を保存する。 */
-  updateEventSettings(pin: string, event: Event): Promise<GatewayResult<void>> {
-    return this.call('admin_update_event_settings', { p_pin: pin, ...this.serializer.event(event) }, NO_VALUE);
+  updateEventSettings(token: AdminToken, event: Event): Promise<GatewayResult<void>> {
+    return this.call('admin_update_event_settings', { p_token: token, ...this.serializer.event(event) }, NO_VALUE);
   }
 
   /** `admin_set_current_round`（0=未開始）。 */
-  setCurrentRound(pin: string, eventId: EventId, round: CurrentRound): Promise<GatewayResult<void>> {
-    return this.call('admin_set_current_round', { p_pin: pin, p_event_id: eventId.value, p_round: round.toInt() }, NO_VALUE);
+  setCurrentRound(token: AdminToken, eventId: EventId, round: CurrentRound): Promise<GatewayResult<void>> {
+    return this.call('admin_set_current_round', { p_token: token, p_event_id: eventId.value, p_round: round.toInt() }, NO_VALUE);
   }
 
   /**
    * `admin_import_match_table`（原子的・冪等）。試合表を置換し、名簿を同じ呼び出しで作り直す。
    * `roster` が null なら `p_roster` のキーを送らない（DB が試合表から名簿を作る。JSON の null は送らない）。指定があればその名簿・欠席者で復元する。
    */
-  importMatchTable(pin: string, eventId: EventId, table: MatchTable, roster: Roster | null): Promise<GatewayResult<ImportMatchTableOutcome>> {
-    const args: Record<string, unknown> = { p_pin: pin, p_event_id: eventId.value, p_matches: this.serializer.matches(table) };
+  importMatchTable(token: AdminToken, eventId: EventId, table: MatchTable, roster: Roster | null): Promise<GatewayResult<ImportMatchTableOutcome>> {
+    const args: Record<string, unknown> = { p_token: token, p_event_id: eventId.value, p_matches: this.serializer.matches(table) };
     if (roster !== null) {
       args['p_roster'] = this.serializer.roster(roster);
     }
     return this.call('admin_import_match_table', args, pickImportOutcome);
   }
-  /** `admin_rename_slot`。 */
-  renameSlot(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>> {
-    return this.call('admin_rename_slot', { p_pin: pin, p_event_id: eventId.value, ...slotArgs(ref), p_name: name.value }, NO_VALUE);
-  }
-
   /** `admin_open_slot_from_round`。起点の枠の名前を、そのラウンド以降の同名の枠すべてでOPENにし、欠席者を記録する。起点がOPENなら変更なしで成功する。 */
-  openSlotFromRound(pin: string, eventId: EventId, ref: SlotRef): Promise<GatewayResult<OpenFromRoundOutcome>> {
-    return this.call('admin_open_slot_from_round', { p_pin: pin, p_event_id: eventId.value, ...slotArgs(ref) }, pickOpenOutcome);
+  openSlotFromRound(token: AdminToken, eventId: EventId, ref: SlotRef): Promise<GatewayResult<OpenFromRoundOutcome>> {
+    return this.call('admin_open_slot_from_round', { p_token: token, p_event_id: eventId.value, ...slotArgs(ref) }, pickOpenOutcome);
   }
 
   /** `admin_restore_open_slots`。OPEN化した枠を元の名前へ戻し、欠席の記録を戻す。別の名前に変わった枠は戻さず件数に数える。 */
   restoreOpenSlots(
-    pin: string,
+    token: AdminToken,
     eventId: EventId,
     name: PlayerName,
     slots: readonly SlotRef[],
     previousAbsentFromRound: RoundNumber | null,
   ): Promise<GatewayResult<RestoreOpenSlotsOutcome>> {
     const args = {
-      p_pin: pin,
+      p_token: token,
       p_event_id: eventId.value,
       p_name: name.value,
       p_slots: slots.map(slotRefPayload),
@@ -244,15 +263,15 @@ export class SupabaseAdminCommandGateway implements AdminCommandGateway {
   }
 
   /** `admin_rename_member`。範囲を指定して名前を変更する（枠・名簿・欠席の記録を1回で）。拒否は `NAME_*`・`ROSTER_FULL` の失敗で返る。 */
-  renameMember(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName, scope: RenameScope): Promise<GatewayResult<RenameMemberOutcome>> {
-    const args = { p_pin: pin, p_event_id: eventId.value, ...slotArgs(ref), p_name: name.value, p_scope: scope };
+  renameMember(token: AdminToken, eventId: EventId, ref: SlotRef, name: PlayerName, scope: RenameScope): Promise<GatewayResult<RenameMemberOutcome>> {
+    const args = { p_token: token, p_event_id: eventId.value, ...slotArgs(ref), p_name: name.value, p_scope: scope };
     return this.call('admin_rename_member', args, pickRenameOutcome);
   }
 
   /** `admin_restore_rename_member`。名前変更を元に戻す。別の名前に変わった枠は戻さず件数に数え、名簿を戻せなければ `rosterRestored` が偽。 */
-  restoreRenameMember(pin: string, eventId: EventId, request: RestoreRenameRequest): Promise<GatewayResult<RestoreRenameOutcome>> {
+  restoreRenameMember(token: AdminToken, eventId: EventId, request: RestoreRenameRequest): Promise<GatewayResult<RestoreRenameOutcome>> {
     const args = {
-      p_pin: pin,
+      p_token: token,
       p_event_id: eventId.value,
       p_old_name: request.oldName.value,
       p_new_name: request.newName.value,
@@ -265,10 +284,10 @@ export class SupabaseAdminCommandGateway implements AdminCommandGateway {
     return this.call('admin_restore_rename_member', args, pickRestoreRenameOutcome);
   }
   /** `admin_assign_rest_player`。 */
-  assignRestPlayer(pin: string, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>> {
+  assignRestPlayer(token: AdminToken, eventId: EventId, ref: SlotRef, name: PlayerName): Promise<GatewayResult<void>> {
     return this.call(
       'admin_assign_rest_player',
-      { p_pin: pin, p_event_id: eventId.value, ...slotArgs(ref), p_name: name.value },
+      { p_token: token, p_event_id: eventId.value, ...slotArgs(ref), p_name: name.value },
       NO_VALUE,
     );
   }

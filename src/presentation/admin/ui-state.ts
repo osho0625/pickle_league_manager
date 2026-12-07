@@ -36,9 +36,13 @@ export type DialogContext =
 
 /** 運営ページの画面の状態。描画の入力になり、ハンドラが更新する。 */
 export interface AdminUiState {
+  /** 入力中のチームID（ログイン画面）。 */
+  teamIdInput: string;
   pinInput: string;
   showPin: boolean;
   loginCommunicationError: boolean;
+  /** 直前のログインがチームID・PINの不一致で拒否されたか。 */
+  loginRejected: boolean;
   editRound: number | null;
   busy: boolean;
   busyRef: SlotRef | null;
@@ -66,9 +70,11 @@ export interface AdminUiState {
  */
 export function createAdminUiState(): AdminUiState {
   return {
+    teamIdInput: '',
     pinInput: '',
     showPin: false,
     loginCommunicationError: false,
+    loginRejected: false,
     editRound: null,
     busy: false,
     busyRef: null,

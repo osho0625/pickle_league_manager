@@ -190,8 +190,11 @@ function body(ctx: AdminRenderContext): HTMLElement {
 }
 
 function loginScreen(ctx: AdminRenderContext): HTMLElement[] {
-  const description = describeLogin(ctx.session, ctx.now, ctx.ui.pinInput, ctx.ui.loginCommunicationError);
-  return [renderLogin({ description, pinInput: ctx.ui.pinInput, showPin: ctx.ui.showPin, verifying: ctx.session.state === 'Verifying' })];
+  const description = describeLogin(ctx.session, ctx.now, ctx.ui.pinInput, ctx.ui.loginCommunicationError, {
+    teamIdInput: ctx.ui.teamIdInput,
+    rejected: ctx.ui.loginRejected,
+  });
+  return [renderLogin({ description, teamIdInput: ctx.ui.teamIdInput, pinInput: ctx.ui.pinInput, showPin: ctx.ui.showPin, verifying: ctx.session.state === 'Verifying' })];
 }
 
 function appScreen(ctx: AdminRenderContext): HTMLElement[] {

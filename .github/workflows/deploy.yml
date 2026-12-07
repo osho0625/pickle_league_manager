@@ -3,8 +3,9 @@
 #
 # 方針
 # - 公開（deploy ジョブ）は main への push のときだけ。プルリクエストは検査だけ実行する。
-# - DB の資格情報（本番・試験用）は一切渡さない。渡すのは公開前提の VITE_SUPABASE_URL と
-#   VITE_SUPABASE_PUBLISHABLE_KEY のみ（ビルド手順だけ）。統合試験・DB 試験・マイグレーション適用は含めない。
+# - 本番の DB 資格情報・開発者PIN は一切渡さない。ビルド手順に渡すのは公開前提の VITE_SUPABASE_URL と
+#   VITE_SUPABASE_PUBLISHABLE_KEY のみ。ローカルの使い捨て DB（supabase start）での DB 試験・統合試験・移行リハーサルは
+#   db-test ジョブで行う。本番へのマイグレーション適用は CI から行わない（手順書の手動操作）。
 # - アクションは SHA で固定する（コメントのバージョンは人が読むための目印。更新時は SHA ごと差し替える）。
 # - 権限は既定で contents: read のみ。pages: write と id-token: write は deploy ジョブだけに付与する。
 name: deploy
@@ -14,6 +15,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch: # 手動再実行（db-test などが不安定で deploy が止まったときの手段）
 
 permissions:
   contents: read
@@ -66,7 +68,7 @@ jobs:
         run: npm run check:dist
 
       - name: 公開用の成果物をアップロード
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
@@ -93,10 +95,61 @@ jobs:
       - name: 実ブラウザ試験（ヘッドレス Chrome）
         run: npm run test:browser
 
+  db-test:
+    name: DB 試験（ローカルの使い捨て DB）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      # ローカルの supabase start が使う既定の接続先（使い捨て。本番の値ではない）
+      SUPABASE_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node.js の準備
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存パッケージの導入
+        run: npm ci
+
+      - name: Supabase CLI の準備
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.5.0
+
+      - name: ローカルの Supabase を起動
+        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,vector,logflare
+
+      - name: マイグレーションを適用（全マイグレーション。空の DB）
+        run: supabase db reset
+
+      - name: pgTAP 拡張の作成
+        run: node -e "const pg=require('pg');(async()=>{const c=new pg.Client({connectionString:process.env.SUPABASE_TEST_DB_URL});await c.connect();await c.query('create extension if not exists pgtap with schema extensions');await c.end();})().catch(e=>{console.error(e.message);process.exit(1);})"
+
+      - name: DB 試験（pgTAP）
+        run: npm run test:db
+
+      - name: 統合試験
+        run: |
+          eval "$(supabase status -o env | sed 's/^/export /')"
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          npm run test:integration
+
+      - name: 移行リハーサル（DB を作り直すため最後に実行）
+        run: |
+          if [ -f scripts/rehearse-migration.mjs ]; then node scripts/rehearse-migration.mjs; else echo "rehearse-migration.mjs は T-033 で追加（未実装のためスキップ）"; fi
   deploy:
     name: GitHub Pages へ公開
-    needs: [verify, browser-test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, browser-test, db-test]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

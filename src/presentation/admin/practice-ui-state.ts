@@ -42,7 +42,7 @@ export interface PracticeUiState {
   memberNameInput: string;
   memberGenderInput: Gender;
   rosterError: PracticeError | null;
-  editingMemberId: number | null;
+  editingMemberId: string | null;
   editNameInput: string;
   editGenderInput: Gender;
   editError: PracticeError | null;
@@ -50,10 +50,10 @@ export interface PracticeUiState {
   // 試合
   courtCountInput: string;
   swapMode: boolean;
-  swapFirst: number | null;
+  swapFirst: string | null;
   roundError: PracticeError | null;
   // 設定
-  settingsMemberId: number | null;
+  settingsMemberId: string | null;
   settingsError: PracticeError | null;
   // 練習会
   sessionNameInput: string;

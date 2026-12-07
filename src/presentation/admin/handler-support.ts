@@ -66,6 +66,7 @@ async function reflectError(ctx: ActionContext, error: AdminOperationError): Pro
     ctx.ui.dialog = null;
     ctx.ui.dialogContext = null;
     ctx.ui.loginCommunicationError = false;
+  ctx.ui.loginRejected = false;
   }
   if (action === 'reload' || action === 'retry') {
     await ctx.services.workspace.reload();

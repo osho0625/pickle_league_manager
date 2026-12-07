@@ -3,6 +3,7 @@ import { PracticeRoster } from '@/domain/practice/practice-roster';
 import { createPracticeUiState, type PracticeUiState } from '@/presentation/admin/practice-ui-state';
 import { renderRoster } from '@/presentation/admin/render-practice-roster';
 import { buildSession } from '../../support/practice-builders';
+import { memberKey } from '../../support/member-ids';
 function render(members: number, patch: Partial<PracticeUiState> = {}): HTMLElement {
   const session = buildSession({ members, genders: ['MALE', 'FEMALE'] });
   return renderRoster({ roster: session.roster, ui: { ...createPracticeUiState(), ...patch } });
@@ -65,7 +66,7 @@ describe('renderRoster', () => {
     expect(edit.getAttribute('aria-label')).toBe('P2を修正');
   });
   it('renderRoster_editingMember_showsEditFormWithSaveAndCancelOnlyForThatRow', () => {
-    const element = render(3, { editingMemberId: 2, editNameInput: 'P2改', editGenderInput: 'MALE' });
+    const element = render(3, { editingMemberId: memberKey(2), editNameInput: 'P2改', editGenderInput: 'MALE' });
     const form = element.querySelector('form[data-form="practice-member-edit"]')!;
     expect((form.querySelector('#practice-edit-name') as HTMLInputElement).value).toBe('P2改');
     expect((form.querySelector('#practice-edit-gender') as HTMLSelectElement).value).toBe('MALE');
@@ -74,11 +75,11 @@ describe('renderRoster', () => {
     expect(element.querySelectorAll('[data-action="practice-member-edit-start"]').length).toBe(2);
   });
   it('renderRoster_editError_showsReasonInsideEditForm_AC075', () => {
-    const element = render(3, { editingMemberId: 2, editError: { code: 'NAME_TOO_LONG', params: { max: 20 } } });
+    const element = render(3, { editingMemberId: memberKey(2), editError: { code: 'NAME_TOO_LONG', params: { max: 20 } } });
     expect(element.querySelector('form[data-form="practice-member-edit"] [role="alert"]')?.textContent).toBe('名前は20文字以内にしてください');
   });
   it('renderRoster_editingUnknownMember_showsNoEditForm', () => {
-    expect(render(3, { editingMemberId: 99 }).querySelector('form[data-form="practice-member-edit"]')).toBeNull();
+    expect(render(3, { editingMemberId: memberKey(99) }).querySelector('form[data-form="practice-member-edit"]')).toBeNull();
   });
   it('renderRoster_nameWithHtml_isShownAsText', () => {
     const session = buildSession({ members: 1 });
@@ -91,7 +92,7 @@ describe('renderRoster', () => {
     expect(element.querySelector('.practice-name')?.textContent).toBe('&lt;b&gt;太郎');
   });
   it('renderRoster_ids_areUniqueAndDerivedFromMemberId', () => {
-    const element = render(4, { editingMemberId: 2 });
+    const element = render(4, { editingMemberId: memberKey(2) });
     const ids = [...element.querySelectorAll('[id]')].map((n) => n.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain('practice-member-remove-3');

@@ -243,3 +243,63 @@
 - 推奨対応ワークフロー: 変更（設計書訂正追加）
 - 対応状況: 未対応
 - 備考: 最終フェーズ後処理の pending-issues-management(present) の対応方針は、ユーザーの全判断の委任に基づき「保留」と記録した。
+
+### PENDING-012: チーム制マイグレーション（20261210100000_team_mode.sql）の節 J・K と commit; が未作成
+- 発生日時: 2026-12-07 18:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の s10p1）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 未実装（時間切れ）
+- 重要度: 高（T-028・T-029 が済むまで db-test が通らない。begin のまま終わる）
+- 詳細: マイグレーションは節 F〜I までで、末尾は節 J 以降のプレースホルダ行。T-028（節J。practice_* RPC 11本＋practice_get_state＋get_practice_view）、T-029（節K。末尾検査・commit;・権限の最終確認）、T-033（rehearse-migration.mjs・prod-like-seed.sql）、T-031（run-db-tests.mjs・verify-db-concurrency.mjs の追従）、pgTAP T-034〜T-043 が未着手。
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql、delta-task-list.md
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（2026-12-07。記録担当2）: 節J（T-028）・節K と commit;（T-029）は s10p1b が作成済み。残りは T-033・pgTAP T-034〜T-036・T-038〜T-042 のみ。実行確認は PENDING-014
+### PENDING-013: チーム制マイグレーションの SQL の実行試験が未実施（CI の db-test が初回の実行になる）
+- 発生日時: 2026-12-07 18:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の s10p1）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 中
+- 詳細: ローカルに PostgreSQL・Docker がなく、SQL は libpg-query による構文解析（SQL 全文・plpgsql 本文とも OK）までしか確認していない。pgcrypto の extensions. 修飾と、\u0001 を含む正規表現（set_team_pin・operator_pin_issue）が実行時に通るかは CI の db-test で確認が必要。PENDING-001（DB テスト実行）と関連する。
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql
+- 推奨対応workflow: 変更（CI の db-test 結果の確認）
+- 対応状況: 未対応
+
+### PENDING-014: チーム制マイグレーションの節A〜K と pgTAP 13 を CI の db-test で実行して確認する
+- 発生日時: 2026-12-07 19:10
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当2）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 高
+- 詳細: 節A〜K は libpg-query の構文解析（SQL 全文234文・plpgsql 関数41本・節K の do ブロック）までしか確認していない。型の暗黙キャスト・plpgsql の実行時エラーがありうる。13_practice_v2（plan 171）の初回実行と、practice_save_round の保持（1万件超の削除。order by play_date, round_no, court_no limit N の副問い合わせ）の実行時間（目安は数十〜数百 ms）も確認する。既存の pgTAP 01〜08 は旧署名のままで、T-038〜T-042 が済むまで db-test は失敗する。PENDING-013 と関連
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql、pickle_league_manager/supabase/tests/database/13_practice_v2.test.sql
+- 推奨対応workflow: 変更（CI の db-test 結果の確認）
+- 対応状況: 未対応
+
+### PENDING-015: 節K の権限の最終確認が、Supabase プラットフォーム側の既定権限で誤検知しないか確認する
+- 発生日時: 2026-12-07 19:10
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当2）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 中
+- 詳細: 節K は teams・practice_*・private の3表に anon・authenticated の権限がないことなどを検査する。supabase_admin 所有の default privileges により anon に権限が付くテーブルがあると誤検知しうる。各節で明示的に revoke all しているため通る想定だが、CI の db reset で確認する。誤検知なら検査の条件側を直す（権限を緩めない）
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql
+- 推奨対応workflow: 変更（CI の db-test 結果の確認）
+- 対応状況: 未対応
+
+### PENDING-016: 練習の画面・試験の DOM の id と属性が数値 ID を前提にしている箇所を、MemberId の uuid 化（T-012）後に実行して確認する
+- 発生日時: 2026-12-07 19:10
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当2）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 中
+- 詳細: test:browser は未実行。practice-member-edit-2 のような DOM の id や data-member='2' が数値前提の箇所が、実行時に失敗するおそれがある（型検査は通る）。T-105〜T-108・T-121 で画面を作り直すときに一緒に更新する。対象: tests/presentation/admin/*practice*.browser.test.ts、tests/presentation/viewer/render-practice-detail.browser.test.ts、src/presentation の render-practice-*
+- 関連ファイル: pickle_league_manager/src/presentation/admin/（練習の描画）、pickle_league_manager/tests/presentation/
+- 推奨対応workflow: 変更（練習画面の作り直しと同時）
+- 対応状況: 未対応

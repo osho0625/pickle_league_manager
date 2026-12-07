@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dispatchPracticeAction, handlePracticeInput, submitPracticeForm } from '@/presentation/admin/handler-practice';
 import { createPracticeHandlerKit, type PracticeHandlerKit } from '../../support/practice-handler-kit';
 import { waitUntil } from '../../support/wait-until';
+import { memberKey } from '../../support/member-ids';
 const session = (kit: PracticeHandlerKit) => kit.practice.workspace.model().session!;
 /** 属性つきのボタンを作って、振り分けに渡す。 */
 function click(kit: PracticeHandlerKit, action: string, data: Record<string, string> = {}): boolean {
@@ -63,7 +64,7 @@ describe('dispatchPracticeAction', () => {
   });
   it('practiceParticipant_withMemberAttribute_togglesParticipant', () => {
     const kit = kitWithMembers(5);
-    click(kit, 'practice-participant', { member: '2' });
+    click(kit, 'practice-participant', { member: memberKey(2) });
     expect(session(kit).isParticipant(session(kit).roster.members[1]!.id)).toBe(false);
   });
   it.each([[''], ['abc'], ['-1'], ['1.5'], ['0'], ['99999999999999999999']])('memberActions_withTamperedMember%s_changeNothing', (member) => {
@@ -78,11 +79,11 @@ describe('dispatchPracticeAction', () => {
   });
   it('rosterActions_removeAndEdit_workThroughAttributes', () => {
     const kit = kitWithMembers(3);
-    click(kit, 'practice-member-edit-start', { member: '2' });
+    click(kit, 'practice-member-edit-start', { member: memberKey(2) });
     expect(kit.ui.practice.editingMemberId).toBe(2);
     click(kit, 'practice-member-edit-cancel');
     expect(kit.ui.practice.editingMemberId).toBeNull();
-    click(kit, 'practice-member-remove', { member: '3' });
+    click(kit, 'practice-member-remove', { member: memberKey(3) });
     expect(session(kit).roster.active().length).toBe(2);
   });
   it('roundActions_startRedoAndSwapFlow_workThroughAttributes', () => {
@@ -112,7 +113,7 @@ describe('dispatchPracticeAction', () => {
     const kit = kitWithMembers(4);
     click(kit, 'practice-matchup', { kind: 'MM_FF' });
     expect(session(kit).matchupRules.isAllowed('MM_FF')).toBe(false);
-    click(kit, 'practice-settings-open', { other: '2' });
+    click(kit, 'practice-settings-open', { other: memberKey(2) });
     expect(kit.ui.practice.settingsMemberId).toBe(2);
     click(kit, 'practice-pair-kind', { member: '2', kind: 'FF' });
     expect(session(kit).settings.get(session(kit).roster.members[1]!.id).allowedPairKinds).not.toContain('FF');
@@ -122,7 +123,7 @@ describe('dispatchPracticeAction', () => {
     expect(session(kit).settings.get(session(kit).roster.members[2]!.id).avoidOpponent.length).toBe(1);
     click(kit, 'practice-fixed-partner', { member: '1', other: '3' });
     expect(session(kit).settings.get(session(kit).roster.members[0]!.id).fixedPartner?.value).toBe(3);
-    click(kit, 'practice-fixed-clear', { member: '1' });
+    click(kit, 'practice-fixed-clear', { member: memberKey(1) });
     expect(session(kit).settings.get(session(kit).roster.members[0]!.id).fixedPartner).toBeNull();
   });
   it('settingsActions_withTamperedKindOrOther_changeNothing', () => {
@@ -132,7 +133,7 @@ describe('dispatchPracticeAction', () => {
     click(kit, 'practice-matchup', {});
     click(kit, 'practice-pair-kind', { member: '1', kind: 'XX' });
     click(kit, 'practice-avoid-pair', { member: '1', other: 'x' });
-    click(kit, 'practice-fixed-partner', { member: '1' });
+    click(kit, 'practice-fixed-partner', { member: memberKey(1) });
     click(kit, 'practice-settings-open', { other: 'x' });
     expect(session(kit)).toBe(before);
     expect(kit.ui.practice.settingsMemberId).toBeNull();
@@ -141,7 +142,7 @@ describe('dispatchPracticeAction', () => {
     const kit = kitWithMembers(4);
     const oldId = session(kit).id.value;
     kit.ui.practice.swapMode = true;
-    kit.ui.practice.settingsMemberId = 2;
+    kit.ui.practice.settingsMemberId = memberKey(2);
     kit.ui.practice.carryRoster = true;
     click(kit, 'practice-session-new');
     expect(session(kit).id.value).not.toBe(oldId);
@@ -269,7 +270,7 @@ describe('submitPracticeForm', () => {
   });
   it('submitPracticeForm_memberEdit_savesEditedMember', () => {
     const kit = kitWithMembers(2);
-    click(kit, 'practice-member-edit-start', { member: '1' });
+    click(kit, 'practice-member-edit-start', { member: memberKey(1) });
     kit.ui.practice.editNameInput = '改名';
     submitPracticeForm(kit.practiceCtx, 'practice-member-edit');
     expect(session(kit).roster.find(session(kit).roster.members[0]!.id)?.name.value).toBe('改名');

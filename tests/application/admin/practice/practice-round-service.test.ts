@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PracticeRoundService } from '@/application/admin/practice/practice-round-service';
 import { PracticeWorkspace } from '@/application/admin/practice/practice-workspace';
-import { MemberId } from '@/domain/practice/member-id';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
 import { PracticeSessionId } from '@/domain/practice/practice-session-id';
 import { createLogger } from '@/shared/logger';
 import { InMemoryPracticeSessionStore } from '../../../support/in-memory-practice-session-store';
 import { buildSession } from '../../../support/practice-builders';
 import { SeededPairingRandom } from '../../../support/seeded-pairing-random';
+import { memberIdOf, memberNumberOf } from '../../../support/member-ids';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-12-05T12:00:00Z');
@@ -107,8 +107,8 @@ describe('PracticeRoundService.redoLatest', () => {
     service.createNextRound();
     service.redoLatest();
     const stored = store.load(PracticeSessionId.of(ID));
-    expect(stored.ok && stored.session.rounds[0]?.matches.map((m) => m.members().map((id) => id.value))).toEqual(
-      workspace.model().session?.rounds[0]?.matches.map((m) => m.members().map((id) => id.value)),
+    expect(stored.ok && stored.session.rounds[0]?.matches.map((m) => m.members().map(memberNumberOf))).toEqual(
+      workspace.model().session?.rounds[0]?.matches.map((m) => m.members().map(memberNumberOf)),
     );
   });
 
@@ -119,10 +119,10 @@ describe('PracticeRoundService.redoLatest', () => {
   it('redoLatest_keepsSameParticipantsAsLatestRound', () => {
     const { service, workspace } = kit(buildSession({ id: ID, members: 9, courtCount: 2 }));
     service.createNextRound();
-    workspace.update((s) => s.removeParticipant(MemberId.of(9)));
+    workspace.update((s) => s.removeParticipant(memberIdOf(9)));
     service.redoLatest();
     const round = workspace.model().session?.rounds[0];
     expect(round?.participants).toHaveLength(9);
-    expect([...(round?.playing() ?? []), ...(round?.resting ?? [])].map((id) => id.value).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect([...(round?.playing() ?? []), ...(round?.resting ?? [])].map(memberNumberOf).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 });

@@ -1,6 +1,7 @@
 import { AdminOperationError, type AdminOperationErrorKind } from '@/application/admin/admin-operation-error';
 import type { AdminSession } from '@/application/admin/admin-session';
 import { DEFAULT_LOCK_SECONDS, MILLISECONDS_PER_SECOND } from '@/application/admin/admin-session-model';
+import type { AdminToken } from '@/application/admin/ports/admin-login';
 import type { GatewayErrorCode, GatewayFailure, GatewayResult } from '@/application/admin/ports/admin-command-gateway';
 import type { Logger } from '@/shared/logger';
 
@@ -10,6 +11,7 @@ const SERVICE_SUSPECTED_AFTER_FAILURES = 3;
 /** ゲートウェイの失敗コードから利用者向けの失敗種別への対応（object-design-admin-page-application.md 分類表）。 */
 const KIND_OF_CODE: Readonly<Record<GatewayErrorCode, AdminOperationErrorKind>> = {
   PIN_INVALID: 'PinRejected',
+  TOKEN_INVALID: 'TokenRejected',
   LOCKED: 'Locked',
   PIN_NOT_SET: 'ServiceUnavailable',
   VALIDATION: 'Validation',
@@ -33,8 +35,8 @@ function isTransportFailure(code: GatewayErrorCode): boolean {
 }
 
 /**
- * 保持中のPINを付けてRPCを呼び、結果を `AdminOperationError` へ分類する。
- * PIN無効・ロックはセッションへ反映してから送出する。通信系の連続失敗を数え、停止の疑いを判定する。
+ * 保持中のトークンを付けてRPCを呼び、結果を `AdminOperationError` へ分類する。
+ * トークン無効・ロックはセッションへ反映してから送出する。通信系の連続失敗を数え、停止の疑いを判定する。
  */
 export class AuthorizedCommandExecutor {
   private transportFailures = 0;
@@ -46,16 +48,16 @@ export class AuthorizedCommandExecutor {
   ) {}
 
   /**
-   * PINを付けて操作を実行する。
-   * @param operation 保持中のPINを受け取り、ゲートウェイのメソッドを呼んで結果を返す関数
+   * トークンを付けて操作を実行する。
+   * @param operation 保持中のトークンを受け取り、ゲートウェイのメソッドを呼んで結果を返す関数
    * @returns 成功時の値
-   * @throws {AdminOperationError} 未ログイン・PIN無効・ロック・検証失敗・競合・通信失敗・想定外の例外
+   * @throws {AdminOperationError} 未ログイン・トークン無効・ロック・検証失敗・競合・通信失敗・想定外の例外
    */
-  async run<T>(operation: (pin: string) => Promise<GatewayResult<T>>): Promise<T> {
-    const pin = this.session.requirePin();
+  async run<T>(operation: (token: AdminToken) => Promise<GatewayResult<T>>): Promise<T> {
+    const token = this.session.requireToken();
     let result: GatewayResult<T>;
     try {
-      result = await operation(pin);
+      result = await operation(token);
     } catch (cause) {
       if (cause instanceof AdminOperationError) {
         throw cause;
@@ -75,8 +77,8 @@ export class AuthorizedCommandExecutor {
     this.transportFailures = isTransportFailure(failure.code) ? this.transportFailures + 1 : 0;
     const kind = KIND_OF_CODE[failure.code];
     this.logger.error(`運営操作に失敗しました（${failure.code}）`);
-    if (kind === 'PinRejected') {
-      this.session.onPinRejected();
+    if (kind === 'TokenRejected') {
+      this.session.onTokenRejected();
     } else if (kind === 'Locked') {
       const seconds = failure.retryAfterSeconds ?? DEFAULT_LOCK_SECONDS;
       this.session.onLocked(new Date(this.now().getTime() + seconds * MILLISECONDS_PER_SECOND));

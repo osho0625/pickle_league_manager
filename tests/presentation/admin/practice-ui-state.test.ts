@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createPracticeUiState, resetOnSessionChange } from '@/presentation/admin/practice-ui-state';
+import { memberKey } from '../../support/member-ids';
 
 describe('createPracticeUiState', () => {
   it('createPracticeUiState_returnsInitialValues', () => {
@@ -39,9 +40,9 @@ describe('resetOnSessionChange', () => {
     state.carryRoster = false;
     state.remote = { status: 'Loaded', sessions: [], failure: null };
     state.swapMode = true;
-    state.swapFirst = 5;
-    state.editingMemberId = 3;
-    state.settingsMemberId = 4;
+    state.swapFirst = memberKey(5);
+    state.editingMemberId = memberKey(3);
+    state.settingsMemberId = memberKey(4);
     state.rosterError = { code: 'NAME_DUPLICATE' };
     state.roundError = { code: 'NOT_ENOUGH_PARTICIPANTS' };
     state.importSummary = { added: 3, skipped: 1 };

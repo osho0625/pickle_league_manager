@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { matchupKindOf } from '@/domain/practice/matchup-kind';
 import { pairKindOf } from '@/domain/practice/pair-kind';
-import { PairingContextBuilder, pairKey } from '@/domain/practice/pairing-context';
+import { PairingContextBuilder } from '@/domain/practice/pairing-context';
 import { PairingEvaluator } from '@/domain/practice/pairing-evaluator';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
 import type { PracticeResult } from '@/domain/practice/practice-error';
@@ -12,10 +12,11 @@ import { PairingSearch } from '@/domain/practice/pairing-search';
 import { pairingContext } from '../../support/pairing-test-context';
 import { buildSession } from '../../support/practice-builders';
 import { SeededPairingRandom } from '../../support/seeded-pairing-random';
+import { memberIdOf, memberNumberOf, numberPairKey, plainPairKey, gamesMap } from '../../support/member-ids';
 
-const m = (n: number): MemberId => MemberId.of(n);
+const m = (n: number): MemberId => memberIdOf(n);
 const planner = (seed = 1): PairingPlanner => new PairingPlanner(new SeededPairingRandom(seed));
-const values = (list: readonly MemberId[]): number[] => list.map((id) => id.value);
+const values = (list: readonly MemberId[]): number[] => list.map(memberNumberOf);
 const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 
 function unwrap<T>(result: PracticeResult<T>): T {
@@ -45,12 +46,12 @@ function playRounds(session: PracticeSession, n: number, seed = 1): { session: P
   return { session: current, plans };
 }
 
-const pairsOf = (plan: RoundPlan): string[] => plan.matches.flatMap((x) => [pairKey(x.pairA[0].value, x.pairA[1].value), pairKey(x.pairB[0].value, x.pairB[1].value)]);
+const pairsOf = (plan: RoundPlan): string[] => plan.matches.flatMap((x) => [plainPairKey(memberNumberOf(x.pairA[0]), memberNumberOf(x.pairA[1])), plainPairKey(memberNumberOf(x.pairB[0]), memberNumberOf(x.pairB[1]))]);
 const playersOf = (plan: RoundPlan): number[] => plan.matches.flatMap((x) => values([...x.pairA, ...x.pairB]));
 const keyOf = (plan: RoundPlan): string => PairingSearch.arrangementKey(playersOf(plan), plan.matches.length);
 
 function gamesSpread(session: PracticeSession, ids: readonly number[]): number {
-  const games = ids.map((id) => session.rounds.filter((round) => round.playing().some((p) => p.value === id)).length);
+  const games = ids.map((id) => session.rounds.filter((round) => round.playing().some((p) => memberNumberOf(p) === id)).length);
   return Math.max(...games) - Math.min(...games);
 }
 
@@ -80,11 +81,11 @@ describe('PairingPlanner.plan: 人数・コート', () => {
       const all = [...playersOf(outcome.plan), ...values(outcome.plan.resting)];
       expect([...all].sort((a, b) => a - b)).toEqual(range(11).map((i) => i + 1));
       for (const match of outcome.plan.matches) {
-        expect(match.pairA[0].value).toBeLessThan(match.pairA[1].value);
-        expect(match.pairB[0].value).toBeLessThan(match.pairB[1].value);
-        expect(match.pairA[0].value).toBeLessThan(match.pairB[0].value);
+        expect(memberNumberOf(match.pairA[0])).toBeLessThan(memberNumberOf(match.pairA[1]));
+        expect(memberNumberOf(match.pairB[0])).toBeLessThan(memberNumberOf(match.pairB[1]));
+        expect(memberNumberOf(match.pairA[0])).toBeLessThan(memberNumberOf(match.pairB[0]));
       }
-      const firsts = outcome.plan.matches.map((x) => x.pairA[0].value);
+      const firsts = outcome.plan.matches.map((x) => memberNumberOf(x.pairA[0]));
       expect(firsts).toEqual([...firsts].sort((a, b) => a - b));
       expect(values(outcome.plan.resting)).toEqual([...values(outcome.plan.resting)].sort((a, b) => a - b));
     }
@@ -131,7 +132,7 @@ describe('PairingPlanner.plan: 試合数をそろえる（①）', () => {
       for (let r = 0; r < 6; r += 1) {
         session = nextRound(session, seed * 50 + r).session;
         const since = session.rounds.slice(before);
-        const counts = range(6).map((i) => since.filter((round) => round.playing().some((p) => p.value === i + 1)).length);
+        const counts = range(6).map((i) => since.filter((round) => round.playing().some((p) => memberNumberOf(p) === i + 1)).length);
         expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
       }
     }
@@ -140,14 +141,14 @@ describe('PairingPlanner.plan: 試合数をそろえる（①）', () => {
   it('plan_withMoreNewcomersThanSeats_picksNewcomersWithFewestTotalGames', () => {
     const context = pairingContext(10, {}, {
       newcomers: [5, 6, 7, 8, 9, 10].map(m),
-      totalGames: new Map([[5, 3], [6, 3], [7, 0], [8, 0], [9, 1], [10, 1]]),
+      totalGames: gamesMap([[5, 3], [6, 3], [7, 0], [8, 0], [9, 1], [10, 1]]),
     });
     const outcome = planner().plan(context);
     expect(outcome.ok && playersOf(outcome.plan).sort((a, b) => a - b)).toEqual([7, 8, 9, 10]);
   });
 
   it('plan_withFixedPairWhosePartnerRests_stillSeatsTheRemainingPlayerWithoutCondition_AC085', () => {
-    const context = pairingContext(5, { 1: { fixed: 2 }, 2: { fixed: 1 } }, { windowGames: new Map([[1, 0], [2, 1], [3, 0], [4, 0], [5, 0]]) });
+    const context = pairingContext(5, { 1: { fixed: 2 }, 2: { fixed: 1 } }, { windowGames: gamesMap([[1, 0], [2, 1], [3, 0], [4, 0], [5, 0]]) });
     const outcome = planner().plan(context);
     expect(outcome.ok && values(outcome.plan.resting)).toEqual([2]);
     expect(outcome.ok && playersOf(outcome.plan)).toContain(1);
@@ -161,7 +162,7 @@ describe('PairingPlanner.plan: 条件（②）と重複（③）', () => {
       const { plans } = playRounds(buildSession({ members: 8, courtCount: 2 }), 3, seed * 10);
       const pairs = plans.flatMap(pairsOf);
       expect(new Set(pairs).size).toBe(pairs.length);
-      const matchups = plans.flatMap((plan) => plan.matches.map((x) => `${pairKey(x.pairA[0].value, x.pairA[1].value)}/${pairKey(x.pairB[0].value, x.pairB[1].value)}`));
+      const matchups = plans.flatMap((plan) => plan.matches.map((x) => `${plainPairKey(memberNumberOf(x.pairA[0]), memberNumberOf(x.pairA[1]))}/${plainPairKey(memberNumberOf(x.pairB[0]), memberNumberOf(x.pairB[1]))}`));
       expect(new Set(matchups).size).toBe(matchups.length);
     }
   });
@@ -173,7 +174,7 @@ describe('PairingPlanner.plan: 条件（②）と重複（③）', () => {
       const { plans } = playRounds(session, 3, seed * 10);
       for (const plan of plans) {
         for (const match of plan.matches) {
-          const kind = (pair: readonly [MemberId, MemberId]) => pairKindOf(pair[0].value <= 4 ? 'MALE' : 'FEMALE', pair[1].value <= 4 ? 'MALE' : 'FEMALE');
+          const kind = (pair: readonly [MemberId, MemberId]) => pairKindOf(memberNumberOf(pair[0]) <= 4 ? 'MALE' : 'FEMALE', memberNumberOf(pair[1]) <= 4 ? 'MALE' : 'FEMALE');
           expect(['MM_MM', 'FF_FF', 'MX_MX']).toContain(matchupKindOf(kind(match.pairA), kind(match.pairB)));
         }
       }
@@ -191,21 +192,21 @@ describe('PairingPlanner.plan: 条件（②）と重複（③）', () => {
   it('plan_withFixedPairAndAvoidOpponent_prefersKeepingTheFixedPair_AC087', () => {
     const context = pairingContext(4, { 1: { fixed: 3, avoidOpponent: [2] }, 3: { fixed: 1 }, 2: { avoidOpponent: [1] } });
     const outcome = planner().plan(context);
-    expect(outcome.ok && pairsOf(outcome.plan).sort()).toEqual([pairKey(1, 3), pairKey(2, 4)].sort());
+    expect(outcome.ok && pairsOf(outcome.plan).sort()).toEqual(['1-3', '2-4'].sort());
   });
 
   it('plan_withMemberSettingAndBannedMatchup_prefersMemberSetting_AC088', () => {
     const rules = pairingContext(4).matchupRules.with('MM_FF', false).with('MX_MX', false);
     const context = pairingContext(4, { 1: { kinds: ['FF', 'MX'] }, 3: { gender: 'FEMALE' }, 4: { gender: 'FEMALE' } }, { matchupRules: rules });
     const outcome = planner().plan(context);
-    expect(outcome.ok && pairsOf(outcome.plan)).not.toContain(pairKey(1, 2));
+    expect(outcome.ok && pairsOf(outcome.plan)).not.toContain(numberPairKey(1, 2));
     expect(outcome.ok && planner().costOf(context, outcome.plan)[1]).toBe(0);
   });
 
   it('plan_withPastPairAndOpponent_choosesFewerRepeatedPairsEvenIfOpponentRepeats_AC081', () => {
-    const context = pairingContext(4, {}, { pairCounts: new Map([[pairKey(1, 2), 1]]), opponentCounts: new Map([[pairKey(1, 2), 1]]) });
+    const context = pairingContext(4, {}, { pairCounts: new Map([[numberPairKey(1, 2), 1]]), opponentCounts: new Map([[numberPairKey(1, 2), 1]]) });
     const outcome = planner().plan(context);
-    expect(outcome.ok && pairsOf(outcome.plan)).not.toContain(pairKey(1, 2));
+    expect(outcome.ok && pairsOf(outcome.plan)).not.toContain(numberPairKey(1, 2));
   });
 
   it('plan_withHundredPlayersAndTwentyFiveCourts_usesEveryoneOnce', () => {
@@ -254,7 +255,7 @@ describe('PairingPlanner.redo', () => {
 
 describe('PairingPlanner.costOf', () => {
   it('costOf_withPlan_equalsEvaluatorCost', () => {
-    const context = pairingContext(4, {}, { pairCounts: new Map([[pairKey(1, 2), 2]]) });
+    const context = pairingContext(4, {}, { pairCounts: new Map([[numberPairKey(1, 2), 2]]) });
     const plan: RoundPlan = { matches: [{ pairA: [m(1), m(2)], pairB: [m(3), m(4)] }], resting: [] };
     expect(planner().costOf(context, plan)).toEqual(new PairingEvaluator(context).costOfPlan(plan));
     expect(planner().costOf(context, plan)[3]).toBe(16);

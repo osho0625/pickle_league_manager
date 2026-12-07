@@ -27,13 +27,13 @@ const VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings', 'standings
 const GENDERS: readonly Gender[] = ['MALE', 'FEMALE', 'UNSET'];
 /** 名前・日付の入力欄を空にしたことを表す値（空文字は「まだ触っていない」を表すため、空白1つで区別する）。 */
 const CLEARED_FIELD = ' ';
-/** 画面の属性の文字列を、名簿の人の ID にする。整数でないものは null（属性が書き換えられても無視する）。 */
+/** 画面の属性の文字列を、名簿の人の ID にする。uuid でないものは null（属性が書き換えられても無視する）。 */
 function memberIdOf(raw: string | undefined): MemberId | null {
-  if (raw === undefined || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+  if (raw === undefined) {
     return null;
   }
   try {
-    return MemberId.of(Number(raw));
+    return MemberId.of(raw);
   } catch (error) {
     if (error instanceof DomainValidationError) {
       return null;

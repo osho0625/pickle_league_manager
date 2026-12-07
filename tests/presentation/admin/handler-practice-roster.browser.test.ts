@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { addMember, cancelEditMember, importCsv, removeMember, saveMember, startEditMember } from '@/presentation/admin/handler-practice-roster';
 import { createPracticeHandlerKit, type PracticeHandlerKit } from '../../support/practice-handler-kit';
-const id = (n: number): MemberId => MemberId.of(n);
+import { memberIdOf } from '../../support/member-ids';
+const id = (n: number): MemberId => memberIdOf(n);
 function roster(kit: PracticeHandlerKit): string[] {
   return kit.practice.workspace.model().session!.roster.active().map((member) => member.name.value);
 }

@@ -3,7 +3,7 @@ import type { MemberId } from '@/domain/practice/member-id';
 import type { PracticeMatch } from '@/domain/practice/practice-match';
 
 /** 人の ID の集合（数値で比べる）。 */
-function toValueSet(ids: readonly MemberId[]): Set<number> {
+function toValueSet(ids: readonly MemberId[]): Set<string> {
   return new Set(ids.map((id) => id.value));
 }
 

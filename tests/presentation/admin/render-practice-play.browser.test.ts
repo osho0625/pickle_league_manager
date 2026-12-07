@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
 import type { PracticeSession } from '@/domain/practice/practice-session';
 import { createPracticeUiState, type PracticeUiState } from '@/presentation/admin/practice-ui-state';
 import { renderPlay } from '@/presentation/admin/render-practice-play';
 import { buildSession } from '../../support/practice-builders';
+import { memberIdOf } from '../../support/member-ids';
 function render(session: PracticeSession, patch: Partial<PracticeUiState> = {}): HTMLElement {
   return renderPlay({ session, ui: { ...createPracticeUiState(), ...patch } });
 }
@@ -22,7 +22,7 @@ describe('renderPlay', () => {
   });
   it('renderPlay_participants_marksSelectedWithPressedAndCheckMark_AC010', () => {
     const base = buildSession({ members: 4 });
-    const removed = base.removeParticipant(MemberId.of(2));
+    const removed = base.removeParticipant(memberIdOf(2));
     if (!removed.ok) {
       throw new Error(removed.error.code);
     }

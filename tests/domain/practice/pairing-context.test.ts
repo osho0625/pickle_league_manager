@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Gender } from '@/domain/practice/gender';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { PairingContextBuilder, pairKey } from '@/domain/practice/pairing-context';
 import { PracticeDate } from '@/domain/practice/practice-date';
 import type { PracticeResult } from '@/domain/practice/practice-error';
@@ -8,10 +8,11 @@ import { PracticeSession } from '@/domain/practice/practice-session';
 import { PracticeSessionId } from '@/domain/practice/practice-session-id';
 import { PracticeSessionName } from '@/domain/practice/practice-session-name';
 import type { RoundPlan } from '@/domain/practice/round-plan';
+import { memberIdOf, memberNumberOf, memberKey, numberPairKey } from '../../support/member-ids';
 
-const m = (n: number): MemberId => MemberId.of(n);
+const m = (n: number): MemberId => memberIdOf(n);
 const ids = (...ns: number[]): MemberId[] => ns.map(m);
-const values = (list: readonly MemberId[]): number[] => list.map((id) => id.value);
+const values = (list: readonly MemberId[]): number[] => list.map(memberNumberOf);
 
 function unwrap<T>(result: PracticeResult<T>): T {
   if (!result.ok) {
@@ -57,17 +58,17 @@ describe('PairingContextBuilder.forNextRound', () => {
     s = append(s, plan([game(1, 3, 2, 5)], [4]));
     const context = PairingContextBuilder.forNextRound(s);
     expect(context.newcomers).toEqual([]);
-    expect(context.windowGames.get(1)).toBe(2);
-    expect(context.windowGames.get(4)).toBe(1);
-    expect(context.windowGames.get(5)).toBe(1);
-    expect(context.totalGames.get(2)).toBe(2);
-    expect(context.pairCounts.get(pairKey(1, 2))).toBe(1);
-    expect(context.pairCounts.get(pairKey(3, 4))).toBe(1);
-    expect(context.pairCounts.get(pairKey(1, 3))).toBe(1);
-    expect(context.opponentCounts.get(pairKey(1, 3))).toBe(1);
-    expect(context.opponentCounts.get(pairKey(2, 3))).toBe(2);
-    expect(context.opponentCounts.get(pairKey(2, 5))).toBeUndefined();
-    expect(context.opponentCounts.get(pairKey(1, 5))).toBe(1);
+    expect(context.windowGames.get(memberKey(1))).toBe(2);
+    expect(context.windowGames.get(memberKey(4))).toBe(1);
+    expect(context.windowGames.get(memberKey(5))).toBe(1);
+    expect(context.totalGames.get(memberKey(2))).toBe(2);
+    expect(context.pairCounts.get(numberPairKey(1, 2))).toBe(1);
+    expect(context.pairCounts.get(numberPairKey(3, 4))).toBe(1);
+    expect(context.pairCounts.get(numberPairKey(1, 3))).toBe(1);
+    expect(context.opponentCounts.get(numberPairKey(1, 3))).toBe(1);
+    expect(context.opponentCounts.get(numberPairKey(2, 3))).toBe(2);
+    expect(context.opponentCounts.get(numberPairKey(2, 5))).toBeUndefined();
+    expect(context.opponentCounts.get(numberPairKey(1, 5))).toBe(1);
   });
 
   it('forNextRound_whenParticipantAddedAfterRound_hasNewcomerAndFreshWindow', () => {
@@ -78,8 +79,8 @@ describe('PairingContextBuilder.forNextRound', () => {
     const context = PairingContextBuilder.forNextRound(s);
     expect(values(context.newcomers)).toEqual([5]);
     expect([...context.windowGames.values()]).toEqual([0, 0, 0, 0, 0]);
-    expect(context.totalGames.get(1)).toBe(1);
-    expect(context.totalGames.get(5)).toBe(0);
+    expect(context.totalGames.get(memberKey(1))).toBe(1);
+    expect(context.totalGames.get(memberKey(5))).toBe(0);
   });
 
   it('forNextRound_afterNewcomerPlayedARound_windowStartsAtThatRound', () => {
@@ -90,10 +91,10 @@ describe('PairingContextBuilder.forNextRound', () => {
     s = append(s, plan([game(1, 5, 2, 3)], [4]));
     const context = PairingContextBuilder.forNextRound(s);
     expect(context.newcomers).toEqual([]);
-    expect(context.windowGames.get(1)).toBe(1);
-    expect(context.windowGames.get(4)).toBe(0);
-    expect(context.windowGames.get(5)).toBe(1);
-    expect(context.totalGames.get(1)).toBe(2);
+    expect(context.windowGames.get(memberKey(1))).toBe(1);
+    expect(context.windowGames.get(memberKey(4))).toBe(0);
+    expect(context.windowGames.get(memberKey(5))).toBe(1);
+    expect(context.totalGames.get(memberKey(1))).toBe(2);
   });
 
   it('forNextRound_whenNewcomerLeavesAgain_keepsWindowFromTheRoundTheyJoined', () => {
@@ -106,8 +107,8 @@ describe('PairingContextBuilder.forNextRound', () => {
     const context = PairingContextBuilder.forNextRound(s);
     expect(values(context.participants.map((p) => p.id))).toEqual([1, 2, 3, 4]);
     expect(context.newcomers).toEqual([]);
-    expect(context.windowGames.get(1)).toBe(1);
-    expect(context.windowGames.has(5)).toBe(false);
+    expect(context.windowGames.get(memberKey(1))).toBe(1);
+    expect(context.windowGames.has(memberKey(5))).toBe(false);
   });
 
   it('forNextRound_whenParticipantLeavesAndReturns_treatsThemAsNewcomer', () => {
@@ -127,7 +128,7 @@ describe('PairingContextBuilder.forNextRound', () => {
     s = s.withPairKindAllowed(m(4), 'MM', false);
     s = unwrap(s.removeParticipant(m(6)));
     s = unwrap(s.removeParticipant(m(2)));
-    const byId = new Map(PairingContextBuilder.forNextRound(s).participants.map((p) => [p.id.value, p]));
+    const byId = new Map(PairingContextBuilder.forNextRound(s).participants.map((p) => [memberNumberOf(p.id), p]));
     expect(byId.get(1)?.fixedPartner).toBeNull();
     expect(values(byId.get(1)?.avoidPair ?? [])).toEqual([3]);
     expect(byId.get(3)?.avoidOpponent).toEqual([]);
@@ -147,13 +148,13 @@ describe('PairingContextBuilder.forRedo', () => {
     s = append(s, plan([game(1, 3, 2, 5)], [4]));
     const context = PairingContextBuilder.forRedo(s);
     expect(context).not.toBeNull();
-    expect(context?.totalGames.get(1)).toBe(1);
-    expect(context?.totalGames.get(5)).toBe(0);
-    expect(context?.pairCounts.get(pairKey(1, 3))).toBeUndefined();
-    expect(context?.pairCounts.get(pairKey(1, 2))).toBe(1);
+    expect(context?.totalGames.get(memberKey(1))).toBe(1);
+    expect(context?.totalGames.get(memberKey(5))).toBe(0);
+    expect(context?.pairCounts.get(numberPairKey(1, 3))).toBeUndefined();
+    expect(context?.pairCounts.get(numberPairKey(1, 2))).toBe(1);
     expect(context?.newcomers).toEqual([]);
-    expect(context?.windowGames.get(1)).toBe(1);
-    expect(context?.previous?.matches[0]?.pairA.map((id) => id.value)).toEqual([1, 3]);
+    expect(context?.windowGames.get(memberKey(1))).toBe(1);
+    expect(context?.previous?.matches[0]?.pairA.map(memberNumberOf)).toEqual([1, 3]);
     expect(values(context?.previous?.resting ?? [])).toEqual([4]);
   });
 
@@ -181,7 +182,7 @@ describe('PairingContextBuilder.forRedo', () => {
     s = append(s, plan([game(1, 5, 2, 3)], [4]));
     s = unwrap(s.removeMember(m(5)));
     const context = PairingContextBuilder.forRedo(s);
-    const removed = context?.participants.find((p) => p.id.value === 5);
+    const removed = context?.participants.find((p) => memberNumberOf(p.id) === 5);
     expect(removed?.gender).toBe('FEMALE');
     expect(removed?.fixedPartner).toBeNull();
     expect(removed?.allowedPairKinds).toEqual(['MM', 'FF', 'MX']);
@@ -191,7 +192,7 @@ describe('PairingContextBuilder.forRedo', () => {
 
 describe('pairKey', () => {
   it('pairKey_withEitherOrder_returnsSameKeyWithSmallerIdFirst', () => {
-    expect(pairKey(7, 3)).toBe('3-7');
-    expect(pairKey(3, 7)).toBe('3-7');
+    expect(pairKey(memberKey(7), memberKey(3))).toBe(`${memberKey(3)}-${memberKey(7)}`);
+    expect(pairKey(memberKey(3), memberKey(7))).toBe(`${memberKey(3)}-${memberKey(7)}`);
   });
 });

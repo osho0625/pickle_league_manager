@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PracticeDetailModel } from '@/application/viewer/practice/practice-viewer-model';
-import { MemberId } from '@/domain/practice/member-id';
 import type { PracticeResult } from '@/domain/practice/practice-error';
 import { PracticeStandings } from '@/domain/practice/practice-standings';
 import { renderPracticeDetail } from '@/presentation/viewer/render-practice-detail';
 import { buildSession } from '../../support/practice-builders';
+import { memberIdOf } from '../../support/member-ids';
 
 const NOW = new Date(2026, 11, 20, 12, 0, 0);
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -50,7 +50,7 @@ describe('renderPracticeDetail: Loaded', () => {
   });
 
   it('renderPracticeDetail_withRemovedMember_stillShowsTheirName', () => {
-    const session = unwrap(buildSession({ id: ID, members: 8, rounds: 1 }).removeMember(MemberId.of(1)));
+    const session = unwrap(buildSession({ id: ID, members: 8, rounds: 1 }).removeMember(memberIdOf(1)));
     const text = renderPracticeDetail(loaded(session), NOW).textContent ?? '';
     expect(text).toContain('P1・P2');
   });
@@ -85,8 +85,8 @@ describe('renderPracticeDetail: Loaded', () => {
 
   it('renderPracticeDetail_nameWithEntityText_isShownAsTextNotDecoded', () => {
     let session = buildSession({ id: ID, members: 4 });
-    session = unwrap(session.renameMember(MemberId.of(1), '&lt;b&gt;'));
-    session = unwrap(session.appendRound({ matches: [{ pairA: [MemberId.of(1), MemberId.of(2)], pairB: [MemberId.of(3), MemberId.of(4)] }], resting: [] }));
+    session = unwrap(session.renameMember(memberIdOf(1), '&lt;b&gt;'));
+    session = unwrap(session.appendRound({ matches: [{ pairA: [memberIdOf(1), memberIdOf(2)], pairB: [memberIdOf(3), memberIdOf(4)] }], resting: [] }));
     const element = renderPracticeDetail(loaded(session), NOW);
     expect(element.querySelector('b')).toBeNull();
     expect(element.textContent).toContain('&lt;b&gt;・P2');

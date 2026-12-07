@@ -20,7 +20,8 @@ export type PracticeErrorCode =
   | 'NOT_ENOUGH_PARTICIPANTS'
   | 'SESSION_NOT_FOUND'
   | 'MATCH_NOT_FOUND'
-  | 'SWAP_INVALID';
+  | 'SWAP_INVALID'
+  | 'RESULT_OUT_OF_RANGE';
 
 /** 操作の失敗を値で返すための型。 */
 export interface PracticeError {

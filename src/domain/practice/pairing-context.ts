@@ -26,9 +26,9 @@ export interface PairingContext {
   readonly courtCount: number;
   readonly matchupRules: MatchupRules;
   /** メンバーID.value → 試合数の窓の中での出場回数。 */
-  readonly windowGames: ReadonlyMap<number, number>;
+  readonly windowGames: ReadonlyMap<string, number>;
   /** メンバーID.value → これまでの全試合数。 */
-  readonly totalGames: ReadonlyMap<number, number>;
+  readonly totalGames: ReadonlyMap<string, number>;
   /** 直前のラウンドに参加者でなかった人。 */
   readonly newcomers: readonly MemberId[];
   /** `pairKey` → これまでにペアだった回数。 */
@@ -43,7 +43,7 @@ export interface PairingContext {
 const DEFAULT_SETTING: MemberSetting = { allowedPairKinds: PAIR_KINDS, avoidPair: [], avoidOpponent: [], fixedPartner: null };
 
 /** 2人の組の鍵（「小さいID-大きいID」）。 */
-export function pairKey(a: number, b: number): string {
+export function pairKey(a: string, b: string): string {
   return a < b ? `${a}-${b}` : `${b}-${a}`;
 }
 
@@ -51,7 +51,7 @@ function increment<K>(map: Map<K, number>, key: K): void {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
 
-function toValues(ids: readonly MemberId[]): ReadonlySet<number> {
+function toValues(ids: readonly MemberId[]): ReadonlySet<string> {
   return new Set(ids.map((id) => id.value));
 }
 
@@ -67,8 +67,8 @@ function windowStart(history: readonly PracticeRound[]): number {
   return start;
 }
 
-function countGames(rounds: readonly PracticeRound[], ids: readonly MemberId[]): Map<number, number> {
-  const games = new Map<number, number>(ids.map((id) => [id.value, 0]));
+function countGames(rounds: readonly PracticeRound[], ids: readonly MemberId[]): Map<string, number> {
+  const games = new Map<string, number>(ids.map((id) => [id.value, 0]));
   for (const round of rounds) {
     for (const id of round.playing()) {
       if (games.has(id.value)) {
@@ -95,11 +95,11 @@ function countRepeats(history: readonly PracticeRound[]): { pairs: Map<string, n
 }
 
 /** `ids` に含まれる人だけを残す。 */
-function within(ids: readonly MemberId[], keep: ReadonlySet<number>): readonly MemberId[] {
+function within(ids: readonly MemberId[], keep: ReadonlySet<string>): readonly MemberId[] {
   return ids.filter((id) => keep.has(id.value));
 }
 
-function participantOf(session: PracticeSession, id: MemberId, setting: MemberSetting, keep: ReadonlySet<number>): PairingParticipant {
+function participantOf(session: PracticeSession, id: MemberId, setting: MemberSetting, keep: ReadonlySet<string>): PairingParticipant {
   const member = session.roster.find(id);
   if (member === undefined) {
     throw new DomainValidationError([{ field: 'participants', code: 'INVALID_FORMAT' }]);
@@ -146,7 +146,7 @@ export const PairingContextBuilder = {
    */
   forNextRound(session: PracticeSession): PairingContext {
     const latest = session.latestRound();
-    const before = latest === undefined ? new Set<number>() : toValues(latest.participants);
+    const before = latest === undefined ? new Set<string>() : toValues(latest.participants);
     const newcomers = latest === undefined ? [] : session.participants.filter((id) => !before.has(id.value));
     return assemble(session, session.participants, session.rounds, newcomers, null, (id) => session.settings.get(id));
   },

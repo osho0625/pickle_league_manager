@@ -57,6 +57,8 @@ export function messageOfOperationError(error: AdminOperationError): OperationEr
       return { message: 'ログインしていません。PINを入力してください', action: 'relogin' };
     case 'PinRejected':
       return { message: 'PINが確認できませんでした。再度入力してください', action: 'relogin' };
+    case 'TokenRejected':
+      return { message: 'ログインの有効期限が切れました。もう一度ログインしてください', action: 'relogin' };
     case 'Locked':
       return {
         message: `PINの入力に複数回失敗したため、${error.retryAfterSeconds ?? DEFAULT_LOCK_SECONDS}秒後に再試行してください`,

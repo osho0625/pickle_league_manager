@@ -14,7 +14,7 @@ export interface RoundCardInput {
   /** 入れ替えの途中か。 */
   readonly swapMode: boolean;
   /** 入れ替えの1人目（未選択は null）。 */
-  readonly swapFirst: number | null;
+  readonly swapFirst: string | null;
 }
 const PAIR_SEPARATOR = '・';
 const VS_TEXT = 'vs';

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { PracticeDate } from '@/domain/practice/practice-date';
 import type { PracticeResult } from '@/domain/practice/practice-error';
 import { PracticeSession } from '@/domain/practice/practice-session';
 import { PracticeSessionId } from '@/domain/practice/practice-session-id';
 import { PracticeSessionJson } from '@/domain/practice/practice-session-json';
 import { PracticeSessionName } from '@/domain/practice/practice-session-name';
+import { memberIdOf, memberNumberOf } from '../../support/member-ids';
 
 const ID = '11111111-1111-4111-8111-111111111111';
-const m = (n: number): MemberId => MemberId.of(n);
+const m = (n: number): MemberId => memberIdOf(n);
 
 function unwrap<T>(result: PracticeResult<T>): T {
   if (!result.ok) {
@@ -48,13 +49,13 @@ describe('PracticeSessionJson.toJson / fromJson', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(PracticeSessionJson.toJson(result.value)).toEqual(PracticeSessionJson.toJson(original));
-      expect(result.value.roster.members.map((x) => [x.id.value, x.name.value, x.gender, x.active])).toEqual([
+      expect(result.value.roster.members.map((x) => [memberNumberOf(x.id), x.name.value, x.gender, x.active])).toEqual([
         [1, '山口', 'MALE', true], [2, '田中', 'MALE', true], [3, '佐藤', 'FEMALE', true],
         [4, '鈴木', 'FEMALE', true], [5, '高橋', 'UNSET', true], [6, '伊藤', 'MALE', false],
       ]);
       expect(result.value.courtCount).toBe(3);
       expect(result.value.matchupRules.isAllowed('MM_FF')).toBe(false);
-      expect(result.value.settings.get(m(2)).fixedPartner?.value).toBe(5);
+      expect(result.value.settings.get(m(2)).fixedPartner?.value).toBe(m(5).value);
       expect(result.value.rounds[0]?.matches[0]?.score.a?.value).toBe(11);
       expect(result.value.rounds[0]?.matches[0]?.score.b?.value).toBe(7);
     }

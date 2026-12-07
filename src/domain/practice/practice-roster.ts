@@ -1,6 +1,7 @@
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import type { Gender } from '@/domain/practice/gender';
-import { MemberId } from '@/domain/practice/member-id';
+import { legacyMemberId } from '@/domain/practice/legacy-member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { fromIssue } from '@/domain/practice/practice-error';
 import type { PracticeResult } from '@/domain/practice/practice-error';
 import { PracticeMember } from '@/domain/practice/practice-member';
@@ -87,7 +88,7 @@ export class PracticeRoster {
     if (this.activeCount() >= PracticeRoster.MAX_ACTIVE || this.members.length >= PracticeRoster.MAX_TOTAL) {
       return { ok: false, error: { code: 'ROSTER_FULL' } };
     }
-    const member = PracticeMember.of(MemberId.of(this.nextId), parsed.value, gender);
+    const member = PracticeMember.of(legacyMemberId(this.nextId), parsed.value, gender);
     return { ok: true, value: { roster: new PracticeRoster([...this.members, member], this.nextId + 1), member } };
   }
 

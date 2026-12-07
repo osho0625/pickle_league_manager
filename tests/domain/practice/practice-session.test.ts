@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_COURT_COUNT } from '@/domain/practice/pairing-limits';
 import type { Gender } from '@/domain/practice/gender';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import type { PracticeResult } from '@/domain/practice/practice-error';
 import { PracticeDate } from '@/domain/practice/practice-date';
 import { PracticeSession } from '@/domain/practice/practice-session';
 import { PracticeSessionId } from '@/domain/practice/practice-session-id';
 import { PracticeSessionName } from '@/domain/practice/practice-session-name';
 import type { RoundPlan } from '@/domain/practice/round-plan';
+import { memberIdOf, memberNumberOf } from '../../support/member-ids';
 
-const id = (n: number) => MemberId.of(n);
+const id = (n: number) => memberIdOf(n);
 const ids = (...n: number[]) => n.map(id);
-const values = (list: readonly MemberId[]) => list.map((m) => m.value);
+const values = (list: readonly MemberId[]) => list.map(memberNumberOf);
 
 const SESSION_ID = '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e';
 const OTHER_ID = '00000000-0000-4000-8000-000000000001';
@@ -96,7 +97,7 @@ describe('PracticeSession.carryRosterTo', () => {
     const carried = session.carryRosterTo({ ...input(OTHER_ID), name: PracticeSessionName.of('次回') });
     expect(carried.id.value).toBe(OTHER_ID);
     expect(carried.name.value).toBe('次回');
-    expect(carried.roster.members.map((m) => [m.id.value, m.name.value, m.gender])).toEqual([
+    expect(carried.roster.members.map((m) => [memberNumberOf(m.id), m.name.value, m.gender])).toEqual([
       [1, 'P1', 'MALE'],
       [2, 'P3', 'MALE'],
       [3, 'P4', 'FEMALE'],

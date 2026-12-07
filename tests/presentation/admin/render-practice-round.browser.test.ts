@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
 import type { PracticeSession } from '@/domain/practice/practice-session';
 import { renderRoundCard, type RoundCardInput } from '@/presentation/admin/render-practice-round';
 import { buildSession } from '../../support/practice-builders';
+import { memberIdOf } from '../../support/member-ids';
 function inputFor(session: PracticeSession, roundIndex: number, override: Partial<RoundCardInput> = {}): RoundCardInput {
   const round = session.rounds[roundIndex];
   if (round === undefined) {
@@ -103,7 +103,7 @@ describe('renderRoundCard', () => {
   });
   it('renderRoundCard_nameWithHtml_isShownAsPlainText', () => {
     const base = buildSession({ members: 8, rounds: 1 });
-    const renamed = base.renameMember(MemberId.of(1), '&lt;i&gt;x');
+    const renamed = base.renameMember(memberIdOf(1), '&lt;i&gt;x');
     if (!renamed.ok) {
       throw new Error(renamed.error.code);
     }

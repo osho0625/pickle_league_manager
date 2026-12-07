@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { PracticeSessionJson } from '@/domain/practice/practice-session-json';
 import { PRACTICE_SESSION_ID, buildRound, buildSession } from './practice-builders';
+import { memberIdOf, memberNumberOf } from './member-ids';
 
-const ids = (n: number): MemberId[] => Array.from({ length: n }, (_, i) => MemberId.of(i + 1));
+const ids = (n: number): MemberId[] => Array.from({ length: n }, (_, i) => memberIdOf(i + 1));
 
 describe('buildSession', () => {
   it('buildSession_withDefaults_hasEightParticipantsAndNoRounds', () => {
@@ -12,7 +13,7 @@ describe('buildSession', () => {
     expect(session.participants).toHaveLength(8);
     expect(session.roster.activeCount()).toBe(8);
     expect(session.rounds).toHaveLength(0);
-    expect(session.roster.nameOf(MemberId.of(3))).toBe('P3');
+    expect(session.roster.nameOf(memberIdOf(3))).toBe('P3');
   });
 
   it('buildSession_withMembersAndRounds_buildsThatManyRoundsWithRealDomainObjects', () => {
@@ -44,14 +45,14 @@ describe('buildSession', () => {
 describe('buildRound', () => {
   it('buildRound_withTenParticipantsAndTwoCourts_makesTwoMatchesAndRestsTwo', () => {
     const plan = buildRound(ids(10), 2);
-    expect(plan.matches.map((m) => [...m.pairA, ...m.pairB].map((x) => x.value))).toEqual([[1, 2, 3, 4], [5, 6, 7, 8]]);
-    expect(plan.resting.map((x) => x.value)).toEqual([9, 10]);
+    expect(plan.matches.map((m) => [...m.pairA, ...m.pairB].map(memberNumberOf))).toEqual([[1, 2, 3, 4], [5, 6, 7, 8]]);
+    expect(plan.resting.map(memberNumberOf)).toEqual([9, 10]);
   });
 
   it('buildRound_withShift_rotatesParticipants', () => {
     const plan = buildRound(ids(5), 1, 2);
-    expect(plan.matches[0]?.pairA.map((x) => x.value)).toEqual([3, 4]);
-    expect(plan.resting.map((x) => x.value)).toEqual([2]);
+    expect(plan.matches[0]?.pairA.map(memberNumberOf)).toEqual([3, 4]);
+    expect(plan.resting.map(memberNumberOf)).toEqual([2]);
   });
 
   it('buildRound_withMoreCourtsThanPeopleAllow_usesOnlyPossibleMatches', () => {

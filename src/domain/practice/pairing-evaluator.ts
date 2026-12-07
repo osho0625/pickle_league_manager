@@ -15,7 +15,7 @@ const KIND_COUNT = PAIR_KINDS.length;
 /** 配置1つの費用を、人を 0〜n-1 の番号に置き換えた型付き配列の表で素早く計算する。 */
 export class PairingEvaluator {
   private readonly n: number;
-  private readonly indexOf: ReadonlyMap<number, number>;
+  private readonly indexOf: ReadonlyMap<string, number>;
   private readonly female: Uint8Array;
   private readonly allowedKinds: Uint8Array;
   private readonly avoidPair: Uint8Array;
@@ -146,7 +146,7 @@ export class PairingEvaluator {
   }
 
   /** 人 `a`（番号）と人 `other`（メンバーID.value）の組に印を付ける（お互いに）。参加者にいない人は無視する。 */
-  private mark(table: Uint8Array, a: number, other: number): void {
+  private mark(table: Uint8Array, a: number, other: string): void {
     const b = this.indexOf.get(other);
     if (b !== undefined) {
       table[a * this.n + b] = 1;

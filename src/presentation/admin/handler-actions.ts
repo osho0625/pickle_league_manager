@@ -32,7 +32,8 @@ const UNDO_LABEL_IMPORT = '試合表の取込';
 export async function login(ctx: ActionContext): Promise<void> {
   const { ui, services } = ctx;
   ui.loginCommunicationError = false;
-  const outcome = await services.session.login(ui.pinInput, ctx.now());
+  ui.loginRejected = false;
+  const outcome = await services.session.login(ui.teamIdInput, ui.pinInput, ctx.now());
   if (outcome.kind === 'Success') {
     ui.pinInput = '';
     ui.showPin = false;
@@ -41,13 +42,16 @@ export async function login(ctx: ActionContext): Promise<void> {
   if (outcome.kind === 'CommunicationError') {
     ui.loginCommunicationError = true;
   }
+  if (outcome.kind === 'Rejected') {
+    ui.loginRejected = true;
+  }
   ctx.rerender();
 }
 
-/** ログアウト。PIN・取り消し・入力中の内容をすべて破棄する（端末内の練習の内容は残す）。 */
+/** ログアウト。トークン・取り消し・入力中の内容をすべて破棄する（端末内の練習の内容は残す）。サーバーのトークン失効は待たずに画面を戻す。 */
 export function logout(ctx: ActionContext): void {
   const { ui, services } = ctx;
-  services.session.logout();
+  void services.session.logout();
   services.undo.clear();
   ui.pinInput = '';
   ui.showPin = false;

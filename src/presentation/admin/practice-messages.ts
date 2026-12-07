@@ -25,6 +25,7 @@ const PRACTICE_ERROR_MESSAGES: Readonly<Record<PracticeErrorCode, string>> = {
   SESSION_NOT_FOUND: '練習会が見つかりません',
   MATCH_NOT_FOUND: '試合が見つかりません',
   SWAP_INVALID: 'この2人は入れ替えられません',
+  RESULT_OUT_OF_RANGE: '点数は0〜30で指定してください',
 };
 
 const SAVE_FAILURE_MESSAGES: Readonly<Record<StoreFailureReason, string>> = {

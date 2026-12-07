@@ -208,11 +208,18 @@ edraw が true のときに行う。 */
     }
     const field = target.dataset['input'] ?? '';
     run(() => {
-      if (field === 'pin') {
-        ui.pinInput = target.value;
+      if (field === 'pin' || field === 'team-id') {
+        if (field === 'pin') {
+          ui.pinInput = target.value;
+        } else {
+          ui.teamIdInput = target.value;
+        }
         const button = document.getElementById(LOGIN_SUBMIT_ID);
         if (button instanceof HTMLButtonElement) {
-          button.disabled = !describeLogin(services.session.model(), now(), target.value, ui.loginCommunicationError).canSubmit;
+          button.disabled = !describeLogin(services.session.model(), now(), ui.pinInput, ui.loginCommunicationError, {
+            teamIdInput: ui.teamIdInput,
+            rejected: ui.loginRejected,
+          }).canSubmit;
         }
       } else if (field === 'dialog-text') {
         changeDialogText(actionContext, target.value);

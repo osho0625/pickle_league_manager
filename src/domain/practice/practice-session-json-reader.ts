@@ -1,7 +1,8 @@
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import type { Result } from '@/domain/common/result';
 import { MatchScore } from '@/domain/practice/match-score';
-import { MemberId } from '@/domain/practice/member-id';
+import { legacyMemberId } from '@/domain/practice/legacy-member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { PracticeMatch } from '@/domain/practice/practice-match';
 import { PracticeRound } from '@/domain/practice/practice-round';
 import { PracticeSession } from '@/domain/practice/practice-session';
@@ -65,11 +66,12 @@ export function guarded<T>(path: string, build: () => T): T {
   }
 }
 
-export type KnownIds = ReadonlySet<number>;
+export type KnownIds = ReadonlySet<string>;
 
 export function memberRef(value: unknown, path: string, known: KnownIds): MemberId {
   const n = asInt(value, path, 1, Number.MAX_SAFE_INTEGER);
-  return known.has(n) ? MemberId.of(n) : bad(path, 'REFERENCE');
+  const id = legacyMemberId(n);
+  return known.has(id.value) ? id : bad(path, 'REFERENCE');
 }
 
 export function idList(value: unknown, path: string, known: KnownIds, max: number): MemberId[] {

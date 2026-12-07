@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import {
   cancelSwap,
   clearParticipants,
@@ -13,7 +13,8 @@ import {
   toggleParticipant,
 } from '@/presentation/admin/handler-practice-play';
 import { createPracticeHandlerKit, type PracticeHandlerKit } from '../../support/practice-handler-kit';
-const id = (n: number): MemberId => MemberId.of(n);
+import { memberIdOf } from '../../support/member-ids';
+const id = (n: number): MemberId => memberIdOf(n);
 /** 名簿に n 人を足して、全員を参加者にした練習会を用意する。 */
 function kitWithMembers(count: number, loggedIn = false): PracticeHandlerKit {
   const kit = createPracticeHandlerKit('practice-play', { loggedIn });

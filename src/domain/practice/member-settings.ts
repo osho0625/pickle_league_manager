@@ -49,7 +49,7 @@ function toggled(ids: readonly MemberId[], id: MemberId, on: boolean): readonly 
  * 「ペアにしない」「対戦させない」「固定ペア」はお互いに効く（AC-084）。更新は新しいインスタンスを返す。
  */
 export class MemberSettingsBook {
-  private constructor(private readonly settings: ReadonlyMap<number, MemberSetting>) {}
+  private constructor(private readonly settings: ReadonlyMap<string, MemberSetting>) {}
 
   /** 設定のない集まり（全員が既定値）。 */
   static empty(): MemberSettingsBook {
@@ -61,7 +61,7 @@ export class MemberSettingsBook {
    * @param entries 人ごとの設定
    */
   static restore(entries: readonly MemberSettingEntry[]): MemberSettingsBook {
-    const map = new Map<number, MemberSetting>();
+    const map = new Map<string, MemberSetting>();
     for (const entry of entries) {
       if (!isDefault(entry.setting)) {
         map.set(entry.id.value, entry.setting);
@@ -78,7 +78,7 @@ export class MemberSettingsBook {
   /** 既定値と異なる人だけの設定（ID の昇順。JSON 用）。 */
   entries(): readonly MemberSettingEntry[] {
     return [...this.settings.entries()]
-      .sort(([a], [b]) => a - b)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([value, setting]) => ({ id: MemberId.of(value), setting }));
   }
 
@@ -156,7 +156,7 @@ export class MemberSettingsBook {
    * @returns 新しい集まり
    */
   dropMember(id: MemberId): MemberSettingsBook {
-    const map = new Map<number, MemberSetting>();
+    const map = new Map<string, MemberSetting>();
     for (const [value, setting] of this.settings) {
       if (value === id.value) {
         continue;

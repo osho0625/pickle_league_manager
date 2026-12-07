@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MatchupRules } from '@/domain/practice/matchup-rules';
-import { MemberId } from '@/domain/practice/member-id';
+import type { MemberId } from '@/domain/practice/member-id';
 import { PairingCost } from '@/domain/practice/pairing-cost';
-import { pairKey } from '@/domain/practice/pairing-context';
 import { PairingEvaluator } from '@/domain/practice/pairing-evaluator';
 import type { RoundPlan } from '@/domain/practice/round-plan';
 import { pairingContext as context } from '../../support/pairing-test-context';
+import { memberIdOf, numberPairKey, gamesMap } from '../../support/member-ids';
 
-const m = (n: number): MemberId => MemberId.of(n);
+const m = (n: number): MemberId => memberIdOf(n);
 
 /** 番号は ID-1。1試合 [A1,A2,B1,B2] を ID で書く。 */
 const slotsOf = (...ids: number[]): number[] => ids.map((id) => id - 1);
@@ -15,7 +15,7 @@ const better = (a: PairingCost, b: PairingCost): boolean => PairingCost.compare(
 
 describe('PairingEvaluator.evaluate', () => {
   it('evaluate_withNoConditions_returnsPerfectCostWithTotalGamesOnly', () => {
-    const ev = new PairingEvaluator(context(4, {}, { totalGames: new Map([[1, 2], [2, 0], [3, 1], [4, 1]]) }));
+    const ev = new PairingEvaluator(context(4, {}, { totalGames: gamesMap([[1, 2], [2, 0], [3, 1], [4, 1]]) }));
     expect(ev.evaluate(slotsOf(1, 2, 3, 4), 1)).toEqual([0, 0, 0, 0, 4]);
     expect(PairingCost.isPerfect(ev.evaluate(slotsOf(1, 2, 3, 4), 1))).toBe(true);
   });
@@ -57,7 +57,7 @@ describe('PairingEvaluator.evaluate', () => {
   });
 
   it('evaluate_withRepeatedPairAndOpponent_weightsPairEightAndOpponentOne_AC081', () => {
-    const ev = new PairingEvaluator(context(4, {}, { pairCounts: new Map([[pairKey(1, 2), 1]]), opponentCounts: new Map([[pairKey(1, 2), 1]]) }));
+    const ev = new PairingEvaluator(context(4, {}, { pairCounts: new Map([[numberPairKey(1, 2), 1]]), opponentCounts: new Map([[numberPairKey(1, 2), 1]]) }));
     const repeatsPair = ev.evaluate(slotsOf(1, 2, 3, 4), 1);
     const repeatsOpponent = ev.evaluate(slotsOf(1, 3, 2, 4), 1);
     expect(repeatsPair[3]).toBe(8);
@@ -66,7 +66,7 @@ describe('PairingEvaluator.evaluate', () => {
   });
 
   it('evaluate_withTwoMatches_sumsCostsOfEveryMatch', () => {
-    const ev = new PairingEvaluator(context(8, {}, { pairCounts: new Map([[pairKey(1, 2), 2], [pairKey(5, 6), 1]]), totalGames: new Map([[1, 1], [8, 3]]) }));
+    const ev = new PairingEvaluator(context(8, {}, { pairCounts: new Map([[numberPairKey(1, 2), 2], [numberPairKey(5, 6), 1]]), totalGames: gamesMap([[1, 1], [8, 3]]) }));
     expect(ev.evaluate(slotsOf(1, 2, 3, 4, 5, 6, 7, 8), 2)).toEqual([0, 0, 0, 24, 4]);
   });
 
@@ -88,7 +88,7 @@ describe('PairingEvaluator.evaluate', () => {
 
 describe('PairingEvaluator.costOfPlan', () => {
   it('costOfPlan_withPlan_equalsEvaluateOfSameSlots', () => {
-    const ctx = context(6, { 1: { fixed: 2 }, 2: { fixed: 1 }, 3: { avoidOpponent: [5] } }, { pairCounts: new Map([[pairKey(3, 4), 1]]) });
+    const ctx = context(6, { 1: { fixed: 2 }, 2: { fixed: 1 }, 3: { avoidOpponent: [5] } }, { pairCounts: new Map([[numberPairKey(3, 4), 1]]) });
     const ev = new PairingEvaluator(ctx);
     const plan: RoundPlan = { matches: [{ pairA: [m(1), m(3)], pairB: [m(4), m(5)] }], resting: [m(2), m(6)] };
     expect(ev.costOfPlan(plan)).toEqual(ev.evaluate(slotsOf(1, 3, 4, 5), 1));

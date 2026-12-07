@@ -19,10 +19,11 @@ import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payl
 import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
 import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
+import { LegacyStorageCleaner } from '@/infrastructure/admin/legacy-storage-cleaner';
+import { LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { LocalStoragePracticeSessionStore } from '@/infrastructure/admin/local-storage-practice-session-store';
 import { MathPairingRandom } from '@/infrastructure/admin/math-pairing-random';
 import { PracticeUploadResultMapper } from '@/infrastructure/admin/practice-upload-result-mapper';
-import { SessionStorageAdminPinStore } from '@/infrastructure/admin/session-storage-admin-pin-store';
 import {
   DEFAULT_MAX_IMPORT_BYTES,
   loadSheetJsModule,
@@ -97,7 +98,7 @@ function main(): void {
       { maxBytes: DEFAULT_MAX_IMPORT_BYTES },
       logger,
     );
-    const session = new AdminSession(gateway, new SessionStorageAdminPinStore(resolveSessionStorage(), logger), logger);
+    const session = new AdminSession(gateway, new LocalStorageAdminTokenStore(resolveLocalStorage(), logger), logger);
     const executor = new AuthorizedCommandExecutor(session, logger);
     const undo = new UndoRegistry();
     const workspace = new AdminWorkspace(eventRepository, notifier, logger);
@@ -159,6 +160,8 @@ function main(): void {
         undo.clear();
       }
     });
+    // 旧方式の保存データ（運営PIN・旧練習）は、ログイン状態の復元より前に1回だけ削除する（AC-134）。
+    new LegacyStorageCleaner(resolveLocalStorage(), resolveSessionStorage(), logger).clean();
     session.restore();
     workspace.start();
     logger.info('運営ページを起動');

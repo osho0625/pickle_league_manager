@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DomainValidationError } from '@/domain/errors/domain-errors';
-import { MemberId } from '@/domain/practice/member-id';
 import { PracticeMatch } from '@/domain/practice/practice-match';
 import { PracticeRound } from '@/domain/practice/practice-round';
+import { memberIdOf, memberNumberOf } from '../../support/member-ids';
 
-const id = (n: number) => MemberId.of(n);
+const id = (n: number) => memberIdOf(n);
 const ids = (...n: number[]) => n.map(id);
 const matchOf = (court: number, a: [number, number], b: [number, number]) =>
   PracticeMatch.of(court, [id(a[0]), id(a[1])], [id(b[0]), id(b[1])]);
@@ -13,7 +13,7 @@ describe('PracticeRound.of', () => {
   it('of_withRestingPlayer_succeeds', () => {
     const round = PracticeRound.of(1, ids(1, 2, 3, 4, 5), [matchOf(1, [1, 2], [3, 4])], ids(5));
     expect(round.number).toBe(1);
-    expect(round.resting.map((m) => m.value)).toEqual([5]);
+    expect(round.resting.map(memberNumberOf)).toEqual([5]);
   });
 
   it('of_withNoRestingAndNoMatches_succeedsForEmptyParticipants', () => {
@@ -55,7 +55,7 @@ describe('PracticeRound.of', () => {
 describe('PracticeRound.playing', () => {
   it('playing_returnsMatchPlayersInOrder', () => {
     const round = PracticeRound.of(1, ids(1, 2, 3, 4, 5, 6, 7, 8, 9), [matchOf(1, [1, 2], [3, 4]), matchOf(2, [5, 6], [7, 8])], ids(9));
-    expect(round.playing().map((m) => m.value)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(round.playing().map(memberNumberOf)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 });
 
@@ -64,9 +64,9 @@ describe('PracticeRound.withMatches', () => {
     const original = PracticeRound.of(3, ids(1, 2, 3, 4, 5), [matchOf(1, [1, 2], [3, 4])], ids(5));
     const next = original.withMatches([matchOf(1, [1, 5], [3, 4])], ids(2));
     expect(next.number).toBe(3);
-    expect(next.participants.map((m) => m.value)).toEqual([1, 2, 3, 4, 5]);
-    expect(next.resting.map((m) => m.value)).toEqual([2]);
-    expect(original.resting.map((m) => m.value)).toEqual([5]);
+    expect(next.participants.map(memberNumberOf)).toEqual([1, 2, 3, 4, 5]);
+    expect(next.resting.map(memberNumberOf)).toEqual([2]);
+    expect(original.resting.map(memberNumberOf)).toEqual([5]);
   });
 
   it('withMatches_withInconsistentResting_throws', () => {
@@ -78,7 +78,7 @@ describe('PracticeRound.withMatches', () => {
 describe('PracticeRound.matchAt', () => {
   it('matchAt_withExistingCourt_returnsMatch', () => {
     const round = PracticeRound.of(1, ids(1, 2, 3, 4, 5, 6, 7, 8), [matchOf(1, [1, 2], [3, 4]), matchOf(2, [5, 6], [7, 8])], []);
-    expect(round.matchAt(2)?.members().map((m) => m.value)).toEqual([5, 6, 7, 8]);
+    expect(round.matchAt(2)?.members().map(memberNumberOf)).toEqual([5, 6, 7, 8]);
   });
 
   it('matchAt_withMissingCourt_returnsUndefined', () => {

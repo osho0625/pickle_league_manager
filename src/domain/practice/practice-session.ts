@@ -3,6 +3,7 @@ import type { Gender } from '@/domain/practice/gender';
 import { MatchScore } from '@/domain/practice/match-score';
 import type { MatchupKind } from '@/domain/practice/matchup-kind';
 import { MatchupRules } from '@/domain/practice/matchup-rules';
+import { legacyMemberId } from '@/domain/practice/legacy-member-id';
 import { MemberId } from '@/domain/practice/member-id';
 import { MemberSettingsBook } from '@/domain/practice/member-settings';
 import type { PairKind } from '@/domain/practice/pair-kind';
@@ -123,7 +124,7 @@ export class PracticeSession {
    * @param input 新しい練習会の ID・名前・日付
    */
   carryRosterTo(input: PracticeSessionInput): PracticeSession {
-    const members = this.roster.active().map((member, index) => PracticeMember.of(MemberId.of(index + 1), member.name, member.gender));
+    const members = this.roster.active().map((member, index) => PracticeMember.of(legacyMemberId(index + 1), member.name, member.gender));
     const carried = PracticeSession.create(input);
     return new PracticeSession(
       carried.id,
@@ -412,7 +413,7 @@ export class PracticeSession {
   }
 
   /** 名簿の追加順に、指定の ID の人だけを並べる。 */
-  private orderedParticipants(wanted: ReadonlySet<number>): readonly MemberId[] {
+  private orderedParticipants(wanted: ReadonlySet<string>): readonly MemberId[] {
     return this.roster
       .active()
       .filter((member) => wanted.has(member.id.value))
