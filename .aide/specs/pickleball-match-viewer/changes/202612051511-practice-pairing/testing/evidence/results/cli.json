@@ -1,0 +1,12 @@
+{
+    "EX-05":  {
+                  "method":  "CLI実行（npm run typecheck／lint／test／test:browser／build／check:dist）",
+                  "result":  "OK（NG→修正→OK。D-113 で性能試験のタイムアウトを修正、D-114 のあとに工程①をやり直し）: typecheck 0件・lint 0件・test 122ファイル2367件全パス・test:browser 67ファイル1665件全パス（全体実行1回目は負荷による既存の不安定〔PENDING-007〕で3件失敗し、うち1件は D-114 に伴う期待文言の更新漏れ。更新後の再実行で全パス）・build 成功・check:dist 成功",
+                  "at":  "2026-12-07 14:11"
+              },
+    "DB-05":  {
+                  "method":  "CLI実行（git status --short supabase/migrations）",
+                  "result":  "OK: 既存マイグレーションの変更は0件。新規は 20261205200000_practice_sessions.sql の1ファイルのみ（未追跡）",
+                  "at":  "2026-12-07 13:37"
+              }
+}

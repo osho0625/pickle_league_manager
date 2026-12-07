@@ -1,0 +1,17 @@
+{
+  "results": [
+    {
+      "id": "UP-12",
+      "status": "OK",
+      "note": "削除後、運営の一覧は1件（夕練）、端末内の練習会に「朝練」が残る",
+      "shot": "UP-12.png",
+      "at": "2026-12-07T04:35:23.867Z",
+      "external": 0,
+      "fakeHits": 10
+    }
+  ],
+  "external": [],
+  "wsMocked": [
+    "wss://veidurlusytdgczwrlyr.supabase.co/realtime/v1/websocket?apikey=sb_publishable_S096H6DRYrwb4Z-lMT92Nw_Oobtrspm&vsn=2.0.0"
+  ]
+}

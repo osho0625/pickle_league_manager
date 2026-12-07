@@ -1,0 +1,42 @@
+{
+  "EX-01": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（EX-01.png）",
+    "result": "OK: ヘッダー「現在ラウンド R1　10:00」、名前選択→自分の試合、現在ラウンドの全員表示、前後ラウンドの切り替え可。タブは3つ",
+    "at": "2026-12-07 14:08"
+  },
+  "EX-02": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（EX-02.png）",
+    "result": "OK: ログイン(admin_verify_pin)→進行でR2へ切替→編集で枠の名前を「改名太郎」に変更→取込・設定・共有・練習・イベント管理の各画面が開く（import:true,settings:true,share:true,practice:true）。取込のファイル取り込みの実行は未確認（画面の表示まで）",
+    "at": "2026-12-07 14:08"
+  },
+  "EX-03": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（EX-03.png）",
+    "result": "OK: 未保存の変更で「練習」を押すと「移動すると、入力した内容は破棄されます」（とどまる／破棄して移動）。とどまると入力は残る",
+    "at": "2026-12-07 14:08"
+  },
+  "EX-04": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（EX-04.png）",
+    "result": "OK: ログアウト後も端末の練習（名簿8人・1ラウンド）が残り、ログイン画面は従来どおり（運営ログイン）",
+    "at": "2026-12-07 14:08"
+  },
+  "EX-06": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（EX-06.png）",
+    "result": "OK: 進行・編集・取込・設定・共有・イベント管理のどこにも自動の組み合わせ作成の操作・説明の語（自動で/自動生成/ペア決め 等）がない",
+    "at": "2026-12-07 14:09"
+  },
+  "EX-07": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（EX-07.png）",
+    "result": "OK: 練習で「試合を始める」→1ラウンド作成。進行タブの交流戦の試合表は不変（偽サーバーの試合表JSON同一、運営の書き込みRPC 0回）",
+    "at": "2026-12-07 14:09"
+  },
+  "EX-05": {
+    "method": "CLI実行（npm run typecheck／lint／test／test:browser／build／check:dist）",
+    "result": "OK（NG→修正→OK。D-113 で性能試験のタイムアウトを修正、D-114 のあとに工程①をやり直し）: typecheck 0件・lint 0件・test 122ファイル2367件全パス・test:browser 67ファイル1665件全パス（全体実行1回目は負荷による既存の不安定〔PENDING-007〕で3件失敗し、うち1件は D-114 に伴う期待文言の更新漏れ。更新後の再実行で全パス）・build 成功・check:dist 成功",
+    "at": "2026-12-07 14:11"
+  },
+  "DB-05": {
+    "method": "CLI実行（git status --short supabase/migrations）",
+    "result": "OK: 既存マイグレーションの変更は0件。新規は 20261205200000_practice_sessions.sql の1ファイルのみ（未追跡）",
+    "at": "2026-12-07 13:37"
+  }
+}

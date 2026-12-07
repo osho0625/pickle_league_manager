@@ -1,0 +1,136 @@
+{
+  "results": [
+    {
+      "id": "RS-01",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-01.png",
+      "at": "2026-12-07T03:00:59.361Z"
+    },
+    {
+      "id": "RS-02",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-02.png",
+      "at": "2026-12-07T03:01:04.921Z"
+    },
+    {
+      "id": "RS-03",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-03.png",
+      "at": "2026-12-07T03:01:06.405Z"
+    },
+    {
+      "id": "RS-04",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-04.png",
+      "at": "2026-12-07T03:01:07.857Z"
+    },
+    {
+      "id": "RS-05",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-05.png",
+      "at": "2026-12-07T03:01:09.823Z"
+    },
+    {
+      "id": "RS-06",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-06.png",
+      "at": "2026-12-07T03:01:11.465Z"
+    },
+    {
+      "id": "RS-07",
+      "status": "OK",
+      "note": "Shift_JIS 25 バイトを取込",
+      "shot": "RS-07.png",
+      "at": "2026-12-07T03:01:13.057Z"
+    },
+    {
+      "id": "RS-09",
+      "status": "OK",
+      "note": "手動の理由「同じ名前の人がすでにいます」",
+      "shot": "RS-09.png",
+      "at": "2026-12-07T03:01:15.678Z"
+    },
+    {
+      "id": "RS-10",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-10.png",
+      "at": "2026-12-07T03:01:17.620Z"
+    },
+    {
+      "id": "RS-11",
+      "status": "OK",
+      "note": "21文字:「名前は20文字以内にしてください」空:「名前を入力してください」（画面の入力欄は maxlength=20。21文字は fill で直接入れた）",
+      "shot": "RS-11.png",
+      "at": "2026-12-07T03:01:19.879Z"
+    },
+    {
+      "id": "RS-12",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-12.png",
+      "at": "2026-12-07T03:01:21.542Z"
+    },
+    {
+      "id": "RS-13",
+      "status": "OK",
+      "note": "",
+      "shot": "RS-13.png",
+      "at": "2026-12-07T03:01:23.674Z"
+    },
+    {
+      "id": "RS-14",
+      "status": "OK",
+      "note": "削除した人: A。ラウンド2の出場4人・休み3人",
+      "shot": "RS-14.png",
+      "at": "2026-12-07T03:01:26.038Z"
+    }
+  ],
+  "externalRequests": [
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id"
+  ]
+}

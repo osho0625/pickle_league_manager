@@ -122,7 +122,7 @@ DB試験（`npm run test:db`）と統合試験（`npm run test:integration`）�
 ### 10.3 手順（試験を実行する PC で）
 
 1. `npx supabase start` でローカルの Supabase を起動する（初回はイメージの取得に時間がかかる）。
-2. `npx supabase db reset` で `supabase/migrations/` の全件（9本。変更WF 202612021415 で `20261202100000`・`20261202100100` の2本、変更WF 202612042124 で `20261204220000` の1本を追加した）を適用してDBを作り直す。試験の前に毎回実行してよい（PIN も消える）。
+2. `npx supabase db reset` で `supabase/migrations/` の全件（10本。変更WF 202612021415 で `20261202100000`・`20261202100100` の2本、変更WF 202612042124 で `20261204220000` の1本、変更WF 202612051511 で `20261205200000_practice_sessions.sql` の1本を追加した）を適用してDBを作り直す。試験の前に毎回実行してよい（PIN も消える）。
 3. `npx supabase status` を実行し、次を控える（ファイルやチャットに貼らない）。
    - DB URL（`postgresql://postgres:postgres@127.0.0.1:54322/postgres` の形。TLS 不要）
    - API URL（`http://127.0.0.1:54321` の形）と公開キー（`sb_publishable_...`。表示名は Publishable key）
@@ -148,3 +148,8 @@ DB試験（`npm run test:db`）と統合試験（`npm run test:integration`）�
 | 試験データ | 統合試験はローカルDBにイベントを追加する。`supabase db reset` で消える |
 | 依存 | `pg`（devDependencies）。バージョンはピン留め（`package.json`）。`npm audit` の結果は impl-progress.md に記録 |
 | 本番への適用 | 従来どおり手動（`supabase db push --db-url`。`docs/operations-checklist.md`）。本番のプーラーのホストは `aws-1-ap-northeast-1.pooler.supabase.com` |
+
+## 変更WF 202612051511（練習機能）による追記
+- マイグレーションは10本（10本目 `20261205200000_practice_sessions.sql`）。pgTAP は9ファイル（`09_rpc_practice_sessions.test.sql` を追加。`01`・`04` を更新）。`npm run test:db` の既定の対象は全9ファイル。
+- 新しい外部パッケージ・環境変数・外部サービスの追加はない（CSV は標準の `TextDecoder`、乱数は `Math.random`、日付は標準の `Date`）。
+- 試験の追加: `tests/domain/practice/`（単体）・`tests/application/`（練習のサービス）・`tests/infrastructure/`・`tests/presentation/{admin,viewer}/practice-*`（実ブラウザ）・統合試験（練習のアップロード・読み込み・削除）。ペア決めの性能の試験は壁時計の上限を粗い安全網（2000ms。試験の制限時間60秒）とし、評価回数の上限の試験で主に保証する（DS-23・DS-26）。

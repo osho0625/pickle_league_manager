@@ -193,7 +193,7 @@ pickle_league_manager/
 │       └── VERSION                    取得元URLとバージョンの記録
 ├── supabase/                          Supabase CLI規約の構成（Viteのビルド対象外）
 │   ├── config.toml                    公開スキーマは public のみ
-│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記9つを順に作成
+│   ├── migrations/                    ※ 追加のみ。既存ファイルは編集しない。名前部分は下記10つを順に作成
 │   │   ├── <timestamp>_create_tables.sql
 │   │   ├── <timestamp>_rls_and_grants.sql
 │   │   ├── <timestamp>_private_pin_functions.sql
@@ -202,7 +202,8 @@ pickle_league_manager/
 │   │   ├── <timestamp>_realtime_publication.sql
 │   │   ├── <timestamp>_roster_absent_column.sql           （7番目。変更WF 202612021415。実ファイル 20261202100000_…）
 │   │   ├── <timestamp>_rpc_import_and_open_propagation.sql（8番目。同。実ファイル 20261202100100_…）
-│   │   └── <timestamp>_rpc_rename_member.sql              （9番目。変更WF 202612042124。実ファイル 20261204220000_…）
+│   │   ├── <timestamp>_rpc_rename_member.sql              （9番目。変更WF 202612042124。実ファイル 20261204220000_…）
+│   │   └── <timestamp>_practice_sessions.sql              （10番目。変更WF 202612051511。実ファイル 20261205200000_…）
 │   └── tests/
 │       └── database/                  pgTAP（`npm run test:db`、またはローカル Supabase 上の `supabase test db`）。許可と拒否の両方を検証
 │           ├── 01_rls_and_grants.test.sql
@@ -212,7 +213,8 @@ pickle_league_manager/
 │           ├── 05_rpc_admin_match_table.test.sql
 │           ├── 06_atomicity_and_idempotency.test.sql
 │           ├── 07_rpc_roster_import_and_open_propagation.test.sql（変更WF 202612021415。01・03・04・05・06 も更新）
-│           └── 08_rpc_rename_member.test.sql（変更WF 202612042124。01・04・06 も更新）
+│           ├── 08_rpc_rename_member.test.sql（変更WF 202612042124。01・04・06 も更新）
+│           └── 09_rpc_practice_sessions.test.sql（変更WF 202612051511。01・04 も更新）
 ├── tests/                             Vitest（構成は src/ と同じ。第6章。変更WF 202612041629 で `tests/scripts/` に icon 系3本、`tests/support/png-decoder.ts`〔＋ `.test.ts`〕を追加）
 ├── scripts/
 │   ├── check-dist.mjs                 配信物の検査（禁止パターン検索・閲覧ページのバンドル分離・アイコンの参照先と容量）
@@ -633,7 +635,7 @@ tests/
 | 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（18関数・10ファイル。`main.ts` を除く。変更WF 202612021415 で `render-all-table.ts` を追加し、変更WF 202612041255 で `render-all.ts`・`render-all-table.ts` を削除して `render-round.ts`・`render-round-nav.ts` を追加〔10ファイルのまま〕）、`src/application/viewer/round-navigation.ts`（関数2。変更WF 202612041255）、`index.html` |
 | 2 | admin-page | 混合 | `src/application/admin/`（クラス・型とUndo）、`src/infrastructure/admin/`（7クラス） | `src/presentation/admin/`（22関数・25ファイル。変更WF 202612042124 で `handler-rename.ts` を追加し24→25。`main.ts` を除く。実数は `main.ts` を含めて25ファイル。変更WF 202612021415 で `splitRosterText` を削除し、実数に揃えた）、`admin/index.html` |
 | 3 | shared-logic | 混合 | `src/domain/`（ドメイン層全体、ポート3種を含む）、`src/infrastructure/supabase/`（6クラス） | `src/shared/`（6関数・5ファイル） |
-| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（9ファイル。変更WF 202612042124 で8→9）、`supabase/tests/database/`（8ファイル。同7→8）、`supabase/config.toml` |
+| 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（10ファイル。変更WF 202612051511 で9→10）、`supabase/tests/database/`（9ファイル。同8→9）、`supabase/config.toml` |
 
 この表の「クラス化部分」「関数部分」は、program-design-index.md の「関連設計書」表と一致する。
 
@@ -732,3 +734,95 @@ tests/
 | 2 | 件数: viewer-page の presentation は 18関数・10ファイルのまま。function-spec-viewer-page.md の関数一覧は20件のまま（公開関数の増減なし）。`scripts/` の関数は関数仕様書の対象外（`check-dist.mjs` と同じ扱い） |
 | 3 | 設計同期 S-1〜S-6（実装時の軽微な差。delta-design.md 末尾に記録）: 幅の試験は px の閾値ではなく構造的な条件で判定する（ubuntu のフォント差で落ちないため）、`mockups/style.css` の `.vs` は運営のモックが使うため残した、`icon-design.mjs` に `GLYPH_WEIGHT` を追加した、プレビューの 48px は 32px の絵を 1.5 倍で描いたもの、`check-dist.mjs` のアイコンの検査の対象は `index.html`・`admin/index.html`、変更前後の manifest の比較で閲覧ページの静的チャンクは2つのまま |
 | 4 | `.gitignore`: `public/`・PNG は無視されない（確認済み）。`dist/` はコミットしない（既存のまま） |
+
+---
+
+## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+
+> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-program-structure.md）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+
+### 1. フォルダ構成ツリー（1章）への追加（before: 練習に関するファイルなし → after: 下記を追加）
+
+#### 1.1 shared-logic（`src/domain/`・`src/infrastructure/supabase/`・`src/shared/`）
+```
+src/shared/format-date.ts                          formatLocalDate（現地の日付を YYYY-MM-DD で返す）
+src/domain/practice/                               練習のドメイン（32ファイル。DS-6・DS-9 で `practice-session-json-reader.ts`・`pairing-combinations.ts` を追加）
+  practice-session-id.ts  practice-session-name.ts  practice-date.ts  practice-member-name.ts  member-id.ts
+  gender.ts  pair-kind.ts  matchup-kind.ts  match-score.ts  practice-error.ts
+  practice-member.ts  practice-roster.ts  roster-csv-parser.ts  matchup-rules.ts  member-settings.ts
+  practice-match.ts  practice-round.ts  round-plan.ts  practice-session.ts  scored-match-record.ts
+  practice-session-summary.ts  practice-standings.ts  practice-session-json.ts  practice-session-json-reader.ts
+  pairing-limits.ts  pairing-random.ts  pairing-context.ts  pairing-cost.ts  pairing-evaluator.ts  pairing-search.ts  pairing-combinations.ts  pairing-planner.ts
+src/domain/ports/practice-session-repository.ts    練習会の読み取りポート
+src/infrastructure/supabase/supabase-practice-session-repository.ts   読み取りの実装（閲覧・運営の共通）
+src/infrastructure/supabase/practice-session-mapper.ts                RPC の応答の変換（純粋）
+```
+#### 1.2 viewer-page
+```
+src/application/viewer/practice/practice-viewer-model.ts  practice-viewer-service.ts
+src/presentation/viewer/render-practice.ts  render-practice-list.ts  render-practice-detail.ts  render-practice-standings.ts  practice-view-text.ts  handler-practice.ts
+```
+#### 1.3 admin-page
+```
+src/application/admin/ports/practice-session-store.ts  practice-upload-gateway.ts  roster-csv-reader.ts
+src/application/admin/practice/practice-workspace-model.ts  practice-workspace.ts  practice-round-service.ts  practice-roster-import-service.ts  practice-remote-service.ts  practice-services.ts
+src/infrastructure/admin/local-storage-practice-session-store.ts  supabase-practice-upload-gateway.ts  practice-upload-result-mapper.ts  text-decoder-roster-csv-reader.ts  math-pairing-random.ts
+src/presentation/admin/practice-ui-state.ts  practice-messages.ts
+  render-practice.ts  render-practice-play.ts  render-practice-round.ts  render-practice-score.ts  render-practice-roster.ts  render-practice-settings.ts  render-practice-standings.ts  render-practice-sessions.ts  render-practice-dialog.ts
+  handler-practice.ts  handler-practice-roster.ts  handler-practice-play.ts  handler-practice-settings.ts  handler-practice-remote.ts
+```
+#### 1.4 Supabase・試験・設定
+```
+supabase/migrations/20261205200000_practice_sessions.sql      10本目
+supabase/tests/database/09_rpc_practice_sessions.test.sql     9本目の pgTAP
+tests/…   src/ と1対1（delta-design-tests.md）。tests/support/ に seeded-pairing-random.ts  in-memory-practice-session-store.ts  recording-practice-upload-gateway.ts  in-memory-practice-session-repository.ts  practice-builders.ts
+```
+- 件数: 新規の `src` ファイルは 72（shared 1・domain 31〔`practice/` 30＋`ports/` 1〕・infrastructure 7・application 11・presentation 22）。既存の `src` ファイル 134 → 約 206。
+- 既存ファイルの変更（追加のみ・型の拡張）は delta-design-existing-changes.md。**ファイル名の重複**: `render-practice.ts`・`render-practice-standings.ts`・`handler-practice.ts` は運営（`presentation/admin/`）と閲覧（`presentation/viewer/`）に同じ名前で置く。ページごとのフォルダで分かれており、ページ間の import は禁止されているため衝突しない（既存の `dom.ts`・`handlers.ts`・`routing.ts` も同じ流儀）。
+
+### 2. 各フォルダの役割（2章）への追記
+- `src/domain/practice/`: 練習会の集約・値オブジェクト・ペア決め・成績・保存形式（純粋。時刻・乱数・DOM・通信を読まない）。閲覧・運営の両方が使う。**閲覧ページが import してよいのは `pairing-*.ts` 以外**（`practice-session*.ts`・`practice-standings.ts`・値オブジェクト）。運営だけが `pairing-*.ts` を import する（`application/admin/practice/` から）。
+- `src/application/admin/practice/`: 練習会の作業場・ラウンド・名簿の取込・アップロード/読み込み/削除。`src/application/viewer/practice/`: 閲覧の「練習」タブの表示データ。
+- 他の追加は既存のフォルダの役割（ポート・Supabase 実装・端末内保存・画面）の範囲内。
+
+### 3. 各ファイルの役割（3章）への追記
+3.1 shared: `format-date.ts`。3.2 domain: `practice/` の30ファイル（delta-design-practice-domain.md・delta-design-pairing-planner.md）・`ports/practice-session-repository.ts`。3.3 infrastructure: Supabase 実装・運営のインフラの7ファイル（delta-design-infrastructure.md）。3.4 application: 運営6＋ポート3、閲覧2（delta-design-application.md）。3.5 presentation: 運営の練習の画面（描画9・操作5・状態・文言）、閲覧の練習タブ（6）（delta-design-presentation-*.md）。各ファイルは1ファイル200行を目安にする。
+
+### 4. 命名規則（4章）: 変更なし
+- ファイルは kebab-case、クラスは PascalCase。練習のドメインは `practice-` 接頭辞とペア決めの `pairing-` 接頭辞で、交流戦のドメインと見分ける。試験は `tests/` に `src/` と同じ構造で置き、実ブラウザは `*.browser.test.ts`、統合は `*.integration.test.ts`。
+
+### 5. importルール（5章）: ルールは変更なし。新しいファイルへの適用の確認
+| 場所 | 許可される import（eslint.config.js の許可リスト。変更なし） | 練習の新ファイルでの確認 |
+|---|---|---|
+| `src/domain/**` | `@/domain/` のみ | `practice/` は `@/domain/common`・`errors`・`ports` だけ。`Math.random`・`Date.now`・引数なしの `new Date()`・`window`・`localStorage`・`fetch` を使わない（乱数は `PairingRandom` を引数で受ける。日付・ID は外から受ける） |
+| `src/application/admin/**` | `@/domain/`・`@/shared/`・`@/application/admin/` | `practice/` は `PairingPlanner` などのドメインと、`ports/` の契約だけを使う |
+| `src/application/viewer/**` | `@/domain/`・`@/shared/`・`@/application/viewer/` | `PracticeSessionRepository`（ドメインのポート）だけを使う |
+| `src/infrastructure/supabase/**` | `@/domain/`・`@/shared/`・`@supabase/supabase-js` | 練習の読み取りは `PracticeSessionRepository` を実装（運営の型を import しない） |
+| `src/infrastructure/admin/**` | `@/domain/`・`@/shared/`・`@/application/admin/ports/`・`@/infrastructure/admin/`・`@/infrastructure/supabase/supabase-error-translator`・`@supabase/supabase-js` | `LocalStoragePracticeSessionStore` ほかは `application/admin/ports/` の契約を実装 |
+| `src/presentation/admin/**`（`main.ts` を除く） | `@/application/admin/`・`@/domain/`・`@/shared/`・`@/presentation/admin/`・`@/presentation/styles/` | 練習の画面は `application/admin/practice/` と `domain/practice/` を使う。インフラ層を import しない |
+| `src/presentation/viewer/**`（`main.ts` を除く） | `@/application/viewer/`・`@/domain/`・`@/shared/`・`@/presentation/viewer/`・`@/presentation/styles/` | 同上。`pairing-*.ts`・運営の型を import しない |
+| `main.ts`（2つ） | 既存の許可リスト（`infrastructure/supabase/`・`infrastructure/admin/` または `viewer/`） | 練習の具象クラスの組み立てだけを追加 |
+- **配信物の検査（5.5・9章）**: `check:dist` の閲覧ページの禁止（`admin_*` の RPC 名・SheetJS・qrcode・運営ページのコード〔`/admin/`・`presentation/admin`・`infrastructure/admin`・`application/admin`〕）は、練習の閲覧側にもそのまま効く。**確認方法**: (1) `viewer-bundle-boundary.test.ts`（ソースの import を検査する単体試験）、(2) ビルド後の `npm run check:dist`。閲覧の RPC 名は `list_practice_sessions`・`get_practice_session`・`get_practice_records`（`admin_` で始まらない）。
+
+### 6. テストコードのディレクトリ構成（6章）への追記
+`tests/domain/practice/`・`tests/application/admin/practice/`・`tests/application/viewer/practice/`・`tests/infrastructure/supabase/`（2ファイル追加）・`tests/infrastructure/admin/`（5〜7ファイル追加）・`tests/presentation/admin/`・`tests/presentation/viewer/`・`tests/shared/format-date.test.ts`・`tests/support/`（5ファイル追加）。実ブラウザ試験（`*.browser.test.ts`）は数が増える（`browser-test` ジョブは20分上限。重い試験を増やさず、描画の試験は小さく保つ）。
+
+### 7. 設定ファイル・環境変数（7章）: 変更なし
+`package.json`・`eslint.config.js`・`tsconfig`・`vite.config.ts`・`vitest.config.ts`・`deploy.yml` は変更しない（新しいパッケージなし。確認結果: ESLint の許可リストは新しいフォルダを既存の `files` パターンで含む）。環境変数の追加なし。
+
+### 8. supabase/ の構成（10章）の更新
+- `supabase/migrations/` の本数: 9本 → **10本**（`20261205200000_practice_sessions.sql` を追加）。`supabase/tests/database/` の pgTAP: 8ファイル → **9ファイル**（`09_rpc_practice_sessions.test.sql`）。`01`・`04` は更新（delta-design-db-rpc.md 7章）。dev-environment.md の記載（マイグレーション本数・pgTAP のファイル数）と `docs/operations-checklist.md`（マイグレーション8本の記載・適用順序・本番への適用と動作確認の項目）を更新する対象とする。
+
+### 9. 網羅確認（11章）への追記
+- 11.1 プログラム成果物と確定判定の照合: 変更なし（3成果物・確定判定「関数構成／クラス構成／混合構成」の内訳は変わらない。追加ファイルは shared-logic のクラス構成〔ドメイン・ポート・インフラ〕、viewer-page・admin-page のクラス構成〔アプリケーション〕と関数構成〔描画・ハンドラ〕に属する）。
+- 11.2 クラス・関数の配置漏れ: 追加するクラス・関数のすべてが、上の1章のファイルに配置されている（delta-design-*.md の各クラス・関数と1対1。Step4 の QA と Step8 の網羅性チェックで照合する）。
+
+### 実装の最終形で追加されたファイル（設計同期 DS-6・DS-9・DS-13・DS-14・DS-17・DS-16）
+| ファイル | 役割 | 出所 |
+|---|---|---|
+| `src/domain/practice/practice-session-json-reader.ts` | JSON 読み取りの共通部品とラウンドの読み取り（`practice-session-json.ts` を200行以下に保つための分割） | DS-6 |
+| `src/domain/practice/pairing-combinations.ts`（試験 `tests/domain/practice/pairing-combinations.test.ts`） | 組み合わせの生成器 `combinations(values, k)`（`pairing-search.ts` の分割） | DS-9 |
+| `src/infrastructure/admin/practice-store-index.ts` | 端末内保存の一覧の形式（検査・直列化・要約との変換）。`local-storage-practice-session-store.ts` の分割 | DS-14 |
+| `tests/support/practice-services-kit.ts`・`practice-handler-kit.ts` | 練習のサービス・試験用の実クラスの組み立てを一本化（`createHandlerKit` が使う） | DS-13・DS-17 |
+| `tests/presentation/admin/practice-layout.browser.test.ts`・`tests/presentation/viewer/practice-layout.browser.test.ts` | 高さ48px以上・幅320/360pxで横ずれなし・6タブが1行に収まる、の実ブラウザ試験 | DS-16 |
+| `tests/presentation/practice-flow.browser.test.ts` | 通し試験（名簿の取込→試合開始→点数→成績） | DS-22 |

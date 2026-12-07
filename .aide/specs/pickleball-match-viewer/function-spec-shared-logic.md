@@ -83,3 +83,11 @@
 - `logger.ts` は `Logger`・`LogSink` に加えて、`createLogger` の第2引数の型 `LoggerOptions`（`level`・`sink`・`now`）を公開する。
 - `connection-config.ts` は `SupabaseConnectionConfig` の型を公開する（設計に記載済み）。
 - 例外メッセージは変数名のみを含み値を含めない（`readConnectionConfig`）。複数の変数が不足している場合は `, ` で区切って列挙する。
+
+## 変更WF 202612051511（練習機能）による追加
+
+### formatLocalDate（`src/shared/format-date.ts`）
+- **シグネチャ**: `formatLocalDate(date: Date): string`
+- **処理概要**: 端末の現地の日付を `YYYY-MM-DD` に整形する（練習会の日付の初期値。`main.ts` が `PracticeWorkspace` に注入する。ドメインは時刻を読まない）。
+- **依存**: なし（共通の純粋関数）。
+- **テスト観点**: 月・日の0埋め、年またぎ、端末の現地時間であること。

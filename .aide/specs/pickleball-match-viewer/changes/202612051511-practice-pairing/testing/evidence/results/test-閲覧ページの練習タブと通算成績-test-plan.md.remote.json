@@ -1,0 +1,82 @@
+{
+  "VW-01": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-01.png）",
+    "result": "OK: タブ 自分の試合・現在ラウンド・練習。「練習」を押すと練習の画面（見出し「練習」）が開き aria-selected=true",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-02": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-02.png）",
+    "result": "OK: 並び [\"12/10（木） 特訓 8名・1ラウンド\",\"12/5（土） 夕練 8名・1ラウンド\",\"12/5（土） 朝練 8名・3ラウンド\",\"12/1（火） 定例 8名・2ラウンド\"]（同日の夕練・朝練は別項目、更新の新しい順）",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-03": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-03.png）",
+    "result": "OK: 3ラウンドの表。R1コート1「山田・鈴木 11 vs 佐藤・田中 7」、未入力は「—」、休み [\"休み: 伊藤・加藤・中村・小林\"]",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-04": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-04.png）",
+    "result": "OK: 「この日の成績」の表 8 行が、独立計算（勝→得失点差→名前）と完全一致",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-05": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-05.png）",
+    "result": "OK: 一覧・通算・日別のいずれも入力欄なし、ボタンは更新・切り替え・開く・戻るのみ、PIN/削除/アップロード/追加/編集の語なし。点数・名前をタップしても内容不変",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-06": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-06.png）",
+    "result": "OK: 「練習会はまだありません」",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-07": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-07.png）",
+    "result": "OK: 65秒待っても1件のまま。「更新」で2件、フッター「最終取得 14:08:35」→「最終取得 14:09:41」",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-08": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-08.png）",
+    "result": "OK: 他タブから「練習」を開いた時点で追加分を含む2件が表示",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-09": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-09.png）",
+    "result": "OK: 失敗時「読み込めませんでした。通信を確認して、もう一度お試しください」と「もう一度読み込む」、回復後に一覧表示",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-10": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-10.png）",
+    "result": "OK: 通算の表 6 行。各人の勝・敗・得点・失点が3練習会の日別の成績の合計と一致、並びは独立計算と一致",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-11": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-11.png）",
+    "result": "OK: ",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-12": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-12.png）",
+    "result": "OK: 山口の行: 3 / 2 / 48 / 42 / +6（3勝・2敗・得点48・失点42・+6）",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-13": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-13.png）",
+    "result": "OK: 再アップロード後も山口の行 2/0/22/15/+7 のまま（2倍にならない）",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-14": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-14.png）",
+    "result": "OK: 練習Y削除後、一覧は1件、山口 2 / 1 / 30 / 25 / +5（2勝1敗・30・25）",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-15": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-15.png）",
+    "result": "OK: 点数未入力の試合（R2 コート2、伊藤・中村ほか）は「—」で、通算に入らない（点数入り3試合のみ。佐藤 1/1/18/16/+2）",
+    "at": "2026-12-07 14:08"
+  },
+  "VW-16": {
+    "method": "ブラウザ操作（Playwright・偽Supabase）。evidence/remote.mjs（VW-16.png）",
+    "result": "OK: 山口(2勝+5)・田中(2勝+5)・佐藤(2勝+3)・…・鈴木の順（勝数→得失点差→名前）。同点試合の「イ」は 0勝0敗・得点10・失点10。全10行が独立計算と一致",
+    "at": "2026-12-07 14:08"
+  }
+}

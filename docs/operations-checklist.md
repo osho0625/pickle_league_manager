@@ -21,9 +21,11 @@
    - 公開キー（`sb_publishable_...`）。**secret キーは使いません。** 旧形式の anon / service_role キー（`eyJ...`）も使いません。
 
 ### 1-2. マイグレーション（DB定義）を適用する
-`supabase/migrations/` の8ファイルを、ファイル名の昇順（タイムスタンプ順）に適用します。GitHub Actions では適用しません（本番DBの資格情報を渡さないため）。手元のPCから手動で実行します。
+`supabase/migrations/` の全ファイル（10本。9・10本目は下記）を、ファイル名の昇順（タイムスタンプ順）に適用します。GitHub Actions では適用しません（本番DBの資格情報を渡さないため）。手元のPCから手動で実行します。
 - 7本目 `20261202100000_roster_absent_column.sql`: 名簿に「欠席の開始ラウンド」の列を追加し、`get_snapshot` が名簿全体と欠席者を返すようにする（追加のみ。既存のデータ・旧フロントに影響しない）。
 - 8本目 `20261202100100_rpc_import_and_open_propagation.sql`: 試合表の取込（名簿の自動作成）・OPEN の伝播・取込と OPEN 化の取り消しの RPC を追加し、休憩者の割当で欠席者を拒否するよう再定義する。旧 RPC は残る。
+- 9本目 `20261204220000_rpc_rename_member.sql`: 名前の変更（範囲選択・欠席の記録・名簿の更新）の RPC を追加する（変更WF 202612042124）。
+- 10本目 `20261205200000_practice_sessions.sql`: 練習会のテーブル `practice_sessions`・読み取り RPC 3本・PIN 付き RPC 2本（`admin_upload_practice_session`・`admin_delete_practice_session`）を追加する（追加のみ。既存のテーブル・RPC は変更しない。変更WF 202612051511）。**本番への適用は、ローカル Supabase で pgTAP と統合試験を実行したあと、運営（ユーザー）が dump を取ってから行う**（PENDING-001 と同じ理由で保留されうる）。適用後は `scripts/smoke-prod-rpc.mjs` の確認に加え、運営ページ「練習」でアップロード・削除、閲覧ページ「練習」タブで一覧・通算成績を確認する。
 
 1. 接続文字列を、**その場の環境変数にだけ**組み立てる（ファイル・履歴に残さない）。形式は Supabase の「Connect → Session pooler」で確認する（本番のホストは `aws-1-ap-northeast-1.pooler.supabase.com`。プロジェクトごとにホスト名の `aws-N` が異なるため、必ず画面の値を使う）。
    ```powershell
@@ -31,7 +33,7 @@
    ```
 2. 適用前の状態を確認する: `npx supabase migration list --db-url $env:PROD_DB_URL`（初回は何も適用されていない）。
 3. 適用する: `npx supabase db push --db-url $env:PROD_DB_URL`。`--db-url` を使うと管理 API（`api.supabase.com`）を呼ばないため、社内プロキシの証明書問題を避けられます。
-4. 適用後に再度 `migration list` を実行し、8件すべてが適用済みであることを確認する。
+4. 適用後に再度 `migration list` を実行し、全件が適用済みであることを確認する。
 5. 後片付け: `Remove-Item Env:PROD_DB_URL`（セッションを閉じるだけでも消える）。
 6. pgTAP 拡張は本番に入れません（ローカルの試験用DBだけ）。`seed.sql` はありません。
 

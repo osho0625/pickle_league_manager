@@ -1,0 +1,161 @@
+{
+  "results": [
+    {
+      "id": "LC-01",
+      "status": "OK",
+      "note": "PIN 欄なしで練習画面が開き、「練習（運営PINなしで使えます）」「← ログイン画面へ」が表示",
+      "shot": "LC-01.png",
+      "at": "2026-12-07T04:02:02.932Z"
+    },
+    {
+      "id": "LC-02",
+      "status": "OK",
+      "note": "運営ログイン（PIN 欄あり）に戻った",
+      "shot": "LC-02.png",
+      "at": "2026-12-07T04:02:09.225Z"
+    },
+    {
+      "id": "LC-04",
+      "status": "OK",
+      "note": "名簿8人取込→試合開始→点数 11 対 7。PIN 入力なし、「端末に保存しました」表示",
+      "shot": "LC-04.png",
+      "at": "2026-12-07T04:02:10.948Z"
+    },
+    {
+      "id": "LC-05",
+      "status": "OK",
+      "note": "朝練 2026-12-01・名簿8・参加6・コート2・禁止1・人ごと設定2・ラウンド2・点数入りを設定し、再読み込み後に5タブの表示・入力欄・選択状態が一致（見出し「朝練 2026-12-01」）",
+      "shot": "LC-05.png",
+      "at": "2026-12-07T04:02:13.113Z"
+    },
+    {
+      "id": "LC-06",
+      "status": "OK",
+      "note": "タブを閉じて新しいタブで開き直し、ラウンド1・2と点数が復元。ラウンド3を作り点数 11 を入力できた",
+      "shot": "LC-06.png",
+      "at": "2026-12-07T04:02:16.944Z"
+    },
+    {
+      "id": "LC-07",
+      "status": "OK",
+      "note": "名簿・試合開始・点数・設定変更の間に外向き通信 0 件（外向きは全て遮断・記録。偽 Supabase は使わず、書き込みの呼び出し自体が無いことで確認）。「アップロードしました」の通知なし",
+      "shot": "LC-07.png",
+      "at": "2026-12-07T04:02:19.651Z"
+    },
+    {
+      "id": "LC-08",
+      "status": "OK",
+      "note": "警告（role=alert）「端末に保存できませんでした。ブラウザの保存領域の容量を確認してください。入力は画面上では続けられますが、閉じると失われます」。甲・乙の追加は画面上で続けられた",
+      "shot": "LC-08.png",
+      "at": "2026-12-07T04:02:21.386Z"
+    },
+    {
+      "id": "LC-09",
+      "status": "OK",
+      "note": "タブ1を再読み込みすると、最後に保存したタブ2の内容（乙のみ）が表示。統合・通知なし",
+      "shot": "LC-09.png",
+      "at": "2026-12-07T04:02:23.590Z"
+    },
+    {
+      "id": "LC-10",
+      "status": "OK",
+      "note": "日付欄 2026-12-07（当日）",
+      "shot": "LC-10.png",
+      "at": "2026-12-07T04:02:30.340Z"
+    },
+    {
+      "id": "LC-11",
+      "status": "OK",
+      "note": "見出し「練習 2026-12-01」、日付欄 2026-12-01。再読み込み後も残る",
+      "shot": "LC-11.png",
+      "at": "2026-12-07T04:02:31.592Z"
+    },
+    {
+      "id": "LC-12",
+      "status": "OK",
+      "note": "一覧: 2026-12-01 夕練（0名・0ラウンド） | 2026-12-01 朝練（0名・0ラウンド）",
+      "shot": "LC-12.png",
+      "at": "2026-12-07T04:02:33.853Z"
+    },
+    {
+      "id": "LC-14",
+      "status": "OK",
+      "note": "朝練を開く→名簿8人・ラウンド1・点数が復元、ラウンド2を追加。一覧 2026-12-02 別の日（8名・0ラウンド） | 2026-12-01 朝練（8名・2ラウンド） | 2026-12-01 夕練（8名・0ラウンド）",
+      "shot": "LC-14.png",
+      "at": "2026-12-07T04:02:35.427Z"
+    },
+    {
+      "id": "LC-15",
+      "status": "OK",
+      "note": "引き継ぎの初期チェック=true→外して新規作成。新規の名簿の人数要素 0、ラウンド0。一覧 2026-12-07 練習（0名・0ラウンド） | 2026-12-01 朝練（8名・1ラウンド）。朝練に戻ると名簿8人・ラウンド1が元のまま",
+      "shot": "LC-15.png",
+      "at": "2026-12-07T04:02:37.919Z"
+    },
+    {
+      "id": "LC-16",
+      "status": "OK",
+      "note": "名簿8人が引き継がれ、ラウンドは空",
+      "shot": "LC-16.png",
+      "at": "2026-12-07T04:02:40.962Z"
+    }
+  ],
+  "externalRequests": [
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/rpc/get_snapshot",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/events?select=id%2Cname%2Cupdated_at%2Cmatches_updated_at%2Cround_count&order=created_at.desc&limit=100",
+    "https://veidurlusytdgczwrlyr.supabase.co/rest/v1/app_state?select=current_event_id"
+  ]
+}

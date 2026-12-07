@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -58,6 +58,10 @@
   - 対象1（pgTAP）に追加: 新規 `supabase/tests/database/08_rpc_rename_member.test.sql`（plan 103。新RPC `admin_rename_member`・`admin_restore_rename_member` と補助関数 `private.rewrite_roster`）。更新した既存の試験: `01_rls_and_grants.test.sql`（plan 150。新RPC2本の実行権限・`private.rewrite_roster` の到達不能）・`04_rpc_admin_event_and_settings.test.sql`（plan 152。`admin_*` が15関数になった件数）・`06_atomicity_and_idempotency.test.sql`（plan 68。ロック順の検査を新RPCにも拡張）。新規マイグレーション9は `supabase/migrations/20261204220000_rpc_rename_member.sql`。構文は libpg-query で確認したのみで、DBでは実行していない。TS 側 `RenamePlan` と SQL の判定の乖離は、共通ケース表（C1〜C18）を `rename-plan.test.ts` と 08 で同じ番号・期待値で検証する設計だが、08 の実行は保留。
   - 対象3（統合試験）に追加・更新（作成・レビューまで。実行は保留）: `tests/application/admin/undo/restore-rename-operation.integration.test.ts`（新規・8件）・`tests/application/admin/match-table-edit-service.integration.test.ts`（6件追加）・`tests/infrastructure/admin/supabase-admin-command-gateway.integration.test.ts`・`tests/presentation/admin/handlers.integration.browser.test.ts`（3件更新）。
   - 今回の実行では検証されない振る舞い: 新RPCの成功応答の形（`admin_rename_member`・`admin_restore_rename_member` の戻り）と実DBでの保存・取り消し。補う手段: ローカルの開発サーバー＋Chrome＋偽サーバー（SQL の判定を JS に写したもの。実DBではない）での画面の確認（変更WF の testing/ 配下の試験書。15件OK）と、リリース時にオーケストレータが本番で行う確認（PINを使わない範囲）、公開後のスマホ実機（PENDING-008。MT-030〜032）。
+- 追記 2026-12-07（変更WF 202612051511-practice-pairing。実装 Step10・Wave 15〜18 の D-001〜D-004・D-063・D-064・D-106・D-108。既存の記述は変更していない。この PENDING は閉じない。対応状況は「未対応」のまま）:
+  - 対象1（pgTAP）に追加・更新（作成・レビューまで。実行は保留。工程チェック表 changes/202612051511-practice-pairing/impl-process-checklist.md の D-001-1〜D-001-10・D-002・D-003・D-004 の run_test は `⏸ 保留`）: 新規マイグレーション10本目 `supabase/migrations/20261205200000_practice_sessions.sql`（テーブル practice_sessions・RLS・補助関数3本・読み取り RPC 3本・PIN つき書き込み RPC 2本）。新規 `supabase/tests/database/09_rpc_practice_sessions.test.sql`（plan 136。構造・許可と拒否・アップロード〔新規・上書き・不正入力・500件〕・削除・読み取り・PIN ロック共有 AC-100・PIN 検証が先）。更新した既存の試験: `01_rls_and_grants.test.sql`（plan 195）・`04_rpc_admin_event_and_settings.test.sql`（plan 156。`admin_*` の関数の件数）。実行手順: 試験用 DB に `supabase db push` のうえ `npm run test:db`（SUPABASE_TEST_DB_URL が必要）。
+  - 対象3（統合試験）に追加・更新（作成・型検査・lint までは通過。実行は保留。該当 run_test は `⏸ 保留`）: 新規 `tests/infrastructure/supabase/supabase-practice-session-repository.integration.test.ts`（5件。D-063。AC-054・056・058・059・062）・新規 `tests/infrastructure/admin/supabase-practice-upload-gateway.integration.test.ts`（5件。D-064。AC-050〜056・100。ロックを起こす試験は他の統合試験を巻き込むため入れず pgTAP に任せる＝DS-18）。更新: `tests/presentation/admin/handlers.integration.browser.test.ts`（D-106。AdminServices に practice を追加。既存の観点は不変）・`tests/presentation/viewer/handlers.integration.browser.test.ts`（D-108。practice・practiceView を追加。既存の観点は不変）。
+  - 今回の実行では検証されない振る舞い: 新 RPC 5本の成功応答の形と実 DB での保存・上書き・削除、PIN ロックの共有（AC-100）、公開キーでの直接書き込みの拒否。補う手段: 単体・実ブラウザの試験（実クラス・実 localStorage の通し試験 practice-flow.browser.test.ts を含む）と、リリース時にオーケストレータが本番で行う PIN を使わない範囲の確認。
 
 ### PENDING-002: mockups/admin-login.html の区切り線に暗い色（#3A4552）が残っている
 - 発生日時: 2026-12-03
@@ -160,6 +164,7 @@
 - 推奨対応ワークフロー: バグ修正（待ち方を、固定時間でなく「ダウンロードの完了を待つ」条件に改める）
 - 対応状況: 未対応
 - 備考: 本変更の W5 以降の `npm run test:browser` で再発した場合は、この項目の頻度を更新する。2026-12-04 23:2x の Step11 工程①（全件実行）では再発せず、43ファイル・1153件が全件合格した。
+- 追記（2026-12-07 変更WF 202612051511-practice-pairing の Step11 工程①）: 全件実行の1回目に、別の実ブラウザ試験 tests/presentation/admin/handlers.browser.test.ts の indAdminHandlers_toggleButton_switchesBetweenMaskedAndPlainKeepingInput（PIN の表示切替）も1件失敗した。失敗時の画面（.vitest/attachments/failure-screenshots/handlers.browser.test.ts/）は、PIN 欄が伏せ字のまま「表示」ボタンの状態だった。当該試験は本変更で変更しておらず（git diff に差分なし）、切替の処理（handler-dispatch.ts の toggle-pin）も本変更で変わっていない。単独で5回連続実行して全回合格し、全件の2回目と3回目も合格したため、負荷が高いときだけ起きる既存の不安定（タイミング）と判断した。試験は変更していない。原因は未調査。頻度が上がるなら、PENDING-007 本体と同様に待ち方を条件待ちへ改める。
 
 ### PENDING-008: ユーザー実施の動作確認（スマホ実機での DLG-9 の3択・取り消し・拒否の知らせ・欠席表示など）を、リリースと公開の後に実施する
 - 発生日時: 2026-12-04 23:40
@@ -180,3 +185,61 @@
 - 推奨対応ワークフロー: 変更（問題が見つかった場合の修正）。実施自体はユーザーがリリース・公開後に行う
 - 対応状況: 未対応
 - 備考: PENDING-001・PENDING-003・PENDING-004・PENDING-006 とは別の項目。本項目の成功はそれらの解消条件を満たさない。
+
+### PENDING-009: 変更WF practice-pairing の記録ファイル3本（delta-task-list.md・impl-process-checklist.md・design-sync-log.md）が原因不明で消失し、復元版に置き換えた（復元版は原本と同一ではない）
+- 発生日時: 2026-12-06 16:35 頃以降（発見: 2026-12-07 朝。復元: 2026-12-07 09:58）
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl の Step10 の締め作業中）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing
+- 発見フェーズ: フェーズ2 Step10（Wave 19 の D-110 の記録更新の直後〜締め）
+- 種別: その他（記録の消失と復元。原因不明）
+- 重要度: 中（成果物の記録の信頼性。ソース・試験・差分設計には影響しない）
+- 詳細: 消失した3本は、delta-task-list.md（111,804 byte）・impl-process-checklist.md（351,352 byte）・design-sync-log.md（26,356 byte）。changes_dir は git 未追跡のため履歴から戻せない。リポジトリ内と Temp のスクリプトを検索したが、これらを削除する処理は見つからなかった（原因は特定できていない）。ユーザーの全判断の委任に基づき、オーケストレータの判断で、残っている一次記録から復元した。
+  - 復元の出所: 生成スクリプト gen.mjs・tasks-a/b/c.mjs（Temp の p2 フォルダ。Step8 の生成物を再生成し、Wave 構成表 W1〜W19 が既知の構成と一致することを確認）に、Wave 1〜19 の記録更新スクリプトと入力（book.ps1・pp_upd2.mjs＋pp_in_w6〜w10.json・drv11〜14.ps1 ほか・w15.json・w16.json・w17rec.ps1・w17rec2.ps1・w18-docs.mjs〔設計書・動作確認表の更新部分を除く〕・d110_upd.ps1）を実行順に再適用。design-sync-log.md の DS-1〜DS-11 は Kiro のエディタ履歴（History/-8062f7d/9fRO.md）の旧版、DS-13〜DS-22 は各スクリプトの文面。レポート .aide/tmp/fs-change-phase2-report.txt の Step10 の記録と照合した。
+  - 復元版は原本と同一ではない: (1) delta-task-list.md は原本より約8KB小さい（原本にあった個別の補足〔実装メモなど〕は復元できていない可能性）。(2) 親タスク完了チェック行（44件）は末尾の節にまとめた。Wave 1〜5 の14件の文面は推定。(3) DS-12 は原本の文面が残っておらず、D-069・D-077 の記録から推定して復元した（行内に推定と明記）。(4) 手で直した行があった場合は反映されていない。各ファイルの先頭に、復元版であることと出所・推定箇所を明記した。
+  - 復元前の changes_dir 全体のバックアップ: C:\Users\00200406281\AppData\Local\Temp\pp-backup-20261207093427\（復元後のバックアップは Step10 の締めで別に作成）。
+- 再現手順: 該当なし（原因不明）
+- 期待動作: 記録ファイルが変更WFの終了まで残る
+- 実際の動作: 3本が消えた。復元版で代替した
+- 関連ファイル: changes/202612051511-practice-pairing/delta-task-list.md・impl-process-checklist.md・design-sync-log.md、.aide/tmp/fs-change-phase2-report.txt、.aide/violation-history.md（#104〜#106）
+- 推奨対応ワークフロー: 変更（Step11 以降で記録を使う前に、ユーザーが復元版を許容するか決める。再発したときは原因の調査〔エディタ・同期ツール・ウイルス対策のログなど〕を行う）
+- 対応状況: 未対応
+- 備考: PENDING-001（試験の保留）とは別の項目。Step11 以降は、changes_dir を作業の前後でバックアップしてから進めること。
+
+### PENDING-010: ユーザー実施の動作確認9件（練習・ペア決めの機能。スマホ実機・実ファイル・本番が必要なもの）と、リリース時に AI が実施する4件を、リリースと公開の後に実施する
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing
+- 発見フェーズ: Step11（試験の実施。2026-12-07）
+- 種別: 保留（この環境では実施できない試験）
+- 重要度: 中（公開前の品質確認。AI 実施の124件は全件 OK）
+- 詳細:
+  - ユーザー実施（試験書の実施者が「ユーザー」の9件）: UP-17（本番で、PIN付きのアップロード〜閲覧ページの練習タブでの表示〜PIN付きの削除。test-アップロードと読み込みと削除）、RS-08（Excel 保存の実ファイルが文字化けなく取り込める）・RS-15（名簿の追加・修正の操作感。test-名簿）、HS-21（点数ボタンの大きさ・押しやすさ）・HS-22（入れ替えの操作が実機で迷わない。test-手直しと点数の記録）、DB-06（既存の交流戦の閲覧・運営の操作に変わりがない。test-既存機能への影響と本番の保護）、LC-17（ブラウザを閉じて開き直しても続きができる。test-練習画面の入口と端末への保存）、SG-13（スマホで参加者を選び、コート数を入れて「試合を始める」まで行える。test-試合開始とラウンド進行）、VW-17（スマホで練習タブが見やすく、タップしやすい。test-閲覧ページの練習タブと通算成績）
+  - リリース時に AI が実施（別扱い。4件）: DB-01（練習会のアップロード・削除が誤った PIN を拒否する）・DB-02（公開キー anon で練習会のテーブルを直接書き換えられない）・DB-03（練習会の一覧・取得・成績の取得が空の結果を正常に返す）・DB-04（既存の get_snapshot の応答の形が従来と同じ）。本番または Docker のあるローカル Supabase に対して、リリース作業の中で実施する（PENDING-001 と関連）
+- 試験書の場所: .aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/testing/（8本）。結果は同フォルダ evidence/results/summary-final.json
+- 解消条件: 9件を実施して試験書の結果欄を OK／NG で更新する。DB-01〜04 はリリース時に実施して結果欄を更新する。NG があれば変更WFで修正する
+- 備考: PENDING-001・PENDING-003・PENDING-004・PENDING-006・PENDING-008 とは別の項目。本項目の成功は、それらの解消条件を満たさない。Step11 のユーザー承認は委任に基づく承認（ユーザーは全判断を委任済み）
+### PENDING-002: mockups/admin-login.html の区切り線に暗い色（#3A4552）が残っている
+- 発生日時: 2026-12-03
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。実装WF Step10・W13）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612021415-ui-roster-open-propagation
+- 発見フェーズ: Step10（D-078 のモック確認中）
+- 種別: その他（スコープ外。モックの色の残り）
+- 重要度: 低（使い捨てのモック。`<hr>` の線の色だけ。背景・文字は白テーマ）
+- 詳細: `mockups/admin-login.html` 10行の `<hr style="border-color:#3A4552;...">` が旧ダークテーマの色のまま。モックの一覧に admin-login は含まれていなかった（D-070〜D-079 の対象外）ため、今回は変更していない。同じ指定があった `viewer-home.html` は D-078 で `var(--line)` に直した。
+- 解消案: 次にモックを触るとき `border-color:var(--line)` にする。
+### PENDING-011: 変更WF practice-pairing の設計書反映（Step12）で未反映だった6項目（設計書の訂正追加）
+- 発生日時: 2026-12-07 14:25
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step12 の設計書反映）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing
+- 発見フェーズ: Step12（設計書反映。2026-12-07）
+- 種別: 設計書訂正追加（プログラムは正しく動作している）
+- 重要度: 低（設計書の整理・統合。動作への影響なし。末尾追記の章で内容は読める）
+- 詳細: 設計書反映を、サブエージェントを起動できない環境で実行者が代行し、時間の制約から既存設計書の全行は読まず、練習機能の差分を各設計書の末尾「練習機能の追加」の章へ追記する形にとどめた（違反 #127〜#131）。次の6項目が未反映。
+  1. usecases/usecase-analysis.md への UC-040〜045 の評価（利用しやすさの評価）の追記。
+  2. ubiquitous-language.md の用語表本体への統合（現状は末尾追記の章のみ）。
+  3. 末尾追記の章の既存表・一覧への統合（layered-architecture.md・infra-interface-design.md・object-design-* 5本・function-spec-* 3本〔admin-page・viewer-page・shared-logic〕）。before→after の書き換え統合と、末尾章との二重管理の解消。
+  4. 全設計書の通読による、既存記述との矛盾の確認（Step12 では検索による確認のみ）。
+  5. testing/manual-test-plan.md の MT-043〜047 と MT-052〜056 が同一内容で重複している。整理する。
+  6. gui-design.md 3.1 の画面遷移図（mermaid）に練習画面を追加する（現状は 3.5 の文章で代替）。
+- 関連ファイル: .aide/specs/pickleball-match-viewer/ 配下の上記設計書、changes/202612051511-practice-pairing/design-sync-log.md（DS-1〜27）、history.md
+- 推奨対応ワークフロー: 変更（設計書訂正追加）
+- 対応状況: 未対応
+- 備考: 最終フェーズ後処理の pending-issues-management(present) の対応方針は、ユーザーの全判断の委任に基づき「保留」と記録した。
