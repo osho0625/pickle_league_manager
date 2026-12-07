@@ -422,3 +422,98 @@
 - 設計: コメントに旧型名がない
 - 実装: round-plan.ts のコメントが PracticeSession を参照している（古い）
 - 対応: PENDING として登録（コメントの修正）
+## DS-106（2026-12-07。s10it1。CI 反復）
+- 設計: createClient の URL は https のみ許可
+- 実装: CI 統合試験で http のローカル Supabase を許可。isAllowedUrl を追加。https:// か 127.0.0.1／localhost の http:// のみ許可（127.0.0.1.example.com・127.0.0.10 等は拒否）。deploy.yml の統合試験ステップは PUBLISHABLE_KEY／ANON_KEY 両対応、取得失敗時は即失敗
+- 対応: 設計書（CI・接続方針）に、ローカル接続の http 許可条件を追記する
+## DS-107（2026-12-07。s10it2。CI 反復）
+- 設計: 統合試験は共有チーム integration-test を使う想定
+- 実装: 統合試験の専用チーム。状態を変える試験を用途別の専用チームに分離（lock・notify・wksp・iso-a/b・mode-a/b・token-a/b・practice）。INTEGRATION_DEDICATED_TEAMS と globalSetup の TEAMS に追加（運営PINは全チーム共通）。createIntegrationContext(teamId?) を追加
+- 対応: 設計書（試験方針）に専用チームを globalSetup が作ることを追記する
+## DS-108（2026-12-07。s10it2。CI 反復）
+- 設計: 試験書は「埋まった枠への割当は SLOT_NOT_OPEN」のみ
+- 実装: assignRestPlayer の期待。admin_assign_rest_player は同じ人の再送は成功（冪等）、別人のときだけ SLOT_NOT_OPEN（旧 20261202100100 と同じ。交流戦の振る舞いは不変）。試験を「別の休憩者は拒否・同じ人の再送は成功」に直した
+- 対応: 試験書の期待を明記する
+## DS-109（2026-12-07。s10it3。CI 反復）
+- 設計: 通知は1件（設計意図）
+- 実装: import RPC の events 更新を1回に。admin_import_match_table が events を2回 UPDATE（round_count 更新→touch_event）し、Realtime が2通知を出した。1回にまとめた（revision+1・updated_at・matches_updated_at を同時に）。20261210100000_team_mode.sql を直接編集。revision は従来どおり+1
+- 対応: 設計書の通知方針に「import は events を1回だけ更新」を明記する
+## DS-110（2026-12-07。s10it3。CI 反復）
+- 設計: null を読み取り不能として警告
+- 実装: notifier は「読み取り不能」と「変化なし」を区別。toPracticeChanged が基準値のみ・増えていないときも null を返し、警告が多発した。「変化なし」を NO_SIGNAL として null と区別し警告しない。単体試験2件追加
+- 対応: 設計書に2つの扱いを明記する
+## DS-111（2026-12-07。s10it3。CI 反復）
+- 設計: 専用チームは s10it2 の10件
+- 実装: 専用チーム一覧の追加。viewer-sync（integration-test-viewer-sync）・viewer-ui（integration-test-viewer-ui）・admin-ui（integration-test-admin-ui）を追加
+- 対応: 設計書の専用チーム一覧に追加する
+## DS-112（2026-12-07。s10it4。CI 反復）
+- 設計: app_state.mode の通知は practice／match を想定
+- 実装: mode=null の通知。app_state.mode は nullable（check in practice/match、null 可）。null に変わった通知も ModeChanged として出す（解釈。「未設定への変更も表示モード変更」）。toModeChanged は mode が string または null なら ModeChanged
+- 対応: 軽微。設計書の通知の節に追記する
+
+## 製品バグ修正（CI 反復。s10it3・s10it4。DS とは別に記録）
+- 通知の誤警告1（s10it3）: supabase-event-change-notifier.ts の toPracticeChanged が「変化なし」を null（読み取り不能）として返し、警告が多発。NO_SIGNAL を導入して修正
+- 通知の誤警告2（s10it4）: app_state.mode=null の正当な通知を toModeChanged が null 扱いにして警告。mode が string または null なら ModeChanged に修正（DS-112）
+- admin_import_match_table の events 二重 UPDATE（s10it3）: 通知が2回出る。1回にまとめた（DS-109）。ほかの RPC（admin_set_current_round など）も touch_event の前後で2回 UPDATE するが未変更（PENDING-042）
+
+## DS-113（2026-12-07。s10。T-144。Step11 動作確認 NG の差し戻し）
+- 設計: 共通ヘッダーのチーム表示名の保持先は未定（delta-gui-design.md 2.5「チーム表示名」。新設クラスの可否も未定）
+- 実装: ModeService が保持する（新設クラスを避けた最小解釈）。ログイン時は LoginSuccess.displayName、復元時は get_team（TeamReader.find）から取得
+- 対応: delta-gui-design.md 2.5 ヘッダーの行に反映済み。解釈1
+## DS-114（2026-12-07。s10。T-144。Step11 動作確認 NG の差し戻し）
+- 設計: 開発者が表示名を変えたときの運営ページへの反映（AC-088）のタイミングは未定
+- 実装: リアルタイム反映はしない。次回の復元・再ログイン時に反映（restoreFromServer 後に表示名が変わったら再描画）
+- 対応: 解釈2。軽微。GUI 設計に追記不要（本ログで記録）
+## DS-115（2026-12-07。s10。T-144。Step11 動作確認 NG の差し戻し）
+- 設計: 表示名の置き場所は「共通ヘッダー」とだけ記述
+- 実装: 専用の1行（.team-name）をヘッダー最上段に置く（320px で横溢れさせないため）
+- 対応: delta-gui-design.md 2.5 ヘッダーの行に追記。解釈3
+## DS-116（2026-12-07。s10。T-145。Step11 動作確認 NG の差し戻し）
+- 設計: ヘッダーのイベント名ボタンのモード別の表示条件が未記載（MS-03。AC-033「交流戦の画面は表示されない」）
+- 実装: 練習画面（route===practice）ではイベント管理への入口（a.event-button）を出さない
+- 対応: delta-gui-design.md 2.5 に行を追加。解釈4
+## DS-117（2026-12-07。s10。T-145。Step11 動作確認 NG の差し戻し）
+- 設計: A-MODE 画面でのイベント入口の扱いが未記載
+- 実装: 当初は practice 画面のみ非表示。レビュー指摘で、練習が選択中の A-MODE でも出さないに変更。交流戦選択中・モード未選択では出す。showEventEntry(ctx) をヘッダーとメッセージ画面の「イベント管理へ」に適用
+- 対応: delta-gui-design.md 2.5 に反映済み
+## DS-118（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: 端末にはトークン・チームID・未送信キューだけを保存する設計。サーバー状態の写しは設計になかった（D1）
+- 実装: 端末の写し（localStorage pickle.admin.practiceState.v1.<チームID>）を追加。通信不可の再読み込み・開き直しで、サーバー状態＋キューを表示するため。名簿の名前・成績が端末に残る
+- 対応: approach.md §8、delta-infra-interface.md（4章の保存一覧・14行）、delta-system-requirements.md（41・42・105行）、delta-design-practice-v2.md 2.2.1 に反映
+## DS-119（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: restore は「キューを読み送信を再開」までで、画面への反映がなかった（D2。TP-022/023）
+- 実装: start() はサーバー状態（通信不可なら写し）に未送信キューを先頭から順に重ねる（practice-change-replayer.ts）。重ねられない・変化なしの変更は飛ばし件数に数える
+- 対応: delta-design-practice-v2.md 2.2.1 に反映
+## DS-120（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: Saved になっても record はサーバーに合わせない設計だった（D3）
+- 実装: Saved への遷移時と refreshProgress(true) の読み終えた時点で record をサーバーに合わせる。workspace に start 世代と版番号を持たせ、読み取り開始後に版が進んでいたら結果を採用しない
+- 対応: delta-design-practice-v2.md 2.2.1 に反映
+## DS-121（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: 写しをいつ使うかが未定（レビュー指摘）
+- 実装: 写しは start() の初回表示だけに使う。PracticeState.fromCache を付け、refreshProgress は写し由来の結果を採用しない（Saved 直後の通信失敗でも巻き戻らない）
+- 対応: delta-design-practice-v2.md 2.2.1・delta-infra-interface.md に反映
+## DS-122（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: 再ログイン時の送信再開（AC-041）が restore で成立しない（D4。TP-024）
+- 実装: PracticeSyncService.restore() で awaitingLogin・retryCount を戻し、待機中の送信を再開する
+- 対応: delta-design-practice-v2.md 2.2 の restore 記述と 2.2.1 に反映
+## DS-123（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: チーム切替時の隔離が未設計（レビュー指摘）
+- 実装: PracticeSyncService は世代で隔離（チーム変更の restore で世代+1・rejectedList／inFlightId 初期化・タイマー停止。古い pump は状態を触らず、成功・拒否だけ元チームのキーのキューから外す）。reader は完了時にチームを照合。ModeService.restoreFromServer は世代番号で取得中のログアウト・再ログインを検知
+- 対応: delta-design-practice-v2.md 2.2.1 に反映
+## DS-124（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: ログアウト時の端末の写しの扱いが未定（レビュー指摘）
+- 実装: 運営のログアウト（LoggedOut かつ notice なし）と別チームのログインで前チームの写しを消す（session-lifecycle.ts。lastTeamId はメモリ保持）。トークン無効・ロック・同チーム再ログインでは残す
+- 対応: delta-gui-design.md（ログアウト行）・delta-infra-interface.md・approach.md §8・delta-system-requirements.md に反映
+## DS-125（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: ログアウト後の未送信キューの扱いが未定（fix1 記録の「dispose が保存する」は誤り）
+- 実装: 未送信キューは明示ログアウト後も端末に残す（AC-040・AC-041 優先。同じチームで再ログインすると送られる）。未送信があるときは確認ダイアログ DLG-10 を出す（「未送信の変更が N 件あります。ログアウトしても端末に残り、同じチームで再ログインすると送られます」。キャンセル可。練習画面でも出す）。キューの upsertMember 引数に名簿の名前が含まれ、ログアウトで名前が端末に残る
+- 対応: delta-gui-design.md 2.5 に DLG-10 を追加。delta-design-practice-v2.md 2.2.1 に反映
+## DS-126（2026-12-07。s10。T-146。Step11 動作確認 NG の差し戻し）
+- 設計: start() の初期化の挙動が未記載
+- 実装: start() は読み込みの前に record・成績を空に戻す（チーム切替で前チームの record を残さない）。reload の読み取り失敗でも空になる点を許容する。読み込み失敗時はキューがあれば空の record に重ねて表示（loadStatus は Failed）
+- 対応: delta-design-practice-v2.md 2.2.1 に反映。許容として記録
+## 補足（DS-113〜126。s10 差し戻し分）
+- 取り込み元: s10-t144-record・s10-t146-record・fix1・fix2 の各記録と、設計準拠・コード品質レビュー3回目（PASS）。レビュー3回目の Low 指摘4件は PENDING-043〜046 に登録した（A→B→A の二重送信、古い送信の TOKEN_INVALID／LOCKED の反映、Locked／Verifying 中の UNEXPECTED、再読み込み後の前チームの写し残り）
+- 起因: Step11 動作確認の NG 切り分け（s11-tri-play: TP-022/023/024、s11-tri-dme: DP-13、s11-tri-msp: MS-03）。設計の漏れ（AC-088・AC-033・AC-040/041 の画面への反映）として設計へ戻した
+- 分類: 中程度（複数クラス。presentation・application・infrastructure にまたがる）。ユーザーの差し戻し指示のもと、差分設計書を実装に合わせて更新した
+

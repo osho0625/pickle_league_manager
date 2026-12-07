@@ -151,6 +151,18 @@ export async function pageHolds(page, secret) {
   }, secret);
 }
 
+/**
+ * 画面に「見える形」で文字列が出ているか（属性を含む HTML・可視文字・伏せ字でない入力欄の値）。
+ * type=password の入力欄の値は伏せ字で表示されるため数えない（ログイン失敗後は入力欄に PIN が残るのが仕様。ログイン成功時にだけ空にする）。
+ */
+export async function pageShows(page, secret) {
+  return page.evaluate((needle) => {
+    const html = document.documentElement.outerHTML;
+    const values = [...document.querySelectorAll('input,textarea')].filter((el) => el.type !== 'password').map((el) => el.value ?? '');
+    return html.includes(needle) || document.body.innerText.includes(needle) || values.some((v) => v.includes(needle));
+  }, secret);
+}
+
 /** 開発者PINのロック・失敗回数を解除する（seed.mjs の setDevPin と同じ。10分待たずに続きを試験するため）。 */
 export async function resetDevLock(devPin) {
   await setDevPin(devPin);

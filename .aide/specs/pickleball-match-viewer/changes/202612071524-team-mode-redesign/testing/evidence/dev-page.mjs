@@ -491,6 +491,8 @@ await rec.item('DP-15', 'チームを削除するとデータが消え、そのI
   await e.page.waitForSelector('header.admin-header', { timeout: 20000 });
   await writeOp(e.page, 'practice');
   await e.page.waitForSelector('#practice-tab-roster', { timeout: 20000 });
+  // 再読み込みと切替のあとの練習の画面は「試合」タブから始まるため、名簿のタブを開いてから人数を読む。
+  await e.page.click('#practice-tab-roster');
   await waitUntil(async () => (((await e.page.locator('.practice-roster-count').textContent().catch(() => '')) ?? '').startsWith('1 /')), { description: 'e の練習の名簿' });
   it.check(true, 'e の練習の記録（名簿1名）も残っている');
 });

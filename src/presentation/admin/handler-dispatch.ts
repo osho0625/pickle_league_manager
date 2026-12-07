@@ -6,6 +6,7 @@ import {
   createEvent,
   jumpRound,
   logout,
+  performLogout,
   makeCurrent,
   openCreateEventDialog,
   openRenameDialog,
@@ -61,6 +62,10 @@ export async function confirmDialog(ctx: ActionContext): Promise<void> {
         closeDialog(ctx);
         ctx.navigate(dialogContext.destination);
       }
+      return;
+    case 'DLG-10':
+      // performLogout がダイアログも閉じる。
+      performLogout(ctx);
       return;
     case 'DLG-4':
     case 'DLG-9':

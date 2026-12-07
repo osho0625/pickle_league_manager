@@ -37,6 +37,8 @@ export interface PracticeServicesKit {
   readonly practice: PracticeRecordServices;
   /** 作業場が積んだ未送信の変更（送信先は無い）。 */
   readonly enqueued: PracticeChange[];
+  /** 端末に残っている未送信の変更（`pendingChanges()` が返す）。試験が積む。 */
+  readonly pending: PracticeChange[];
   /** 同期の状態を差し替える（購読者へは通知しない）。 */
   readonly setSyncState: (state: SyncState) => void;
   /** サーバーが返す状態（`start()` で読み込まれる）。 */
@@ -52,6 +54,7 @@ export interface PracticeServicesKit {
  */
 export function createPracticeServicesKit(logger: Logger): PracticeServicesKit {
   const enqueued: PracticeChange[] = [];
+  const pending: PracticeChange[] = [];
   const calls: string[] = [];
   const server = { state: { record: PracticeRecord.empty(), standings: [] } as PracticeState };
   let syncState: SyncState = { kind: 'Saved' };
@@ -66,6 +69,7 @@ export function createPracticeServicesKit(logger: Logger): PracticeServicesKit {
       enqueued.push(...changes);
     },
     flush: () => Promise.resolve(),
+    pendingChanges: () => [...pending],
     resume: () => {
       calls.push('resume');
     },
@@ -114,6 +118,7 @@ export function createPracticeServicesKit(logger: Logger): PracticeServicesKit {
   return {
     practice,
     enqueued,
+    pending,
     calls,
     server,
     setSyncState: (state) => {

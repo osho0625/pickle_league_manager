@@ -84,6 +84,7 @@ function mountAdmin(): Mounted {
           workspace: workspace.model(),
           route,
           mode: services.mode.current(),
+          teamName: services.mode.teamName(),
           now: new Date(),
           pending: undo.pending(new Date()),
           ui,

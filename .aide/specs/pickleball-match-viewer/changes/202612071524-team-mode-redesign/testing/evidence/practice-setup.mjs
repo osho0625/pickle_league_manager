@@ -223,6 +223,7 @@ await rec.item('PST-07', '組み合わせの優先順位が従来どおり', asy
   it.check(avoid.every((r) => r.matches.length === 1), '「男子ペア同士」を禁止しても（他に組めないため）ラウンドは作成される（対戦種類の禁止は破られる）');
   it.check(avoid.every((r) => !samePair(r, '壱', '弐')), '衝突しても、人ごとの設定「壱は弐とペアにしない」は10ラウンドとも守られる（人ごとの設定 ＞ 対戦種類の禁止）');
   await it.shot(second.page, '対戦種類の禁止と人ごとの設定が衝突した10ラウンド');
+  await openMemberSetting(second.page, second.ids['壱']);
   await clickSetting(second.page, 'practice-avoid-pair', second.ids['壱'], second.ids['弐']);
   await waitUntil(async () => !(await settingPressed(second.page, 'practice-avoid-pair', second.ids['壱'], second.ids['弐'])), { timeout: 10000, description: 'ペアにしない設定の解除' });
   await clickSetting(second.page, 'practice-fixed-partner', second.ids['壱'], second.ids['弐']);

@@ -157,10 +157,19 @@ await rec.item('EM-04', 'ログアウト後・無効なログインでは交流�
   // 旧トークンのまま改名を試みる
   await other.click('button.slot[data-round="1"][data-court="A"][data-position="0"]').catch(() => null);
   const renameButton = other.locator('dialog#admin-dialog button[data-action=slot-rename]');
+  await renameButton.waitFor({ state: 'visible', timeout: 10000 }).catch(() => null);
   if ((await renameButton.count()) > 0) {
     await renameButton.click();
     await other.fill('#dialog-input', '無効ログイン改名');
     await other.click('dialog#admin-dialog button[data-action=dialog-confirm]');
+    // 同じ名前が複数の枠にあると、保存の前に「この枠だけ／すべて」の範囲の確認が出る（renameSlot と同じ）。選ぶと書き込みが送られる。
+    await waitUntil(
+      async () => (await isLoginScreen(other)) || (await other.locator('dialog#admin-dialog button[data-action=rename-scope]').count()) > 0 || (await other.locator('dialog#admin-dialog[open]').count()) === 0,
+      { timeout: 15000, description: '名前変更の範囲の確認または保存の結果' },
+    );
+    if ((await other.locator('dialog#admin-dialog button[data-action=rename-scope]').count()) > 0) {
+      await other.click('dialog#admin-dialog button[data-action=rename-scope][data-scope=SLOT]');
+    }
   }
   await waitUntil(async () => await isLoginScreen(other), { timeout: 25000, description: 'PIN再設定後の書き込みでログイン画面に戻る' });
   it.check(true, 'PIN再設定後の別端末の改名は反映されず、ログイン画面に戻った');
@@ -221,6 +230,8 @@ await rec.item('EM-05', '公開ページの交流戦表示（ラウンド表・�
   // 再読み込みで名前が残る
   await viewer.reload();
   await viewer.waitForSelector('.common-header', { timeout: 20000 });
+  // 名前の表示（.selected-name）はホーム（#/）にだけある。直前はラウンド表（#/round）だったため、ホームへ移ってから確認する。
+  await viewerHash(viewer, '#/');
   await waitUntil(async () => (await viewer.locator('.selected-name').count()) > 0, { description: '再読み込み後の名前の表示' });
   const kept = ((await viewer.locator('.selected-name').textContent()) ?? '').replace(/\s+/g, ' ');
   it.check(kept.includes('山田'), `再読み込み後も選んだ名前が残っている（${kept.trim()}）`);

@@ -25,6 +25,7 @@ import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
 import { LegacyStorageCleaner } from '@/infrastructure/admin/legacy-storage-cleaner';
 import { LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { BrowserConnectivityMonitor } from '@/infrastructure/admin/browser-connectivity-monitor';
+import { LocalStoragePracticeStateCache } from '@/infrastructure/admin/local-storage-practice-state-cache';
 import { LocalStoragePracticeQueueStore } from '@/infrastructure/admin/local-storage-practice-queue-store';
 import { MathPairingRandom } from '@/infrastructure/admin/math-pairing-random';
 import { PracticeRpcResultMapper } from '@/infrastructure/admin/practice-rpc-result-mapper';
@@ -50,6 +51,7 @@ import { commitScore } from '@/presentation/admin/handler-practice-play';
 import { bindAdminHandlers } from '@/presentation/admin/handlers';
 import { renderAdminConfigError, renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
+import { createSessionLifecycle } from '@/presentation/admin/session-lifecycle';
 import { buildPublicViewerUrl } from '@/presentation/admin/share-url';
 import { createAdminUiState } from '@/presentation/admin/ui-state';
 import type { TeamId } from '@/domain/team/team-id';
@@ -147,8 +149,12 @@ function main(): void {
       },
       logger,
     );
+    const practiceStateCache = new LocalStoragePracticeStateCache(window.localStorage);
     const practiceWorkspace = new PracticeRecordWorkspace(
-      new SupabasePracticeStateReader(practiceTransport, logger),
+      new SupabasePracticeStateReader(practiceTransport, logger, {
+        store: practiceStateCache,
+        teamId: () => session.current()?.teamId.value ?? null,
+      }),
       executor,
       practiceSync,
       { today: () => PlayDate.of(formatLocalDate(new Date())), now: () => new Date(), newId: () => crypto.randomUUID() },
@@ -193,6 +199,7 @@ function main(): void {
           workspace: workspace.model(),
           route,
           mode: mode.current(),
+          teamName: mode.teamName(),
           now: new Date(),
           pending: undo.pending(new Date()),
           ui,
@@ -208,38 +215,28 @@ function main(): void {
           },
         }),
     });
-    // ログアウト・トークン無効の時は、取り消し・モード・ワークスペースの購読を破棄する（AC-027・AC-136）。
-    // 別のチームでログインしたときも、前のチームの取り消しを残さない。
-    let loggedInTeamId: string | null = null;
-    session.subscribe((model) => {
-      if (model.state !== 'LoggedIn') {
-        undo.clear();
-        mode.restore('unselected');
-        if (loggedInTeamId !== null) {
-          workspace.stop();
-          practiceSync.dispose();
-        }
-        loggedInTeamId = null;
-        return;
-      }
-      const teamId = session.current()?.teamId.value ?? null;
-      if (teamId !== null && teamId !== loggedInTeamId) {
-        if (loggedInTeamId !== null) {
-          undo.clear();
-        }
-        workspace.start(session.current()!.teamId);
-        practiceSync.restore(teamId);
-        void practiceWorkspace.start();
-        loggedInTeamId = teamId;
-        writeLastTeamId(resolveLocalStorage(), teamId);
-        // 再読み込みでは、サーバーの現在のモードを取得して前回のモードの画面を開く（AC-125）。
-        void mode.restoreFromServer(teamReader, session.current()!.teamId).then((restored) => {
-          if (restored && loggedInTeamId === teamId) {
-            window.dispatchEvent(new HashChangeEvent('hashchange'));
-          }
-        });
-      }
-    });
+    // 認証状態の変化の処理は session-lifecycle.ts（購読の破棄・写しの消去・チーム切替時の読み込み）。
+    session.subscribe(
+      createSessionLifecycle({
+        currentTeam: () => session.current()?.teamId ?? null,
+        undo,
+        mode,
+        workspace,
+        practiceSync,
+        practiceWorkspace,
+        cache: practiceStateCache,
+        onTeamLoggedIn: (team) => {
+          writeLastTeamId(resolveLocalStorage(), team.value);
+          // 再読み込みでは、サーバーの現在のモードを取得して前回のモードの画面を開く（AC-125）。
+          const nameBefore = mode.teamName();
+          void mode.restoreFromServer(teamReader, team).then((restored) => {
+            if ((restored || mode.teamName() !== nameBefore) && session.current()?.teamId.value === team.value) {
+              window.dispatchEvent(new HashChangeEvent('hashchange'));
+            }
+          });
+        },
+      }),
+    );
     // 旧方式の保存データ（運営PIN・旧練習）は、ログイン状態の復元より前に1回だけ削除する（AC-134）。
     new LegacyStorageCleaner(resolveLocalStorage(), resolveSessionStorage(), logger).clean();
     session.restore();

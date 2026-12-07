@@ -10,10 +10,10 @@ import {
   LOGIN_MESSAGE_ERR, addPracticeMember, isLoginScreen, isModeSelect, login, logout, openAdmin, storageContains, writeOp,
 } from './lib/admin-ui.mjs';
 import {
-  KPC_MATCHES, KPC_ROSTER, KPC_TEAM, backgrounds, cleanupKpc, kpcDisplayName, repoRoot, runCli, seedKpcAfterMigration, WHITE,
+  KPC_MATCHES, KPC_ROSTER, KPC_TEAM, backgrounds, cleanupKpc, kpcDisplayName, repoRoot, runCli, seedKpcAfterMigration, SURFACE, WHITE, clearDbTestResidue,
 } from './lib/data-migration-ui.mjs';
 import {
-  deleteTeam, devLogin, openDev, openRowAction, pageHolds, resetDevLock, teamRows,
+  deleteTeam, devLogin, openDev, openRowAction, pageHolds, pageShows, resetDevLock, teamRows,
 } from './lib/dev-page-ui.mjs';
 import {
   createCurrentEvent, currentRoundText, gotoHash, matchOperatorFor, openViewer, operatorFor, pickViewerName, readEditSlots,
@@ -167,7 +167,7 @@ await rec.item('DM-03', '同じ運営PINで kpc-yokohama にログインでき�
   const wrong = await login(page, KPC_TEAM, wrongPin);
   it.check(!wrong.ok && wrong.message === LOGIN_MESSAGE_ERR, `誤PINの表示「${wrong.message}」`);
   it.check(!/\d+\s*回/.test(wrong.message ?? ''), '残り回数が表示されない');
-  it.check(!(await pageHolds(page, wrongPin)), '入力した PIN の値が画面のどこにも表示されない');
+  it.check(!(await pageShows(page, wrongPin)), '入力した PIN の値が画面のどこにも表示されない（伏せ字の入力欄は除く）');
   await it.shot(page, '誤PINの失敗表示');
   const right = await login(page, KPC_TEAM, kpcPin);
   it.check(right.ok && (await isModeSelect(page)), 'kpc-yokohama の運営PINでログインでき、モード選択の画面が出る');
@@ -184,6 +184,8 @@ await rec.item('DM-04', '既存の練習データは引き継がれず、練習�
   it.check((await login(page, KPC_TEAM, kpcPin)).ok, 'kpc-yokohama で運営ログインした');
   it.check((await writeOp(page, 'practice')) === 'accepted', 'モード「練習」を選んだ');
   await page.waitForSelector('#practice-tab-roster', { timeout: 20000 });
+  await page.click('#practice-tab-roster');
+  await page.waitForSelector('.practice-roster-count', { timeout: 15000 });
   const count = ((await page.locator('.practice-roster-count').textContent()) ?? '').trim();
   it.check(count.startsWith('0 /'), `練習の名簿が0名（${count}）`);
   await page.click('#practice-tab-standings');
@@ -259,6 +261,8 @@ await rec.item('DM-06', 'チームAの操作がチームBの画面に現れな�
   await it.shot(b.page, 'チームBの交流戦');
   it.check((await writeOp(b.page, 'practice')) === 'accepted', '4 チームBでモード「練習」にした');
   await b.page.waitForSelector('#practice-tab-roster', { timeout: 20000 });
+  await b.page.click('#practice-tab-roster');
+  await b.page.waitForSelector('.practice-roster-count', { timeout: 15000 });
   it.check((((await b.page.locator('.practice-roster-count').textContent()) ?? '').trim()).startsWith('0 /'), 'チームBの練習の名簿は0名（A の証跡太郎が出ない）');
   await b.page.click('#practice-tab-standings');
   await b.page.waitForSelector('.practice-standings-panel', { timeout: 15000 });
@@ -455,7 +459,8 @@ await rec.item('DM-09', '公開・運営・開発者の全画面が白背景で�
   for (const scheme of ['light', 'dark']) {
     const results = await sweep(scheme, fixtures);
     all.push(...results);
-    const bad = results.filter((r) => r.body !== WHITE || (r.dialog !== null && r.dialog !== WHITE));
+    // 画面の背景は白。ダイアログ・シートは設計の面のトークン --surface（gui-design.md 4.2「カード・表の面」）も許す。
+    const bad = results.filter((r) => r.body !== WHITE || (r.dialog !== null && r.dialog !== WHITE && r.dialog !== SURFACE));
     it.check(bad.length === 0, `${scheme === 'dark' ? '端末設定がダークモードでも' : 'ライトモードで'}${results.length}画面すべての背景が白${bad.length > 0 ? `（白でない画面: ${bad.map((b) => `${b.label}=${b.body}/${b.dialog}`).join('、')}）` : ''}`);
   }
   it.observe(`確認した画面（${all.length / 2}画面 × ライト・ダーク）: ${all.filter((r) => r.label.startsWith('light')).map((r) => r.label.replace('light: ', '')).join('、')}`);
@@ -476,10 +481,17 @@ const heavy = process.env.EV_DM_HEAVY !== '0';
 const dbUrl = process.env.SUPABASE_TEST_DB_URL ?? DEFAULT_DB_URL;
 if (heavy) {
   await rec.item('DM-10', '【自動検査】公開キーの権限（読み取りのみ）と、無効トークンでの書き込み拒否', async (it) => {
-    await resetDevLock(seed.devPin);
-    const run = await runCli('npm', ['run', 'test:db'], { env: { SUPABASE_TEST_DB_URL: dbUrl }, timeoutMs: 480000 });
+    // 他の試験項目が作った開発者PIN・kpc-yokohama の運営PINは、「空のDB」前提の pgTAP（10・12番）に影響するため、実行の間だけ外す。
+    await clearDbTestResidue();
+    let run;
+    try {
+      run = await runCli('npm', ['run', 'test:db'], { env: { SUPABASE_TEST_DB_URL: dbUrl }, timeoutMs: 480000 });
+    } finally {
+      await resetDevLock(seed.devPin).catch(() => null);
+    }
     it.observe(`手段: CLI実行。npm run test:db（pgTAP の権限試験ほか）: 終了コード ${run.code}${run.timedOut ? '（時間切れ）' : ''}。末尾: ${run.tail.slice(-5).join(' | ')}`);
     it.check(run.code === 0, 'npm run test:db が全件成功した');
+    it.observe('実行前に、この試験の他の項目が DB に残した開発者PINと kpc-yokohama の運営PINを外し、実行後に開発者PINを戻した（pgTAP は空のDB前提のため）');
     it.scope('手順2（本番の scripts/smoke-prod-rpc.mjs で旧トークンの書き込み拒否を確認）は未実施（本番が必要）。手順1（試験専用DBの pgTAP）のみ実施');
   });
   await rec.item('DM-11', '【自動検査】全画面のテーマ・コントラスト試験', async (it) => {

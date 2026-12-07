@@ -34,6 +34,21 @@ export async function newPracticeDevice(browser, { kind = 'phone', storageState,
 /** Supabase の API への通信かどうか（アプリの画面部品は対象外）。 */
 export const isApiUrl = (url) => /\/(rest|auth|functions)\/v1\//.test(url.pathname);
 
+/** 再描画で要素が差し替わっても、取り直して画面内へスクロールする（保存の度に練習の画面全体が描き直されるため）。 */
+export async function scrollStable(loc, attempts = 8) {
+  for (let i = 1; ; i += 1) {
+    try {
+      await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
+      return;
+    } catch (error) {
+      if (i >= attempts || !/not attached|detached|Timeout/i.test(String(error?.message ?? error))) {
+        throw error;
+      }
+      await sleep(250);
+    }
+  }
+}
+
 /** 練習の画面（タブと本文）が出るまで待つ。ログイン直後にモード選択が先に出る場合は「練習」を選ぶ。 */
 export async function enterPractice(page) {
   try {
@@ -153,6 +168,8 @@ export async function startRound(page, courts) {
   const before = await roundCount(page);
   await page.click('#practice-round-start');
   await waitUntil(async () => (await roundCount(page)) === before + 1, { timeout: 15000, description: 'ラウンドが1つ増えること' });
+  // 作成直後は保存状態の更新で画面が何度か描き直される。落ち着くまで待ってから次の操作へ進む（通信できない間は待たない）。
+  await waitSaved(page, 8000).catch(() => null);
   return Number(await page.locator('section.practice-round.latest').getAttribute('data-round-number'));
 }
 
@@ -204,13 +221,13 @@ export async function drumValue(page, round, court, side) {
 /** キー操作（↑で+1、↓で-1、PageUp/PageDownで±5）でドラムロールを target にし、確定（400ms後）と保存を待つ。 */
 export async function setDrumByKeys(page, round, court, side, target, { save = true } = {}) {
   const roll = drum(page, round, court, side);
-  await roll.scrollIntoViewIfNeeded();
+  await scrollStable(roll);
   await roll.focus();
   let current = Number(await roll.getAttribute('aria-valuenow'));
   while (current !== target) {
     const diff = target - current;
     const key = Math.abs(diff) >= 5 ? (diff > 0 ? 'PageUp' : 'PageDown') : diff > 0 ? 'ArrowUp' : 'ArrowDown';
-    await page.keyboard.press(key);
+    await roll.press(key);
     current = Number(await roll.getAttribute('aria-valuenow'));
   }
   await sleep(700);
@@ -231,7 +248,7 @@ export async function enterScore(page, round, court, a, b, options) {
 
 /** ホイールで動かす（deltaY>0 で +1、<0 で -1。1回の回転で1つ動く）。 */
 export async function wheelDrum(page, loc, ticks, direction = 1) {
-  await loc.scrollIntoViewIfNeeded();
+  await scrollStable(loc);
   const box = await loc.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let i = 0; i < ticks; i += 1) {
@@ -242,14 +259,22 @@ export async function wheelDrum(page, loc, ticks, direction = 1) {
 
 /**
  * 指（kind='touch'・CDP のタッチ入力）またはマウス（kind='mouse'）のドラッグで、ドラムロールを items 個ぶん動かす。
- * items>0 は上へ（数字が増える）、<0 は下へ（数字が減る）。最後に速度を0にして慣性で行き過ぎないようにする。
+ * items>0 は上へ（数字が増える）、<0 は下へ（数字が減る）。1回のドラッグは最大3個ぶん。最後に速度を0にして慣性で行き過ぎないようにする。
+ * 画面が描き直されてドラッグが途中で切れることがあるため、1回ごとに現在の数字を読み、目標との差を取り直して続ける（最大 |items|+6 回）。
+ * @returns 実際に行ったドラッグの回数（目標だけ動かすのに必要な最小回数との差は、呼び出し側の記録に使える）
  */
 export async function dragDrum(page, loc, items, kind, cdp) {
-  let remaining = Math.abs(items);
-  const up = items > 0;
-  while (remaining > 0) {
-    const step = Math.min(remaining, 3);
-    await loc.scrollIntoViewIfNeeded();
+  await scrollStable(loc);
+  const target = Math.min(30, Math.max(0, Number(await loc.getAttribute('aria-valuenow')) + items));
+  let drags = 0;
+  for (let guard = 0; guard < Math.abs(items) + 6; guard += 1) {
+    const diff = target - Number(await loc.getAttribute('aria-valuenow'));
+    if (diff === 0) {
+      break;
+    }
+    const up = diff > 0;
+    const step = Math.min(Math.abs(diff), 3);
+    await scrollStable(loc);
     const box = await loc.boundingBox();
     const x = box.x + box.width / 2;
     const y0 = box.y + box.height / 2 + (up ? 50 : -50);
@@ -281,12 +306,12 @@ export async function dragDrum(page, loc, items, kind, cdp) {
       await sleep(30);
       await page.mouse.up();
     }
-    remaining -= step;
-    await sleep(40);
+    drags += 1;
+    await sleep(150);
   }
   await sleep(700);
+  return drags;
 }
-
 /** 数字（ドラムロールの選択位置）が窓の真ん中の帯に重なっているか。 */
 export async function selectedIsCentered(loc) {
   return loc.evaluate((root) => {

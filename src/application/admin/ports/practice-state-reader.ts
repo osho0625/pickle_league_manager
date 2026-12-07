@@ -7,6 +7,8 @@ import type { PracticeRecord } from '@/domain/practice/practice-record';
 export interface PracticeState {
   readonly record: PracticeRecord;
   readonly standings: readonly PlayerStanding[];
+  /** true のとき、サーバーではなく端末に残した直近の写し（通信できなかった）。初回表示の土台にだけ使い、更新には採用しない。 */
+  readonly fromCache?: true;
 }
 
 /** 運営の練習の状態の読み取り（R5 practice_get_state）。失敗は GatewayResult の失敗で返す（AuthorizedCommandExecutor.run が AdminOperationError にする）。 */

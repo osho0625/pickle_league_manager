@@ -11,7 +11,7 @@
 |---|---|---|
 | 1 | 運営用RPC 17種（`admin_*`。内訳: ログイン `admin_verify_pin` 1＋交流戦用14＋練習の `admin_upload_practice_session`・`admin_delete_practice_session` 2。マイグレーション実体で確認）と読み取りRPC `get_snapshot`（＋練習の読み取り3本 `list_practice_sessions`・`get_practice_session`・`get_practice_records`） | 運営用RPC（トークン認可。`admin_*` は交流戦用10＋`admin_set_mode` の**11本**）＋ログイン／ログアウトRPC（`team_login`・`team_logout`）＋チーム読み取りRPC（`get_team`）＋チーム管理RPC（開発者PIN。`dev_*` 6本）＋練習のRPC（`practice_*` 11本〔`practice_set_all_participation` を含む〕＋`practice_get_state`＋`get_practice_view`）（2〜4章）。**17→11 の差は: `admin_verify_pin`→`team_login` に置換、練習の2本を廃止、フロントから呼ばれない旧RPC 4本（`admin_replace_roster`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`）を削除（I-2）、`admin_set_mode` を追加**（8章に照合表） |
 | 3 | `events`・`roster_members`・`matches`・`app_state`・`practice_sessions`・`private.admin_pin` | ＋`teams`・`private.team_pin`・`private.dev_pin`・`private.admin_token`・練習の4テーブル。`private.admin_pin` と `practice_sessions` は廃止。`app_state` をチーム別に作り替え |
-| 4 | localStorage（選択名・練習の内容）、sessionStorage（運営PIN） | localStorage（覚えているチームID・選択名・運営のトークンとチームID・練習の未送信キュー）。sessionStorage は使わない（5章） |
+| 4 | localStorage（選択名・練習の内容）、sessionStorage（運営PIN） | localStorage（覚えているチームID・選択名・運営のトークンとチームID・練習の未送信キュー・練習のサーバー状態の写し）。sessionStorage は使わない（5章） |
 | 10 | `SupabaseEventRepository` ほか4種＋練習の読み取り | ＋チーム別購読・チーム読み取り・開発者ゲートウェイ・トークンストア・未送信キュー（6章） |
 
 ## 1. 予約語の一覧（Q-34。AC-108）
@@ -303,6 +303,7 @@ erDiagram
 | localStorage | `pickle.viewer.selectedName.v2` | `{teamId, name}`（JSON） | 同上 | `LocalStorageNameStore`。**表示するチームが保存された `teamId` と異なるとき、名前を捨てる**（AC-127）。旧キー `pickle.viewer.selectedName.v1` は起動時に削除 |
 | localStorage | `pickle.admin.session.v1` | `{token, teamId}`（JSON） | ログアウトまでまたは `TOKEN_INVALID` まで | `LocalStorageAdminTokenStore`（**PIN は保存しない**。AC-024）。別のチームへのログイン成功時は上書きし、先のトークンはサーバーでも失効を試みる（`team_logout`。失敗は無視してよい。端末からは確実に消える。AC-114・AC-136） |
 | localStorage | `pickle.admin.practiceQueue.v1.<チームID>` | 未送信の練習の変更の配列（RPC 名＋引数＋採番済み uuid＋追加時刻） | 送信が完了するまで | `LocalStoragePracticeQueueStore`。先頭から順に再送し、成功した分を取り除く。`TOKEN_INVALID` のときは**消さずに保持**してログイン画面へ（再ログイン後に再送。AC-041）。ほかの拒否（`VALIDATION` 等）は、キューに残したまま画面に示す。**`{"ok": true, "applied": false}` は成功としてキューから取り除く**（I-19。クライアントの扱いは担当2の設計） |
+| localStorage | `pickle.admin.practiceState.v1.<チームID>` | `practice_get_state` の戻り（名簿・試合・結果・成績。JSON）。成功のたびに上書き（T-146。DS-118） | 運営のログアウト・別チームのログインで前チーム分を消す。トークン無効・ロックでは残す（DS-124） | `LocalStoragePracticeStateCache`（ポート `PracticeStateCache`。`save`・`load`・`clear`）。`SupabasePracticeStateReader` が COMMUNICATION／TIMEOUT／SERVICE_UNAVAILABLE のときだけ `fromCache: true` で返す。`start()` の初回表示だけに使う（DS-121）。名簿の名前・成績が端末に残る |
 | localStorage | `pickle.admin.lastTeamId.v1` | 直近にログインしたチームID（文字列。ログイン画面の初期入力用。PIN は保存しない。Step2 追加 D-T10） | 利用者が消すまで | 運営のログイン画面（`login-state.ts`）。トークンとは別に保持し、ログアウトしても残す |
 | localStorage（削除対象） | `pickle.practice.index.v1`・`pickle.practice.session.<ID>.v1` | 旧版の練習会 | **起動時に削除**し、読み込まない（AC-134） |
 | sessionStorage（削除対象） | `pickle.admin.pin.v1` | 運営PIN（平文） | 起動時に削除（PIN保持の廃止） |

@@ -153,7 +153,7 @@ await rec.item('RST-05', '選択中の性別ボタンが色以外でも区別で
     const selected = group.filter((b) => b.pressed);
     const others = group.filter((b) => !b.pressed);
     it.check(selected.length === 1 && selected[0].text === `✓ ${label}` && others.every((b) => !b.text.includes('✓')), `「${label}」選択中: チェック記号つき（${group.map((b) => b.text).join('|')}）`);
-    it.check(others.every((b) => b.weight !== selected[0].weight), `「${label}」選択中: 文字の太さが他と違う（${selected[0].weight} / ${others.map((b) => b.weight).join(',')}）`);
+    it.observe(`「${label}」選択中の文字の太さ: ${selected[0].weight}（他: ${others.map((b) => b.weight).join(',')}）。区別は ✓ 記号と aria-pressed で行い、太さは判定に使わない`);
     await it.shot(page, `白黒表示で「${label}」を選択`);
   }
   const roles = await page.evaluate(() => document.querySelector('.gender-buttons[data-gender-field=add]')?.getAttribute('role'));

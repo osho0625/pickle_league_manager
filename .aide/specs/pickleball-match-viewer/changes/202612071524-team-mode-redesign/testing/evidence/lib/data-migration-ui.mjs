@@ -156,3 +156,25 @@ export async function backgrounds(page) {
 }
 
 export const WHITE = 'rgb(255, 255, 255)';
+/** 設計のカード・ダイアログの面（--surface #F3F5F8。gui-design.md 4.2）。 */
+export const SURFACE = 'rgb(243, 245, 248)';
+
+/**
+ * pgTAP（npm run test:db）は「空のDB」を前提に、開発者PIN未設定（12番）と kpc-yokohama の運営PIN未設定（10番）を検査する。
+ * 動作確認試験の準備が DB に残した値を外す（試験用チーム・大会は pgTAP に影響しない）。実行後は呼び出し側で開発者PINを戻す。
+ */
+export async function clearDbTestResidue() {
+  const client = await connect();
+  try {
+    await client.query('begin');
+    await client.query('delete from private.dev_pin');
+    await client.query('delete from private.admin_token where team_id = $1', [KPC_TEAM]);
+    await client.query('delete from private.team_pin where team_id = $1', [KPC_TEAM]);
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    await client.end();
+  }
+}

@@ -254,7 +254,8 @@ await rec.item('VWR-09', '公開ページから練習データを変更する操
   await openViewer(viewer, team.teamId);
   const controls = async () =>
     viewer.evaluate(() => ({
-      buttons: [...document.querySelectorAll('button')].map((b) => b.id),
+      // 共通ヘッダーのパドル（data-action=paddle-tap。全画面にある設計。AC-143）は練習データの操作ではないので除く。
+      buttons: [...document.querySelectorAll('button:not([data-action=paddle-tap])')].map((b) => b.id),
       fields: document.querySelectorAll('input, select, textarea, [role=switch], [role=spinbutton], form').length,
       links: [...document.querySelectorAll('a')].map((a) => a.id),
       text: document.body.innerText,

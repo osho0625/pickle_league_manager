@@ -1,5 +1,6 @@
 import type { AuthorizedCommandExecutor } from '@/application/admin/authorized-command-executor';
 import type { PracticeStateReader } from '@/application/admin/ports/practice-state-reader';
+import { replayChanges } from '@/application/admin/practice/practice-change-replayer';
 import { createPracticeChanges } from '@/application/admin/practice/practice-change-factory';
 import { buildProgress } from '@/application/admin/practice/practice-progress';
 import type { PracticeApplyResult, PracticeComputed, PracticeRecordWorkspaceModel } from '@/application/admin/practice/practice-record-workspace-model';
@@ -33,6 +34,10 @@ function emptyModel(syncState: PracticeRecordWorkspaceModel['syncState']): Pract
 export class PracticeRecordWorkspace {
   private current: PracticeRecordWorkspaceModel;
   private serverStandings: readonly PlayerStanding[] | null = null;
+  /** start() ごとに進める世代。読み取り中に start() が呼ばれたら、古い読み取りの結果を捨てる。 */
+  private generation = 0;
+  /** 手元の記録を変えるたびに進める版。読み取り中に手元が進んだら、読み取り結果で記録を上書きしない。 */
+  private version = 0;
   private readonly listeners = new Set<Listener>();
   private readonly stopSync: () => void;
 
@@ -50,7 +55,7 @@ export class PracticeRecordWorkspace {
       lastKind = state.kind;
       this.publish({ ...this.current, syncState: state });
       if (becameSaved) {
-        void this.refreshProgress();
+        void this.refreshProgress(true);
       }
     });
   }
@@ -81,18 +86,46 @@ export class PracticeRecordWorkspace {
     };
   }
 
-  /** サーバーの状態を読み込んで記録を復元する（AC-042）。失敗したら `loadStatus` を `Failed` にして手元の記録は変えない。 */
+  /**
+   * サーバーの状態を読み込み、未送信キューの変更を順に重ねて記録を復元する（AC-040・AC-042）。
+   * 通信できないときは、読み取り口が返す端末の直近の写し（初回表示だけに使う）に重ねる。
+   * 読み込み前に記録を空に戻す（チーム切替・再ログインで、前のチームの名簿・結果を出さない）。失敗したら `loadStatus` を `Failed` にする。
+   */
   async start(): Promise<void> {
-    this.publish({ ...this.current, loadStatus: 'Loading' });
+    const empty = PracticeRecord.empty();
+    this.generation += 1;
+    const generation = this.generation;
+    this.version += 1;
+    this.serverStandings = null;
+    this.publish({ ...this.current, record: empty, loadStatus: 'Loading', progress: buildProgress(empty, null) });
     try {
       const state = await this.executor.run((token) => this.reader.read(token));
+      if (generation !== this.generation) {
+        return;
+      }
       this.serverStandings = state.standings;
-      this.publish({ ...this.current, record: state.record, loadStatus: 'Ready', progress: buildProgress(state.record, state.standings) });
-      this.logger.info(`練習の状態を読み込みました（名簿 ${state.record.roster.members.length} 人・ラウンド ${state.record.rounds.length}）`);
+      const pending = this.sync.pendingChanges();
+      const replayed = replayChanges(state.record, pending);
+      this.version += 1;
+      this.publish({ ...this.current, record: replayed.record, loadStatus: 'Ready', progress: buildProgress(replayed.record, state.standings) });
+      this.logger.info(
+        `練習の状態を読み込みました（名簿 ${replayed.record.roster.members.length} 人・ラウンド ${replayed.record.rounds.length}・未送信 ${pending.length} 件を反映・反映できず ${replayed.skipped} 件）`,
+      );
     } catch {
+      if (generation !== this.generation) {
+        return;
+      }
       this.logger.warning('練習の状態を読み込めませんでした');
-      this.publish({ ...this.current, loadStatus: 'Failed' });
+      this.publish({ ...this.current, ...this.overlayPendingOnEmpty(empty), loadStatus: 'Failed' });
     }
+  }
+
+  /** 読み込めなかったとき、未送信のキューがあれば空の記録に重ねて返す（重ねられなければ空のまま）。 */
+  private overlayPendingOnEmpty(empty: PracticeRecord): Pick<PracticeRecordWorkspaceModel, 'record' | 'progress'> {
+    const pending = this.sync.pendingChanges();
+    const record = pending.length === 0 ? empty : replayChanges(empty, pending).record;
+    this.version += 1;
+    return { record, progress: buildProgress(record, null) };
   }
 
   /** 未送信のキューを先に送ってから、サーバーの状態を読み直す（破棄・読み込み直しの操作）。 */
@@ -111,6 +144,7 @@ export class PracticeRecordWorkspace {
       return { ok: false, error: computed.error };
     }
     const { record, operation } = computed.value;
+    this.version += 1;
     this.publish({ ...this.current, record, progress: buildProgress(record, this.serverStandings) });
     if (operation !== null) {
       this.sync.enqueue(createPracticeChanges(operation, record, { newId: this.deps.newId, now: this.deps.now }));
@@ -118,11 +152,24 @@ export class PracticeRecordWorkspace {
     return { ok: true };
   }
 
-  /** 全期間の成績をサーバーから取り直す。失敗しても手元の表示は変えない（次の周期で再試行）。 */
-  async refreshProgress(): Promise<void> {
+  /**
+   * 全期間の成績をサーバーから取り直す。失敗しても、端末の写しが返っても、手元の表示は変えない（次の周期で再試行）。
+   * @param syncRecord true のとき、読み終えた時点でも保存済み（未送信なし）ならば、記録もサーバーの状態に合わせる
+   */
+  async refreshProgress(syncRecord = false): Promise<void> {
+    const generation = this.generation;
+    const version = this.version;
     try {
       const state = await this.executor.run((token) => this.reader.read(token));
+      if (state.fromCache === true || generation !== this.generation) {
+        return;
+      }
       this.serverStandings = state.standings;
+      if (syncRecord && version === this.version && this.sync.syncState().kind === 'Saved') {
+        this.version += 1;
+        this.publish({ ...this.current, record: state.record, progress: buildProgress(state.record, state.standings) });
+        return;
+      }
       this.publish({ ...this.current, progress: buildProgress(this.current.record, state.standings) });
     } catch {
       this.logger.warning('成績を取り直せませんでした');

@@ -172,7 +172,9 @@ await rec.item('MS-06', 'まだモードを選んでいないチームはモー�
   it.watch(page);
   await openAdmin(page);
   it.check(await isModeSelect(page), '開き直しでもモード選択画面');
-  it.check((await getMode(team.teamId)) === 'unselected', 'チームのモードは未選択のまま');
+  // DB の app_state.mode は未選択のとき NULL（'unselected' という値はない）。get_team / team_login も mode: null を返す。
+  const savedMode = await getMode(team.teamId);
+  it.check(savedMode === null, `チームのモードは未選択のまま（サーバーの保存値: ${savedMode === null ? '未設定' : savedMode}）`);
   await it.shot(page, '開き直し後');
   it.scope('保存領域だけを引き継いだ新しい文脈で、ブラウザを閉じて開き直す操作を再現');
 });

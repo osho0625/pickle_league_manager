@@ -78,6 +78,55 @@ function readerOf(result: DisplayMode | null | Error): TeamReader {
     },
   };
 }
+describe('ModeService.teamName（共通ヘッダーのチーム表示名。AC-088）', () => {
+  it('teamName_beforeRestore_isEmpty', () => {
+    expect(newService(true).service.teamName()).toBe('');
+  });
+  it('restore_withDisplayName_keepsNameAndRestoreWithoutNameClearsIt', () => {
+    const { service } = newService(true);
+    service.restore('match', 'ベイサイドPC');
+    expect(service.teamName()).toBe('ベイサイドPC');
+    service.restore('unselected');
+    expect(service.teamName()).toBe('');
+  });
+  it.each(['practice', 'match', 'unselected'] as const)('restoreFromServer_serverMode_%s_loadsDisplayNameFromGetTeam', async (mode) => {
+    const { service } = newService(true);
+    await service.restoreFromServer(readerOf(mode), RESTORE_TEAM);
+    expect(service.teamName()).toBe('試験');
+  });
+  it('restoreFromServer_modeAlreadyChosen_stillRefreshesDisplayName', async () => {
+    const { service } = newService(true);
+    service.restore('match', '旧名');
+    await service.restoreFromServer(readerOf('practice'), RESTORE_TEAM);
+    expect(service.current()).toBe('match');
+    expect(service.teamName()).toBe('試験');
+  });
+  it('restoreFromServer_whenLoggedOutDuringFetch_doesNotAssignTheOldTeamName', async () => {
+    const { service } = newService(true);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow: TeamReader = {
+      find: async () => {
+        await gate;
+        return { id: RESTORE_TEAM, displayName: '前のチーム', mode: 'practice', currentEventId: null, revision: 1, practiceRevision: 1 };
+      },
+    };
+    const pending = service.restoreFromServer(slow, RESTORE_TEAM);
+    service.restore('unselected');
+    release();
+    expect(await pending).toBe(false);
+    expect(service.teamName()).toBe('');
+    expect(service.current()).toBe('unselected');
+  });
+  it.each([null, new Error('boom')])('restoreFromServer_teamMissingOrReadFails_keepsCurrentName', async (result) => {
+    const { service } = newService(true);
+    service.restore('match', 'ログイン時の名前');
+    await service.restoreFromServer(readerOf(result), RESTORE_TEAM);
+    expect(service.teamName()).toBe('ログイン時の名前');
+  });
+});
 describe('ModeService.restoreFromServer（再読み込み時のモード復元。AC-125）', () => {
   it.each(['practice', 'match'] as const)('restoreFromServer_serverMode_%s_replacesUnselected', async (mode) => {
     const { service } = newService(true);

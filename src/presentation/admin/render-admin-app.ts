@@ -35,6 +35,8 @@ export interface AdminRenderContext {
   readonly route: AdminRoute;
   /** 現在の表示モード（A-MODE の「選択中」表示用）。省略時は未選択。 */
   readonly mode?: DisplayMode;
+  /** ログイン中のチームの表示名（共通ヘッダーに出す。AC-088）。省略・空のときは出さない。 */
+  readonly teamName?: string;
   readonly now: Date;
   readonly pending: PendingUndo | null;
   readonly ui: AdminUiState;
@@ -71,12 +73,25 @@ function headerStatusText(snapshot: EventSnapshot | null): string {
   return `現在ラウンド: ${roundText} ・ ${updated}`;
 }
 
+/**
+ * 交流戦のイベント管理への入口を出すか。練習モードの画面と、練習が選択中のモード選択画面（A-MODE）では出さない（AC-033）。
+ * 交流戦・未選択のときは出す。
+ */
+function showEventEntry(ctx: AdminRenderContext): boolean {
+  return ctx.route !== 'practice' && !(ctx.route === 'mode' && ctx.mode === 'practice');
+}
+
 function header(ctx: AdminRenderContext): HTMLElement {
   const snapshot = ctx.workspace.snapshot;
   const eventName = snapshot === null ? 'イベント未選択' : snapshot.event.name.value;
+  const teamName = ctx.teamName ?? '';
+  const eventButton = !showEventEntry(ctx)
+    ? []
+    : [h('a', { class: 'event-button', text: `${eventName} ▼`, attrs: { href: '#/events', 'aria-label': `イベント管理（現在: ${eventName}）` } })];
   return h('header', { class: 'admin-header' }, [
+    ...(teamName === '' ? [] : [h('div', { class: 'team-name', text: teamName })]),
     h('div', { class: 'row' }, [
-      h('a', { class: 'event-button', text: `${eventName} ▼`, attrs: { href: '#/events', 'aria-label': `イベント管理（現在: ${eventName}）` } }),
+      ...eventButton,
       h('a', { class: 'btn secondary header-button', text: 'モード切替', attrs: { href: '#/mode' } }),
       h('button', { class: 'btn secondary header-button', text: 'ログアウト', attrs: { type: 'button', 'data-action': 'logout' } }),
     ]),
@@ -120,15 +135,16 @@ function noticeElement(notice: AdminNotice | null): HTMLElement {
   return element;
 }
 
-function messageScreen(text: string, withEventsLink: boolean): HTMLElement {
-  return h('main', { class: 'admin-main' }, [
-    h('section', { class: 'card' }, [
-      h('p', { class: 'warn', text, attrs: { role: 'status' } }),
-      withEventsLink
-        ? h('a', { class: 'btn secondary link-button', text: 'イベント管理へ', attrs: { href: '#/events' } })
-        : h('button', { class: 'btn secondary', text: '再読み込み', attrs: { type: 'button', 'data-action': 'reload' } }),
-    ]),
-  ]);
+type MessageAction = 'events' | 'reload' | 'none';
+
+function messageScreen(text: string, action: MessageAction): HTMLElement {
+  const actionElement =
+    action === 'events'
+      ? [h('a', { class: 'btn secondary link-button', text: 'イベント管理へ', attrs: { href: '#/events' } })]
+      : action === 'reload'
+        ? [h('button', { class: 'btn secondary', text: '再読み込み', attrs: { type: 'button', 'data-action': 'reload' } })]
+        : [];
+  return h('main', { class: 'admin-main' }, [h('section', { class: 'card' }, [h('p', { class: 'warn', text, attrs: { role: 'status' } }), ...actionElement])]);
 }
 
 function loadingScreen(): HTMLElement {
@@ -189,10 +205,10 @@ function body(ctx: AdminRenderContext): HTMLElement {
     return main;
   }
   if (status === 'Error' && error === 'NoEvent') {
-    return messageScreen('現在のイベントがありません。イベント管理から新規作成してください', true);
+    return messageScreen('現在のイベントがありません。イベント管理から新規作成してください', showEventEntry(ctx) ? 'events' : 'none');
   }
   if (status === 'Error') {
-    return messageScreen('試合表を取得できませんでした。通信を確認して再読み込みしてください', false);
+    return messageScreen('試合表を取得できませんでした。通信を確認して再読み込みしてください', 'reload');
   }
   return loadingScreen();
 }
@@ -259,7 +275,7 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
       const dialog = renderPracticeClearConfirm({ busy: ctx.ui.practice.clearBusy });
       root.append(dialog);
       dialog.showModal();
-    } else if (loggedIn && !isPractice && ctx.ui.dialog !== null) {
+    } else if (loggedIn && ctx.ui.dialog !== null && (!isPractice || ctx.ui.dialog.kind === 'DLG-10')) {
       const dialog = renderDialog(ctx.ui.dialog);
       root.append(dialog);
       dialog.showModal();

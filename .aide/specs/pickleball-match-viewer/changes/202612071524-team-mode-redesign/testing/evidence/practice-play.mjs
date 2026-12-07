@@ -274,7 +274,8 @@ await rec.item('TP-008', '上下スワイプ（ドラッグ）で回り、止ま
   it.watch(page);
   await startRound(page, 1);
   const cdp = await context.newCDPSession(page);
-  await dragDrum(page, drum(page, 1, 1, 'A'), 11, 'touch', cdp);
+  const drags = await dragDrum(page, drum(page, 1, 1, 'A'), 11, 'touch', cdp);
+  it.observe(`左を11個ぶん上へ動かすのに行った指のドラッグ: ${drags}回（1回で最大3個。11個なら最小4回）`);
   it.check((await drumValue(page, 1, 1, 'A')) === 11, '左を指で上にスワイプして「11」で止めると、止まった数字は11');
   await waitSaved(page);
   await dragDrum(page, drum(page, 1, 1, 'B'), 9, 'touch', cdp);
