@@ -1,5 +1,5 @@
 import type { RealtimePostgresChangesPayload, SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChangeSignal, ConnectionState } from '@/domain/ports/event-change-notifier';
 import { TeamId } from '@/domain/team/team-id';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
@@ -102,6 +102,31 @@ describe('SupabaseEventChangeNotifier.start', () => {
     expect(practice).toEqual([{ kind: 'PracticeChanged', practiceRevision: 4 }]);
   });
 
+  it('start_whenAppStateChangesWithoutPracticeIncrease_doesNotWarnAboutUnreadablePayload', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const fake = fakeClient();
+      start(fake);
+      const row = { current_event_id: EVENT_ID, mode: 'match', practice_revision: 2 };
+      fake.emit('app_state', 'UPDATE', row);
+      fake.emit('app_state', 'UPDATE', row);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+  it('start_whenAppStateRowIsUnreadable_warnsOncePerConverter', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const fake = fakeClient();
+      const { signals } = start(fake);
+      fake.emit('app_state', 'UPDATE', { team_id: 'team-a' });
+      expect(signals).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(3);
+    } finally {
+      warn.mockRestore();
+    }
+  });
   it('start_whenRowIsUnreadable_ignoresItWithoutThrowing', () => {
     const fake = fakeClient();
     const { signals } = start(fake);

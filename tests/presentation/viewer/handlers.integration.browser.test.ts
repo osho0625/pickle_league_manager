@@ -17,11 +17,11 @@ import { renderApp } from '@/presentation/viewer/render-app';
 import { parseHash } from '@/presentation/viewer/routing';
 import { createLogger } from '@/shared/logger';
 import { readBrowserIntegrationEnvironment } from '../../support/integration-environment-browser';
-import { createContext, seedEvent } from '../../support/integration-seed';
+import { INTEGRATION_DEDICATED_TEAMS, createContext, seedEvent } from '../../support/integration-seed';
 import { cleanupDom, mountRoot, must } from '../../support/browser-dom';
 import { waitUntil } from '../../support/wait-until';
 import { TeamId } from '@/domain/team/team-id';
-import { FailingPracticeViewReader, FixedModeTeamReader, MemoryTeamStore, VIEWER_TEST_TEAM } from '../../support/viewer-sync-fakes';
+import { FailingPracticeViewReader, FixedModeTeamReader, MemoryTeamStore } from '../../support/viewer-sync-fakes';
 /** 試験用のチームID。 */
 const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
@@ -31,7 +31,9 @@ const PROVISIONAL_TEAM = TeamId.create('provisional-team');
  * 事前条件: 試験用DBにマイグレーション6本が適用済みで、試験用PINが登録済み（.env.test.local）。
  */
 const environment = readBrowserIntegrationEnvironment();
-const context = createContext(environment);
+/** 現在イベントを切り替える試験なので、他のファイルと共有しない専用チームを使う。 */
+const VIEWER_TEAM = TeamId.create(INTEGRATION_DEDICATED_TEAMS.viewerHandlers);
+const context = createContext(environment, VIEWER_TEAM.value);
 const WAIT_MS = 20_000;
 const logger = createLogger('test/handlers-integration', { level: 'ERROR' });
 const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
@@ -50,7 +52,7 @@ function mountViewer(): Viewer {
   const root = mountRoot();
   const repository = new SupabaseEventRepository(context.client, new SnapshotMapper(), new SupabaseErrorTranslator(), { requestTimeoutMs: 10_000 });
   const notifier = new SupabaseEventChangeNotifier(context.client, { channelName: `viewer-handlers-it-${crypto.randomUUID()}` });
-  const service = new ViewerSyncService(new FixedModeTeamReader('match'), repository, new FailingPracticeViewReader(), new MemoryTeamStore(), notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
+  const service = new ViewerSyncService(new FixedModeTeamReader('match', VIEWER_TEAM), repository, new FailingPracticeViewReader(), new MemoryTeamStore(), notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
   const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
   const practice = new PracticeViewerService();
   const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS };
@@ -66,7 +68,7 @@ function mountViewer(): Viewer {
       practice,
     });
   const unbind = bindHandlers({ root, syncService: service, selection, query, practice, rerender, ui });
-  service.start(VIEWER_TEST_TEAM);
+  service.start(VIEWER_TEAM);
   cleanups.push(() => {
     unbind();
     service.stop();

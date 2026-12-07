@@ -22,6 +22,9 @@ const TEAMS = [
   { id: 'integration-test-mode-b', displayName: '統合試験 モードB' },
   { id: 'integration-test-token-a', displayName: '統合試験 トークンA' },
   { id: 'integration-test-token-b', displayName: '統合試験 トークンB' },
+  { id: 'integration-test-viewer-sync', displayName: '統合試験 閲覧同期' },
+  { id: 'integration-test-viewer-ui', displayName: '統合試験 閲覧画面' },
+  { id: 'integration-test-admin-ui', displayName: '統合試験 運営画面' },
   { id: 'integration-test-practice', displayName: '統合試験 練習' },
 ];
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);

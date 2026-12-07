@@ -33,6 +33,11 @@ export const INTEGRATION_DEDICATED_TEAMS = {
   /** トークン失効の試験（A・B。B は運営PINを一時的に再設定する）。 */
   tokenA: 'integration-test-token-a',
   tokenB: 'integration-test-token-b',
+  /** 閲覧の同期（ViewerSyncService）・閲覧ページの試験。現在イベントを切り替える。 */
+  viewerSync: 'integration-test-viewer-sync',
+  viewerHandlers: 'integration-test-viewer-ui',
+  /** 運営ページの操作の試験（ログイン・現在イベント・版数を使う。他のファイルと共有しない）。 */
+  adminUi: 'integration-test-admin-ui',
   /** 練習の自動保存の試験。 */
   practice: 'integration-test-practice',
 } as const;

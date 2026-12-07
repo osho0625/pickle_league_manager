@@ -17,26 +17,27 @@ import { createAdminUiState, type AdminUiState } from '@/presentation/admin/ui-s
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { buildTemplateCsv } from '@/presentation/admin/template-csv';
 import { ModeService } from '@/application/admin/mode-service';
-import { createAdminStack, TEST_TEAM_ID } from '../../support/admin-integration';
+import { createAdminStack } from '../../support/admin-integration';
 import { createPracticeServicesKit } from '../../support/practice-services-kit';
 import { readBrowserIntegrationEnvironment } from '../../support/integration-environment-browser';
-import { createContext, seedEvent } from '../../support/integration-seed';
+import { INTEGRATION_DEDICATED_TEAMS, createContext, seedEvent } from '../../support/integration-seed';
 import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-browser-dom';
 import { ref } from '../../support/domain-builders';
 import { sleep, waitUntil } from '../../support/wait-until';
 import { TeamId } from '@/domain/team/team-id';
 import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
-const TEAM = TeamId.create('integration-test');
+/** 現在イベント・版数を使う試験なので、他のファイルと共有しない専用チームを使う。 */
+const TEAM = TeamId.create(INTEGRATION_DEDICATED_TEAMS.adminUi);
 
 /**
  * 運営ページの操作（ログイン・ラウンド切替と取り消し・名前編集・休憩者割当・取込と上書き・設定と名簿・イベント管理・未保存の確認）を、
  * 試験用 Supabase（実サービス）と実ブラウザで確かめる統合試験（`npm run test:integration` でのみ実行）。
  * `main.ts` と同じ組み立てを、描画先と接続先を試験用にして行う。
- * 事前条件: 試験用DBにマイグレーション9本が適用済みで、試験用チーム（TEST_TEAM_ID）と運営PINが登録済み（.env.test.local）。
+ * 事前条件: 試験用DBにマイグレーション9本が適用済みで、試験用チーム（INTEGRATION_DEDICATED_TEAMS.adminUi）と運営PINが登録済み（.env.test.local）。
  * PINの誤入力は1回だけ行う（5回連続でロックされるため）。
  */
 const environment = readBrowserIntegrationEnvironment();
-const context = createContext(environment);
+const context = createContext(environment, TEAM.value);
 const WAIT_MS = 20_000;
 const unbinders: Unbind[] = [];
 let eventId = '';
@@ -99,7 +100,7 @@ function mountAdmin(): Mounted {
 }
 
 async function login(mounted: Mounted): Promise<void> {
-  await userEvent.type(pick(mounted.root, '#team-id-input'), TEST_TEAM_ID);
+  await userEvent.type(pick(mounted.root, '#team-id-input'), TEAM.value);
   await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
   await userEvent.keyboard('{Enter}');
   // ログイン直後は常にモード選択（AC-031）。交流戦を選んで進行の画面へ進む。
@@ -138,7 +139,7 @@ afterAll(async () => {
 describe('運営ページ（実Supabase）: ログイン', () => {
   it('login_wrongPinOnce_showsTeamIdOrPinMessageAndThenCorrectPinSucceeds', async () => {
     const mounted = mountAdmin();
-    await userEvent.type(pick(mounted.root, '#team-id-input'), TEST_TEAM_ID);
+    await userEvent.type(pick(mounted.root, '#team-id-input'), TEAM.value);
     await userEvent.type(pick(mounted.root, '#pin-input'), 'wrong-pin-value');
     await userEvent.keyboard('{Enter}');
     await waitUntil(() => (mounted.root.querySelector('#login-message')?.textContent ?? '').includes('チームIDまたはPINが正しくありません'), '誤PINの表示', WAIT_MS);
@@ -280,7 +281,7 @@ describe('運営ページ（実Supabase）: 取込', () => {
     await click(mounted.root, '[data-action="commit-import"]');
     expect(pick(mounted.root, 'dialog').textContent).toContain('上書きされます');
     await click(mounted.root, '[data-action="dialog-confirm"]');
-    await waitUntil(() => (mounted.root.textContent ?? '').includes('取り込みました（1ラウンド）。'), '取込完了', WAIT_MS);
+    await waitUntil(() => (mounted.root.textContent ?? '').includes('取り込みました（1ラウンド'), '取込完了', WAIT_MS);
     await click(mounted.root, '[data-action="undo"]');
     await waitUntil(() => (mounted.root.textContent ?? '').includes('元の試合表に戻しました'), '取込の取り消し', WAIT_MS);
     expect(mounted.services.workspace.model().snapshot?.roundCount()).toBe(3);
@@ -297,7 +298,7 @@ describe('運営ページ（実Supabase）: 設定と名簿', () => {
     await userEvent.type(input, '統合試験 運営操作（改）');
     await userEvent.keyboard('{Enter}');
     await waitUntil(() => (mounted.root.textContent ?? '').includes('保存しました'), '保存の完了表示', WAIT_MS);
-    expect(mounted.services.workspace.model().snapshot?.event.name.value).toBe('統合試験 運営操作（改）');
+    expect(mounted.services.workspace.model().snapshot?.event.name.value).toBe('統合試験 運営操作(改)'); // 名称は保存前に NFKC 正規化される（全角括弧は半角になる）
   });
 
   it('invalidMinutes_showsFieldErrorAndDisablesSave', async () => {

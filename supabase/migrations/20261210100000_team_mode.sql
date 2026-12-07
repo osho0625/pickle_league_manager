@@ -974,10 +974,6 @@ begin
 
   select max((e ->> 'round')::int) into v_max_round from jsonb_array_elements(p_matches) as e;
   -- 現在ラウンドが新しい最大ラウンドを超える場合は「未開始（0）」に戻す
-  update public.events
-     set round_count = v_max_round,
-         current_round = case when current_round > v_max_round then 0 else current_round end
-   where id = p_event_id;
 
   delete from public.roster_members where event_id = p_event_id;
   insert into public.roster_members (event_id, team, position, name, absent_from_round)
@@ -990,7 +986,14 @@ begin
              where a.item ->> 'name' = t.n)
       from unnest(coalesce(v_members, array[]::text[])) with ordinality as t(n, o);
 
-  perform private.touch_event(p_event_id, true);
+  -- 通知を1件にするため、ラウンド数・現在ラウンドの更新と版数の更新（touch_event と同じ内容）を1回の UPDATE にまとめる
+  update public.events
+     set round_count = v_max_round,
+         current_round = case when current_round > v_max_round then 0 else current_round end,
+         revision = revision + 1,
+         updated_at = now(),
+         matches_updated_at = now()
+   where id = p_event_id;
   return jsonb_build_object('ok', true, 'round_count', v_max_round,
     'current_round_reset', v_event.current_round > v_max_round,
     'roster_count', coalesce(array_length(v_members, 1), 0));

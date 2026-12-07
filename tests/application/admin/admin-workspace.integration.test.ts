@@ -114,6 +114,9 @@ describe('AdminWorkspace（試験用Supabase）', () => {
     workspace.start(TEAM);
     await waitUntil(() => workspace.model().connection === 'Connected', 'Connected', WAIT_MS);
     await workspace.openEvent(EventId.of(eventA));
+    await waitUntil(() => workspace.model().snapshot?.event.id.value === eventA, '表示イベントの取得', WAIT_MS);
+    // 開始直後の通知（購読の確立・直前の書き込みの遅れ）が落ち着いてから基準時刻を取る
+    await sleep(SETTLE_MS);
     const fetchedAt = workspace.model().lastFetchedAt;
     await context.seeder.setCurrentRound(eventB, 0);
     await sleep(SETTLE_MS);

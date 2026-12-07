@@ -21,6 +21,9 @@ const DISCONNECTED_STATUSES: readonly string[] = ['CHANNEL_ERROR', 'TIMED_OUT', 
 const logger = createLogger('infrastructure/supabase-event-change-notifier');
 
 type Row = Readonly<Record<string, unknown>>;
+/** 通知は読めたが、利用者へ伝える変化が無かったことを表す（読み取り失敗の null とは区別する）。 */
+const NO_SIGNAL = 'none';
+type Conversion = ChangeSignal | typeof NO_SIGNAL | null;
 
 /** 通知の `new` 行を取り出す。オブジェクトでなければ null。 */
 function newRowOf(payload: RealtimePostgresChangesPayload<Record<string, unknown>>): Row | null {
@@ -88,7 +91,7 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
       this.state = state;
       this.callListener(() => listener.onConnectionChange(state));
     };
-    const notifySignal = (convert: () => ChangeSignal | null): void => {
+    const notifySignal = (convert: () => Conversion): void => {
       if (!active) {
         return;
       }
@@ -98,7 +101,9 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
           logger.warning('通知の内容を読み取れなかったため、無視しました');
           return;
         }
-        listener.onChange(signal);
+        if (signal !== NO_SIGNAL) {
+          listener.onChange(signal);
+        }
       });
     };
     notifyState('Connecting');
@@ -123,7 +128,7 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
   /** チャンネルを作って購読を要求する。 */
   private subscribe(
     team: TeamId,
-    notifySignal: (convert: () => ChangeSignal | null) => void,
+    notifySignal: (convert: () => Conversion) => void,
     notifyState: (state: ConnectionState) => void,
   ): RealtimeChannel {
     const filter = `team_id=eq.${team.value}`;
@@ -146,7 +151,7 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
   }
 
   /** 練習の版数が直前より増えたときだけ PracticeChanged にする。初回は基準値を覚えるだけで出さない。 */
-  private toPracticeChanged(payload: RealtimePostgresChangesPayload<Record<string, unknown>>): ChangeSignal | null {
+  private toPracticeChanged(payload: RealtimePostgresChangesPayload<Record<string, unknown>>): Conversion {
     const revision = newRowOf(payload)?.['practice_revision'];
     const value = typeof revision === 'number' ? revision : typeof revision === 'string' ? Number(revision) : Number.NaN;
     if (!Number.isFinite(value)) {
@@ -154,7 +159,7 @@ export class SupabaseEventChangeNotifier implements EventChangeNotifier {
     }
     const previous = this.lastPracticeRevision;
     this.lastPracticeRevision = value;
-    return previous !== null && value > previous ? { kind: 'PracticeChanged', practiceRevision: value } : null;
+    return previous !== null && value > previous ? { kind: 'PracticeChanged', practiceRevision: value } : NO_SIGNAL;
   }
   /** 合図の変換・リスナーの呼び出しで起きた例外を捕捉し、購読を止めない。 */
   private callListener(call: () => void): void {
