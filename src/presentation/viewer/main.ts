@@ -21,6 +21,9 @@ import { renderApp, renderConfigError } from '@/presentation/viewer/render-app';
 import { parseHash } from '@/presentation/viewer/routing';
 import { ConfigurationError, readConnectionConfig } from '@/shared/connection-config';
 import { createLogger } from '@/shared/logger';
+import { TeamId } from '@/domain/team/team-id';
+/** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
+const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
 /** 読み取りのタイムアウト（infra-interface-design.md 3.3: 10秒）。 */
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -55,7 +58,7 @@ function main(): void {
     );
     const notifier = new SupabaseEventChangeNotifier(client, { channelName: CHANNEL_NAME });
     const syncService = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger);
-    const selection = new ParticipantSelection(new LocalStorageNameStore(resolveStorage(), logger));
+    const selection = new ParticipantSelection(new LocalStorageNameStore(resolveStorage(), logger), PROVISIONAL_TEAM);
     const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
     const ui: ViewerUiState = { pickerOpen: false, saveFailed: false, loadingSlow: false, pinned: NO_PINNED_ROUNDS, practiceView: 'list' };
     const rerender = (): void =>

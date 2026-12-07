@@ -319,6 +319,7 @@
 - 関連ファイル: pickle_league_manager/supabase/tests/database/
 - 推奨対応workflow: 変更（Step10 の続き。T-042）
 - 対応状況: 未対応
+- 追記（2026-12-07。記録担当4）: T-042（06〜08）は s10p1d が更新し、07 に admin_import_match_table の異常系（11件＋NULL）を置換した。T-034〜T-036（10〜12）・T-033（リハーサル）も作成済み。残りは実行確認。CI（draft PR #1、run 47802214209、コミット d8e3c6a）の結果: pgTAP 01（264）・02（141）・03（54）・05（36）・13（171）が PASS（計666件）。04 は「permission denied for function tok」（試験内の補助関数の権限）で失敗。06〜08 はこのコミットの後に更新（s10p1d）のため結果は次回の CI で確認する。10〜12・リハーサルも次回の CI で確認する
 
 ### PENDING-018: 運営画面の再読み込み時に、サーバー側の現在モードを取得する手段がない
 - 発生日時: 2026-12-07 19:40
@@ -353,5 +354,53 @@
 - 重要度: 低
 - 詳細: T-011 で ScoreValue 化した際、旧練習会側は MatchResult 経由（入っていない側は 0。0〜30 に丸め）の暫定にした。T-105〜T-108（画面の作り直し）と T-138（旧練習会の削除）で解消する
 - 関連ファイル: pickle_league_manager/src/domain/practice/practice-session.ts
+- 推奨対応workflow: 変更（T-138 と同時）
+- 対応状況: 未対応
+
+### PENDING-021: 運営ページの練習側の差し替え（T-068〜T-071・T-088・T-089・T-092・T-100〜T-102・T-104〜T-115）が未着手
+- 発生日時: 2026-12-07 20:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当4）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 高
+- 詳細: T-068（PracticeWorkspace 新版）は、現行 practice-workspace.ts が旧画面（handler-practice*・render-practice*）で使われるため、置換すると旧画面の型が一斉に壊れる。T-105〜T-110 とセットで差し替える担当の割り当てが必要。T-088・T-089・T-092 は着手可能（T-064 完了）だが T-080・T-092 は T-022 に依存。tests/domain/practice/practice-record.test.ts の 'MF'（PairKind に合わない）の型エラー3件は s10p4b の範囲で未解消
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/、src/presentation/admin/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-022: 閲覧・開発者ページの画面系（T-023・T-075・T-076・T-080〜T-082・T-117・T-119〜T-134）が未着手
+- 発生日時: 2026-12-07 20:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当4）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 高
+- 詳細: T-023（EventRepository 等の team 引数）はポート変更で運営側（T-056〜T-061）と Supabase 実装（T-083〜T-085）の型が一斉に壊れるため担当をまたぐ。T-075・T-076 は T-023 に依存。T-127〜T-134（開発者ページ・main.ts・dev/index.html・vite 入力）は T-078・T-079・T-096 が揃っており着手可能。閲覧の既存試験4本（all-screens-theme.browser ほか）は暫定のチームID provisional-team を渡している（T-124・T-123 周辺で置換）
+- 関連ファイル: pickle_league_manager/src/application/viewer/、src/presentation/viewer/、src/presentation/dev/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-023: DevTeamEntry.mode と T-096 の統合試験
+- 発生日時: 2026-12-07 20:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当4）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 中
+- 詳細: dev_list_teams の戻りに mode がなく、SupabaseDevGateway は常に unselected を返す。dev 一覧にモードを出すなら dev_list_teams に mode を追加、出さないなら一覧から外す（T-129 の前に決める。DS-47）。supabase-dev-gateway.integration.test.ts は未作成（CI の db-test で作成・実行）
+- 関連ファイル: pickle_league_manager/src/infrastructure/dev/、supabase/migrations/
+- 推奨対応workflow: 変更（設計判断後に実装）
+- 対応状況: 未対応
+
+### PENDING-024: T-043 の tests/ 側の廃止対象が残っている
+- 発生日時: 2026-12-07 20:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当4）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 低
+- 詳細: 09_rpc_practice_sessions.test.sql は削除済み。残りは tests/infrastructure/supabase/supabase-practice-session-repository.test.ts。対応する src（SupabasePracticeSessionRepository など）の削除と一緒に行う。完了後に T-043 を ✅ にする
+- 関連ファイル: pickle_league_manager/tests/infrastructure/supabase/
 - 推奨対応workflow: 変更（T-138 と同時）
 - 対応状況: 未対応

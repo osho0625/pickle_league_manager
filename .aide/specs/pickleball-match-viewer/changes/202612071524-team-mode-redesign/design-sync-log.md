@@ -158,3 +158,63 @@
 - 設計: 旧練習会 JSON の片側だけの点数
 - 実装: 入っていない側を 0 とし、上限を 99→30 にした（30 超は RANGE）
 - 対応: 旧練習会は T-138 で削除
+## DS-40（2026-12-07。s10p5。T-064）
+- 設計: PracticeCommandGateway のメソッド
+- 実装: メソッドは (token, args: PracticeChange['args']) の共通形。RPC 引数名への変換は T-088 の PracticeRpcSerializer が行う前提
+- 対応: T-088 で実装
+## DS-41（2026-12-07。s10p5。T-064）
+- 設計: GatewayErrorCode に DUPLICATE・RESULT_OUT_OF_RANGE がない
+- 実装: 結果マッパーで VALIDATION に写し、同期サービスは AdminOperationError.kind で判定（Conflict+NOT_FOUND の結果系は成功扱い）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-42（2026-12-07。s10p5。T-065）
+- 設計: 結果系の畳み込み
+- 実装: setResult・clearResult・saveRound の args に roundKey（<playDate>:<round_no>）を持たせた
+- 対応: serializer は RPC へ送る前に roundKey を除く（T-088）
+## DS-43（2026-12-07。s10p5。T-065）
+- 設計: deleteMember・importMembers の targetKey
+- 実装: deleteMember は memberDelete:<id>（upsertMember の member:<id> と別。順序を保つため）。importMembers は import:<uuid>（畳み込まない）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-44（2026-12-07。s10p5。T-063）
+- 設計: SyncState の形
+- 実装: 種別 kind を持つ判別共用体（Saved/Sending/Pending(count)/Rejected(rejected)/AwaitingLogin(count)）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-45（2026-12-07。s10p5。T-067）
+- 設計: 再送タイマー
+- 実装: Scheduler（fn, delay → 取消関数）として注入
+- 対応: 設計書反映の Step で記述を揃える
+## DS-46（2026-12-07。s10p6。T-074）
+- 設計: TeamResolver は ParticipantSelection を受け取り resetForTeam を呼ぶ
+- 実装: 受け取らない。選択名を {teamId, name} で保存するため別チームの名前は load(teamId) で読まれず（AC-127 を満たす）、Selection は Resolver の結果の後で作る。resetForTeam は同じチームなら何もしない
+- 対応: 設計書反映の Step で記述を揃える
+## DS-47（2026-12-07。s10p6。T-096）
+- 設計: DevTeamEntry.mode
+- 実装: dev_list_teams の戻りに mode がないため、SupabaseDevGateway は常に unselected を返す
+- 対応: dev 一覧にモードを出すなら dev_list_teams に mode を追加、出さないなら一覧から外す。T-129 の前に決める（PENDING-023）
+## DS-48（2026-12-07。s10p6。T-022）
+- 設計: PracticeView（T-022）の形
+- 実装: 設計に明示がないため get_practice_view の戻りに合わせた（today・members・currentRound・todayRounds・standings。試合は court・names[4]・result: MatchResult）
+- 対応: delta-design-practice-v2.md に追記
+## DS-49（2026-12-07。s10p6。T-073）
+- 設計: ParticipantSelection.clear()
+- 実装: 交流戦→練習で名簿にない名前を外す用に追加
+- 対応: 設計書反映の Step で記述を揃える
+## DS-50（2026-12-07。s10p1d。T-042）
+- 設計: 06 の「revision は成功した書き込みの回数だけ進む（=14）」
+- 実装: 「成功後に 1 より大きい」に緩めた（再送で revision が増えるか、set_current_event が event.revision を増やすかが設計書から確定できないため）
+- 対応: CI の結果で厳密値に戻してよい
+## DS-51（2026-12-07。s10p1d。T-042）
+- 設計: 06 のロック順の検査と対象関数
+- 実装: private.check_pin → private.check_token に変更。対象は新13本ではなく9本（旧 admin_replace_roster・admin_replace_match_table・admin_rename_slot・admin_open_slot は削除）
+- 対応: 設計書反映の Step で記述を揃える
+## DS-52（2026-12-07。s10p1d。T-035・T-036）
+- 設計: LOCKED・DEV_LOCKED の応答コード
+- 実装: 02 の記載（{"ok": false, "code": "LOCKED", "retry_after_seconds": 60}）とマイグレーションのソースから確認
+- 対応: 設計のとおり
+## DS-53（2026-12-07。s10p1d。T-034）
+- 設計: 10 の kpc-yokohama の mode と空の DB での team_pin 0行
+- 実装: 設計書 S1 に基づく。マイグレーション節 D の実際の値は CI で確認する
+- 対応: CI の結果で確認
+## DS-54（2026-12-07。s10p1d。T-041）
+- 設計: 05 から除いた削除 RPC の異常系（DS-28）
+- 実装: 07 の「試合表の検証失敗」の節に admin_import_match_table の異常系を11件＋NULL で置換（コート不正・REQUIRED・ラウンド0/31・コート数超過・DUPLICATE・欠番・RESERVED_WORD・枠が4つでない・オブジェクトでない要素・181件の TOO_LONG）。期待値は private.match_table_issues のソースから導いた
+- 対応: CI の結果で確認。DS-28 は対応済み

@@ -22,6 +22,9 @@ import { readBrowserIntegrationEnvironment } from '../../support/integration-env
 import { createContext, seedEvent } from '../../support/integration-seed';
 import { cleanupDom, mountRoot, must } from '../../support/browser-dom';
 import { waitUntil } from '../../support/wait-until';
+import { TeamId } from '@/domain/team/team-id';
+/** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
+const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
 /**
  * 閲覧ページの操作（名前選択・保存・取消・Realtime追従・ラウンド切替の固定表示と追従）を、試験用 Supabase（実サービス）と実ブラウザで確かめる統合試験
@@ -49,7 +52,7 @@ function mountViewer(): Viewer {
   const repository = new SupabaseEventRepository(context.client, new SnapshotMapper(), new SupabaseErrorTranslator(), { requestTimeoutMs: 10_000 });
   const notifier = new SupabaseEventChangeNotifier(context.client, { channelName: `viewer-handlers-it-${crypto.randomUUID()}` });
   const service = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger, { pollIntervalMs: 600_000 });
-  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
+  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
   const practice = new PracticeViewerService(
     new SupabasePracticeSessionRepository(context.client, new PracticeSessionMapper(logger), new SupabaseErrorTranslator(), { requestTimeoutMs: 10_000 }),
     logger,

@@ -145,7 +145,7 @@ jobs:
 
       - name: 移行リハーサル（DB を作り直すため最後に実行）
         run: |
-          if [ -f scripts/rehearse-migration.mjs ]; then node scripts/rehearse-migration.mjs; else echo "rehearse-migration.mjs は T-033 で追加（未実装のためスキップ）"; fi
+          node scripts/rehearse-migration.mjs
   deploy:
     name: GitHub Pages へ公開
     needs: [verify, browser-test, db-test]

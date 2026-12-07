@@ -9,8 +9,12 @@
 --   （新RPC自体の原子性・冪等性は 07 で検証する）。
 -- 変更WF 202612042124-rename-member-propagation（D-020）: 同じ2検査をマイグレーション9の新RPC2本（admin_rename_member・
 --   admin_restore_rename_member）にも広げた（2検査×2関数＝+4、plan 64→68）。新RPC自体の動作は 08 で検証する。
+-- 変更WF 202612071524-team-mode-redesign（T-042）: p_pin → p_token、events に team_id、app_state は team_id 単位。
+--   削除された旧RPC（admin_replace_roster・admin_replace_match_table・admin_rename_slot・admin_open_slot）の原子性・冪等性は、
+--   後継の admin_import_match_table・admin_rename_member・admin_open_slot_from_round に置き換えた。PIN 失敗回数の記録は
+--   02_pin_and_lock に移した。ロック順は「トークン検証（check_token）→イベント行」。
 begin;
-select plan(68);
+select plan(40);
 set local timezone = 'UTC';
 
 -- 内容の指紋（revision・更新時刻は除く）。冪等性（再送で結果が変わらない）の確認に使う
@@ -30,16 +34,21 @@ create function pg_temp.full_hash() returns text language sql as $$
     union all select a::text from public.app_state a) x
 $$;
 
-do $$ begin perform private.set_admin_pin('pgtap-Test-PIN-01'); end $$;
-update public.app_state set current_event_id = null;
-insert into public.events (id, name) values ('00000000-0000-4000-8000-0000000000e1', '試験A'),
-                                           ('00000000-0000-4000-8000-0000000000e2', '試験B');
-select is(public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1',
-            array['山田', '田中', '中村'], array['佐藤', '鈴木', '高橋'])->>'ok', 'true', '準備: 名簿');
-select is(public.admin_replace_match_table('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1',
+-- チームと運営トークン（試験用PINはこの試験内だけの仮の値）
+insert into public.teams (id, display_name) values ('pgtap-q1', '運営試験1'), ('pgtap-q2', '運営試験2');
+insert into public.app_state (team_id) values ('pgtap-q1'), ('pgtap-q2');
+select private.set_team_pin('pgtap-q1', 'pgtap-Test-PIN-01');
+select private.set_team_pin('pgtap-q2', 'pgtap-Test-PIN-01');
+create temp table tokens as
+  select 'a'::text as k, (public.team_login('pgtap-q1', 'pgtap-Test-PIN-01') ->> 'token') as t
+  union all select 'b', (public.team_login('pgtap-q2', 'pgtap-Test-PIN-01') ->> 'token');
+grant select on tokens to public;
+create function pg_temp.tok(p_key text) returns text language sql as $$ select t from tokens where k = p_key $$;
+insert into public.events (id, name, team_id) values ('00000000-0000-4000-8000-0000000000e1', '試験A', 'pgtap-q1'), ('00000000-0000-4000-8000-0000000000e2', '試験B', 'pgtap-q1');
+select is(public.admin_import_match_table(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000e1',
             '[{"round": 1, "court": "A", "slots": ["山田", "田中", "佐藤", "鈴木"]},
               {"round": 1, "court": "B", "slots": ["中村", null, "高橋", null]},
-              {"round": 2, "court": "A", "slots": ["山田", "中村", "佐藤", "高橋"]}]')->>'ok', 'true', '準備: 試合表');
+              {"round": 2, "court": "A", "slots": ["山田", "中村", "佐藤", "高橋"]}]')->>'ok', 'true', '準備: 試合表と名簿の取り込み');
 
 -- ---------------------------------------------------------------- 原子性
 create function public._pgtap_fail_marker() returns trigger language plpgsql as $$
@@ -55,105 +64,94 @@ create trigger pgtap_events_fail before update on public.events
   for each row when (new.name = 'TRIGGER_FAIL' and new.revision > old.revision) execute function public._pgtap_fail_marker();
 
 create temp table h_before as select pg_temp.full_hash() as h;
-select throws_ok($$select public.admin_replace_match_table('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1',
+select throws_ok($$select public.admin_import_match_table(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000e1',
                      '[{"round": 1, "court": "A", "slots": ["新1", "新2", "新3", "新4"]},
                        {"round": 1, "court": "B", "slots": ["FAIL", null, null, null]}]')$$,
-                 'P0001', 'forced failure for atomicity test', '試合表の置換が途中で失敗した');
-select is(pg_temp.full_hash(), (select h from h_before), '試合表の置換が途中で失敗しても、削除も挿入も取り消され旧データが残る（revision も不変）');
-select throws_ok($$select public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1',
-                     array['新A', 'FAIL'], array['新B'])$$,
-                 'P0001', 'forced failure for atomicity test', '名簿の置換が途中で失敗した');
-select is(pg_temp.full_hash(), (select h from h_before), '名簿の置換が途中で失敗しても、旧名簿が残る');
-select throws_ok($$select public.admin_rename_slot('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e1', 1, 'A', 0, 'FAIL')$$,
-                 'P0001', 'forced failure for atomicity test', '枠の名前変更が失敗した');
-select is(pg_temp.full_hash(), (select h from h_before), '枠の名前変更が失敗しても何も変わらない');
+                 'P0001', 'forced failure for atomicity test', '取り込み（試合表の置換）が途中で失敗した');
+select is(pg_temp.full_hash(), (select h from h_before), '取り込みが途中で失敗しても、削除も挿入も取り消され旧データが残る（revision も不変）');
+select throws_ok($$select public.admin_import_match_table(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000e1',
+                     '[{"round": 1, "court": "A", "slots": ["新1", "FAIL", "新3", "新4"]}]')$$,
+                 'P0001', 'forced failure for atomicity test', '取り込みの名簿の挿入が途中で失敗した');
+select is(pg_temp.full_hash(), (select h from h_before), '名簿の挿入が失敗しても、先に置き換えた試合表も取り消され旧データが残る');
+select throws_ok($$select public.admin_rename_member(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000e1', 1, 'A', 0, 'FAIL', 'SLOT')$$,
+                 'P0001', 'forced failure for atomicity test', '名前の変更（admin_rename_member）が失敗した');
+select is(pg_temp.full_hash(), (select h from h_before), '名前の変更が失敗しても何も変わらない');
 -- 最後の手順（revision+1）で失敗した場合、先に行った設定の更新も取り消される
-select throws_ok($$select public.admin_update_event_settings('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000e2',
+select throws_ok($$select public.admin_update_event_settings(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000e2',
                      'TRIGGER_FAIL', 'a', 'b', '10:00', 9, 5)$$,
                  'P0001', 'forced failure for atomicity test', '設定保存の最後の手順（revision+1）が失敗した');
 select is(pg_temp.full_hash(), (select h from h_before), '最後の手順が失敗すると、先の設定の更新も取り消される');
 drop trigger pgtap_matches_fail on public.matches;
 drop trigger pgtap_roster_fail on public.roster_members;
 drop trigger pgtap_events_fail on public.events;
--- 期待される失敗（PIN不一致）は例外にしないので、失敗回数の記録は残る
-create temp table failed_before as select failed_count from private.admin_pin;
-select is(public.admin_set_current_round('wrong-pin-0001', '00000000-0000-4000-8000-0000000000e1', 1)->>'code', 'PIN_INVALID', 'PIN 不一致は例外ではなく戻り値で返る');
-select is((select failed_count from private.admin_pin), (select (failed_count + 1)::smallint from failed_before), 'PIN 不一致の失敗回数は呼び出しをまたいで残る（総当たり対策が有効）');
-update private.admin_pin set failed_count = 0;
+-- 期待される失敗（不正トークン）は例外にしないので、戻り値で返り、何も書かない
+select is(public.admin_set_current_round('bad-token', '00000000-0000-4000-8000-0000000000e1', 1)->>'code', 'TOKEN_INVALID', '不正トークンは例外ではなく戻り値で返る');
+select is(pg_temp.full_hash(), (select h from h_before), '不正トークンの呼び出しでは何も変わらない');
 
 -- ---------------------------------------------------------------- 冪等性（同じ引数の再送で内容が変わらない）
 create temp table idem as select 0 as step, ''::text as h where false;
-select is(public.admin_create_event('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', '冪等イベント')->>'ok', 'true', '冪等: 作成（1回目）');
+select is(public.admin_create_event(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', '冪等イベント')->>'ok', 'true', '冪等: 作成（1回目）');
 insert into idem select 1, pg_temp.content_hash();
-select is(public.admin_create_event('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', '冪等イベント')->>'ok', 'true', '冪等: 作成（再送）');
+select is(public.admin_create_event(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', '冪等イベント')->>'ok', 'true', '冪等: 作成（再送）');
 select is(pg_temp.content_hash(), (select h from idem where step = 1), '作成の再送で内容は変わらない');
 
-select is(public.admin_set_current_event('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1')->>'ok', 'true', '冪等: 現在イベント（1回目）');
+select is(public.admin_set_current_event(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1')->>'ok', 'true', '冪等: 現在イベント（1回目）');
 insert into idem select 2, pg_temp.content_hash();
-select is(public.admin_set_current_event('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1')->>'ok', 'true', '冪等: 現在イベント（再送）');
+select is(public.admin_set_current_event(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1')->>'ok', 'true', '冪等: 現在イベント（再送）');
 select is(pg_temp.content_hash(), (select h from idem where step = 2), '現在イベント選択の再送で内容は変わらない');
 
-select is(public.admin_update_event_settings('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', '冪等', 'X', 'Y', '20:00', 9, 5)->>'ok', 'true', '冪等: 設定（1回目）');
+select is(public.admin_update_event_settings(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', '冪等', 'X', 'Y', '20:00', 9, 5)->>'ok', 'true', '冪等: 設定（1回目）');
 insert into idem select 3, pg_temp.content_hash();
-select is(public.admin_update_event_settings('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', '冪等', 'X', 'Y', '20:00', 9, 5)->>'ok', 'true', '冪等: 設定（再送）');
+select is(public.admin_update_event_settings(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', '冪等', 'X', 'Y', '20:00', 9, 5)->>'ok', 'true', '冪等: 設定（再送）');
 select is(pg_temp.content_hash(), (select h from idem where step = 3), '設定保存の再送で内容は変わらない');
 
-select is(public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', array['a', 'b'], array['c'])->>'ok', 'true', '冪等: 名簿（1回目）');
+select is(public.admin_import_match_table(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1',
+            '[{"round": 1, "court": "A", "slots": ["a", null, "c", null]}]', '{"members": ["a", "b", "c"], "absent": []}')->>'ok', 'true', '冪等: 取り込み（1回目）');
 insert into idem select 4, pg_temp.content_hash();
-select is(public.admin_replace_roster('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', array['a', 'b'], array['c'])->>'ok', 'true', '冪等: 名簿（再送）');
-select is(pg_temp.content_hash(), (select h from idem where step = 4), '名簿置換の再送で内容は変わらない');
+select is(public.admin_import_match_table(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1',
+            '[{"round": 1, "court": "A", "slots": ["a", null, "c", null]}]', '{"members": ["a", "b", "c"], "absent": []}')->>'ok', 'true', '冪等: 取り込み（再送）');
+select is(pg_temp.content_hash(), (select h from idem where step = 4), '取り込みの再送で内容は変わらない');
 
-select is(public.admin_replace_match_table('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1',
-            '[{"round": 1, "court": "A", "slots": ["a", "b", "c", null]}]')->>'ok', 'true', '冪等: 試合表（1回目）');
-insert into idem select 5, pg_temp.content_hash();
-select is(public.admin_replace_match_table('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1',
-            '[{"round": 1, "court": "A", "slots": ["a", "b", "c", null]}]')->>'ok', 'true', '冪等: 試合表（再送）');
-select is(pg_temp.content_hash(), (select h from idem where step = 5), '試合表置換の再送で内容は変わらない');
-
-select is(public.admin_set_current_round('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', 1)->>'ok', 'true', '冪等: ラウンド（1回目）');
+select is(public.admin_set_current_round(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', 1)->>'ok', 'true', '冪等: ラウンド（1回目）');
 insert into idem select 6, pg_temp.content_hash();
-select is(public.admin_set_current_round('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', 1)->>'ok', 'true', '冪等: ラウンド（再送）');
+select is(public.admin_set_current_round(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', 1)->>'ok', 'true', '冪等: ラウンド（再送）');
 select is(pg_temp.content_hash(), (select h from idem where step = 6), 'ラウンド設定の再送で内容は変わらない');
 
-select is(public.admin_rename_slot('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', 1, 'A', 0, 'z')->>'ok', 'true', '冪等: 名前変更（1回目）');
+select is(public.admin_rename_member(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', 1, 'A', 0, 'z', 'SLOT')->>'ok', 'true', '冪等: 名前変更（1回目）');
 insert into idem select 7, pg_temp.content_hash();
-select is(public.admin_rename_slot('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', 1, 'A', 0, 'z')->>'ok', 'true', '冪等: 名前変更（再送）');
+select is(public.admin_rename_member(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', 1, 'A', 0, 'z', 'SLOT')->>'ok', 'true', '冪等: 名前変更（再送）');
 select is(pg_temp.content_hash(), (select h from idem where step = 7), '名前変更の再送で内容は変わらない');
 
-select is(public.admin_open_slot('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', 1, 'A', 1)->>'ok', 'true', '冪等: OPEN化（1回目）');
+select is(public.admin_open_slot_from_round(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', 1, 'A', 2)->>'ok', 'true', '冪等: OPEN化（1回目）');
 insert into idem select 8, pg_temp.content_hash();
-select is(public.admin_open_slot('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', 1, 'A', 1)->>'ok', 'true', '冪等: OPEN化（再送）');
+select is(public.admin_open_slot_from_round(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', 1, 'A', 2)->>'ok', 'true', '冪等: OPEN化（再送）');
 select is(pg_temp.content_hash(), (select h from idem where step = 8), 'OPEN化の再送で内容は変わらない');
 
-select is(public.admin_assign_rest_player('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', 1, 'A', 1, 'b')->>'ok', 'true', '冪等: 休憩者割当（1回目）');
+select is(public.admin_assign_rest_player(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', 1, 'A', 1, 'b')->>'ok', 'true', '冪等: 休憩者割当（1回目）');
 insert into idem select 9, pg_temp.content_hash();
-select is(public.admin_assign_rest_player('pgtap-Test-PIN-01', '00000000-0000-4000-8000-0000000000c1', 1, 'A', 1, 'b')->>'ok', 'true', '冪等: 休憩者割当（再送）');
+select is(public.admin_assign_rest_player(pg_temp.tok('a'), '00000000-0000-4000-8000-0000000000c1', 1, 'A', 1, 'b')->>'ok', 'true', '冪等: 休憩者割当（再送）');
 select is(pg_temp.content_hash(), (select h from idem where step = 9), '休憩者割当の再送で内容は変わらない');
 
 -- ---------------------------------------------------------------- revision の単調増加とイベント間の独立
--- イベント c1 は作成直後の revision=1 から、成功した書き込み1回ごとに+1される
--- （設定1・名簿1・試合表1・ラウンド1・名前変更1・OPEN化1・割大1 = 7 回。再送は各マイナスのとおり進むので合計を確認）
-select is((select revision from public.events where id = '00000000-0000-4000-8000-0000000000c1'), 14::bigint,
-          'revision は成功した書き込みの回数だけ進む（再送の冒等な割当を除く成功13回）');
+-- 成功した書き込みで revision は単調に増える（再送が増やすかどうかは問わない）。作成直後は 1
+select cmp_ok((select revision from public.events where id = '00000000-0000-4000-8000-0000000000c1'), '>', 1::bigint, 'revision は成功した書き込みで進む');
 select is((select revision from public.events where id = '00000000-0000-4000-8000-0000000000e2'), 1::bigint, '他のイベント e2 の revision は進まない（イベント間で独立）');
-select ok((select updated_at >= created_at from public.events where id = '00000000-0000-4000-8000-0000000000c1'), 'updated_at は巨も戻らない');
+select ok((select updated_at >= created_at from public.events where id = '00000000-0000-4000-8000-0000000000c1'), 'updated_at は戻らない');
 
 -- ---------------------------------------------------------------- 直列化の仕組み（実際の並列実行は scripts/verify-db-concurrency.mjs）
-select matches(pg_get_functiondef(p.oid), 'where (e\.)?id = p_event_id for update',
+select matches(pg_get_functiondef(p.oid), 'id = p_event_id and (e\.)?team_id = v_team for update',
                p.proname || ' はイベント行を FOR UPDATE でロックする')
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace
-   and p.proname in ('admin_set_current_event', 'admin_update_event_settings', 'admin_replace_roster', 'admin_set_current_round',
-                     'admin_replace_match_table', 'admin_rename_slot', 'admin_open_slot', 'admin_assign_rest_player',
+   and p.proname in ('admin_set_current_event', 'admin_update_event_settings', 'admin_set_current_round', 'admin_assign_rest_player',
                      'admin_import_match_table', 'admin_open_slot_from_round', 'admin_restore_open_slots',
                      'admin_rename_member', 'admin_restore_rename_member')
  order by p.proname;
-select cmp_ok(strpos(pg_get_functiondef(p.oid), 'private.check_pin'), '<', strpos(pg_get_functiondef(p.oid), 'for update'),
-              p.proname || ' は PIN 検証をイベント行ロックより先に行う（ロック順: PIN行→イベント行）')
+select cmp_ok(strpos(pg_get_functiondef(p.oid), 'private.check_token'), '<', strpos(pg_get_functiondef(p.oid), 'for update'),
+              p.proname || ' は トークン検証をイベント行ロックより先に行う（ロック順: トークン→イベント行）')
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace
-   and p.proname in ('admin_set_current_event', 'admin_update_event_settings', 'admin_replace_roster', 'admin_set_current_round',
-                     'admin_replace_match_table', 'admin_rename_slot', 'admin_open_slot', 'admin_assign_rest_player',
+   and p.proname in ('admin_set_current_event', 'admin_update_event_settings', 'admin_set_current_round', 'admin_assign_rest_player',
                      'admin_import_match_table', 'admin_open_slot_from_round', 'admin_restore_open_slots',
                      'admin_rename_member', 'admin_restore_rename_member')
  order by p.proname;

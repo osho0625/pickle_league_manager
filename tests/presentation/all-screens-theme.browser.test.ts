@@ -34,6 +34,9 @@ import { buildMatchTable, buildRoster, buildSnapshot, EVENT_ID, name, SAMPLE_ROS
 import { createServiceKit, disposeServiceKits } from '../support/admin-service-kit';
 import { buildSession } from '../support/practice-builders';
 import { createPracticeServicesKit } from '../support/practice-services-kit';
+import { TeamId } from '@/domain/team/team-id';
+/** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
+const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
 /**
  * 全画面の白テーマと「今ここ」の不在を、実ブラウザで確かめる（D-066。DB 接続なし）。
@@ -150,7 +153,7 @@ function modelOf(overrides: Partial<SyncModel> = {}): SyncModel {
 const IDLE_PRACTICE: PracticeViewerModel = { status: 'Idle', sessions: [], standings: [], loadedAt: null, failure: null, detail: { kind: 'None' } };
 
 function viewerDeps(overrides: Partial<RenderDeps> & { selected?: string | null } = {}): RenderDeps {
-  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
+  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
   if (overrides.selected !== undefined && overrides.selected !== null) {
     selection.select(name(overrides.selected));
   }

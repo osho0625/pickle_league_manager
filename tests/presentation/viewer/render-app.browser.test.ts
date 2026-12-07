@@ -11,6 +11,9 @@ import { renderApp, renderConfigError, renderStaleBanner, type RenderDeps } from
 import { createLogger } from '@/shared/logger';
 import { buildSnapshot, name } from '../../support/domain-builders';
 import { cleanupDom, hasNoHorizontalOverflow, mountRoot, must } from '../../support/browser-dom';
+import { TeamId } from '@/domain/team/team-id';
+/** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
+const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
 const query = new ViewerHomeQuery(new NextMatchFinder(), new RoundOverviewBuilder());
 const logger = createLogger('test/render-app', { level: 'ERROR' });
@@ -36,7 +39,7 @@ function modelOf(overrides: Partial<SyncModel> = {}): SyncModel {
 
 /** 実際の localStorage を使う選択（`selected` を渡すと選択済みにする）。 */
 function selectionOf(selected: string | null = null): ParticipantSelection {
-  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
+  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
   if (selected !== null) {
     selection.select(name(selected));
   }

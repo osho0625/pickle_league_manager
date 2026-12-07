@@ -807,6 +807,7 @@ graph TD
 - 試験: 試験なし（型・定数のみ。tsc で検査）
 - 対応 AC: AC-011・AC-075
 - Wave: W8
+- 状態: ✅ 完了（2026-12-07。Wave 8。s10p6。型のみ。typecheck PASS）
 
 ### タスク T-023: ポート EventRepository・MatchTableRepository・EventChangeNotifier（team引数）
 - 種別: 既存変更
@@ -926,6 +927,7 @@ graph TD
 - 試験: リハーサル（CI の db-test で実施）
 - 対応 AC: AC-006・AC-007・AC-008・AC-009・AC-010
 - Wave: W7
+- 状態: ✅ 完了（2026-12-07。Wave 7。s10p1d。scripts/rehearse-migration.mjs・supabase/tests/rehearsal/prod-like-seed.sql を作成。deploy.yml のリハーサルのステップを無条件に変更。実行は CI の db-test）
 
 ### タスク T-034: pgTAP 10_teams_and_migration（新規）
 - 種別: 試験
@@ -936,6 +938,7 @@ graph TD
 - 試験: pgTAP（CI の db-test で実施）
 - 対応 AC: AC-001・AC-002・AC-003・AC-004・AC-005・AC-006・AC-106・AC-107・AC-108・AC-109・AC-110
 - Wave: W2
+- 状態: ✅ 完了（2026-12-07。Wave 2。s10p1d。10_teams_and_migration を新規作成（plan 77）。構文は libpg-query で OK。実行は CI）
 
 ### タスク T-035: pgTAP 11_token_and_team_scope（新規）
 - 種別: 試験
@@ -946,6 +949,7 @@ graph TD
 - 試験: pgTAP（CI の db-test で実施）
 - 対応 AC: AC-004・AC-005・AC-023・AC-024・AC-028・AC-029・AC-030・AC-096・AC-097・AC-111・AC-112・AC-113・AC-114・AC-136
 - Wave: W3
+- 状態: ✅ 完了（2026-12-07。Wave 3。s10p1d。11_token_and_team_scope を新規作成（plan 67）。全 admin_* のチーム越えの拒否を表駆動で検証。構文は libpg-query で OK。実行は CI）
 
 ### タスク T-036: pgTAP 12_dev_rpc（新規）
 - 種別: 試験
@@ -956,6 +960,7 @@ graph TD
 - 試験: pgTAP（CI の db-test で実施）
 - 対応 AC: AC-084・AC-086・AC-087・AC-088・AC-089・AC-090・AC-092・AC-093・AC-115・AC-116・AC-133
 - Wave: W4
+- 状態: ✅ 完了（2026-12-07。Wave 4。s10p1d。12_dev_rpc を新規作成（plan 93）。構文は libpg-query で OK。実行は CI）
 
 ### タスク T-037: pgTAP 13_practice_v2（新規）
 - 種別: 試験
@@ -1010,7 +1015,7 @@ graph TD
 - 試験: pgTAP（CI の db-test で実施）
 - 対応 AC: AC-100・AC-101
 - Wave: W3
-- 状態: ⚠ 一部完了（2026-12-07。Wave 3。s10p1c。04 は p_token 化（plan 109）。05 は admin_assign_rest_player のみ（plan 36）。削除した RPC の異常系は admin_import_match_table の試験（07）で置換が必要）。T-042 で 07 に置換を足したら ✅ にする
+- 状態: ✅ 完了（2026-12-07。Wave 3。s10p1c・s10p1d。04 は p_token 化（plan 109）、05 は admin_assign_rest_player のみ（plan 36）。削除した RPC の異常系は 07 の admin_import_match_table の試験（試合表の検証失敗）に置換。実行は CI）
 
 ### タスク T-042: pgTAP 06〜08 の更新（p_token・削除した4RPCの除去）
 - 種別: 試験
@@ -1021,6 +1026,7 @@ graph TD
 - 試験: pgTAP（CI の db-test で実施）
 - 対応 AC: AC-100・AC-101
 - Wave: W3
+- 状態: ✅ 完了（2026-12-07。Wave 3。s10p1d。06〜08 を p_token・team_id・チーム別 app_state に更新（plan 40・126・104）。構文は libpg-query で OK。実行は CI の db-test）
 
 ### タスク T-043: pgTAP 09_rpc_practice_sessions の削除
 - 種別: 削除
@@ -1240,6 +1246,7 @@ graph TD
 - 試験: 試験なし（型・定数のみ。tsc で検査）
 - 対応 AC: AC-037・AC-038
 - Wave: W9
+- 状態: ✅ 完了（2026-12-07。Wave 9。s10p5。型のみ。typecheck PASS）
 
 ### タスク T-064: 運営のポート PracticeCommandGateway・PracticeQueueStore・PracticeStateReader・ConnectivityMonitor
 - 種別: 新規
@@ -1250,6 +1257,7 @@ graph TD
 - 試験: 試験なし（型・定数のみ。tsc で検査）
 - 対応 AC: AC-037・AC-040・AC-042
 - Wave: W10
+- 状態: ✅ 完了（2026-12-07。Wave 10。s10p5。型のみ。typecheck PASS）
 
 ### タスク T-065: PracticeChangeFactory（操作→PracticeChange）
 - 種別: 新規
@@ -1260,6 +1268,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-036・AC-048・AC-066・AC-144
 - Wave: W10
+- 状態: ✅ 完了（2026-12-07。Wave 10。s10p5。試験PASS）
 
 ### タスク T-066: PracticeProgress
 - 種別: 新規
@@ -1270,6 +1279,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-070・AC-077
 - Wave: W10
+- 状態: ✅ 完了（2026-12-07。Wave 10。s10p5。試験PASS（factory 試験に同居））
 
 ### タスク T-067: PracticeSyncService（キュー・畳み込み・再送・Rejected）
 - 種別: 新規
@@ -1280,6 +1290,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-036・AC-037・AC-038・AC-039・AC-040・AC-041・AC-042・AC-128
 - Wave: W11
+- 状態: ✅ 完了（2026-12-07。Wave 11。s10p5。試験11件 PASS）
 
 ### タスク T-068: PracticeWorkspace・Model（apply・reload・refreshProgress）
 - 種別: 既存変更
@@ -1341,6 +1352,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-127
 - Wave: W8
+- 状態: ✅ 完了（2026-12-07。Wave 8。s10p6。participant-selection 試験 PASS）
 
 ### タスク T-074: TeamResolver
 - 種別: 新規
@@ -1351,6 +1363,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-011・AC-012・AC-013・AC-014・AC-015・AC-016・AC-017・AC-018・AC-126・AC-142
 - Wave: W9
+- 状態: ✅ 完了（2026-12-07。Wave 9。s10p6。単体9ケース PASS）
 
 ### タスク T-075: ViewerSyncService（モード分岐・viewStateOf・ポーリング）
 - 種別: 既存変更
@@ -1516,6 +1529,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-040
 - Wave: W18
+- 状態: ✅ 完了（2026-12-07。Wave 18。s10p5。試験PASS）
 
 ### タスク T-091: BrowserConnectivityMonitor
 - 種別: 新規
@@ -1526,6 +1540,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-040
 - Wave: W18
+- 状態: ✅ 完了（2026-12-07。Wave 18。s10p5。試験PASS）
 
 ### タスク T-092: SupabasePracticeStateReader
 - 種別: 新規
@@ -1546,6 +1561,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-016・AC-134
 - Wave: W16
+- 状態: ✅ 完了（2026-12-07。Wave 16。s10p6。ブラウザ試験 PASS）
 
 ### タスク T-094: LocalStorageNameStore（v2キー）
 - 種別: 既存変更
@@ -1556,6 +1572,7 @@ graph TD
 - 試験: ブラウザ
 - 対応 AC: AC-127
 - Wave: W18
+- 状態: ✅ 完了（2026-12-07。Wave 18。s10p6。ブラウザ試験 PASS）
 
 ### タスク T-095: DevRpcSerializer・DevRpcResultMapper
 - 種別: 新規
@@ -1566,6 +1583,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-086・AC-092
 - Wave: W19
+- 状態: ✅ 完了（2026-12-07。Wave 19。s10p6。単体 PASS）
 
 ### タスク T-096: SupabaseDevGateway
 - 種別: 新規
@@ -1576,6 +1594,7 @@ graph TD
 - 試験: 統合（CI の db-test で実施）
 - 対応 AC: AC-084・AC-086・AC-092・AC-093
 - Wave: W20
+- 状態: ⚠ 一部完了（2026-12-07。Wave 20。s10p6。SupabaseDevGateway を追加（typecheck・lint PASS）。統合試験は未作成（CI の db-test で作成・実行））
 
 ### タスク T-097: 運営 routing.ts・ui-state.ts・login-state.ts（モード・entry・ログイン）
 - 種別: 既存変更
@@ -1649,6 +1668,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-066・AC-073・AC-103・AC-104
 - Wave: W8
+- 状態: ✅ 完了（2026-12-07。Wave 8。s10p5。試験PASS）
 
 ### タスク T-104: DrumRoll（DOM・入力・確定）
 - 種別: GUI
@@ -1799,6 +1819,7 @@ graph TD
 - 試験: 単体
 - 対応 AC: AC-082・AC-117・AC-143
 - Wave: W11
+- 状態: ✅ 完了（2026-12-07。Wave 11。s10p6。単体5ケース PASS）
 
 ### タスク T-119: 閲覧 paddle-icon.ts・paddle-icon.svg
 - 種別: GUI

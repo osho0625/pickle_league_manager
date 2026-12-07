@@ -20,6 +20,9 @@ import { cleanupDom, mountRoot, must } from '../../support/browser-dom';
 import { InMemoryPracticeSessionRepository } from '../../support/in-memory-practice-session-repository';
 import { buildSession } from '../../support/practice-builders';
 import { sleep, waitUntil } from '../../support/wait-until';
+import { TeamId } from '@/domain/team/team-id';
+/** �b��̃`�[���B�`�[������iTeamResolver�j�ւ̔z���iT-124�j�Œu��������B */
+const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
 /**
  * 操作ハンドラを、実ブラウザ・実の localStorage・実の通信失敗（接続を受け付けないホスト）で確かめる。
@@ -74,7 +77,7 @@ function setup(options: { ui?: Partial<ViewerUiState>; rerender?: () => void } =
     ((): void => {
       renders.count += 1;
     });
-  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
+  const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
   const repository = new InMemoryPracticeSessionRepository();
   const practice = new PracticeViewerService(repository, logger, () => new Date());
   unbinders.push(bindHandlers({ root, syncService: service, selection, query, practice, rerender, ui }));
@@ -275,7 +278,7 @@ describe('bindHandlers: 再読み込み・読み込み中・解除', () => {
     const service = createService();
     const ui = newUi();
     const renders = { count: 0 };
-    const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger));
+    const selection = new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM);
     const practice = new PracticeViewerService(new InMemoryPracticeSessionRepository(), logger, () => new Date());
     const unbind = bindHandlers({
       root,
@@ -456,7 +459,7 @@ describe('bindHandlers: 練習タブ', () => {
     const unbind = bindHandlers({
       root,
       syncService: createService(),
-      selection: new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger)),
+      selection: new ParticipantSelection(new LocalStorageNameStore(window.localStorage, logger), PROVISIONAL_TEAM),
       query,
       practice,
       rerender: () => {
