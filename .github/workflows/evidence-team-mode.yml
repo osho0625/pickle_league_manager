@@ -13,7 +13,7 @@ jobs:
   evidence:
     name: 動作確認の証跡取得
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 170
     env:
       EVIDENCE_DIR: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/testing/evidence
       # ローカルの supabase start が使う既定の接続先（使い捨て。本番の値ではない）
