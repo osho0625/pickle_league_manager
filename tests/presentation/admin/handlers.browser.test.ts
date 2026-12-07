@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+﻿import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { MemberId } from '@/domain/practice/member-id';
 import { PracticeRecord } from '@/domain/practice/practice-record';
@@ -84,11 +84,13 @@ describe('bindAdminHandlers: 起動と認証前', () => {
     const { root, ui } = mount({ loggedIn: false });
     const input = pick<HTMLInputElement>(root, '#pin-input');
     const submit = pick<HTMLButtonElement>(root, '#login-submit');
-    await userEvent.type(pick(root, '#team-id-input'), 'bay-team');
+    // 1文字ずつ打つと、全体実行（多数の試験ファイルが同時に動く）では1打鍵ごとの往復が遅くなり15秒に迫る。
+    // 検証したいのは「入力イベントで送信ボタンの有効・無効だけが変わる」ことなので、まとめて入力する。
+    await userEvent.fill(pick(root, '#team-id-input'), 'bay-team');
     expect(ui.teamIdInput).toBe('bay-team');
-    await userEvent.type(input, 'abcdefg');
+    await userEvent.fill(input, 'abcdefg');
     expect(submit.disabled).toBe(true);
-    await userEvent.type(input, 'h');
+    await userEvent.fill(input, 'abcdefgh');
     expect(submit.disabled).toBe(false);
     expect(ui.pinInput).toBe('abcdefgh');
     expect(root.querySelector('#pin-input')).toBe(input);
@@ -96,18 +98,19 @@ describe('bindAdminHandlers: 起動と認証前', () => {
 
   it('bindAdminHandlers_toggleButton_switchesBetweenMaskedAndPlainKeepingInput', async () => {
     const { root } = mount({ loggedIn: false });
-    await userEvent.type(pick(root, '#pin-input'), 'abcdefgh');
-    await userEvent.click(pick(root, '[data-action="toggle-pin"]'));
+    await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
+    // ボタンの押下は DOM の click で行う（全体実行では userEvent の往復が1回あたり数秒かかるため）。
+    pick<HTMLButtonElement>(root, '[data-action="toggle-pin"]').click();
     expect(pick<HTMLInputElement>(root, '#pin-input').type).toBe('text');
     expect(pick<HTMLInputElement>(root, '#pin-input').value).toBe('abcdefgh');
-    await userEvent.click(pick(root, '[data-action="toggle-pin"]'));
+    pick<HTMLButtonElement>(root, '[data-action="toggle-pin"]').click();
     expect(pick<HTMLInputElement>(root, '#pin-input').type).toBe('password');
   });
 
   it('bindAdminHandlers_enterWithValidTeamIdAndPinWhenUnreachable_showsConnectionErrorAndKeepsNothingInStorage', async () => {
     const { root } = mount({ loggedIn: false });
-    await userEvent.type(pick(root, '#team-id-input'), 'bay-team');
-    await userEvent.type(pick(root, '#pin-input'), 'abcdefgh');
+    await userEvent.fill(pick(root, '#team-id-input'), 'bay-team');
+    await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => root.textContent?.includes('接続できませんでした') ?? false);
     expect(pick(root, '#login-message').textContent).toBe('接続できませんでした。通信を確認して再試行してください');
@@ -449,7 +452,7 @@ describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
   });
   it('bindAdminHandlers_existingSettingsAndLoginBranches_stillWorkWithPracticeState', async () => {
     const { root, ui } = mount({ loggedIn: false });
-    await userEvent.type(pick(root, '#pin-input'), 'abcdefgh');
+    await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
     expect(ui.pinInput).toBe('abcdefgh');
     expect(ui.practice.memberNameInput).toBe('');
   });

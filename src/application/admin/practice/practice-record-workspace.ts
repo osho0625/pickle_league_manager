@@ -1,5 +1,6 @@
 import type { AuthorizedCommandExecutor } from '@/application/admin/authorized-command-executor';
 import type { PracticeStateReader } from '@/application/admin/ports/practice-state-reader';
+import type { PracticeChange } from '@/application/admin/ports/practice-change';
 import { replayChanges } from '@/application/admin/practice/practice-change-replayer';
 import { createPracticeChanges } from '@/application/admin/practice/practice-change-factory';
 import { buildProgress } from '@/application/admin/practice/practice-progress';
@@ -38,6 +39,12 @@ export class PracticeRecordWorkspace {
   private generation = 0;
   /** 手元の記録を変えるたびに進める版。読み取り中に手元が進んだら、読み取り結果で記録を上書きしない。 */
   private version = 0;
+  /** 読み取りを始めるたびに進める通し番号（start・refreshProgress 共通）。結果の採用順を、読み取りを始めた順に揃える。 */
+  private readSeq = 0;
+  /** 記録を採用済みの読み取りの最大の番号。これより小さい番号の読み取り結果で記録を上書きしない。 */
+  private recordSeq = 0;
+  /** 成績を採用済みの読み取りの最大の番号。 */
+  private standingsSeq = 0;
   private readonly listeners = new Set<Listener>();
   private readonly stopSync: () => void;
 
@@ -97,32 +104,71 @@ export class PracticeRecordWorkspace {
     const generation = this.generation;
     this.version += 1;
     this.serverStandings = null;
+    this.readSeq += 1;
+    const seq = this.readSeq;
+    // 読み取りを始めた時点のキュー。読み取り中に送信が確定してキューから消えた変更を、結果へ重ね直すために控える。
+    const queuedAtStart = this.sync.pendingChanges();
     this.publish({ ...this.current, record: empty, loadStatus: 'Loading', progress: buildProgress(empty, null) });
     try {
       const state = await this.executor.run((token) => this.reader.read(token));
       if (generation !== this.generation) {
         return;
       }
-      this.serverStandings = state.standings;
-      const pending = this.sync.pendingChanges();
+      const { changes: pending, sentCount } = this.changesToOverlay(queuedAtStart);
+      if (seq < this.recordSeq) {
+        // 後から始めた読み取り（Saved 直後の再取得）が記録を採用済み。古い結果で上書きせず、読み込み完了だけを示す。
+        this.publish({ ...this.current, loadStatus: 'Ready' });
+        return;
+      }
+      if (seq >= this.standingsSeq) {
+        this.serverStandings = state.standings;
+        this.standingsSeq = seq;
+      }
       const replayed = replayChanges(state.record, pending);
       this.version += 1;
-      this.publish({ ...this.current, record: replayed.record, loadStatus: 'Ready', progress: buildProgress(replayed.record, state.standings) });
+      this.recordSeq = seq;
+      this.publish({ ...this.current, record: replayed.record, loadStatus: 'Ready', progress: buildProgress(replayed.record, this.serverStandings) });
       this.logger.info(
         `練習の状態を読み込みました（名簿 ${replayed.record.roster.members.length} 人・ラウンド ${replayed.record.rounds.length}・未送信 ${pending.length} 件を反映・反映できず ${replayed.skipped} 件）`,
       );
+      if (sentCount > 0 && this.sync.syncState().kind === 'Saved') {
+        // 重ね直した結果は、返答の時点より後に別端末が変えた内容と食い違いうる。版は完了後の値で捕捉されるので、1回だけ取り直してサーバーの最終状態に収束させる。
+        void this.refreshProgress(true);
+      }
     } catch {
       if (generation !== this.generation) {
         return;
       }
+      if (seq < this.recordSeq) {
+        // 後から始めた読み取りが記録を採用済み。遅れて失敗した読み取りで、空の記録＋重ねに戻さない。
+        this.publish({ ...this.current, loadStatus: 'Ready' });
+        return;
+      }
       this.logger.warning('練習の状態を読み込めませんでした');
-      this.publish({ ...this.current, ...this.overlayPendingOnEmpty(empty), loadStatus: 'Failed' });
+      this.publish({ ...this.current, ...this.overlayPendingOnEmpty(empty, queuedAtStart), loadStatus: 'Failed' });
     }
   }
 
-  /** 読み込めなかったとき、未送信のキューがあれば空の記録に重ねて返す（重ねられなければ空のまま）。 */
-  private overlayPendingOnEmpty(empty: PracticeRecord): Pick<PracticeRecordWorkspaceModel, 'record' | 'progress'> {
+  /**
+   * 記録へ重ねる変更を返す。読み取り開始時のキューのうち、読み取り中に送信が確定して（拒否されずに）キューから消えた変更を先頭に足す。
+   * 読み取りの返答が、その送信の確定前のサーバー状態だった場合に、入力が消えて見えるのを防ぐ。
+   * 返答に既に含まれていれば、重ねても変化がなく飛ばされる。
+   * 限界: 「キューから消え、拒否でもない」を送信確定とみなすため、同一対象の畳み込みで上書きされた変更や clearAll で消えた変更、
+   * 読み取り中に破棄した拒否変更も重なりうる。ただし後続の変更で上書きされるか、replayChanges の「変化なし」・適用不能の読み飛ばしで吸収される
+   * （送信成功 ID の記録は行わない）。
+   * @returns 重ねる変更と、そのうち送信確定とみなして足した件数
+   */
+  private changesToOverlay(queuedAtStart: readonly PracticeChange[]): { readonly changes: readonly PracticeChange[]; readonly sentCount: number } {
     const pending = this.sync.pendingChanges();
+    const stillQueued = new Set(pending.map((change) => change.id));
+    const rejected = new Set(this.sync.rejected().map((entry) => entry.changeId));
+    const sent = queuedAtStart.filter((change) => !stillQueued.has(change.id) && !rejected.has(change.id));
+    return { changes: [...sent, ...pending], sentCount: sent.length };
+  }
+
+  /** 読み込めなかったとき、未送信のキューがあれば空の記録に重ねて返す（重ねられなければ空のまま）。 */
+  private overlayPendingOnEmpty(empty: PracticeRecord, queuedAtStart: readonly PracticeChange[]): Pick<PracticeRecordWorkspaceModel, 'record' | 'progress'> {
+    const pending = this.changesToOverlay(queuedAtStart).changes;
     const record = pending.length === 0 ? empty : replayChanges(empty, pending).record;
     this.version += 1;
     return { record, progress: buildProgress(record, null) };
@@ -159,18 +205,24 @@ export class PracticeRecordWorkspace {
   async refreshProgress(syncRecord = false): Promise<void> {
     const generation = this.generation;
     const version = this.version;
+    this.readSeq += 1;
+    const seq = this.readSeq;
     try {
       const state = await this.executor.run((token) => this.reader.read(token));
       if (state.fromCache === true || generation !== this.generation) {
         return;
       }
-      this.serverStandings = state.standings;
-      if (syncRecord && version === this.version && this.sync.syncState().kind === 'Saved') {
+      if (seq >= this.standingsSeq) {
+        this.serverStandings = state.standings;
+        this.standingsSeq = seq;
+      }
+      if (syncRecord && version === this.version && seq > this.recordSeq && this.sync.syncState().kind === 'Saved') {
         this.version += 1;
-        this.publish({ ...this.current, record: state.record, progress: buildProgress(state.record, state.standings) });
+        this.recordSeq = seq;
+        this.publish({ ...this.current, record: state.record, progress: buildProgress(state.record, this.serverStandings) });
         return;
       }
-      this.publish({ ...this.current, progress: buildProgress(this.current.record, state.standings) });
+      this.publish({ ...this.current, progress: buildProgress(this.current.record, this.serverStandings) });
     } catch {
       this.logger.warning('成績を取り直せませんでした');
     }

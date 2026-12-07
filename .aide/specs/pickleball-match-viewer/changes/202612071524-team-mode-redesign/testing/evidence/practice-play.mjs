@@ -847,9 +847,13 @@ await rec.item('TP-030', '練習の試合の記録に日付が保存される', 
   it.check(dates.length === 2 && rows.filter((r) => r.play_date === dates[0]).length === 6 && rows.filter((r) => r.play_date === dates[1]).length === 2, '試合ごとに日付が保存され、前日分6試合・今日分2試合に分かれる');
   const prevDate = new Date(`${jstToday()}T00:00:00Z`).getTime() - DAY_MS;
   it.check(dates[1] === jstToday() && new Date(`${dates[0]}T00:00:00Z`).getTime() === prevDate, '時計を固定しない2日目の端末が作った試合の日付は日本時間の今日で、移した前日の記録は前日の日付のまま');
+  await goTab(two.page, 'play'); // TP-029 が成績タブで終わっているため、試合タブへ戻してから数える
+  await waitUntil(async () => (await roundCount(two.page)) === 1, { timeout: 15000, description: '2日目の端末の「今日の試合」のラウンド表示' }).catch(() => undefined);
   it.check((await roundCount(two.page)) === 1 && two.snap.matches[0].a.value === 3 && two.snap.matches[1].a.value === 9, '今日の運営画面の「今日の試合」は今日のラウンドだけ（前日のラウンドは出ない）');
   await reloadPractice(one.page);
   await goTab(one.page, 'play');
+  // 再読み込み直後は端末の写しを先に出し、サーバーの最新（日付を前日へ移した後）へ入れ替わるのを待つ。
+  await waitUntil(async () => (await roundCount(one.page)) === 1, { timeout: 20000, description: '1日目の端末の「今日の試合」が今日のラウンドだけになる' }).catch(() => undefined);
   it.check((await roundCount(one.page)) === 1, '1日目に使った端末も、再読み込み後の「今日の試合」は今日のラウンド1件だけ（前日の3ラウンドは出ない）');
   const viewer = await openViewer(one.team);
   const today = await readViewerToday(viewer.page);

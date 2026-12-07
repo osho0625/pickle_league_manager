@@ -65,6 +65,8 @@ const paddleLocator = (page) => page.locator('.common-header .paddle-icon');
 async function checkPaddle(it, page, what) {
   const icon = paddleLocator(page);
   it.check((await icon.count()) === 1 && (await icon.isVisible()), `${what}: 左上のヘッダーにパドルのアイコンがある`);
+  // 描画の入れ替え（再描画でヘッダーが差し替わる瞬間）に当たると boundingBox が null になるため、位置が取れるまで待つ。
+  await waitUntil(async () => (await icon.boundingBox()) !== null, { timeout: 5000, description: 'パドルのアイコンの位置が取れる' }).catch(() => undefined);
   const box = await icon.boundingBox();
   const header = await page.locator('.common-header').boundingBox();
   const viewport = page.viewportSize();

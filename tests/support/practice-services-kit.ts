@@ -70,6 +70,7 @@ export function createPracticeServicesKit(logger: Logger): PracticeServicesKit {
     },
     flush: () => Promise.resolve(),
     pendingChanges: () => [...pending],
+    rejected: () => [],
     resume: () => {
       calls.push('resume');
     },
