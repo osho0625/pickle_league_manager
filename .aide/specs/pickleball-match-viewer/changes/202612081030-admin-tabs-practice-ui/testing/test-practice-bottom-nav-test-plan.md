@@ -18,8 +18,8 @@
 | 確認項目 | 画面の下部に、左から「試合」「名簿」「対戦設定」「成績」の4項目が、アイコンと文字つきで並ぶこと。初期は「試合」が選択されていること |
 | 確認環境 | 開発環境（幅 390px のスマホ表示）／実環境（スマホ） |
 | 対応 AC | AC-020 |
-| 確認結果 | |
-| 試験実施日時 | |
+| 確認結果 | OK（CI run 48014914176、確認 5 点）。画面: PBN-01-1.png |
+| 試験実施日時 | 2026-12-08 17:02 JST |
 
 **確認手順**
 
@@ -42,8 +42,8 @@
 | 確認項目 | 本文の上部に、下部タブバーとは別の切替ボタンの横並び（以前の「名簿」「試合」「対戦設定」「成績」）がないこと |
 | 確認環境 | 開発環境／実環境（スマホ） |
 | 対応 AC | AC-023 |
-| 確認結果 | |
-| 試験実施日時 | |
+| 確認結果 | OK（CI run 48014914176、確認 4 点）。画面: PBN-02-1.png |
+| 試験実施日時 | 2026-12-08 17:02 JST |
 
 **確認手順**
 
@@ -64,8 +64,8 @@
 | 確認項目 | 各項目を押すと、押した項目の画面だけが表示され、各画面の内容が従来どおりであること（本変更で指定した箇所を除く） |
 | 確認環境 | 開発環境／実環境（スマホ） |
 | 対応 AC | AC-024 |
-| 確認結果 | |
-| 試験実施日時 | |
+| 確認結果 | OK（CI run 48014914176、確認 45 点）。画面: PBN-03-1.png, PBN-03-2.png, PBN-03-3.png, PBN-03-4.png |
+| 試験実施日時 | 2026-12-08 17:02 JST |
 
 **確認手順**
 
@@ -93,8 +93,8 @@
 | 確認項目 | 下部タブバーの4項目の文字が欠けず、画面を横にスクロールできないこと |
 | 確認環境 | 開発環境（ブラウザの開発者ツールで幅 320px）／実環境（小さい画面のスマホ） |
 | 対応 AC | AC-022 |
-| 確認結果 | |
-| 試験実施日時 | |
+| 確認結果 | OK（CI run 48014914176、確認 8 点）。画面: PBN-04-1.png, PBN-04-2.png, PBN-04-3.png, PBN-04-4.png |
+| 試験実施日時 | 2026-12-08 17:02 JST |
 
 **確認手順**
 
@@ -118,8 +118,8 @@
 | 確認項目 | 交流戦の下部タブバーの項目・並び・動作が以前と同じで、練習の下部タブバーと同じ見た目であること |
 | 確認環境 | 開発環境／実環境（スマホ） |
 | 対応 AC | AC-021, AC-025 |
-| 確認結果 | |
-| 試験実施日時 | |
+| 確認結果 | OK（CI run 48014914176、確認 10 点）。画面: PBN-05-1.png |
+| 試験実施日時 | 2026-12-08 17:02 JST |
 
 **確認手順**
 
@@ -146,8 +146,8 @@
 | 確認項目 | 練習の下部タブバーが `role="tablist"` で選択中が `aria-selected="true"`、1項目の高さが56px以上で、交流戦の下部タブバーと同じ見た目の定義であること。幅320pxで4項目の文字が欠けず横スクロールがないこと |
 | 確認環境 | 開発環境（`npm run test:browser`）／試験専用環境（CI の実ブラウザ試験） |
 | 対応 AC | AC-021, AC-022 |
-| 確認結果 | |
-| 試験実施日時 | |
+| 確認結果 | OK（CI run 48014914176、確認 2 点） |
+| 試験実施日時 | 2026-12-08 17:02 JST |
 
 **確認手順**
 
@@ -172,3 +172,19 @@
 | AC-025 | PBN-05 |
 
 対象 AC 6件（AC-020〜AC-025）すべてが1つ以上の試験項目に対応している（漏れ0）。
+
+---
+
+## 試験実施記録
+
+- 最終実行: CI run 48014914176（https://github.com/osho0625/pickle_league_manager/actions/runs/48014914176）。結果の原本: testing/evidence/results/test-practice-bottom-nav-test-plan.json
+- 日時は日本時間（JST）。PIN の実値は記録していない。
+
+| 試験項目 | 実施方法 | 用いた手段 | 結果 | エビデンス |
+|---|---|---|---|---|
+| PBN-01 | 実動作確認 | ブラウザ操作(Playwright) | OK | testing/evidence/shots/PBN-01-1.png |
+| PBN-02 | 実動作確認 | ブラウザ操作(Playwright) | OK | testing/evidence/shots/PBN-02-1.png |
+| PBN-03 | 実動作確認 | ブラウザ操作(Playwright) | OK | testing/evidence/shots/PBN-03-1.png, testing/evidence/shots/PBN-03-2.png, testing/evidence/shots/PBN-03-3.png, testing/evidence/shots/PBN-03-4.png |
+| PBN-04 | 実動作確認 | ブラウザ操作(Playwright) | OK | testing/evidence/shots/PBN-04-1.png, testing/evidence/shots/PBN-04-2.png, testing/evidence/shots/PBN-04-3.png, testing/evidence/shots/PBN-04-4.png |
+| PBN-05 | 実動作確認 | ブラウザ操作(Playwright) | OK | testing/evidence/shots/PBN-05-1.png |
+| PBN-A1 | 実動作確認（CLI実行） | CLI実行: npm run test:browser -- admin-layout render-practice | OK | testing/evidence/results/test-practice-bottom-nav-test-plan.json |

@@ -104,3 +104,7 @@ REQ-C-007・008。
 
 ## S-7. 変更しないスタイル
 `.save-status*`（バーを出さないときは要素が無いため、CSS の変更は不要）・`.gender-buttons*`・`.drum-roll*`（`min-width` は S-5 の文脈でだけ上書き）・`.practice-member-buttons`・`.btn.secondary.practice-switch`・`.name-button`・`.court-card`・`.practice-round*`・`.toast`・`.notice`。
+
+## S-8. 設計同期の追補 （設計同期。Step11 動作確認 NG の差し戻し D-044〜D-046 と、ウェーブ実装中の設計との差。詳細は design-sync-log.md の DS 番号）
+- S-2 の追補（DS-5。D-046）: `.tabbar button` に `line-height: inherit;` を追加する。交流戦の下部タブは a（本文の行間 1.5 を継承）、練習は button（ブラウザ既定の normal）で、1 項目の高さが 1〜2px（CI では 65px 前後）違っていた。AC-021 の「1項目の高さが同じ」を満たすため。試験: admin-layout.browser.test.ts で練習と交流戦の高さの差が 1px 以内。
+- S-5 の追補（DS-9）: ペア名は省略せず、折り返す行数は名前の長さによる（AC-052 の「最大2行」は通常の名前で満たす）。

@@ -58,3 +58,7 @@
 - ファイル存在: delta-design.md（索引）・delta-design-tabs-routing.md・delta-design-practice-ui.md・delta-design-styles.md・delta-design-tests-key.md・delta-design-ac-decisions.md を作成済み。メインの「修正対象の差分設計」「新規追加の設計」は索引（リンク＋一行サマリ）。
 - セクション網羅: 設計方針・新規追加・既存変更・GUI差分（delta-gui-design.md）・インターフェース影響サマリ・更新が必要な設計資料。
 - 品質: 既存変更の各項目に before / after / 変更理由。シグネチャ変更（I-1〜I-12）は Grep で全呼び出し元を検索しサマリに記載（スコープ外のファイルを含む）。既存設計書は変更していない。before→after 形式を維持。
+
+## 追補: 設計同期 （設計同期。Step11 動作確認 NG の差し戻し D-044〜D-046 と、ウェーブ実装中の設計との差。詳細は design-sync-log.md の DS 番号）
+- D-C1（AC-052 の「最大2行」）: 実装は名前を省略しないことを優先し、行数で打ち切らない。長い名前は3行以上になる。Step11 の PPL-04 は行数で合否を判定せず観察にとどめた。要件と実装の差は pending-issues.md で管理する（DS-9）。
+- 削除した人の名前（AC-076 に関連: 作成済みのラウンドの表示に名前が残る）: サーバーの名前スナップショットをクライアントの formerNames に持つ（DS-1〜DS-4）。

@@ -121,3 +121,29 @@
 
 ### 3. ポートの引数変更（関数仕様ではなく契約。全体は object-design-shared-logic-domain.md C章）
 - `EventRepository`・`MatchTableRepository`・`EventChangeNotifier` は先頭引数に `TeamId` を加えた（例 `loadCurrent(team)`・`start(team, listener)`）。新規: `TeamReader.find(id: TeamId): Promise<TeamSummary | null>`（存在しなければ null。失敗は `DataAccessError`）、`PracticeViewReader.read(team: TeamId): Promise<PracticeView>`（旧 `PracticeSessionRepository` を置換。失敗は `DataAccessError`）。RPC との対応は function-spec-supabase-schema-and-rpc.md の「チーム制・練習 v2」章。
+
+## 変更WF 202612081030-admin-tabs-practice-ui（運営ページの上部タブ化と練習の画面の整理）による変更
+
+> 本変更でドメインの関数仕様が変わったのは、名簿から削除した人がラウンドにいるときの名前の扱い（差し戻し D-044〜D-046 の D-045）だけである。`src/shared/` と、それ以外のドメインの純粋関数（上の2章の #1〜#13）は変更しない。クラス設計の全体は object-design-shared-logic-domain.md（A章5「集約 `PracticeRecord`」）が正で、本章は関数として呼ばれるメソッドと純粋関数の仕様を要約する。
+
+### 1. `PracticeRecord`（`src/domain/practice/practice-record.ts`）の変更
+| # | 関数（配置） | 引数 → 戻り値 | 仕様（before → after） | 例外・失敗 | テスト観点 |
+|---|---|---|---|---|---|
+| 14 | `REMOVED_MEMBER_NAME`（定数） | `'（削除した人）'` | 新規。名簿にも名前の控えにもない人の代替表示 | なし | 値の完全一致 |
+| 15 | `PracticeRecord.displayNameOf(id)` | `MemberId → string` | **新規**。名簿にいればその名前、いなければ `formerNames.get(id.value)`、どちらも無ければ `REMOVED_MEMBER_NAME`。旧: 名簿にいない ID は `nameOf` で例外になり画面が壊れた（PRR-11）。成績（`scoredRecords`）と `saveRound` の名前に使う。ID の文字列（UUID・合成 ID）は出さない | なし（例外を投げない） | 名簿 → 控え → 代替の3段・控えの名前が成績に出る |
+| 16 | `PracticeRecord.formerNames`（読み取り専用フィールド） | `ReadonlyMap<string, string>`（`MemberId.value` → 名前） | **新規**。名簿から削除した人（ラウンドにいた人）の名前の控え。サーバーの `practice_matches`（p1a〜p2b）・`practice_rounds.rest_names` の名前のスナップショットに当たる。端末の写し（envelope）には追加保存せず、読み込み時に `practice-state-mapper` が再構成する | — | 削除→控えに入る・ラウンドにいない人は入らない |
+| 17 | `PracticeRecord.restore(parts)` | `{ roster, matchups, settings, rounds, formerNames? } → PracticeRecord` | `formerNames` を**省略可**の引数に追加（省略時は空） | なし | 省略時は空・指定時は保持 |
+| 18 | `PracticeRecord.removeMember(id)` | `MemberId → PracticeResult<PracticeRecord>` | 旧: 行ごと削除し設定・参照を外す。新: 加えて、**今日のラウンド（試合・休み）の参加者にいた人の名前を `formerNames` に控える** | `MEMBER_NOT_FOUND` | ラウンドにいた人だけ控える・いなければ控えない |
+| 19 | `PracticeRecord.replaceLatestRound(plan, matchIds)` | `(RoundPlan, readonly string[]) → PracticeResult<PracticeRecord>` | 旧: 最新ラウンドの参加者のまま作り直す。新: **名簿にいない人（削除した人）を参加者から外して**作り直す。番号・日付・結果の初期化は従来どおり。入力の `plan` は `forRedo` が同じ前提で作る | `NO_ROUND` | 削除した人が参加者から外れる |
+| 20 | `RecordPairingContextBuilder.forRedo(record, today, courtCount)`（`pairing-context.ts`） | `→ PairingContext \| null` | 旧: 参加者は最新ラウンドの `participants`。新: **名簿にいない人を参加者と `newcomers` から外す**。直前の配置（試合・休み）に名簿にいない人がいるときは `previous = null`（再現できない配置を「避ける・返す」対象にしない）。ラウンドがなければ null。外した結果が4人未満なら `PairingPlanner.plan` が `NOT_ENOUGH_PARTICIPANTS` を返す | なし（null で返す） | 削除した人がいる直前配置で `previous` が null・参加者から外れる |
+
+- 廃止・変更なし: `setAllParticipation`・`clearResult`・`clearAllMatches` はドメインの操作として**残す**（運営画面の入口だけ削除。未送信の旧種別の再送・`clearAll` の互換のため。AC-057・058・068・069・071 の不変条件は変更しない）。`standings`・`scoredRecords` は名簿にいない人を `displayNameOf` の名前で出す（旧: ID 文字列）。
+
+### 2. `practice-state-mapper.ts`（`src/infrastructure/admin/`）の純粋関数
+| # | 関数 | 引数 → 戻り値 | 仕様 | 例外・失敗 | テスト観点 |
+|---|---|---|---|---|---|
+| 21 | 合成 ID の生成（非公開。`fnv1a(text, seed)` と ID の組み立て） | `string（名前） → MemberId` | **新規**。名簿にいない名前（試合・休みに名前の控えだけが残る人）に、名前から決まる ID を割り当てる。形式は uuid（8-4-4-4-12）で先頭8桁が `ffffffff`（サーバーが振る行 ID と区別）。FNV-1a（32bit。暗号用途ではない）を2種の種（`0x811c9dc5`・`0x9747b28c`）で計算し、同じ名前なら読み込みのたびに同じ ID。名簿に同名の人がいれば名簿の ID を優先する。割り当てた ID と名前は `formerNames` に入れる。サーバーには送らない（`saveRound` は名前だけを送る） | なし | 同じ名前で同じ ID・先頭 `ffffffff`・名簿優先・`MemberId.of` が受理する形 |
+| 22 | `mapPracticeState(envelope: Json): PracticeState` | 変更点のみ | 試合・休みの名前が名簿にいないとき、上の合成 ID を割り当てて `PracticeRecord.restore({ …, formerNames })` に渡す（旧: 名簿にいない名前は ID なしで扱った） | JSON の形が想定外なら失敗として扱う（ポート側で包む） | 削除した人が試合にいる状態で読み込める（PRR-11 の再現）・同名の再読み込みで ID が不変 |
+
+### 3. 補足
+- 削除した人と同じ名前への改名で読み込みが失敗しうる点、`formerNames` が消えない点、名前の控えの3段フォールバックの二重実装は、独立レビューの Low 指摘として pending-issues.md で管理する（設計・コードは変更しない。design-sync-log.md「未同期として残すもの」）。

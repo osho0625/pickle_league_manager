@@ -425,22 +425,24 @@ ubiquitous-language.md の用語・型名を本書のクラス名・メソッド
 #### 5. 集約 `PracticeRecord`（`practice-record.ts`）
 
 - 目的: チームごとの練習の記録。更新は常に新しいインスタンスを返す（不変）。失敗は例外でなく `PracticeResult` で返す。**チームIDは持たない**（チームの範囲はリポジトリ・ゲートウェイの引数）。時刻・乱数は読まず、引数で受ける。
-- フィールド: `roster: PracticeRoster`・`matchups: MatchupRules`・`settings: MemberSettingsBook`・`rounds: readonly PracticeRound[]`（**クライアントは今日のラウンドだけ保持**。過去日は持たない）。
-- 生成: `static empty()`・`static restore(parts)`（サーバーの状態から）。
+- フィールド: `roster: PracticeRoster`・`matchups: MatchupRules`・`settings: MemberSettingsBook`・`rounds: readonly PracticeRound[]`（**クライアントは今日のラウンドだけ保持**。過去日は持たない）・**`formerNames: ReadonlyMap<string, string>`**（名簿から削除した人〔ラウンドには ID が残る〕の `MemberId.value` → 名前の控え。サーバーの試合・休みの名前のスナップショットに当たる。変更WF 202612081030 D-045）。
+- 生成: `static empty()`・`static restore(parts)`（サーバーの状態から。`parts.formerNames` は省略可で、省略時は空。`parts = { roster, matchups, settings, rounds, formerNames? }`）。
+- 定数: `export const REMOVED_MEMBER_NAME = '（削除した人）'`（名簿にも控えにもない人の代替表示）。
+- **`displayNameOf(id: MemberId): string`**（新規）: 表示用の名前。名簿にいればその名前、いなければ `formerNames` の控え、どちらも無ければ `REMOVED_MEMBER_NAME`。**例外を投げない**（旧: 名簿にいない ID は `nameOf` で例外になり、画面が壊れた〔PRR-11〕）。成績（`scoredRecords`）と `saveRound` の名前はこれを使い、ID 文字列（UUID・合成 ID）は画面に出さない。控えは端末の写し（envelope）には追加保存せず、読み込み時に `practice-state-mapper` が再構成する。
 
 | メソッド | 戻り値 | 規則 |
 |---|---|---|
 | `addMember(name, gender, id)` | `PracticeResult<PracticeRecord>` | 名簿に不参加で追加（ID は端末採番）。同名・100名超・名前不正は `NAME_*`・`ROSTER_FULL` |
 | `modifyMember(id, name, gender)` | 同上 | 改名・性別変更。**同じ人として扱うため、改名で途中参加〔`newcomers`〕にならない**（M-4。サーバーが同じトランザクションで試合・休みの名前も更新するため、クライアントも同じ結果にする。試合は ID で人を参照するので、手元の今日の試合は自然に新名で表示される） |
-| `removeMember(id)` | 同上 | 名簿から行ごと削除し、設定・参照も外す。**削除した人だけ**、過去・今日の試合に名前を残す（スナップショット。名簿にいない名前は ID なしで表示。DS-38: `PracticeRecord` 自身は名前を持たず、`standings`・`scoredRecords` は名簿にいない人を ID 文字列で出し、名前への変換は `practice-state-mapper` が行う） |
+| `removeMember(id)` | 同上 | 名簿から行ごと削除し、設定・参照も外す。**ラウンド（試合・休み）にいた人の名前は `formerNames` に控える**（今日のラウンドの参加者に含まれる場合だけ。変更WF 202612081030 D-045。旧: 名前は持たず、名簿にいない人は ID 文字列で出して名前への変換を `practice-state-mapper` が行う〔DS-38〕→ 廃止）。表示・成績・サーバーへの送信は `displayNameOf` の名前を使う |
 | `importMembers(entries: RecordImportEntry[])` | `RecordImportResult{record, added, skipped}` | 新しい人だけ不参加で追加（`RecordImportEntry = {id, name, gender}`。ID は呼び出し側が採番。DS-37）。すでにいる人（完全一致）は変えず `skipped`。100名超は追加せず `skipped`（AC-065・135） |
 | `setParticipation(id, participating)`・`setAllParticipation(participating)` | `PracticeResult<PracticeRecord>`・`PracticeRecord` | 冪等。**作成済みのラウンド・結果・設定は変えない**（AC-050・122）。全員版は状態が変わる人だけを変える（AC-144。アプリ層はバッチ RPC 1回で送る） |
 | `setMemberSetting(id, setting)`・`setMatchups(rules)`・`setMatchup(kind, allowed)` | 同上 | 既存の検査（固定ペアの自己指定・矛盾）を維持。不参加の人の設定も受け付ける |
 | `appendRound(plan: RoundPlan, today: PlayDate, courtCount, matchIds)` | `PracticeResult<PracticeRecord>` | 今日の次の `PracticeRoundNumber` で追加。参加者が4人未満は `NOT_ENOUGH_PARTICIPANTS`（AC-053）、コート数が1〜25の整数でなければ `COURT_COUNT_INVALID`、1ラウンド25試合超・番号の上限超は `ROUND_LIMIT`。**試合の ID は `matchIds` で呼び出し側が渡す**（`PracticeRecord` は乱数・時刻を持たない。DS-37）。保持上限の削除はしない |
-| `replaceLatestRound(plan, matchIds)` | 同上 | 今日の最新ラウンドの作り直し。**結果は `None` に戻る**。ラウンドがなければ `NO_ROUND` |
+| `replaceLatestRound(plan, matchIds)` | 同上 | 今日の最新ラウンドの作り直し。**結果は `None` に戻る**。ラウンドがなければ `NO_ROUND`。**名簿から削除した人（名簿にいない人）は、作り直した最新ラウンドの参加者から外す**（変更WF 202612081030 D-045。ペア決めの入力〔`forRedo`〕でも外している。外した結果が4人未満なら `PairingPlanner` が `NOT_ENOUGH_PARTICIPANTS` を返し、ラウンドは作り直されない）。番号・日付は変わらない |
 | `swapInLatestRound(a, b)` | 同上 | 最新ラウンドで2人を入れ替える（試合中どうし・休みと試合中）。**人が変わった試合の結果は `None` に戻り**、顔ぶれが変わらない試合の結果は変えない。条件違反は `SWAP_INVALID` |
 | `recordResult(matchId, a, b)` | 同上 | 結果を入力（0〜30。範囲外は `RESULT_OUT_OF_RANGE`）。試合がなければ `MATCH_NOT_FOUND`。**ドラムロールは値を実際に変えたときだけ呼ぶ**（presentation 側の規則） |
-| `clearResult(matchId)`・`clearAllMatches()` | 同上・`PracticeRecord` | 結果の消去・全試合の消去（名簿・設定は残る。AC-130） |
+| `clearResult(matchId)`・`clearAllMatches()` | 同上・`PracticeRecord` | 結果の消去・全試合の消去（名簿・設定は残る。AC-130）。**ドメインの操作として残す**（運営画面の「結果を消す」「練習の記録をすべて消す」の入口は変更WF 202612081030 で廃止。未送信の旧種別の再送・`PracticeSyncService.clearAll` の互換のため。`setAllParticipation` も同様。AC-057・058・068・069・071 の不変条件は変更しない） |
 | `todayRound(today)`・`roundsOf(today)` | `PracticeRound \| null`・`readonly PracticeRound[]` | 今日（`playDate == today`）のラウンド。履歴の範囲の基準（ペア決めの入力） |
 | `standings()`・`scoredRecords()` | `readonly PlayerStanding[]`・`readonly ScoredMatchRecord[]` | **手元（今日）の結果ありの試合だけ**を数える（引き分け `draws` を含む）。全期間はサーバー集計（アプリ層の `PracticeProgress`） |
 
@@ -459,6 +461,8 @@ ubiquitous-language.md の用語・型名を本書のクラス名・メソッド
 - 結果・日付などは値で返す（DS-2・DS-11）: `PracticeRoundNumber.next`・`MatchResult.scored`/`fromDrum` は `Result`。
 - `PracticeRound.playDate`・`PracticeMatch.id` は旧データ互換の null 許容を残した（必須化は別件。DS-35・104。PENDING）。`round-plan.ts` のコメントに旧型名が残る（DS-105。PENDING）。
 - 旧 `PracticeSession` が使っていた `active`・`MAX_TOTAL`・`addMember`/`remove` は削除済み（DS-34 の暫定併設は T-138 で解消）。`forRedo_withMemberRemovedFromRoster`（削除した人の性別の引き継ぎ）は廃止（DS-102）。
+- 名簿から削除した人の扱い（変更WF 202612081030-admin-tabs-practice-ui D-044〜D-045）: サーバーの `practice_matches`（p1a〜p2b）・`practice_rounds.rest_names` は名前の控えだけを持ち ID を持たないため、クライアントにも同じ控え `formerNames` を持つ。`displayNameOf`（名簿 → 控え →「（削除した人）」）が唯一の名前の引き口。名簿にいない名前に割り当てる合成 ID は `practice-state-mapper`（`object-design-admin-page-infrastructure.md`）が作る。名簿に削除した人と同じ名前への改名で読み込みが失敗しうる点・`formerNames` が消えない点は既知の Low 指摘として pending-issues.md で管理する。
+- テスト観点（追加）: 削除した人がラウンドにいると `displayNameOf` が控えの名前を返す／控えも無ければ「（削除した人）」で例外を出さない／削除した人がいる最新ラウンドの作り直しで参加者から外れ、4人未満なら失敗／作り直しの `previous` が削除した人を含むとき null。
 
 
 ### B. 自動ペア決め（`src/domain/practice/pairing-*`）
@@ -518,7 +522,7 @@ interface PairingContext {
   - `newcomers`: 今日のラウンドがまだ無いときは空（最初のラウンドは全員が同じ状態）。あるときは、参加者のうち今日の最新ラウンドの `participants` に含まれない人（途中参加の人・外れて戻った人。**改名では途中参加にならない**〔同じ人として扱う。M-4〕）。
   - `windowGames`: 試合数の窓。`newcomers` が空でないときは窓が新しく始まるため全員0。空のときは、各ラウンド r について「r が最初のラウンド、または r の参加者に r-1 の参加者でない人がいる」を満たす最大の r を窓の開始 s とし、s 以降のラウンドでその人が出場した回数を数える。入力の `participants` の人だけを数える。
   - `totalGames`・`pairCounts`・`opponentCounts`: 今日のラウンドの出場回数・ペア回数・敵側の回数（ペアAの2人、ペアBの2人は `pairCounts`。A側×B側の4組は `opponentCounts`）。
-- `forRedo(record, today, courtCount): PairingContext | null`: 今日のラウンドがなければ null。最新ラウンドを作り直す入力。`participants` は**最新ラウンドの `participants`**（作り直しは「同じ参加者」）。名簿から**削除された人は名簿にいないため参加者に含めない**（旧設計の「削除済みの人も名簿の記録から性別を引き継ぐ」は廃止。DS-102）。履歴は最新ラウンドを除いたもの。`newcomers` は最新ラウンドとその1つ前のラウンドの参加者の差。`previous` は最新ラウンドの `RoundPlan`。
+- `forRedo(record, today, courtCount): PairingContext | null`: 今日のラウンドがなければ null。最新ラウンドを作り直す入力。`participants` は**最新ラウンドの `participants`**（作り直しは「同じ参加者」）。名簿から**削除された人は名簿にいないため参加者に含めない**（旧設計の「削除済みの人も名簿の記録から性別を引き継ぐ」は廃止。DS-102）。`newcomers` も名簿にいる人だけから求める（名簿にいない人を外す。変更WF 202612081030 D-045・DS-3）。履歴は最新ラウンドを除いたもの。`newcomers` は最新ラウンドとその1つ前のラウンドの参加者の差。`previous` は最新ラウンドの `RoundPlan`。**ただし直前の配置（試合・休み）に名簿にいない人がいるときは `previous = null`**（その配置は削除した人を含むため再現できず、「直前と同じ配置を避ける」対象にも返す対象にもしない。変更WF 202612081030）。
 - テスト観点: 参加者だけで組む、固定ペア相手が不参加、窓の開始（追加なし・追加あり・追加後の外れ・外れて戻る）、最初のラウンドの `newcomers` が空、日をまたぐと履歴が空になりラウンド番号が1に戻る、作り直しの履歴から最新を除く。試験の入力は `tests/support/pairing-scenario.ts`（`PairingScenario`＝記録＋コート数。DS-103）。
 #### 4. 費用 `PairingCost`（`pairing-cost.ts`）と評価 `PairingEvaluator`（`pairing-evaluator.ts`）
 

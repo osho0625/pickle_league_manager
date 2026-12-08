@@ -27,7 +27,8 @@
 |---|---|---|
 | `AdminSession` | 認証状態（LoggedOut/Verifying/LoggedIn/Locked）とログイン（チームID＋PIN→トークン）の保持・破棄を管理する | `gateway: AdminCommandGateway`、`tokenStore: AdminTokenStore`、`logger` |
 | `AuthorizedCommandExecutor` | 保持トークンを付けてRPCを呼び、結果を `AdminOperationError` へ分類し、トークン無効をセッションへ反映する | `session: AdminSession`、`logger`、`now?: () => Date` |
-| `ModeService`（`mode-service.ts`。新規） | 運営が選ぶモード（練習／交流戦）と共通ヘッダーのチーム表示名を保持し、モードの選択・サーバーからの復元を行う | `gateway: AdminCommandGateway`、`executor: AuthorizedCommandExecutor`、`logger` |
+| `ModeService`（`mode-service.ts`） | 運営の上部タブの選択と同じ1つの値＝モード（練習／交流戦）と共通ヘッダーのチーム表示名を保持する。選択は画面のモードを先に切り替え、サーバーへの保存は並行して行い、保存できなかった選択は保存待ちとして残して再試行する（変更WF 202612081030-admin-tabs-practice-ui） | `gateway: AdminCommandGateway`、`executor: AuthorizedCommandExecutor`、`logger` |
+| `BottomScreenMemory`（ポート。`ports/bottom-screen-memory.ts`。新規。変更WF 202612081030） | 「練習」「交流戦」それぞれで最後に開いていた下部画面の名前を、チームごとに端末へ保存・読み出す窓口 | 実装はインフラ層 `LocalStorageBottomScreenMemory`（`object-design-admin-page-infrastructure.md`） |
 | `AdminWorkspace` | 編集対象イベントのスナップショットとイベント一覧をチームの範囲で保持し、他端末の変更を検知して再取得する | `eventRepository`、`notifier: EventChangeNotifier`、`logger`、`config?: {pollIntervalMs}`、`now` |
 | `MatchTableImportService` | ファイル解析→検証→保存の取込手順と、上書き前の試合表・名簿・欠席者の保持（Undo） | `parser: MatchTableFileParser`、`validator: MatchTableImportValidator`、`eventRepository`（旧 `matchTableRepository` を置換）、`gateway`、`executor`、`undo: UndoRegistry`、`logger` |
 | `MatchTableEditService` | 枠の名前変更（範囲選択・名簿・欠席・取り消し付き。保存前の判断 `planRename`）・OPEN化（起点以降の同名の枠へ伝播）・休憩者割当（UC-020〜022） | `gateway`、`executor`、`undo`、`logger` |
@@ -77,20 +78,49 @@
 |---|---|---|---|---|---|
 | `run` | `<T>(operation: (token: AdminToken) => Promise<GatewayResult<T>>)` | `Promise<T>` | `session.requireToken()` でトークンを取得して `operation` を実行。`ok` なら値を返す。`ok:false` は上記の分類で `AdminOperationError` を送出し、`TokenRejected` は `session.onTokenRejected()`（トークン破棄・ログイン画面へ戻す）を呼んでから送出。通信系の連続失敗回数を数え（成功でリセット）3回以上で `serviceSuspected=true`。`operation` が例外を投げた場合は `Unexpected` に包む。コンストラクタ `(session, logger, now = () => new Date())` | セッション状態の更新、ERRORログ（コードのみ） | `AdminOperationError` |
 
-## `ModeService`（新規。`mode-service.ts`）
+## `ModeService`（`mode-service.ts`。変更WF 202612081030-admin-tabs-practice-ui で作り替え）
 
-- 役割: 運営が選ぶモード（`DisplayMode`: `practice`・`match`・`unselected`）と、共通ヘッダーのチーム表示名を保持する（DS-113）。`SelectableMode = 'practice' \| 'match'`。
-- 責務外: 公開ページの表示（サーバーの `app_state.mode` を公開側が読む）、画面遷移。
+- 役割: 運営の上部タブの選択と同じ1つの値＝モード（`DisplayMode`: `practice`・`match`・`unselected`）と、共通ヘッダーのチーム表示名を保持する（DS-113）。タブ専用の状態は別に持たない。`SelectableMode = 'practice' \| 'match'`。
+- 責務外: 公開ページの表示（サーバーの `app_state.mode` を公開側が読む）、画面の移動（`handler-tabs.ts` の `switchTab`）、下部画面の記憶（`BottomScreenMemory`）。
+- 内部状態: `mode`・`name`・`generation`（`restore`・`reset` のたびに進む世代）・`desired: SelectableMode | null`（保存が必要な最新の選択。保存できたら null）・`inflight: Promise<ModeOutcome> | null`（実行中の保存）・`failedToLoad: boolean`。
+- 型: `ModeOutcome = { ok: true; mode: SelectableMode } \| { ok: false; error: AdminOperationError }`（`ok: true`＝サーバーへ保存できた。`ok: false`＝画面のモードは切り替わっているが保存できていない）。`RestoreResult = 'Restored' \| 'ConfirmedUnselected' \| 'Unchanged' \| 'Failed'`（`Restored`: サーバーのモードで置き換えた／`ConfirmedUnselected`: サーバーが「未選択」と確認できた〔初回の自動選択の条件〕／`Unchanged`: 取得中にログアウト・再ログイン・自分での選択があった、またはチームが見つからない／`Failed`: 取得に失敗した〔自動選択しない〕）。
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `select` | `(mode: SelectableMode)` | `Promise<ModeOutcome>` | `executor.run(token => gateway.setMode(token, mode))`。成功でモードを更新（公開ページも切り替わる。AC-021・123）。失敗は `ModeOutcome` の失敗種別で返す | RPC | なし（結果で返す） |
-| `current` | `()` | `DisplayMode` | 現在のモード | なし | なし |
+| `current` | `()` | `DisplayMode` | 現在のモード（上部タブの選択） | なし | なし |
 | `teamName` | `()` | `string` | 共通ヘッダーに出すチーム表示名（ログイン時は `LoginSuccess.displayName`、復元時は `get_team` から） | なし | なし |
-| `restore` | `(mode: DisplayMode, displayName = '')` | `void` | ログイン成功・ログアウト時にモード・表示名を設定する（ログアウト時は `unselected`） | 状態更新 | なし |
-| `restoreFromServer` | `(reader: TeamReader, teamId: TeamId)` | `Promise<boolean>` | 再読み込み時に公開の `get_team`（`TeamReader.find`）からモード・表示名を取り直す（AC-125・DS-99）。表示名が変わっていれば再描画のため true。取得中にログアウト・再ログイン・チーム切替が起きたら（restore ごとに進む世代番号が変わる）モードも表示名も代入しない（DS-123） | 読み取り | なし |
+| `restore` | `(mode: DisplayMode, displayName = '')` | `void` | サーバーが返したモード（ログイン応答）と表示名で置き換える。保存待ちの選択（`desired`・`inflight`）と取得失敗の印を捨て、世代を進める（実行中の保存を切り離す） | 状態更新 | なし |
+| `reset` | `()` | `void` | **新規**。ログアウト・トークン無効で未確定（`unselected`・表示名なし）に戻す。`restore('unselected')` と同じ後始末（保存待ち・取得失敗の印を捨て、世代を進める）。従来のログアウト時の `restore('unselected')` の呼び出しを置き換える | 状態更新 | なし |
+| `loadFailed` | `()` | `boolean` | **新規**。再読み込み時のモード取得に失敗し、まだモードが決まっていないか（画面が「上のタブから選んでください」を出す判定） | なし | なし |
+| `restoreFromServer` | `(reader: TeamReader, teamId: TeamId)` | `Promise<RestoreResult>`（旧: `Promise<boolean>`） | 再読み込み時に公開の `get_team`（`TeamReader.find`）からモード・表示名を取り直す（AC-125・DS-99）。世代が変わっていたら `Unchanged`。取得できたら表示名を更新。`team === null`・`mode !== 'unselected'`（画面側で選択済み）・`desired !== null` → `Unchanged`。`team.mode === 'unselected'` → `ConfirmedUnselected`。それ以外はモードを置き換えて `Restored`。取得に失敗したら、世代が同じで `mode === 'unselected'` のときだけ `failedToLoad = true` にして `Failed`（自動選択しない。例外は送出しない） | 読み取り | なし |
+| `select` | `(mode: SelectableMode)` | `Promise<ModeOutcome>`（**同期的に呼び出した瞬間に `current()` が変わる**。`async` 関数にせず `flush()` の Promise を返す） | **意味を変更**。旧: サーバーへ保存し成功したときだけ更新。新: `mode = 選択・desired = 選択・failedToLoad = false` を同期で行い、`flush()` で保存する。失敗しても画面のモードは戻さない（AC-076） | RPC（`admin_set_mode`。AC-021・123） | なし（結果で返す） |
+| `selectInitial` | `()` | `Promise<ModeOutcome \| null>` | **新規**。モードが `unselected` のときだけ `select('practice')`（初回ログイン。AC-016）。すでに選ばれていれば何もせず null。事前条件: サーバーのモードが未選択と確認できていること（ログイン応答が `unselected`、または `restoreFromServer` が `ConfirmedUnselected`。呼び出し元の責任）。`restoreFromServer` が `Failed` のときは呼ばない（本番の交流戦を練習で上書きしないため） | RPC | なし |
+| `flush` | `()` | `Promise<ModeOutcome>` | **新規**。保存できていない選択があればもう一度保存する（通信回復後の反映。AC-076）。実行中の保存があればその Promise を返す。保存待ちがなければ `{ ok: true, mode }` を返す（`mode` は現在が `match` なら `match`、それ以外は `practice`。保存待ちがないので呼び出し元は値を使わない） | RPC | なし |
+| `hasUnsynced` | `()` | `boolean` | **新規**。保存できていない選択があるか | なし | なし |
 
-- 変更理由: モード選択（REQ-C-006）。`AdminWorkspace` にモードを持たせず、サービスに分けた（実装での判断。DS-113）。表示名の置き場所を新クラスにせず `ModeService` にした最小解釈。開発者が表示名を変えたときの運営ページへの反映は、次回の復元・再ログイン時（DS-114）。
+- 保存の処理（内部 `drain(generation)`）: `desired` が null になるまで繰り返す。`target = desired` を `executor.run(token => gateway.setMode(token, target))` で保存し、成功し、世代が変わっておらず `desired === target` なら `desired = null`（保存中に別のタブが押されて `desired` が変わっていたら次の周回で最新を保存）。失敗は `AdminOperationError`（種別だけをログ）にして `{ ok: false, error }` で返し、`desired` は残す。`inflight = null` は `desired === null` の最後の判定と同じ同期の区間で行う（終わりかけの保存の結果を別の `select` が受け取る隙間を作らない）。**世代が変わっていたら**（ログアウト・再ログイン）、共有の状態（`desired`・`inflight`・`mode`）に触れずに `AdminOperationError('Unexpected')` の `{ ok: false }` で終える（結果は呼び出し元が使わない。再ログイン直後に始めた新しい `select` を壊さない。DS-10）。
+- エラーハンドリング: 例外を送出しない。`TokenRejected`・`NotLoggedIn` は実行器がセッションへ反映し、`session-lifecycle` が `reset()` を呼ぶため、この保存待ちは世代で破棄される。`Communication`・`ServiceUnavailable` などは保存待ちとして残し、`flush` で再試行する（`online`・15秒ごと。`handler-tabs.ts` の `retryModeSync`）。
+- 変更理由: モード選択画面（A-MODE。旧 `selectMode`・`renderModeSelect`）の廃止と上部タブ化（REQ-C-001・002・004・AC-076）。モードを上部タブと同じ1つの値にし、通信できなくても画面は切り替わり、サーバーへの反映は通信回復後に行う。初回のモード確認に失敗したときに自動選択すると本番の交流戦を練習で上書きするおそれがあるため、確認できたとき（`ConfirmedUnselected` またはログイン応答が `unselected`）だけ自動選択する。`AdminWorkspace` にモードを持たせず、サービスに分けた（DS-113）。開発者が表示名を変えたときの運営ページへの反映は、次回の復元・再ログイン時（DS-114）。
+- 呼び出し元: `select` は `handler-tabs.ts` の `switchTab`（旧 `handler-actions.ts` の `selectMode` は廃止）、`reset` は `session-lifecycle.ts` と `handler-actions.ts` の `performLogout`、`restoreFromServer`・`loadFailed` は `main.ts`、`selectInitial` は `handler-actions.ts` の `login` と `main.ts` の `onTeamLoggedIn`、`flush`・`hasUnsynced` は `handler-tabs.ts` の `retryModeSync`。`SessionLifecycleDeps.mode` は `Pick<ModeService, 'reset'>`（旧 `Pick<ModeService, 'restore'>`）。
+- テスト観点（`mode-service.browser.test.ts`。`AdminCommandGateway` は `setMode` を成功・失敗・遅延させられる本物の実装クラス）: ①`select` は保存の完了を待たずに `current()` が変わる ②保存失敗でも `current()` は戻らず `hasUnsynced()` が true ③`flush` で再保存し成功すると false ④保存中に別のタブを選ぶと最後の選択だけが保存される ⑤`reset`・`restore` で保存待ちが消え、遅れて終わった保存が結果を反映しない ⑥`selectInitial` は未選択のときだけ練習を選び、選択済みなら null ⑦`restoreFromServer` の4結果 ⑧取得失敗のとき `loadFailed()` が true で `selectInitial` を呼ばない限り `unselected` のまま ⑨トークン無効のとき例外を出さず `ok: false`。
+
+## `BottomScreenMemory`（ポート。`ports/bottom-screen-memory.ts`。新規。変更WF 202612081030）
+
+- 役割: 「練習」「交流戦」それぞれで最後に開いていた下部画面の名前を、チームごとに端末へ保存・読み出す窓口（AC-014・075・077）。入力: チームID・タブ・画面名。出力: 画面名または null。責務外: 画面名が正しいかの判定（画面側 `screen-memory.ts` が許可リストで判定する。application 層は presentation の型を知らず、文字列だけを受け渡す）。
+```ts
+/** 記憶の対象のタブ（`DisplayMode` の選べる値と同じ綴り）。 */
+export type MemoryTab = 'practice' | 'match';
+/** タブごとの下部画面の記憶（端末だけ。チームごと）。全メソッドは例外を送出しない。 */
+export interface BottomScreenMemory {
+  /** 記憶した画面名を返す。未保存・保存領域なし・壊れた内容は null。 */
+  load(teamId: string, tab: MemoryTab): string | null;
+  /** 画面名を保存する。保存できなくても何もしない（記憶なしとして動く）。 */
+  save(teamId: string, tab: MemoryTab, screen: string): void;
+}
+```
+- 不変条件: `save` した値は、同じ端末で同じ `teamId`・`tab` の次の `load` が返す（保存領域が使える間）。別チーム・別タブの値は影響しない。入力途中の文字・スクロール位置は保存しない（画面名だけ）。PIN・トークンは保存しない。
+- 実装: `LocalStorageBottomScreenMemory`（`object-design-admin-page-infrastructure.md`）。`AdminTokenStore`・`PracticeStateCache` と同じ「ポート＋localStorage 実装」の作法。サーバーのテーブル・RPC・公開ページは変更しない。組み立ては `main.ts` だけで、`AdminServices.screenMemory`（`handler-support.ts`）として画面側へ渡す。
+- テスト観点: 保存→読み出し／チームごとに独立／タブごとに独立／未保存は null（端末の保存領域に持つことの確認は実ブラウザの localStorage で行う）。
 ## `AdminWorkspace`
 
 - 役割: 入力＝編集対象イベントの指定・`EventChangeNotifier` の通知・操作完了通知。出力＝`WorkspaceModel`（購読者へ通知）。責務外: 書き込み（各サービス）、表示。
@@ -325,7 +355,7 @@
 | `restore(teamId)` | 起動時・再ログイン時にキューを読み、`awaitingLogin`・`retryCount` を戻して送信を再開（AC-040・041。DS-122）。チームが変わる restore では**世代を進め**、`rejectedList`・`inFlightId` を空にし、再送タイマーを止める。古い送信（pump）は世代を持ち、await 後に世代が変わっていたら状態を触らず終了する（成功・拒否で終えた変更だけ元チームのキーの保存済みキューから外す。DS-123） |
 | `resume()` | 再送の即時実行（保存状態バーの「再送する」。DS-87） |
 | `discardRejected()` | `Rejected` の一覧を破棄する（保存状態バーの「破棄」） |
-| `clearAll()` | 練習の記録の全消去。**キューを経由せず直接送る**（確認後の即時実行。O-5）。成功後に `workspace.reload()` する（DS-86） |
+| `clearAll()` | 練習の記録の全消去。**キューを経由せず直接送る**（確認後の即時実行。O-5）。成功後に `workspace.reload()` する（DS-86）。**運営画面からの入口（成績の「練習の記録をすべて消す」と確認ダイアログ）は変更WF 202612081030 で廃止**。メソッド自体は1万試合超の自動削除の周辺の互換のため残す |
 | `flush()` / `idle()` | キューの送信完了を待つ（試験・`reload` が使う） |
 | `dispose()` | タイマー・接続監視の停止（ログアウト・チーム切替時） |
 
@@ -333,13 +363,16 @@
 
 #### `practice-change-replayer.ts`（`replayChanges`。復元時の重ね合わせ）
 
-- `replayChanges(base: PracticeRecord, changes: readonly PracticeChange[]): { record: PracticeRecord; skipped: number }`: サーバー状態（または端末の写し）から作った record に、未送信の変更を先頭から順に適用して「いまの端末の見え方」を復元する純粋関数。重ねられない変更・変化のない変更は飛ばして `skipped` に数える（DS-119）。適用できないときは例外にしない。
+- `replayChanges(base: PracticeRecord, changes: readonly PracticeChange[]): { record: PracticeRecord; skipped: number }`: サーバー状態（または端末の写し）から作った record に、未送信の変更を先頭から順に適用して「いまの端末の見え方」を復元する純粋関数。重ねられない変更・変化のない変更は飛ばして `skipped` に数える（DS-119）。適用できないときは例外にしない。`saveRound` の試合・休みの名前から ID を引くときは、名簿を優先し、なければ `base.formerNames`（名前の控え）でも引く。復元する record には `formerNames` を引き継ぐ（変更WF 202612081030 D-045。DS-3）。
+
+#### 運営画面から入口を外した操作（変更WF 202612081030-admin-tabs-practice-ui）
+- 運営画面の「全員を参加／不参加」「結果を消す」「練習の記録をすべて消す」は、UI・ハンドラ・画面状態から削除した（`handler-practice-roster.ts` の `setAllParticipation`・`handler-practice-play.ts` の `clearResult`・`handler-practice.ts` の `closeClearConfirm`・`confirmClear`・`practice-clear-*`）。**アプリケーション層・ドメイン層・ポート・RPC・DB は残す**: `PracticeRecord.setAllParticipation`・`clearResult`、`PracticeOperation` の `setAllParticipation`・`clearResult` と `createPracticeChanges` の対応、`PracticeCommandGateway.setAllParticipation`・`clearResult`・`clearAll`、`PracticeSyncService.clearAll`（1万試合超の自動削除の周辺の互換）。端末に残っている旧種別の未送信の変更（`setAllParticipation`・`clearResult`）は、これまでどおり再送し、`replayChanges` でも重ねられる（旧種別のキュー再送の互換。画面から新たに積むことはない）。
 
 #### サービス
 
 | クラス | 内容 |
 |---|---|
-| `PracticeRecordRoundService`（`practice-record-round-service.ts`） | コンストラクタ `(workspace, planner: PairingPlanner)`。`createNextRound(courtCount: number): PracticeApplyResult`: `RecordPairingContextBuilder.forNextRound(record, today, courtCount)`（**参加者だけ**・今日のラウンド。DS-36）→`planner.plan`→`record.appendRound(plan, today, courtCount, matchIds)`（試合 ID は `workspace.newId()` で採番して渡す。DS-37）を `workspace.apply` で呼び、`saveRound` の `PracticeChange` を作る。参加者が4人未満は `NOT_ENOUGH_PARTICIPANTS`。`redoLatest(courtCount)`: `forRedo`→`replaceLatestRound`→`saveRound`（結果は `None` に戻る）。入れ替え（`swapInLatestRound`）・結果入力（`recordResult`・`clearResult`）・トグル（`setParticipation`・`setAllParticipation`）・設定（`setMemberSetting`・`setMatchups`）はハンドラが `workspace.apply` を直接呼ぶ（現行の `update(s => s.…)` と同じ形） |
+| `PracticeRecordRoundService`（`practice-record-round-service.ts`） | コンストラクタ `(workspace, planner: PairingPlanner)`。`createNextRound(courtCount: number): PracticeApplyResult`: `RecordPairingContextBuilder.forNextRound(record, today, courtCount)`（**参加者だけ**・今日のラウンド。DS-36）→`planner.plan`→`record.appendRound(plan, today, courtCount, matchIds)`（試合 ID は `workspace.newId()` で採番して渡す。DS-37）を `workspace.apply` で呼び、`saveRound` の `PracticeChange` を作る。参加者が4人未満は `NOT_ENOUGH_PARTICIPANTS`。`redoLatest(courtCount)`: `forRedo`→`replaceLatestRound`→`saveRound`（結果は `None` に戻る）。**名簿から削除した人（名簿にいない人）が最新ラウンドにいるときは、作り直しの参加者から外す**（変更WF 202612081030 D-045。`forRedo` が参加者・`newcomers` から外し、直前の配置に削除した人がいるときは `previous = null`＝直前配置を避ける対象にしない。`replaceLatestRound` も参加者から外す。外した結果が4人未満なら `NOT_ENOUGH_PARTICIPANTS`）。`saveRound` の名前は `record.displayNameOf`（名簿 → 名前の控え → 「（削除した人）」）で作る。入れ替え（`swapInLatestRound`）・結果入力（`recordResult`・`clearResult`）・トグル（`setParticipation`・`setAllParticipation`）・設定（`setMemberSetting`・`setMatchups`）はハンドラが `workspace.apply` を直接呼ぶ（現行の `update(s => s.…)` と同じ形） |
 | `PracticeRecordRosterImportService`（`practice-record-roster-import-service.ts`） | コンストラクタ `(workspace, reader: RosterCsvReader, parser: RosterCsvParser)`。`importCsv(bytes): PracticeRecordImportOutcome`（`{ok: true; added; skipped} \| {ok: false; reason: 'TOO_LARGE' \| 'UNREADABLE'}`。`NO_SESSION` はない。DS-71）。`RosterCsvReader`・`RosterCsvParser` の結果を `importMembers` の変更に変換する。新しい人は不参加（AC-135）。すでにいる人（完全一致）は変えず `skipped` に数える。追加0件でもキューへ積まない（`operation=null`） |
 | `PracticeRecordServices`（`practice-record-services.ts`） | 組み立て: `{ workspace, rounds, rosterImport, sync }`。`progress` は持たず `workspace.model().progress` を使う（DS-72） |
 | `PracticeProgress`（`practice-progress.ts`） | 画面に渡す読み取り専用モデル `{ record: PracticeRecord; standings: readonly PlayerStanding[]; fromServer: boolean }`。`buildProgress(record, serverStandings)`: 全期間の通算成績はサーバー集計（`draws` を含む）。サーバー集計がない間は手元の今日の記録から計算する |
@@ -351,5 +384,5 @@
 
 > 配置は `src/presentation/admin/`（object-design は presentation を持たないため、ここに要点を記す）。
 
-- `session-lifecycle.ts`（`createSessionLifecycle(deps): AdminSessionListener`）: `AdminSession` の状態変化を購読して後始末を束ねる。`LoggedIn` 以外（ログアウト・トークン無効・ロック）→ `UndoRegistry.clear()`・`ModeService.restore('unselected')`・（ログイン中だったとき）`AdminWorkspace.stop()`・`PracticeSyncService.dispose()`。`LoggedIn` でチームが新しくなった → （別チームから切り替わったときは）`UndoRegistry.clear()`、`AdminWorkspace.start(team)`・`PracticeSyncService.restore(teamId)`・`PracticeRecordWorkspace.start()`・`onTeamLoggedIn`（最後のチームの記録・モードの復元などの画面側の後処理）（AC-027・114・136。D-T06）。
+- `session-lifecycle.ts`（`createSessionLifecycle(deps): AdminSessionListener`）: `AdminSession` の状態変化を購読して後始末を束ねる。`LoggedIn` 以外（ログアウト・トークン無効・ロック）→ `UndoRegistry.clear()`・`ModeService.reset()`（変更WF 202612081030 で `restore('unselected')` から置換。`deps.mode` は `Pick<ModeService, 'reset'>`）・（ログイン中だったとき）`AdminWorkspace.stop()`・`PracticeSyncService.dispose()`。**下部画面の記憶（`BottomScreenMemory`）は端末に残し、消さない**（再ログインで記憶した画面で開く。AC-013）。`LoggedIn` でチームが新しくなった → （別チームから切り替わったときは）`UndoRegistry.clear()`、`AdminWorkspace.start(team)`・`PracticeSyncService.restore(teamId)`・`PracticeRecordWorkspace.start()`・`onTeamLoggedIn`（最後のチームの記録・モードの復元などの画面側の後処理）（AC-027・114・136。D-T06）。
 - `device-copy-policy.ts`（`deviceCopyToClear(context, model): string \| null`・`applyDeviceCopyPolicy(cache, context, model)`）: 端末の写し（`PracticeStateCache`）を消すべきチームを決める純粋関数。**明示的なログアウト**（`LoggedIn`→`LoggedOut` でトークン無効の通知なし）と**別チームへのログイン**で前チームの写しを消す（共有端末に名簿の名前・成績を残さない）。トークン無効・ロック・同じチームへの再ログインでは消さない。最後にログインしたチーム `lastTeamId` はメモリだけで保持する（ページ再読み込みで失われる点は既知の残課題。PENDING-046。DS-124）。

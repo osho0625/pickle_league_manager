@@ -130,3 +130,10 @@ REQ-C-001・002・004・AC-076（O-3 の変更理由）。
 | 上部タブ「交流戦」→「練習」→「交流戦」 | 各タブの記憶した下部画面で開く。モードを2回保存 | AC-011 |
 | 通信不可でタブを押す | 画面は切り替わり、通知（info）、保存待ちを `online`・15秒ごとに再試行 | AC-076 |
 | 下部タブバーだけ押す | モードは保存しない（`switch-tab` ではなく `practice-view`／ハッシュ移動） | AC-009 |
+
+## 追補: 設計同期 （設計同期。Step11 動作確認 NG の差し戻し D-044〜D-046 と、ウェーブ実装中の設計との差。詳細は design-sync-log.md の DS 番号）
+- 変更 1（routing.ts。DS-8）: 空のハッシュ・不明なハッシュは書き換えない（D-T5。isKnownAdminHash）。mountAdmin は起動時に location.hash を空にするため、再読み込み相当では、記憶した画面（共有など）が開いてもハッシュは空のまま。統合試験 reload_restoresServerModeAndRememberedMatchScreen の期待値を '#/share' から '' に直した（試験の誤り。製品は設計どおり）。handlers.browser.test.ts に「空ハッシュ＋共有の記憶で共有の画面が開き、ハッシュは空のまま」の試験を追加した。
+- 変更 2（render-admin-app.ts。DS-14）: isPractice は「route==='practice' かつ モード未確定なら appScreen」を isModeUnresolved で判定する。
+- 変更 3（handlers.ts。DS-16）: 15 秒の再試行は定数 MODE_RETRY_TICKS=15（設計の「15回に1回」と同じ）。unbind で stopStandingsRefresh を呼ぶ（設計に無かったが、ウェーブ6の修正で追加。試験 afterUnbind_standingsRefreshStops）。login は `void ...then(...)` を if 文で書いた（lint 回避のみ）。
+- 変更 8（mode-service.ts）: DS-7・DS-10（delta-object-design.md O-10-4）。
+- handler-tabs の通知（setTimeout(0)）・再押し・entryHash: DS-6・DS-13（delta-object-design.md O-4-6 の追補）。
