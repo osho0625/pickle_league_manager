@@ -3,7 +3,7 @@ import { ConfigurationError } from '@/shared/connection-config';
 import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client-factory';
 
 const URL_VALUE = 'https://example-project.supabase.co';
-const PUBLISHABLE_KEY = 'sb_publishable_AbCdEfGh1234567890';
+const PUBLISHABLE_KEY = 'sb_publishable_dummy_key_for_unit_test_only';
 
 /** 指定した role を持つ JWT 形式のキー（署名は検証対象外のため固定文字列）。 */
 function jwtWithRole(role: string): string {
@@ -31,6 +31,10 @@ describe('SupabaseClientFactory.create', () => {
     expect(typeof client.channel).toBe('function');
   });
 
+  it('publishableKey_isDummyWithoutDigits_AC080', () => {
+    expect(/\d/.test(PUBLISHABLE_KEY)).toBe(false);
+    expect(PUBLISHABLE_KEY.startsWith('sb_publishable_')).toBe(true);
+  });
   it('create_withPublishableKey_doesNotKeepAnySession', async () => {
     const client = SupabaseClientFactory.create({ url: URL_VALUE, publishableKey: PUBLISHABLE_KEY });
     const { data } = await client.auth.getSession();

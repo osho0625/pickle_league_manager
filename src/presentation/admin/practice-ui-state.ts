@@ -1,7 +1,9 @@
 import type { Gender } from '@/domain/practice/gender';
 import type { PracticeError } from '@/domain/practice/practice-error';
+/** 練習の下部タブバーの並び（左から）。型・並び・記憶の検証・画面の項目の一覧の唯一の定義。 */
+export const PRACTICE_VIEWS = ['play', 'roster', 'settings', 'standings'] as const;
 /** 練習の画面の中の切り替え（ハッシュは増やさず状態で持つ）。 */
-export type PracticeView = 'roster' | 'play' | 'settings' | 'standings';
+export type PracticeView = (typeof PRACTICE_VIEWS)[number];
 /** CSV の取り込みの結果の表示（追加・飛ばした件数、または読めなかった理由）。 */
 export type PracticeImportSummary =
   | { readonly added: number; readonly skipped: number }
@@ -26,13 +28,9 @@ export interface PracticeUiState {
   swapMode: boolean;
   swapFirst: string | null;
   roundError: PracticeError | null;
-  // 対戦設定
+  // 対戦設定（settingsMemberId は名簿の⚙で個人設定を開いている人。なければ null）
   settingsMemberId: string | null;
   settingsError: PracticeError | null;
-  // 記録全消去の確認
-  clearConfirmOpen: boolean;
-  clearBusy: boolean;
-  clearFailed: boolean;
 }
 /** 練習の画面の初期状態。呼ぶたびに新しいオブジェクトを返す。 */
 export function createPracticeUiState(): PracticeUiState {
@@ -52,8 +50,5 @@ export function createPracticeUiState(): PracticeUiState {
     roundError: null,
     settingsMemberId: null,
     settingsError: null,
-    clearConfirmOpen: false,
-    clearBusy: false,
-    clearFailed: false,
   };
 }

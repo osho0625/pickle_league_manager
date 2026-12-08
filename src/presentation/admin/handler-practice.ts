@@ -1,8 +1,8 @@
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import type { Gender } from '@/domain/practice/gender';
 import { MemberId } from '@/domain/practice/member-id';
-import { addMember, cancelEditMember, pickGender, removeMember, saveMember, setAllParticipation, startEditMember, toggleParticipation } from '@/presentation/admin/handler-practice-roster';
-import { cancelSwap, clearResult, pickSwap, redoRound, startRound, startSwap } from '@/presentation/admin/handler-practice-play';
+import { addMember, cancelEditMember, pickGender, removeMember, saveMember, startEditMember, toggleParticipation } from '@/presentation/admin/handler-practice-roster';
+import { cancelSwap, pickSwap, redoRound, startRound, startSwap } from '@/presentation/admin/handler-practice-play';
 import {
   openMemberSettings,
   setFixedPartner,
@@ -12,12 +12,12 @@ import {
   togglePairKind,
 } from '@/presentation/admin/handler-practice-settings';
 import type { ActionContext } from '@/presentation/admin/handler-support';
-import type { PracticeView } from '@/presentation/admin/practice-ui-state';
+import { PRACTICE_VIEWS } from '@/presentation/admin/practice-ui-state';
+import type { AdminRoute } from '@/presentation/admin/routing';
 import { createLogger } from '@/shared/logger';
 const logger = createLogger('presentation/admin-practice');
 const PRACTICE_PREFIX = 'practice-';
 const UNEXPECTED_TEXT = '操作できませんでした。もう一度お試しください';
-const VIEWS: readonly PracticeView[] = ['roster', 'play', 'settings', 'standings'];
 const GENDERS: readonly Gender[] = ['MALE', 'FEMALE', 'UNSET'];
 /** 成績を取り直す間隔（表示中のみ。ミリ秒）。 */
 export const STANDINGS_REFRESH_MS = 30_000;
@@ -41,7 +41,6 @@ function runAsync(ctx: ActionContext, task: Promise<void>): void {
   task.catch((error: unknown) => {
     logger.error(`練習の操作で想定外の失敗（${error instanceof Error ? error.name : 'unknown'}）`);
     ctx.notify({ text: UNEXPECTED_TEXT, kind: 'error' });
-    ctx.ui.practice.clearBusy = false;
     ctx.rerender();
   });
 }
@@ -63,15 +62,20 @@ function startStandingsRefresh(ctx: ActionContext): void {
     }
   }, STANDINGS_REFRESH_MS);
 }
-/** 画面の切り替え。成績の画面の間だけ成績を定期的に取り直す。 */
-function switchView(ctx: ActionContext, view: PracticeView): void {
-  ctx.ui.practice.view = view;
-  if (view === 'standings') {
-    startStandingsRefresh(ctx);
-  } else {
-    stopStandingsRefresh();
+/**
+ * 成績の定期取得を、いま表示している画面に合わせる。練習の成績を表示している間だけ動かし（開いたとき1回＋30秒ごと）、
+ * 下部画面の切替・上部タブの切替・ログアウトなどでそれ以外になったら止める。動いている間は何度呼んでも取り直さない。
+ * @param ctx 操作の部品
+ * @param route いま表示する画面
+ */
+export function syncStandingsRefresh(ctx: ActionContext, route: AdminRoute): void {
+  if (route === 'practice' && ctx.ui.practice.view === 'standings') {
+    if (standingsTimer === null) {
+      startStandingsRefresh(ctx);
+    }
+    return;
   }
-  ctx.rerender();
+  stopStandingsRefresh();
 }
 /** 人を指す操作（`data-member` を使うもの）。ID が不正なら何もしない。 */
 function withMember(element: HTMLElement, run: (id: MemberId) => void): void {
@@ -93,12 +97,6 @@ function dispatchRoster(ctx: ActionContext, action: string, element: HTMLElement
   switch (action) {
     case 'practice-participation':
       withMember(element, (id) => toggleParticipation(ctx, id));
-      return true;
-    case 'practice-participation-all':
-      setAllParticipation(ctx, true);
-      return true;
-    case 'practice-participation-none':
-      setAllParticipation(ctx, false);
       return true;
     case 'practice-gender': {
       const gender = GENDERS.find((candidate) => candidate === element.dataset['gender']);
@@ -138,13 +136,6 @@ function dispatchPlay(ctx: ActionContext, action: string, element: HTMLElement):
     case 'practice-swap-cancel':
       cancelSwap(ctx);
       return true;
-    case 'practice-clear-result': {
-      const matchId = element.dataset['match'];
-      if (matchId !== undefined && matchId !== '') {
-        clearResult(ctx, matchId);
-      }
-      return true;
-    }
     default:
       return false;
   }
@@ -156,7 +147,7 @@ function dispatchSettings(ctx: ActionContext, action: string, element: HTMLEleme
       toggleMatchup(ctx, element.dataset['kind'] ?? '');
       return true;
     case 'practice-settings-open': {
-      const id = memberIdOf(element.dataset['other']);
+      const id = memberIdOf(element.dataset['member']);
       if (id !== null) {
         openMemberSettings(ctx, id);
       }
@@ -181,30 +172,7 @@ function dispatchSettings(ctx: ActionContext, action: string, element: HTMLEleme
       return false;
   }
 }
-/** 記録全消去の確認を閉じる。 */
-export function closeClearConfirm(ctx: ActionContext): void {
-  ctx.ui.practice.clearConfirmOpen = false;
-  ctx.ui.practice.clearBusy = false;
-  ctx.rerender();
-}
-/** 記録を全消去する（成功したらサーバーの状態を読み直す。失敗は保存状態バーに出す）。 */
-async function confirmClear(ctx: ActionContext): Promise<void> {
-  const practice = ctx.ui.practice;
-  practice.clearBusy = true;
-  practice.clearFailed = false;
-  ctx.rerender();
-  try {
-    await ctx.services.practice.sync.clearAll();
-    await ctx.services.practice.workspace.reload();
-    practice.clearConfirmOpen = false;
-  } catch {
-    practice.clearFailed = true;
-    practice.clearConfirmOpen = false;
-  }
-  practice.clearBusy = false;
-  ctx.rerender();
-}
-/** 保存状態バーと全消去の操作。扱ったら true。 */
+/** 保存状態バーの操作。扱ったら true。 */
 function dispatchStatus(ctx: ActionContext, action: string): boolean {
   const { workspace, sync } = ctx.services.practice;
   switch (action) {
@@ -216,17 +184,6 @@ function dispatchStatus(ctx: ActionContext, action: string): boolean {
       return true;
     case 'practice-reload':
       runAsync(ctx, workspace.reload());
-      return true;
-    case 'practice-clear-open':
-      ctx.ui.practice.clearConfirmOpen = true;
-      ctx.ui.practice.clearFailed = false;
-      ctx.rerender();
-      return true;
-    case 'practice-clear-cancel':
-      closeClearConfirm(ctx);
-      return true;
-    case 'practice-clear-confirm':
-      runAsync(ctx, confirmClear(ctx));
       return true;
     default:
       return false;
@@ -243,9 +200,10 @@ export function dispatchPracticeAction(ctx: ActionContext, element: HTMLElement)
     return false;
   }
   if (action === 'practice-view') {
-    const view = VIEWS.find((candidate) => candidate === element.dataset['view']);
+    const view = PRACTICE_VIEWS.find((candidate) => candidate === element.dataset['view']);
     if (view !== undefined) {
-      switchView(ctx, view);
+      ctx.ui.practice.view = view;
+      ctx.rerender();
     }
     return true;
   }

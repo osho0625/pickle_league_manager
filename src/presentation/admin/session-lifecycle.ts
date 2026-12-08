@@ -13,7 +13,7 @@ export interface SessionLifecycleDeps {
   /** ログイン中のチーム（未ログインは null）。 */
   readonly currentTeam: () => TeamId | null;
   readonly undo: Pick<UndoRegistry, 'clear'>;
-  readonly mode: Pick<ModeService, 'restore'>;
+  readonly mode: Pick<ModeService, 'reset'>;
   readonly workspace: Pick<AdminWorkspace, 'start' | 'stop'>;
   readonly practiceSync: Pick<PracticeSyncService, 'dispose' | 'restore'>;
   readonly practiceWorkspace: Pick<PracticeRecordWorkspace, 'start'>;
@@ -35,7 +35,7 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps): AdminSession
   return (model) => {
     if (model.state !== 'LoggedIn') {
       deps.undo.clear();
-      deps.mode.restore('unselected');
+      deps.mode.reset();
       const wasLoggedIn = loggedInTeamId !== null;
       if (wasLoggedIn) {
         deps.workspace.stop();

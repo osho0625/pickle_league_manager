@@ -11,8 +11,6 @@ describe('createAdminUiState', () => {
       showPin: false,
       loginCommunicationError: false,
       loginRejected: false,
-      modeSaving: false,
-      modeError: null,
       editRound: null,
       busy: false,
       busyRef: null,
@@ -30,10 +28,24 @@ describe('createAdminUiState', () => {
       practice: createPracticeUiState(),
     });
   });
-  it('createAdminUiState_practice_startsOnPlayViewWithNoClearConfirm', () => {
+  it('createAdminUiState_practice_startsOnPlayViewWithNoClearConfirmFields', () => {
     const { practice } = createAdminUiState();
     expect(practice.view).toBe('play');
-    expect(practice.clearConfirmOpen).toBe(false);
+    expect(practice).not.toHaveProperty('clearConfirmOpen');
+    expect(practice).not.toHaveProperty('clearBusy');
+    expect(practice).not.toHaveProperty('clearFailed');
+  });
+  it('createAdminUiState_always_hasNoModeSavingNorModeError', () => {
+    const state = createAdminUiState();
+    expect(state).not.toHaveProperty('modeSaving');
+    expect(state).not.toHaveProperty('modeError');
+  });
+  it('createAdminUiState_dialogContext_unsavedCanCarryMode', () => {
+    const state = createAdminUiState();
+    state.dialogContext = { kind: 'unsaved', destination: '#/practice', mode: 'match' };
+    expect(state.dialogContext.mode).toBe('match');
+    state.dialogContext = { kind: 'unsaved', destination: '#/progress' };
+    expect(state.dialogContext.kind).toBe('unsaved');
   });
   it('createAdminUiState_calledTwice_hasIndependentPracticeStates', () => {
     const first = createAdminUiState();
