@@ -1,4 +1,5 @@
 import type { MemberId } from '@/domain/practice/member-id';
+import { REMOVED_MEMBER_NAME } from '@/domain/practice/practice-record';
 import type { PracticeMatch } from '@/domain/practice/practice-match';
 import type { PracticeRoster } from '@/domain/practice/practice-roster';
 import type { PracticeRound } from '@/domain/practice/practice-round';
@@ -11,6 +12,8 @@ export interface RoundCardInput {
   readonly round: PracticeRound;
   /** 名前の表示に使う名簿。 */
   readonly roster: PracticeRoster;
+  /** 名簿から削除した人の名前の控え（ID.value → 名前。記録の `formerNames`）。省略時は控えなし。 */
+  readonly formerNames?: ReadonlyMap<string, string>;
   /** 最新のラウンドか（最新だけに作り直し・入れ替えを出す）。 */
   readonly isLatest: boolean;
   /** 入れ替えの途中か。 */
@@ -26,13 +29,17 @@ const PAIR_SEPARATOR = '・';
 const VS_TEXT = 'vs';
 const SWAP_HINT_FIRST = '入れ替える1人目を選んでください';
 const SWAP_HINT_SECOND = '2人目を選んでください';
+/** 名簿にいればその名前、いなければ（削除済みなら）名前の控え、控えも無ければ「（削除した人）」（ID は出さない）。例外は投げない。 */
+function displayName(input: Pick<RoundCardInput, 'roster' | 'formerNames'>, id: MemberId): string {
+  return input.roster.find(id)?.name.value ?? input.formerNames?.get(id.value) ?? REMOVED_MEMBER_NAME;
+}
 /** ペアの読み上げ名（例: 「山口・田中」）。 */
-function pairLabel(roster: PracticeRoster, pair: readonly MemberId[]): string {
-  return pair.map((id) => roster.nameOf(id)).join(PAIR_SEPARATOR);
+function pairLabel(input: RoundCardInput, pair: readonly MemberId[]): string {
+  return pair.map((id) => displayName(input, id)).join(PAIR_SEPARATOR);
 }
 /** 名前の表示。入れ替えの途中は名前をボタンにし、1人目は `aria-pressed="true"`。 */
 function renderName(input: RoundCardInput, id: MemberId): HTMLElement {
-  const name = input.roster.nameOf(id);
+  const name = displayName(input, id);
   if (!(input.isLatest && input.swapMode)) {
     return h('span', { class: 'practice-name', text: name });
   }
@@ -55,7 +62,7 @@ function renderPair(input: RoundCardInput, pair: readonly MemberId[]): HTMLEleme
 /** 1ペア分の名前（ペアの読み上げ名つき）。 */
 function renderPairBlock(input: RoundCardInput, match: PracticeMatch, side: 'A' | 'B'): HTMLElement {
   const pair = side === 'A' ? match.pairA : match.pairB;
-  return h('div', { class: 'practice-side', attrs: { 'aria-label': pairLabel(input.roster, pair), 'data-side': side } }, [renderPair(input, pair)]);
+  return h('div', { class: 'practice-side', attrs: { 'aria-label': pairLabel(input, pair), 'data-side': side } }, [renderPair(input, pair)]);
 }
 /** 1ペア分のドラムロール。試合の ID が無いときは null。 */
 function renderDrum(input: RoundCardInput, match: PracticeMatch, side: 'A' | 'B'): HTMLElement | null {

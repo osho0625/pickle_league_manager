@@ -44,6 +44,10 @@ async function noSavedText(it, where, ms = 2000) {
   }
   it.check(true, `${where}: 「保存しました」は出ない`);
 }
+/** コメント（ブロック・行・HTML の各コメント）を除く。画面に出る文言だけを検査するため（内部名・説明コメントは対象外）。 */
+function stripComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+}
 function scanSource(dir, needles) {
   const found = [];
   for (const name of readdirSync(dir)) {
@@ -51,7 +55,7 @@ function scanSource(dir, needles) {
     if (statSync(path).isDirectory()) {
       found.push(...scanSource(path, needles));
     } else if (/\.(ts|css|html)$/.test(name)) {
-      const text = readFileSync(path, 'utf8');
+      const text = stripComments(readFileSync(path, 'utf8'));
       for (const needle of needles) {
         if (text.includes(needle)) {
           found.push(`${path}:${needle}`);
@@ -114,7 +118,7 @@ try {
 
   await rec.item('PPL-03', '幅 360px では5つの部品が1行に並び、幅 320px でも横スクロールがない', async (it) => {
     it.watch(page);
-    const drumHeight = () => courtCard(page, 1).locator('.drum-roll__window').evaluate((el) => ({ h: Math.round(el.getBoundingClientRect().height), items: el.querySelectorAll('.drum-roll__item').length, itemH: Math.round(el.querySelector('.drum-roll__item').getBoundingClientRect().height) }));
+    const drumHeight = () => drum(courtCard(page, 1), 'A').locator('.drum-roll__window').evaluate((el) => ({ h: Math.round(el.getBoundingClientRect().height), items: el.querySelectorAll('.drum-roll__item').length, itemH: Math.round(el.querySelector('.drum-roll__item').getBoundingClientRect().height) }));
     const base = await drumHeight();
     await page.setViewportSize({ width: 360, height: 760 });
     await sleep(400);

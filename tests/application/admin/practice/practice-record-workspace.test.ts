@@ -172,4 +172,35 @@ describe('PracticeRecordRoundService', () => {
     expect(workspace.model().record.rounds).toHaveLength(1);
     expect(enqueued.map((c) => c.rpc)).toEqual(['saveRound', 'saveRound']);
   });
+
+  it('redoLatest_whenParticipantWasDeletedFromRoster_succeedsWithoutThemAndKeepsOthers_D045', async () => {
+    const { workspace, service, enqueued } = makeKit(recordWith(9));
+    await workspace.start();
+    service.createNextRound(2);
+    const target = workspace.model().record.rounds[0]?.matches[0]?.pairA[0];
+    expect(target).toBeDefined();
+    const removed = workspace.apply((record) => {
+      const result = record.removeMember(target as MemberId);
+      return result.ok ? { ok: true, value: { record: result.value, operation: { kind: 'deleteMember', id: target as MemberId } } } : result;
+    });
+    expect(removed).toEqual({ ok: true });
+    expect(service.redoLatest(2)).toEqual({ ok: true });
+    const round = workspace.model().record.rounds[0];
+    expect(round?.participants.some((p) => p.equals(target as MemberId))).toBe(false);
+    expect(round?.participants).toHaveLength(8);
+    expect(enqueued.map((c) => c.rpc)).toEqual(['saveRound', 'deleteMember', 'saveRound']);
+  });
+
+  it('createNextRound_afterParticipantDeleted_succeeds_D045', async () => {
+    const { workspace, service } = makeKit(recordWith(9));
+    await workspace.start();
+    service.createNextRound(2);
+    const target = workspace.model().record.rounds[0]?.resting[0] ?? workspace.model().record.rounds[0]?.matches[0]?.pairA[0];
+    workspace.apply((record) => {
+      const result = record.removeMember(target as MemberId);
+      return result.ok ? { ok: true, value: { record: result.value, operation: { kind: 'deleteMember', id: target as MemberId } } } : result;
+    });
+    expect(service.createNextRound(2)).toEqual({ ok: true });
+    expect(workspace.model().record.rounds).toHaveLength(2);
+  });
 });

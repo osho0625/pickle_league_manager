@@ -36,6 +36,8 @@ export interface RecordImportResult {
 const MAX_MATCHES_PER_ROUND = 25;
 /** ペア決めに必要な参加者の最少人数。 */
 const MIN_PARTICIPANTS = 4;
+/** 名簿にも名前の控えにもいない人の表示（ID は出さない）。 */
+export const REMOVED_MEMBER_NAME = '（削除した人）';
 
 function fail<T>(code: 'NOT_ENOUGH_PARTICIPANTS' | 'COURT_COUNT_INVALID' | 'ROUND_LIMIT' | 'NO_ROUND' | 'MATCH_NOT_FOUND' | 'SWAP_INVALID'): PracticeResult<T> {
   return { ok: false, error: { code } };
@@ -52,6 +54,7 @@ function swapped(id: MemberId, a: MemberId, b: MemberId): MemberId {
 /**
  * チームごとに1つの連続した練習の記録（集約）。チームIDは持たない。更新は新しいインスタンスを返す。
  * `rounds` は今日（JST）のラウンドだけ（過去日は持たない）。副作用・時刻・乱数は持たず、ID と日付は引数で受ける。
+ * `formerNames` は、名簿から削除した人（ラウンドには ID が残る）の ID.value → 名前の控え。サーバーの試合の名前のスナップショットに当たる。
  */
 export class PracticeRecord {
   private constructor(
@@ -59,24 +62,34 @@ export class PracticeRecord {
     readonly matchups: MatchupRules,
     readonly settings: MemberSettingsBook,
     readonly rounds: readonly PracticeRound[],
+    readonly formerNames: ReadonlyMap<string, string>,
   ) {}
 
   /** 何もない記録（名簿なし・ラウンドなし）。 */
   static empty(): PracticeRecord {
-    return new PracticeRecord(PracticeRoster.empty(), MatchupRules.allAllowed(), MemberSettingsBook.empty(), []);
+    return new PracticeRecord(PracticeRoster.empty(), MatchupRules.allAllowed(), MemberSettingsBook.empty(), [], new Map());
   }
 
   /**
    * 保存された状態から復元する。整合の検証は呼び出し側が済ませている前提。
-   * @param parts 名簿・対戦の規則・人ごとの設定・今日のラウンド
+   * @param parts 名簿・対戦の規則・人ごとの設定・今日のラウンド・名簿にいない人の名前の控え（省略時は空）
    */
   static restore(parts: {
     readonly roster: PracticeRoster;
     readonly matchups: MatchupRules;
     readonly settings: MemberSettingsBook;
     readonly rounds: readonly PracticeRound[];
+    readonly formerNames?: ReadonlyMap<string, string>;
   }): PracticeRecord {
-    return new PracticeRecord(parts.roster, parts.matchups, parts.settings, [...parts.rounds]);
+    return new PracticeRecord(parts.roster, parts.matchups, parts.settings, [...parts.rounds], new Map(parts.formerNames ?? []));
+  }
+
+  /**
+   * 表示用の名前。名簿にいればその名前、いなければ名前の控え、どちらも無ければ「（削除した人）」。例外は投げない。
+   * @param id 人の ID
+   */
+  displayNameOf(id: MemberId): string {
+    return this.roster.find(id)?.name.value ?? this.formerNames.get(id.value) ?? REMOVED_MEMBER_NAME;
   }
 
   /**
@@ -102,7 +115,8 @@ export class PracticeRecord {
   }
 
   /**
-   * 人を行ごと削除する。その人の設定と、他の人の設定にある参照も消す。過去・今日の試合には ID が残る。
+   * 人を行ごと削除する。その人の設定と、他の人の設定にある参照も消す。過去・今日の試合には ID が残り、
+   * ラウンドにいた人の名前は `formerNames` に控える（表示・成績・サーバーへの送信に使う）。
    * @returns 失敗は `MEMBER_NOT_FOUND`
    */
   removeMember(id: MemberId): PracticeResult<PracticeRecord> {
@@ -110,7 +124,10 @@ export class PracticeRecord {
     if (!removed.ok) {
       return removed;
     }
-    return { ok: true, value: this.with({ roster: removed.value, settings: this.settings.dropMember(id) }) };
+    const name = this.roster.nameOf(id);
+    const inRound = this.rounds.some((round) => round.participants.some((participant) => participant.equals(id)));
+    const formerNames = inRound ? new Map(this.formerNames).set(id.value, name) : this.formerNames;
+    return { ok: true, value: this.with({ roster: removed.value, settings: this.settings.dropMember(id), formerNames }) };
   }
 
   /**
@@ -191,7 +208,8 @@ export class PracticeRecord {
   }
 
   /**
-   * 今日の最新ラウンドを作り直す。結果は `None` に戻る。番号・参加者・日付は変わらない。
+   * 今日の最新ラウンドを作り直す。結果は `None` に戻る。番号・日付は変わらない。
+   * 参加者は変わらないが、名簿から削除した人は外す（ペア決めの入力にも入らない。`plan` はその前提で作る）。
    * @returns 失敗は `NO_ROUND`
    */
   replaceLatestRound(plan: RoundPlan, matchIds: readonly string[]): PracticeResult<PracticeRecord> {
@@ -199,7 +217,8 @@ export class PracticeRecord {
     if (latest === undefined) {
       return fail('NO_ROUND');
     }
-    const next = latest.withMatches(this.toMatches(plan, matchIds), plan.resting);
+    const participants = latest.participants.filter((id) => this.roster.find(id) !== undefined);
+    const next = PracticeRound.of(latest.number, participants, this.toMatches(plan, matchIds), plan.resting, latest.playDate);
     return { ok: true, value: this.with({ rounds: [...this.rounds.slice(0, -1), next] }) };
   }
 
@@ -268,9 +287,9 @@ export class PracticeRecord {
     return PracticeStandings.of(this.scoredRecords()).rows;
   }
 
-  /** 結果ありの試合の記録（ラウンド順・コート順）。名簿にいない人は ID の文字列で出す。 */
+  /** 結果ありの試合の記録（ラウンド順・コート順）。名簿にいない人は名前の控えで、控えも無ければ「（削除した人）」で出す。 */
   scoredRecords(): readonly ScoredMatchRecord[] {
-    const nameOf = (id: MemberId): string => this.roster.find(id)?.name.value ?? id.value;
+    const nameOf = (id: MemberId): string => this.displayNameOf(id);
     return this.rounds.flatMap((round) =>
       round.matches.flatMap((match): ScoredMatchRecord[] => {
         const { a, b } = match.result;
@@ -302,12 +321,15 @@ export class PracticeRecord {
     return { ok: true, value: this.with({ rounds: this.rounds.map((candidate) => (candidate === round ? updated : candidate)) }) };
   }
 
-  private with(changes: Partial<{ roster: PracticeRoster; matchups: MatchupRules; settings: MemberSettingsBook; rounds: readonly PracticeRound[] }>): PracticeRecord {
+  private with(
+    changes: Partial<{ roster: PracticeRoster; matchups: MatchupRules; settings: MemberSettingsBook; rounds: readonly PracticeRound[]; formerNames: ReadonlyMap<string, string> }>,
+  ): PracticeRecord {
     return new PracticeRecord(
       changes.roster ?? this.roster,
       changes.matchups ?? this.matchups,
       changes.settings ?? this.settings,
       changes.rounds ?? this.rounds,
+      changes.formerNames ?? this.formerNames,
     );
   }
 }

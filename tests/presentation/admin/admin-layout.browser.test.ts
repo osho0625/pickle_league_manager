@@ -107,6 +107,13 @@ describe('下部タブバー（S-2・AC-021・022）', () => {
     expect(practiceOff.borderTopWidth).toBe('0px');
   });
 
+  it('bottomTabBar_practiceAndMatch_itemHeightsAreTheSameWithin1px_D046', () => {
+    const matchHeight = sizeOf(pick(mountBottomBar(360, MATCH_TAB_ITEMS, 'progress'), ':not(.on)')).height;
+    cleanupAdminDom();
+    const practiceBar = mountBottomBar(360, PRACTICE_TAB_ITEMS, 'play');
+    const practiceHeight = sizeOf(pick(practiceBar, ':not(.on)')).height;
+    expect(Math.abs(matchHeight - practiceHeight)).toBeLessThanOrEqual(1);
+  });
   it('bottomTabBar_practice320px_fourItemsDoNotWrapOrScrollHorizontally', () => {
     const bar = mountBottomBar(320, PRACTICE_TAB_ITEMS, 'settings');
     const tabs = [...bar.children] as HTMLElement[];

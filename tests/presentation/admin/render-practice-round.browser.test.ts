@@ -123,6 +123,63 @@ describe('結果入力の1行（D-017）', () => {
     expect(card.querySelector('#practice-redo')).toBeNull();
   });
 
+  it('renderRoundCard_memberRemovedFromRoster_rendersWithPlaceholderAndNoUuid_AC076_D044', async () => {
+    const kit = await kitWithRound();
+    const round = kit.practice.workspace.model().record.rounds[0]!;
+    const removedId = round.matches[0]!.pairA[0]!;
+    const removed = kit.practice.workspace.model().record.removeMember(removedId);
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) {
+      return;
+    }
+    const roster = removed.value.roster;
+    expect(roster.find(removedId)).toBeUndefined();
+    const card = renderRoundCard({ round, roster, isLatest: true, swapMode: false, swapFirst: null, onScore: () => undefined, reducedMotion: true });
+    document.body.replaceChildren(card);
+    const names = [...card.querySelectorAll('.practice-match .practice-name')].map((el) => el.textContent);
+    expect(names).toHaveLength(8);
+    expect(names.filter((text) => text === '（削除した人）')).toHaveLength(1);
+    expect(card.querySelector('.practice-side[data-side="A"]')?.getAttribute('aria-label')).toContain('（削除した人）');
+    expect(card.textContent).not.toContain(removedId.value);
+    const swap = renderRoundCard({ round, roster, isLatest: true, swapMode: true, swapFirst: null, onScore: () => undefined, reducedMotion: true });
+    document.body.replaceChildren(swap);
+    expect(swap.querySelectorAll('.practice-score-row .name-button')).toHaveLength(8);
+  });
+
+  it('renderRoundCard_restingMemberRemoved_rendersWithPlaceholder_AC076_D044', async () => {
+    const kit = await kitWithRound();
+    const record = kit.practice.workspace.model().record;
+    const round = record.rounds[0]!;
+    const restId = round.resting[0]!;
+    const removed = record.removeMember(restId);
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) {
+      return;
+    }
+    const card = renderRoundCard({ round, roster: removed.value.roster, isLatest: false, swapMode: false, swapFirst: null, onScore: () => undefined, reducedMotion: true });
+    document.body.replaceChildren(card);
+    expect(card.querySelector('.practice-resting')?.textContent).toContain('（削除した人）');
+  });
+
+  it('renderRoundCard_memberRemovedWithFormerName_rendersFormerNameNotPlaceholder_D045', async () => {
+    const kit = await kitWithRound();
+    const record = kit.practice.workspace.model().record;
+    const round = record.rounds[0]!;
+    const removedId = round.matches[0]!.pairA[0]!;
+    const formerName = record.roster.nameOf(removedId);
+    const removed = record.removeMember(removedId);
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) {
+      return;
+    }
+    const card = renderRoundCard({ round, roster: removed.value.roster, formerNames: removed.value.formerNames, isLatest: true, swapMode: false, swapFirst: null, onScore: () => undefined, reducedMotion: true });
+    document.body.replaceChildren(card);
+    const names = [...card.querySelectorAll('.practice-match .practice-name')].map((el) => el.textContent);
+    expect(names).toContain(formerName);
+    expect(names).not.toContain('（削除した人）');
+    expect(card.querySelector('.practice-side[data-side="A"]')?.getAttribute('aria-label')).toContain(formerName);
+  });
+
   it('renderRoundCard_drumRollCommit_passesMatchSideAndValueToOnScore_AC054', async () => {
     const kit = await kitWithRound();
     const calls: [string, string, number][] = [];

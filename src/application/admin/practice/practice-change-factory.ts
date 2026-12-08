@@ -102,8 +102,8 @@ export function createPracticeChanges(op: PracticeOperation, after: PracticeReco
           playDate: op.round.playDate?.value ?? null,
           roundNo: op.round.number,
           courtCount: op.round.matches.length,
-          restNames: op.round.resting.map((id) => after.roster.nameOf(id)),
-          matches: op.round.matches.map((m) => ({ ...matchArgs(m, (id) => after.roster.nameOf(id)), score1: null, score2: null })),
+          restNames: op.round.resting.map((id) => after.displayNameOf(id)),
+          matches: op.round.matches.map((m) => ({ ...matchArgs(m, (id) => after.displayNameOf(id)), score1: null, score2: null })),
         }),
       ];
     }

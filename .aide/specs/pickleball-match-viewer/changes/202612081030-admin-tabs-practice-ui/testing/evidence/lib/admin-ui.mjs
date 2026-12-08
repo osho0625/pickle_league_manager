@@ -275,13 +275,13 @@ export function drum(card, side) {
 export async function drumValue(card, side) {
   return Number(await drum(card, side).getAttribute('aria-valuenow'));
 }
-/** ドラムロールを矢印キーで目標の値にする（確定のデバウンス 400ms を待つ）。 */
+/** ドラムロールを矢印キーで目標の値にする（確定のデバウンス 400ms を待つ）。実装（drum-roll-model.ts）は ArrowUp が +1、ArrowDown が -1。 */
 export async function setDrum(card, side, target) {
   const roll = drum(card, side);
   await roll.focus();
   let guard = 0;
   while ((await drumValue(card, side)) !== target && guard < 40) {
-    await roll.press((await drumValue(card, side)) < target ? 'ArrowDown' : 'ArrowUp');
+    await roll.press((await drumValue(card, side)) < target ? 'ArrowUp' : 'ArrowDown');
     guard += 1;
   }
   await sleep(700);

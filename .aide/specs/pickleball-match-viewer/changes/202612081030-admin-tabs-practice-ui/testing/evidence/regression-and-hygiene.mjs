@@ -183,7 +183,10 @@ try {
     it.check(/^ラウンド \d+$/.test(today.round) && today.heads.join() === 'コート,ペア1,結果,ペア2' && today.courts >= 1, `手順1: 「今日の試合」にラウンド番号（${today.round}）とコート表（${today.courts}コート）が出る`);
     await it.shot(v.page, '公開ページ・今日の試合');
     await v.page.click('#practice-show-total');
-    await sleep(500);
+    await v.page.locator('table.practice-standings, .practice-empty').first().waitFor({ timeout: 10000 });
+    if ((await v.page.locator('table.practice-standings').count()) === 0) {
+      throw new Error(`期待と不一致: 通算成績に表がない（結果なしの表示: 「${((await v.page.locator('.practice-empty').textContent()) ?? '').trim()}」）。結果が入っていない（RGH-04 の点数入力が反映されていない）可能性`);
+    }
     const total = await v.page.evaluate(() => [...document.querySelectorAll('table.practice-standings thead th')].map((t) => t.textContent));
     it.check(total.join() === '順位,名前,勝,敗,分,得点,失点,得失点差', `手順1: 「通算成績」の表の見出し（${total.join('・')}）`);
     await it.shot(v.page, '公開ページ・通算成績');
@@ -286,8 +289,13 @@ try {
     await openBottom(p, '名簿');
     await addMember(p, '己', '女');
     it.check((await p.locator('.practice-member', { hasText: '己' }).locator('.badge').textContent()) === '女', '手順2: 「己」が名簿に追加され、性別表示が「女」になる');
-    await p.setInputFiles('#practice-csv-file', join(here, 'data', 'practice-roster-2col.csv'));
-    await p.locator('.practice-import .notice').waitFor({ timeout: 10000 });
+    await waitSaved(p);
+    // 直前の再描画で入力欄が差し替わると、ファイルが古い欄に入って取り込まれない。結果の表示が出るまで選び直す（最大3回）。
+    for (let attempt = 0; attempt < 3 && (await p.locator('.practice-import .notice').count()) === 0; attempt += 1) {
+      await p.setInputFiles('#practice-csv-file', join(here, 'data', 'practice-roster-2col.csv'));
+      await p.locator('.practice-import .notice').waitFor({ timeout: 5000 }).catch(() => undefined);
+    }
+    await p.locator('.practice-import .notice').waitFor({ timeout: 5000 });
     const summary = (await p.locator('.practice-import .notice').textContent()) ?? '';
     const counts = await rosterCounts(p);
     it.check(/追加 \d+ 件・飛ばした \d+ 件/.test(summary) && !(await isParticipating(p, '山田太郎')), `手順3: 「${summary.trim()}」と出て、取り込んだ人が不参加で名簿に入る（${counts.text}）`);
@@ -359,7 +367,8 @@ try {
         }
         return { body: bg(document.body), html: bg(document.documentElement), min: Math.round(min * 10) / 10 };
       });
-      it.check(info.body === white && info.html === white && info.min >= 4.5, `${where}: 背景が白（body ${info.body}）で、背景なしの文字の最小コントラスト比 ${info.min}:1`);
+      // html は背景なし（透明）でよい。キャンバスの背景は body の白が使われるため、body が白で html が白または透明なら白背景とみなす。
+      it.check(info.body === white && (info.html === white || info.html === 'rgba(0, 0, 0, 0)') && info.min >= 4.5, `${where}: 背景が白（body ${info.body}）で、背景なしの文字の最小コントラスト比 ${info.min}:1`);
     };
     await check('ログイン画面');
     await it.shot(p, 'ログイン画面');

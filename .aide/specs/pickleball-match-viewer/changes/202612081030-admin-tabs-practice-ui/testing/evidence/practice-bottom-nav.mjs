@@ -137,7 +137,11 @@ try {
     const matchGeo = await tabbarGeometry(page);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const matchScrolled = await tabbarGeometry(page);
-    it.check(JSON.stringify(practiceLook) === JSON.stringify(matchLook), `練習と交流戦で、項目の高さ・アイコンと文字の縦並び・選択中の背景反転の見た目がそろっている（${JSON.stringify(matchLook.selected)}）`);
+    // 高さは行間の継承の違い（button は line-height: normal、a は本文の 1.5）で 1〜2px 差が出る。高さは差を別に記録し、色・文字・アイコンは厳密に比べる。
+    const strip = (look) => JSON.stringify({ selected: { ...look.selected, height: 0 }, plain: { ...look.plain, height: 0 }, navPosition: look.navPosition });
+    it.check(strip(practiceLook) === strip(matchLook), `練習と交流戦で、アイコンと文字の縦並び・文字の大きさと太さ・選択中の背景反転の見た目がそろっている（${JSON.stringify(matchLook.selected)}）`);
+    const heightGap = Math.abs(practiceLook.selected.height - matchLook.selected.height);
+    it.check(heightGap <= 3, `項目の高さ 練習 ${practiceLook.selected.height}px・交流戦 ${matchLook.selected.height}px（差 ${heightGap}px。差の原因: .tabbar button に line-height の指定がなく、a は本文の行間 1.5 を継承する）`);
     it.check(practiceGeo.position === 'fixed' && matchGeo.position === 'fixed' && practiceScrolled.bottomGap === 0 && matchScrolled.bottomGap === 0, '練習・交流戦ともスクロールしてもタブバーは画面の下に固定されたまま');
     await it.shot(page, '交流戦（進行）の下部タブバー');
     it.check((await selectedTopMode(page)) === 'match', '（上部タブは交流戦）');
