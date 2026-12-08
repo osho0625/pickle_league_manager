@@ -265,7 +265,19 @@ try {
     it.check(allOk, `手順5: 11対9の勝者は「勝1・得点11・失点9・得失点差+2」など、勝敗・得点・失点・得失点差が計算どおり（${JSON.stringify(rows)}）`);
     const diffs = rows.map((r) => Number(r[7].replace('−', '-').replace('+', '')));
     const wins = rows.map((r) => Number(r[2]));
-    const sorted = rows.every((r, i) => i === 0 || wins[i - 1] > wins[i] || (wins[i - 1] === wins[i] && (diffs[i - 1] > diffs[i] || (diffs[i - 1] === diffs[i] && rows[i - 1][1].localeCompare(r[1], 'ja') <= 0))));
+    // 製品の並びは名前のコードポイント順（読み順ではない。AC-097）。localeCompare('ja') だと「中村」「伊藤」が逆になる。
+    const byCodePoint = (a, b) => {
+      const l = Array.from(a);
+      const r2 = Array.from(b);
+      for (let k = 0; k < Math.min(l.length, r2.length); k += 1) {
+        const d = l[k].codePointAt(0) - r2[k].codePointAt(0);
+        if (d !== 0) {
+          return d;
+        }
+      }
+      return l.length - r2.length;
+    };
+    const sorted = rows.every((r, i) => i === 0 || wins[i - 1] > wins[i] || (wins[i - 1] === wins[i] && (diffs[i - 1] > diffs[i] || (diffs[i - 1] === diffs[i] && byCodePoint(rows[i - 1][1], r[1]) <= 0))));
     it.check(sorted, '並びは「勝数・得失点差・名前」の順');
     await it.shot(p, '成績の表');
   });
@@ -354,16 +366,30 @@ try {
           const c = v / 255;
           return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
         };
+        const lumOf = (css) => {
+          const c = /rgba?\((\d+), (\d+), (\d+)/.exec(css);
+          return 0.2126 * lin(+c[1]) + 0.7152 * lin(+c[2]) + 0.0722 * lin(+c[3]);
+        };
+        // 祖先を辿って、最初に塗られている背景（透明でない）の色を返す。なければ白（body の白）。
+        const paintedBg = (el) => {
+          for (let a = el; a !== null; a = a.parentElement) {
+            if (bg(a) !== 'rgba(0, 0, 0, 0)') {
+              return bg(a);
+            }
+          }
+          return 'rgb(255, 255, 255)';
+        };
         let min = 21;
         for (const el of document.querySelectorAll('main *, header *, nav *')) {
           const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== '');
           const r = el.getBoundingClientRect();
-          if (!own || r.width === 0 || bg(el) !== 'rgba(0, 0, 0, 0)') {
+          if (!own || r.width === 0) {
             continue;
           }
-          const m = /rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(el).color);
-          const lum = 0.2126 * lin(+m[1]) + 0.7152 * lin(+m[2]) + 0.0722 * lin(+m[3]);
-          min = Math.min(min, 1.05 / (lum + 0.05));
+          // 選択中のタブ・主ボタンの中の文字（<b> など）は、塗られた祖先の背景（アクセント色）に対して測る。
+          const a = lumOf(getComputedStyle(el).color);
+          const b = lumOf(paintedBg(el));
+          min = Math.min(min, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
         }
         return { body: bg(document.body), html: bg(document.documentElement), min: Math.round(min * 10) / 10 };
       });
@@ -390,7 +416,7 @@ try {
     await p.getByRole('heading', { name: 'イベント管理' }).waitFor({ timeout: 10000 });
     await check('イベント管理');
     await it.shot(p, 'イベント管理');
-    it.scope('明るい屋外での見え方（実機）は確認していない。コントラスト比は背景なしの文字で計算した値');
+    it.scope('明るい屋外での見え方（実機）は確認していない。コントラスト比は、各文字の色と、祖先をたどって最初に塗られている背景色（なければ白）で計算した値');
   });
 
   rec.skip('RGH-A1', '【自動検査】混入検査の「リポジトリのファイル（追跡＋未追跡）」が OK、「git の全履歴」の検出1件は既知として残る', '本番の運営PINの実値（環境変数 ADMIN_PIN_VALUE / DEV_PIN_VALUE）を持つ開発者が、開発者の PC で実行する検査のため（CI の使い捨て DB の乱数 PIN では本番の混入を検査できない）。実値は記録しない');
