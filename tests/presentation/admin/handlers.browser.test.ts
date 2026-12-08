@@ -538,6 +538,13 @@ describe('bindAdminHandlers: 上部タブ・記憶・ハッシュの書き換え
     await waitFor(() => root.querySelector('nav.tabbar a[aria-selected="true"]')?.textContent === '⚙設定');
     expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toBe('⚙設定');
   });
+  it('bindAdminHandlers_emptyHashWithRememberedMatchScreen_opensThatScreenAndKeepsHashEmpty_AC012', async () => {
+    const { root } = mount({ loggedIn: true, mode: 'match', memory: { tab: 'match', screen: 'share' } });
+    await waitFor(() => root.querySelector('#public-url') !== null);
+    expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toContain('共有');
+    // 空のハッシュは書き換えない（delta-design D-T5。対象は既知のハッシュだけ）。
+    expect(window.location.hash).toBe('');
+  });
   it('bindAdminHandlers_loginWithRememberedPracticeView_opensThatView_AC013', async () => {
     const { root, ui } = mount({ loggedIn: true, mode: 'practice', memory: { tab: 'practice', screen: 'roster' } });
     await waitFor(() => ui.practice.view === 'roster');

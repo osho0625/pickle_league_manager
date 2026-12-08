@@ -196,7 +196,8 @@ describe('運営ページ（実Supabase）: ログイン', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await waitUntil(() => reloaded.root.querySelector('#public-url') !== null, '記憶した共有の画面の表示', WAIT_MS);
     expect(pick(reloaded.root, MATCH_TAB).getAttribute('aria-selected')).toBe('true');
-    expect(window.location.hash).toBe('#/share');
+    // mountAdmin はハッシュを空にして起動する。空のハッシュは書き換えない（delta-design D-T5）ので、画面だけが記憶へ戻る。
+    expect(window.location.hash).toBe('');
   });
 });
 
