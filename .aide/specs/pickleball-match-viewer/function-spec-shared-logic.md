@@ -88,6 +88,36 @@
 
 ### formatLocalDate（`src/shared/format-date.ts`）
 - **シグネチャ**: `formatLocalDate(date: Date): string`
-- **処理概要**: 端末の現地の日付を `YYYY-MM-DD` に整形する（練習会の日付の初期値。`main.ts` が `PracticeWorkspace` に注入する。ドメインは時刻を読まない）。
-- **依存**: なし（共通の純粋関数）。
-- **テスト観点**: 月・日の0埋め、年またぎ、端末の現地時間であること。
+- **処理概要**: 端末の現地の日付を `YYYY-MM-DD`（年4桁・月日2桁の0埋め）に整形する。無効な `Date`（`NaN`）は `RangeError`。依存なし（共通の純粋関数）。
+- **テスト観点**: 月・日の0埋め、年またぎ、端末の現地時間であること、無効日時。
+- **（変更WF 202612071524 で更新）現在の位置づけ**: 練習の「今日」は端末の時刻帯によらず日本時間で求めるため、`main.ts` の `deps.today` と `render-admin-app.ts` の `today` 既定値は `PlayDate.fromInstant(now)`（`Asia/Tokyo`。後述）に変えた（T-147・DS-127）。**`formatLocalDate` の src 内の使用者は無くなった**。`src/shared/format-date.ts`・`tests/shared/format-date.test.ts`、および `PlayDate` の試験（端末の日付との差の比較）のために**残置**している（DS-128。デッドコードの削除は Low 指摘で別件）。練習の日付をこの関数で求めてはならない（端末が UTC のとき JST の 0〜9 時にサーバーの「今日」とずれる）。
+
+## 変更WF 202612071524-team-mode-redesign（チーム対応・練習 v2）による変更
+
+> 本書の設計時の入力（delta-design.md 7.6 の「更新が必要な設計資料」）にはこの2本の関数仕様書が載っていなかったが、本変更でドメインの純粋関数・ポートの引数が変わったため実装に合わせて反映した（対象表の漏れ。懸念事項として記録済み）。クラス設計・ポートの全体は object-design-shared-logic-domain.md（T 章・A 章・C 章）が正で、本章は**関数として呼ばれる静的メソッド・定数オブジェクト**の仕様だけを要約する。
+
+### 1. `src/shared/` の変更
+- **なし**（`formatClock`・`formatLogLine`・`redactSecrets`・`resolveLogLevel`・`createLogger`・`readConnectionConfig`・`ConfigurationError` の仕様は不変。`formatLocalDate` は上記のとおり残置のみ）。
+- **ログ・例外へ渡さない値が増えた**: `redactSecrets` は PIN を検出できない（前述）。本変更で新たに**運営トークン（32バイトの16進＝64文字）・開発者PIN・運営PIN（`p_pin`・`p_new_pin`）**もログ・例外メッセージ・戻り値に渡さない（呼び出し側の規則。infra-interface-design.md 1.1 共通規約「PIN・トークンの扱い」）。トークン文字列は `sb_secret_`・JWT の形式ではないため `redactSecrets` では伏字にならない（AI判断。形式を決め打ちして誤検出するより、渡さない規則を優先する）。
+
+### 2. ドメイン層の純粋関数（`src/domain/`。いずれも副作用なし・時刻を読まない）
+| # | 関数（配置） | 引数 → 戻り値 | 仕様 | 例外・失敗 | テスト観点 |
+|---|---|---|---|---|---|
+| 1 | `TeamId.create(raw)`（`team/team-id.ts`） | `string → TeamId` | 3〜30文字・`[a-z0-9-]`・先頭末尾は `[a-z0-9]`・予約語でない。順に検査し最初の違反を返す。作成後に変更するメソッドは持たない（AC-109） | `TeamIdError`（`reason`: `TOO_SHORT`→`TOO_LONG`→`INVALID_CHARACTER`→`HYPHEN_AT_EDGE`→`RESERVED`） | 境界（2・3・30・31文字）、先頭末尾のハイフン、大文字・記号・日本語、予約語 |
+| 2 | `TeamId.tryCreate(raw)` | `string → TeamId \| null` | `create` が失敗したら例外でなく `null`。URL・端末の記憶・画面入力は必ずこれで検証してから RPC 引数・Realtime のフィルタ・URL に渡す | なし | 不正値は null |
+| 3 | `ReservedTeamIds.isReserved(id)`（`team/reserved-team-ids.ts`） | `string → boolean` | 予約語 `LIST`（34語）との完全一致（`kpc-admin` は許可）。DB の `teams.id` の CHECK と同じ集合（試験 `reserved-team-ids-migration.test.ts` が一致を検証） | なし | 34語の全件、`kpc-admin` |
+| 4 | `ShareLinkBuilder.publicUrl(team, baseUrl)`（`team/share-link-builder.ts`） | `(TeamId, string) → string` | `${baseUrl}?team=${team.value}`。`baseUrl` は `#`・既存のクエリを含まない公開ページの絶対 URL。運営ページ・開発者ページで共用 | なし | 組み立ての完全一致 |
+| 5 | `DisplayMode.fromServer(raw)`（`team/display-mode.ts`） | `string \| null → DisplayMode`（`'practice' \| 'match' \| 'unselected'`） | `'practice'`・`'match'` はそのまま、未知の値・null は `unselected` | なし | 3値・null・未知の値 |
+| 6 | `PlayDate.fromInstant(now)`（`practice/play-date.ts`） | `Date → PlayDate` | **日本時間（`Asia/Tokyo`）の日付**（`Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Tokyo'})`）。端末の時刻帯に依存しない。サーバーの「今日」（`(now() at time zone 'Asia/Tokyo')::date`）と一致する | 無効な `Date` は `Intl.DateTimeFormat#formatToParts` が `RangeError`（独自の検査は持たない） | UTC 15:00 境界（JST 0:00）の前後、端末の時刻帯が UTC・JST のどちらでも同じ結果 |
+| 7 | `PlayDate.parse(raw)`・`PlayDate.of(raw)` | `string → Result<PlayDate, ValidationIssue>`・`string → PlayDate` | `YYYY-MM-DD` かつ実在する暦の日付（field `playDate`）。`of` は不正で `DomainValidationError` | 同左 | 存在しない日付（2026-02-30）、形式違反 |
+| 8 | `PracticeRoundNumber.next(existing)`（`practice/practice-round-number.ts`） | `readonly PracticeRoundNumber[] → Result<PracticeRoundNumber, ValidationIssue>` | 今日のラウンドの最大＋1（空なら 1）。上限 200 超は `OUT_OF_RANGE`（例外にしない） | 値で返す | 空・連番・上限 |
+| 9 | `MatchResult.scored(a, b)`（`practice/match-result.ts`） | `(number, number) → PracticeResult<MatchResult>` | 各 0〜30 の整数。範囲外は `RESULT_OUT_OF_RANGE`。同点（0対0 を含む）は結果あり＝引き分け | 値で返す | 0・30・31・負・小数 |
+| 10 | `MatchResult.fromDrum(first, second)` | `(number \| null, number \| null) → PracticeResult<MatchResult>` | どちらも null → 結果なし。片方でも動かしたら、動かさない側を 0 として結果あり（AC-069）。半入力は存在しない | 値で返す | null×null・片方のみ・両方 |
+| 11 | `MemberId.of(text)`（`practice/member-id.ts`） | `string → MemberId` | **端末が採番する uuid 文字列**（8-4-4-4-12 の16進）。大文字は小文字にそろえる。名前の修正で変わらない。旧「通し番号（数値）」を置換 | 形式違反は `DomainValidationError`（`INVALID_FORMAT`） | 大文字・形式違反 |
+| 12 | `MemberId.compare(a, b)` | `(MemberId, MemberId) → number` | 値の辞書順 | なし | 順序 |
+| 13 | `PracticeStandings.of(records)`（`practice/practice-standings.ts`） | `readonly ScoredMatchRecord[] → PracticeStandings` | **手元（今日）の記録だけ**を数える。同点は両者 `draws`。並びは勝数↓→得失点差↓→名前。**全期間の通算成績はサーバー集計**（`practice_get_state`・`get_practice_view` の `standings`。function-spec-supabase-schema-and-rpc.md の `private.practice_standings`）。名前の集計は完全一致 | なし | 同点・0対0・並び |
+
+- 廃止（呼び出し元ごと削除）: `PracticeDate`・`MatchScore`（`step` による ±ボタンの増減・99上限）・`PracticeSessionJsonReader`・旧 `MemberId`（数値）・過渡措置の `legacy-member-id.ts`（object-design-shared-logic-domain.md A章7）。
+
+### 3. ポートの引数変更（関数仕様ではなく契約。全体は object-design-shared-logic-domain.md C章）
+- `EventRepository`・`MatchTableRepository`・`EventChangeNotifier` は先頭引数に `TeamId` を加えた（例 `loadCurrent(team)`・`start(team, listener)`）。新規: `TeamReader.find(id: TeamId): Promise<TeamSummary | null>`（存在しなければ null。失敗は `DataAccessError`）、`PracticeViewReader.read(team: TeamId): Promise<PracticeView>`（旧 `PracticeSessionRepository` を置換。失敗は `DataAccessError`）。RPC との対応は function-spec-supabase-schema-and-rpc.md の「チーム制・練習 v2」章。

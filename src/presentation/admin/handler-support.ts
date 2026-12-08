@@ -3,8 +3,9 @@ import type { AdminSession } from '@/application/admin/admin-session';
 import type { AdminWorkspace } from '@/application/admin/admin-workspace';
 import type { EventAdminService } from '@/application/admin/event-admin-service';
 import type { MatchTableEditService } from '@/application/admin/match-table-edit-service';
+import type { ModeService } from '@/application/admin/mode-service';
 import type { MatchTableImportService } from '@/application/admin/match-table-import-service';
-import type { PracticeServices } from '@/application/admin/practice/practice-services';
+import type { PracticeRecordServices } from '@/application/admin/practice/practice-record-services';
 import type { RoundSwitchService } from '@/application/admin/round-switch-service';
 import type { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
@@ -20,6 +21,7 @@ import type { DialogProps } from '@/presentation/admin/render-dialog';
 
 /** 操作ハンドラが呼ぶアプリケーション層のサービス一式。 */
 export interface AdminServices {
+  readonly mode: ModeService;
   readonly session: AdminSession;
   readonly workspace: AdminWorkspace;
   readonly undo: UndoRegistry;
@@ -28,7 +30,7 @@ export interface AdminServices {
   readonly roundSwitch: RoundSwitchService;
   readonly eventAdmin: EventAdminService;
   /** 練習（名簿・ペア決め・点数・アップロード）のサービス一式。 */
-  readonly practice: PracticeServices;
+  readonly practice: PracticeRecordServices;
 }
 
 /** 各操作（アクション）が使う部品。 */
@@ -66,6 +68,7 @@ async function reflectError(ctx: ActionContext, error: AdminOperationError): Pro
     ctx.ui.dialog = null;
     ctx.ui.dialogContext = null;
     ctx.ui.loginCommunicationError = false;
+  ctx.ui.loginRejected = false;
   }
   if (action === 'reload' || action === 'retry') {
     await ctx.services.workspace.reload();

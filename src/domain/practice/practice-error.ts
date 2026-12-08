@@ -9,8 +9,6 @@ export type PracticeErrorCode =
   | 'NAME_DUPLICATE'
   | 'ROSTER_FULL'
   | 'MEMBER_NOT_FOUND'
-  | 'NOT_PARTICIPANT'
-  | 'ALREADY_PARTICIPANT'
   | 'COURT_COUNT_INVALID'
   | 'SELF_REFERENCE'
   | 'FIXED_PARTNER_TAKEN'
@@ -18,9 +16,9 @@ export type PracticeErrorCode =
   | 'NO_ROUND'
   | 'ROUND_LIMIT'
   | 'NOT_ENOUGH_PARTICIPANTS'
-  | 'SESSION_NOT_FOUND'
   | 'MATCH_NOT_FOUND'
-  | 'SWAP_INVALID';
+  | 'SWAP_INVALID'
+  | 'RESULT_OUT_OF_RANGE';
 
 /** 操作の失敗を値で返すための型。 */
 export interface PracticeError {

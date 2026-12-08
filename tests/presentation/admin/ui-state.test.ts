@@ -6,9 +6,13 @@ import { ref } from '../../support/domain-builders';
 describe('createAdminUiState', () => {
   it('createAdminUiState_returnsLoggedOutInitialValues', () => {
     expect(createAdminUiState()).toEqual({
+      teamIdInput: '',
       pinInput: '',
       showPin: false,
       loginCommunicationError: false,
+      loginRejected: false,
+      modeSaving: false,
+      modeError: null,
       editRound: null,
       busy: false,
       busyRef: null,
@@ -26,11 +30,10 @@ describe('createAdminUiState', () => {
       practice: createPracticeUiState(),
     });
   });
-  it('createAdminUiState_practice_startsOnPlayViewWithNoDialog', () => {
+  it('createAdminUiState_practice_startsOnPlayViewWithNoClearConfirm', () => {
     const { practice } = createAdminUiState();
     expect(practice.view).toBe('play');
-    expect(practice.dialog).toBeNull();
-    expect(practice.dialogPin).toBe('');
+    expect(practice.clearConfirmOpen).toBe(false);
   });
   it('createAdminUiState_calledTwice_hasIndependentPracticeStates', () => {
     const first = createAdminUiState();
@@ -42,7 +45,7 @@ describe('createAdminUiState', () => {
   });
   it('createAdminUiState_practiceInput_doesNotTouchExistingFields', () => {
     const state = createAdminUiState();
-    state.practice.dialogPin = '1234';
+    state.practice.memberNameInput = '1234';
     expect(state.pinInput).toBe('');
     expect(state.dialog).toBeNull();
   });

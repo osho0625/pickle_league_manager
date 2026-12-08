@@ -49,7 +49,7 @@ function toggled(ids: readonly MemberId[], id: MemberId, on: boolean): readonly 
  * 「ペアにしない」「対戦させない」「固定ペア」はお互いに効く（AC-084）。更新は新しいインスタンスを返す。
  */
 export class MemberSettingsBook {
-  private constructor(private readonly settings: ReadonlyMap<number, MemberSetting>) {}
+  private constructor(private readonly settings: ReadonlyMap<string, MemberSetting>) {}
 
   /** 設定のない集まり（全員が既定値）。 */
   static empty(): MemberSettingsBook {
@@ -61,7 +61,7 @@ export class MemberSettingsBook {
    * @param entries 人ごとの設定
    */
   static restore(entries: readonly MemberSettingEntry[]): MemberSettingsBook {
-    const map = new Map<number, MemberSetting>();
+    const map = new Map<string, MemberSetting>();
     for (const entry of entries) {
       if (!isDefault(entry.setting)) {
         map.set(entry.id.value, entry.setting);
@@ -75,10 +75,61 @@ export class MemberSettingsBook {
     return this.settings.get(id.value) ?? DEFAULT_SETTING;
   }
 
+  /**
+   * 参加者だけを相手にした設定（不参加の人への参照を外した見かけの設定。AC-122・137）。
+   * 保存されている設定は変えない。固定ペアの相手が不参加なら `fixedPartner` は null になる。
+   * @param id 人
+   * @param participants 参加者の ID（`MemberId.value`）の集合
+   */
+  effective(id: MemberId, participants: ReadonlySet<string>): MemberSetting {
+    const setting = this.get(id);
+    return {
+      allowedPairKinds: setting.allowedPairKinds,
+      avoidPair: setting.avoidPair.filter((other) => participants.has(other.value)),
+      avoidOpponent: setting.avoidOpponent.filter((other) => participants.has(other.value)),
+      fixedPartner: setting.fixedPartner !== null && participants.has(setting.fixedPartner.value) ? setting.fixedPartner : null,
+    };
+  }
+
+  /**
+   * 1人の設定を、種類・相手の指定・固定ペアごとに既存の検査（相互・自己指定・矛盾）を通して差し替える。
+   * 不参加の人の設定も受け付ける（AC-122）。
+   * @returns 新しい集まり。失敗は `SELF_REFERENCE`・`FIXED_AND_AVOID_PAIR`・`FIXED_PARTNER_TAKEN`
+   */
+  withSetting(id: MemberId, setting: MemberSetting): PracticeResult<MemberSettingsBook> {
+    let next = this.update(id, this.get(id));
+    for (const kind of PAIR_KINDS) {
+      next = next.withPairKindAllowed(id, kind, setting.allowedPairKinds.includes(kind));
+    }
+    const current = next.get(id);
+    if (setting.fixedPartner === null || current.fixedPartner?.equals(setting.fixedPartner) !== true) {
+      next = next.releaseFixed(id);
+    }
+    for (const [pick, apply] of [
+      [(s: MemberSetting) => s.avoidPair, (a: MemberSettingsBook, other: MemberId, on: boolean) => a.withAvoidPair(id, other, on)],
+      [(s: MemberSetting) => s.avoidOpponent, (a: MemberSettingsBook, other: MemberId, on: boolean) => a.withAvoidOpponent(id, other, on)],
+    ] as const) {
+      const wanted = pick(setting);
+      const existing = pick(next.get(id));
+      const changes = [
+        ...wanted.filter((w) => !existing.some((e) => e.equals(w))).map((other) => [other, true] as const),
+        ...existing.filter((e) => !wanted.some((w) => w.equals(e))).map((other) => [other, false] as const),
+      ];
+      for (const [other, on] of changes) {
+        const applied = apply(next, other, on);
+        if (!applied.ok) {
+          return applied;
+        }
+        next = applied.value;
+      }
+    }
+    return setting.fixedPartner === null ? { ok: true, value: next } : next.withFixedPartner(id, setting.fixedPartner);
+  }
+
   /** 既定値と異なる人だけの設定（ID の昇順。JSON 用）。 */
   entries(): readonly MemberSettingEntry[] {
     return [...this.settings.entries()]
-      .sort(([a], [b]) => a - b)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([value, setting]) => ({ id: MemberId.of(value), setting }));
   }
 
@@ -156,7 +207,7 @@ export class MemberSettingsBook {
    * @returns 新しい集まり
    */
   dropMember(id: MemberId): MemberSettingsBook {
-    const map = new Map<number, MemberSetting>();
+    const map = new Map<string, MemberSetting>();
     for (const [value, setting] of this.settings) {
       if (value === id.value) {
         continue;

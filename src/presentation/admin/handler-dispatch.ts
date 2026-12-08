@@ -6,6 +6,7 @@ import {
   createEvent,
   jumpRound,
   logout,
+  performLogout,
   makeCurrent,
   openCreateEventDialog,
   openRenameDialog,
@@ -13,6 +14,7 @@ import {
   openSlotDialog,
   pickCandidate,
   renameSlot,
+  selectMode,
   reviewEvent,
   saveQrImage,
   selectEditRound,
@@ -61,6 +63,10 @@ export async function confirmDialog(ctx: ActionContext): Promise<void> {
         ctx.navigate(dialogContext.destination);
       }
       return;
+    case 'DLG-10':
+      // performLogout がダイアログも閉じる。
+      performLogout(ctx);
+      return;
     case 'DLG-4':
     case 'DLG-9':
       // 選択肢（名前の操作・変更の範囲）はそれぞれの data-action で確定するため、確定ボタン（Enter）では何もしない。
@@ -78,6 +84,9 @@ function dispatchSessionAndEditAction(ctx: ActionContext, element: HTMLElement, 
       return true;
     case 'logout':
       logout(ctx);
+      return true;
+    case 'select-mode':
+      void selectMode(ctx, element.dataset['mode']);
       return true;
     case 'reload':
       void ctx.services.workspace.reload();

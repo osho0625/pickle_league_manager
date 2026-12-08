@@ -19,7 +19,7 @@ import {
 import { focusKeyOf } from '@/presentation/admin/focus-memory';
 import { ABSENT_TEXT } from '@/presentation/admin/handler-rename';
 import { messageOfIssue, messageOfOperationError } from '@/presentation/admin/messages';
-import { closeDialog as closePracticeDialog } from '@/presentation/admin/handler-practice-remote';
+import { stopStandingsRefresh } from '@/presentation/admin/handler-practice';
 import { DIALOG_ERROR_ID, DIALOG_INPUT_ID, DIALOG_WARNING_ID } from '@/presentation/admin/render-dialog';
 
 const logger = createLogger('presentation/admin-actions');
@@ -32,23 +32,65 @@ const UNDO_LABEL_IMPORT = '試合表の取込';
 export async function login(ctx: ActionContext): Promise<void> {
   const { ui, services } = ctx;
   ui.loginCommunicationError = false;
-  const outcome = await services.session.login(ui.pinInput, ctx.now());
+  ui.loginRejected = false;
+  const outcome = await services.session.login(ui.teamIdInput, ui.pinInput, ctx.now());
   if (outcome.kind === 'Success') {
     ui.pinInput = '';
     ui.showPin = false;
-    ctx.navigate('#/progress');
+    ui.modeError = null;
+    services.mode.restore(outcome.mode, outcome.displayName);
+    // ログイン成功の直後は常にモード選択（AC-031）。
+    ctx.navigate('#/mode');
   }
   if (outcome.kind === 'CommunicationError') {
     ui.loginCommunicationError = true;
   }
+  if (outcome.kind === 'Rejected') {
+    ui.loginRejected = true;
+  }
   ctx.rerender();
 }
 
-/** ログアウト。PIN・取り消し・入力中の内容をすべて破棄する（端末内の練習の内容は残す）。 */
-export function logout(ctx: ActionContext): void {
+/** モード選択（A-MODE のボタン）。成功したら選んだモードの画面へ、失敗したらボタンの下に文言を出す（AC-032・AC-125）。 */
+export async function selectMode(ctx: ActionContext, rawMode: string | undefined): Promise<void> {
   const { ui, services } = ctx;
-  services.session.logout();
+  if ((rawMode !== 'practice' && rawMode !== 'match') || ui.modeSaving) {
+    return;
+  }
+  ui.modeSaving = true;
+  ui.modeError = null;
+  ctx.rerender();
+  const outcome = await services.mode.select(rawMode);
+  ui.modeSaving = false;
+  if (outcome.ok) {
+    ctx.navigate(outcome.mode === 'practice' ? '#/practice' : '#/progress');
+    return;
+  }
+  ui.modeError = messageOfOperationError(outcome.error).message;
+  ctx.rerender();
+}
+
+/**
+ * ログアウトの操作。未送信の練習の変更があれば、端末に残ることを知らせる確認（DLG-10）を出し、なければそのままログアウトする。
+ */
+export function logout(ctx: ActionContext): void {
+  const pendingCount = ctx.services.practice.sync.pendingChanges().length;
+  if (pendingCount > 0) {
+    openDialog(ctx, { kind: 'DLG-10', pendingCount }, { kind: 'logout-pending' }, '');
+    ctx.rerender();
+    return;
+  }
+  performLogout(ctx);
+}
+
+/** ログアウト。トークン・取り消し・入力中の内容をすべて破棄する（端末内の練習の内容は残す）。サーバーのトークン失効は待たずに画面を戻す。 */
+export function performLogout(ctx: ActionContext): void {
+  const { ui, services } = ctx;
+  void services.session.logout();
   services.undo.clear();
+  services.mode.restore('unselected');
+  ui.modeSaving = false;
+  ui.modeError = null;
   ui.pinInput = '';
   ui.showPin = false;
   ui.importPreview = null;
@@ -57,7 +99,8 @@ export function logout(ctx: ActionContext): void {
   ui.reviewing = null;
   ui.dialog = null;
   ui.dialogContext = null;
-  closePracticeDialog(ctx);
+  ctx.ui.practice.clearConfirmOpen = false;
+  stopStandingsRefresh();
   ui.notice = null;
   ctx.navigate('#/progress');
   ctx.rerender();
@@ -282,7 +325,11 @@ export async function makeCurrent(ctx: ActionContext): Promise<void> {
 /** 過去イベントの閲覧（読み取り専用）。 */
 export async function reviewEvent(ctx: ActionContext, element: HTMLElement): Promise<void> {
   const raw = element.dataset['eventId'] ?? '';
-  const result = await attempt(ctx, () => ctx.services.eventAdmin.loadForReview(EventId.of(raw)));
+  const team = ctx.services.session.current()?.teamId;
+  if (team === undefined) {
+    return;
+  }
+  const result = await attempt(ctx, () => ctx.services.eventAdmin.loadForReview(team, EventId.of(raw)));
   if (!result.ok) {
     return;
   }

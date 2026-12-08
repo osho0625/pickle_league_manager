@@ -5,6 +5,7 @@ interface BrowserTestEnv {
   readonly SUPABASE_TEST_URL?: string;
   readonly SUPABASE_TEST_PUBLISHABLE_KEY?: string;
   readonly SUPABASE_TEST_ADMIN_PIN?: string;
+  readonly SUPABASE_TEST_DEV_PIN?: string;
 }
 
 /**
@@ -24,5 +25,6 @@ export function readBrowserIntegrationEnvironment(): IntegrationEnvironment {
   if (missing.length > 0) {
     throw new Error(`統合試験に必要な設定が不足しています（.env.test.local）: ${missing.join(', ')}`);
   }
-  return { url, publishableKey, adminPin };
+  const devPin = (env.SUPABASE_TEST_DEV_PIN ?? '').trim();
+  return { url, publishableKey, adminPin, devPin: devPin === '' ? null : devPin };
 }

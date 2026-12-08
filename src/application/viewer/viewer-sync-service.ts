@@ -1,21 +1,29 @@
+import type { TeamStore } from '@/application/viewer/ports/team-store';
 import type { VisibilityNotifier } from '@/application/viewer/ports/visibility-notifier';
 import { DataAccessError } from '@/domain/errors/data-access-error';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import type { ChangeSignal, ConnectionState, EventChangeNotifier, Unsubscribe } from '@/domain/ports/event-change-notifier';
 import type { EventRepository } from '@/domain/ports/event-repository';
+import type { PracticeView, PracticeViewReader } from '@/domain/ports/practice-view-reader';
+import type { TeamReader, TeamSummary } from '@/domain/ports/team-reader';
+import type { TeamId } from '@/domain/team/team-id';
 import type { Logger } from '@/shared/logger';
 
 /** 同期状態。Loading=初回取得中、Live=Realtime接続中、Polling=ポーリングのみ、Stale=更新失敗（取得済みを保持）、Failed=表示できない。 */
 export type SyncStatus = 'Loading' | 'Live' | 'Polling' | 'Stale' | 'Failed';
 
 /** `Failed` のときの原因。 */
-export type FailureReason = 'NoCurrentEvent' | 'FetchFailed' | 'ServiceSuspected';
+export type FailureReason = 'NoCurrentEvent' | 'FetchFailed' | 'ServiceSuspected' | 'TeamNotFound';
 
 /** 画面が表示を決めるために必要な、同期の状態（読み取り専用）。 */
 export interface SyncModel {
   readonly status: SyncStatus;
   /** 取得済みの最新。Polling・Stale でも保持する。 */
   readonly snapshot: EventSnapshot | null;
+  /** 取得済みのチームの公開情報（モード・版数）。未取得・存在しないときは null。 */
+  readonly team: TeamSummary | null;
+  /** 練習モードで取得済みの表示内容。それ以外は null。 */
+  readonly practice: PracticeView | null;
   /** 最後にサーバーから取得できた時刻（フッターの「確認 HH:MM:SS」）。 */
   readonly lastFetchedAt: Date | null;
   readonly failure: FailureReason | null;
@@ -25,7 +33,7 @@ export interface SyncModel {
 
 /** 同期の設定値。 */
 export interface SyncConfig {
-  /** ポーリング間隔。成功基準S3（30秒以内の反映）に合わせる。 */
+  /** ポーリング間隔（15秒。成功基準S3の30秒以内の反映に合わせる）。 */
   readonly pollIntervalMs: number;
   /** 失敗が続いたときの間隔の上限。 */
   readonly maxBackoffMs: number;
@@ -37,8 +45,8 @@ export interface SyncConfig {
 
 /** 既定の同期設定。 */
 export const DEFAULT_SYNC_CONFIG: SyncConfig = {
-  pollIntervalMs: 30_000,
-  maxBackoffMs: 120_000,
+  pollIntervalMs: 15_000,
+  maxBackoffMs: 30_000,
   staleAfterFailures: 2,
   suspectAfterFailures: 3,
 };
@@ -46,10 +54,41 @@ export const DEFAULT_SYNC_CONFIG: SyncConfig = {
 /** 同期状態の購読者。 */
 export type SyncListener = (model: SyncModel) => void;
 
+/** 画面が分岐するための表示状態。モデルから純粋に決まる。 */
+export type ViewState =
+  | { readonly kind: 'TeamError' }
+  | { readonly kind: 'Unpublished' }
+  | { readonly kind: 'Match'; readonly snapshot: EventSnapshot }
+  | { readonly kind: 'Practice'; readonly view: PracticeView }
+  | { readonly kind: 'Pending' };
+/**
+ * 同期状態から表示状態を決める（純粋）。
+ * チームが無い（TeamNotFound）→ TeamError、モードが未選択 → Unpublished、match・practice は取得済みの内容があるときだけ。
+ * 内容が未取得（Loading・取得失敗）のときは Pending（既存の読み込み中・失敗の画面に任せる）。
+ */
+export function viewStateOf(model: SyncModel): ViewState {
+  if (model.failure === 'TeamNotFound') {
+    return { kind: 'TeamError' };
+  }
+  const mode = model.team?.mode;
+  if (mode === 'unselected') {
+    return { kind: 'Unpublished' };
+  }
+  if (mode === 'match' && model.snapshot !== null) {
+    return { kind: 'Match', snapshot: model.snapshot };
+  }
+  if (mode === 'practice' && model.practice !== null) {
+    return { kind: 'Practice', view: model.practice };
+  }
+  return { kind: 'Pending' };
+}
 /** 1回の取得の結果。 */
 type FetchOutcome =
-  | { readonly kind: 'snapshot'; readonly snapshot: EventSnapshot }
-  | { readonly kind: 'noCurrentEvent' }
+  | { readonly kind: 'teamNotFound' }
+  | { readonly kind: 'unpublished'; readonly team: TeamSummary }
+  | { readonly kind: 'practice'; readonly team: TeamSummary; readonly view: PracticeView }
+  | { readonly kind: 'snapshot'; readonly team: TeamSummary; readonly snapshot: EventSnapshot }
+  | { readonly kind: 'noCurrentEvent'; readonly team: TeamSummary }
   | { readonly kind: 'failure'; readonly cause: unknown };
 
 /**
@@ -69,9 +108,12 @@ export class ViewerSyncService {
   private refetchRequested = false;
   private stopNotifier: Unsubscribe | null = null;
   private stopVisibility: Unsubscribe | null = null;
-
+  private team: TeamId | null = null;
   constructor(
+    private readonly teamReader: TeamReader,
     private readonly eventRepository: EventRepository,
+    private readonly practiceViewReader: PracticeViewReader,
+    private readonly teamStore: TeamStore,
     private readonly notifier: EventChangeNotifier,
     private readonly visibility: VisibilityNotifier,
     private readonly logger: Logger,
@@ -82,15 +124,19 @@ export class ViewerSyncService {
     this.state = this.initialModel();
   }
 
-  /** 状態を Loading にして初回取得を始め、変更通知・画面復帰の購読とポーリングを開始する。すでに開始済みなら一度止めてからやり直す。 */
-  start(): void {
+  /**
+   * 状態を Loading にして初回取得を始め、変更通知・画面復帰の購読とポーリングを開始する。すでに開始済みなら一度止めてからやり直す。
+   * @param team TeamResolver が形式検証したチームID
+   */
+  start(team: TeamId): void {
     if (this.running) {
       this.stop();
     }
+    this.team = team;
     this.running = true;
     this.runId += 1;
     this.update(this.initialModel());
-    this.stopNotifier = this.notifier.start({
+    this.stopNotifier = this.notifier.start(team, {
       onChange: (signal) => this.handleSignal(signal),
       onConnectionChange: (connection) => this.handleConnection(connection),
     });
@@ -156,6 +202,8 @@ export class ViewerSyncService {
     return {
       status: 'Loading',
       snapshot: null,
+      team: null,
+      practice: null,
       lastFetchedAt: null,
       failure: null,
       consecutiveFailures: 0,
@@ -182,10 +230,13 @@ export class ViewerSyncService {
   }
 
   private async fetchOnce(runId: number): Promise<void> {
+    const team = this.team;
+    if (team === null) {
+      return;
+    }
     let outcome: FetchOutcome;
     try {
-      const snapshot = await this.eventRepository.loadCurrent();
-      outcome = snapshot === null ? { kind: 'noCurrentEvent' } : { kind: 'snapshot', snapshot };
+      outcome = await this.fetchDetail(team);
     } catch (cause) {
       outcome = { kind: 'failure', cause };
     }
@@ -194,25 +245,68 @@ export class ViewerSyncService {
     }
   }
 
+  /**
+   * チームの公開情報を読み、モードに応じて詳細を取得する。版数もモードも前回と同じで取得済みの内容があれば、詳細は再取得しない。
+   * チームが無ければ（削除済み）、記憶したチームを消して 	eamNotFound にする。
+   */
+  private async fetchDetail(team: TeamId): Promise<FetchOutcome> {
+    const summary = await this.teamReader.find(team);
+    if (summary === null) {
+      this.teamStore.clear();
+      return { kind: 'teamNotFound' };
+    }
+    if (summary.mode === 'unselected') {
+      return { kind: 'unpublished', team: summary };
+    }
+    const previous = this.state.team;
+    const unchanged =
+      previous !== null &&
+      previous.mode === summary.mode &&
+      previous.revision === summary.revision &&
+      previous.practiceRevision === summary.practiceRevision &&
+      this.state.failure === null;
+    if (summary.mode === 'practice') {
+      const kept = this.state.practice;
+      return { kind: 'practice', team: summary, view: unchanged && kept !== null ? kept : await this.practiceViewReader.read(team) };
+    }
+    const kept = this.state.snapshot;
+    if (unchanged && kept !== null) {
+      return { kind: 'snapshot', team: summary, snapshot: kept };
+    }
+    const snapshot = await this.eventRepository.loadCurrent(team);
+    return snapshot === null ? { kind: 'noCurrentEvent', team: summary } : { kind: 'snapshot', team: summary, snapshot };
+  }
   private apply(outcome: FetchOutcome): void {
     if (outcome.kind === 'failure') {
       this.applyFailure(outcome.cause);
       return;
     }
     const lastFetchedAt = this.now();
-    if (outcome.kind === 'noCurrentEvent') {
-      this.update({ status: 'Failed', snapshot: null, lastFetchedAt, failure: 'NoCurrentEvent', consecutiveFailures: 0 });
+    const common = { lastFetchedAt, consecutiveFailures: 0 };
+    if (outcome.kind === 'teamNotFound') {
+      this.update({ ...common, status: 'Failed', failure: 'TeamNotFound', team: null, snapshot: null, practice: null });
       return;
     }
-    const status = this.state.connection === 'Disconnected' ? 'Polling' : 'Live';
-    this.update({ status, snapshot: outcome.snapshot, lastFetchedAt, failure: null, consecutiveFailures: 0 });
+    if (outcome.kind === 'noCurrentEvent') {
+      this.update({ ...common, status: 'Failed', failure: 'NoCurrentEvent', team: outcome.team, snapshot: null, practice: null });
+      return;
+    }
+    const status: SyncStatus = this.state.connection === 'Disconnected' ? 'Polling' : 'Live';
+    const live = { ...common, status, failure: null, team: outcome.team };
+    if (outcome.kind === 'unpublished') {
+      this.update({ ...live, snapshot: null, practice: null });
+    } else if (outcome.kind === 'practice') {
+      this.update({ ...live, snapshot: null, practice: outcome.view });
+    } else {
+      this.update({ ...live, snapshot: outcome.snapshot, practice: null });
+    }
   }
 
   /** 失敗を数え、取得済みのデータがあれば Stale（取得済みを保持）、なければ Failed にする。 */
   private applyFailure(cause: unknown): void {
     const failures = this.state.consecutiveFailures + 1;
     this.logFailure(cause, failures);
-    if (this.state.snapshot === null) {
+    if (this.state.snapshot === null && this.state.practice === null && this.state.team?.mode !== 'unselected') {
       const failure = failures >= this.config.suspectAfterFailures ? 'ServiceSuspected' : 'FetchFailed';
       this.update({ status: 'Failed', failure, consecutiveFailures: failures });
       return;
@@ -238,6 +332,9 @@ export class ViewerSyncService {
       if (shown !== undefined && !shown.equals(signal.eventId)) {
         return;
       }
+    }
+    if (signal.kind === 'PracticeChanged' && this.state.team?.mode !== 'practice') {
+      return;
     }
     void this.refresh();
   }

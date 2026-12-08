@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { PairingCost } from '@/domain/practice/pairing-cost';
-import { pairKey } from '@/domain/practice/pairing-context';
 import { PairingEvaluator } from '@/domain/practice/pairing-evaluator';
 import { EXHAUSTIVE_LIMIT, HILL_CLIMB_RESTARTS, HILL_CLIMB_STEPS } from '@/domain/practice/pairing-limits';
 import { PairingSearch } from '@/domain/practice/pairing-search';
@@ -8,6 +7,7 @@ import type { SearchInput } from '@/domain/practice/pairing-search';
 import type { PairingContext } from '@/domain/practice/pairing-context';
 import { pairingContext } from '../../support/pairing-test-context';
 import { SeededPairingRandom } from '../../support/seeded-pairing-random';
+import { numberPairKey, gamesMap } from '../../support/member-ids';
 
 const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 const searchOf = (context: PairingContext, seed = 1): PairingSearch => new PairingSearch(new PairingEvaluator(context), new SeededPairingRandom(seed));
@@ -70,14 +70,14 @@ describe('PairingSearch.searchExhaustive', () => {
   });
 
   it('searchExhaustive_withPool_evaluatesEveryChoiceAndLeavesOutPlayersWithManyGames', () => {
-    const search = searchOf(pairingContext(6, {}, { totalGames: new Map([[5, 9], [6, 9]]) }));
+    const search = searchOf(pairingContext(6, {}, { totalGames: gamesMap([[5, 9], [6, 9]]) }));
     const outcome = search.searchExhaustive(everyone(6, 1));
     expect(search.evaluationCount).toBe(45);
     expect([...(outcome?.slots ?? [])].sort()).toEqual([0, 1, 2, 3]);
   });
 
   it('searchExhaustive_withRequiredPlayers_alwaysKeepsThem', () => {
-    const context = pairingContext(6, {}, { totalGames: new Map([[1, 9], [2, 9]]) });
+    const context = pairingContext(6, {}, { totalGames: gamesMap([[1, 9], [2, 9]]) });
     const outcome = searchOf(context).searchExhaustive({ required: [0, 1], pool: [2, 3, 4, 5], pick: 2, matchCount: 1, forbiddenKey: null });
     expect(outcome?.slots).toEqual(expect.arrayContaining([0, 1]));
     expect(outcome?.slots).toHaveLength(4);
@@ -123,7 +123,7 @@ describe('PairingSearch.searchHillClimb', () => {
     for (const a of range(16)) {
       for (const b of range(16)) {
         if (a < b) {
-          all.set(pairKey(a + 1, b + 1), 1);
+          all.set(numberPairKey(a + 1, b + 1), 1);
         }
       }
     }

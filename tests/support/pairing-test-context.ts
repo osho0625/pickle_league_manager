@@ -1,8 +1,8 @@
 import { MatchupRules } from '@/domain/practice/matchup-rules';
-import { MemberId } from '@/domain/practice/member-id';
 import { PAIR_KINDS } from '@/domain/practice/pair-kind';
 import type { PairKind } from '@/domain/practice/pair-kind';
 import type { PairingContext, PairingParticipant } from '@/domain/practice/pairing-context';
+import { memberIdOf } from './member-ids';
 
 /** 1人分の指定（書かなければ男・設定なし）。 */
 export interface PersonSpec {
@@ -27,12 +27,12 @@ export function pairingContext(
   const participants: PairingParticipant[] = Array.from({ length: n }, (_, i) => {
     const spec = specs[i + 1] ?? {};
     return {
-      id: MemberId.of(i + 1),
+      id: memberIdOf(i + 1),
       gender: spec.gender ?? 'MALE',
       allowedPairKinds: spec.kinds ?? PAIR_KINDS,
-      avoidPair: (spec.avoidPair ?? []).map((id) => MemberId.of(id)),
-      avoidOpponent: (spec.avoidOpponent ?? []).map((id) => MemberId.of(id)),
-      fixedPartner: spec.fixed === undefined || spec.fixed === null ? null : MemberId.of(spec.fixed),
+      avoidPair: (spec.avoidPair ?? []).map((id) => memberIdOf(id)),
+      avoidOpponent: (spec.avoidOpponent ?? []).map((id) => memberIdOf(id)),
+      fixedPartner: spec.fixed === undefined || spec.fixed === null ? null : memberIdOf(spec.fixed),
     };
   });
   return {

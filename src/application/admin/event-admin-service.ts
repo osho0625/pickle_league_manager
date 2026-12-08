@@ -11,6 +11,7 @@ import { EventName } from '@/domain/names/event-name';
 import { TeamName } from '@/domain/names/team-name';
 import { TeamNames } from '@/domain/names/team-names';
 import type { EventRepository } from '@/domain/ports/event-repository';
+import type { TeamId } from '@/domain/team/team-id';
 import { CourtId } from '@/domain/schedule/court-id';
 import { EventSettings } from '@/domain/schedule/event-settings';
 import { RoundNumber } from '@/domain/schedule/round-number';
@@ -46,7 +47,7 @@ export class EventAdminService {
   /**
    * @param eventRepository イベントの読み取り
    * @param gateway 運営操作のゲートウェイ
-   * @param executor PIN付き実行器
+   * @param executor トークン付き実行器
    * @param logger ロガー
    */
   constructor(
@@ -70,7 +71,7 @@ export class EventAdminService {
       throw new AdminOperationError('Validation', { issues: [parsed.error], code: 'VALIDATION' });
     }
     const name = parsed.value;
-    await this.executor.run((pin) => this.gateway.createEvent(pin, eventId, name));
+    await this.executor.run((token) => this.gateway.createEvent(token, eventId, name));
     this.logger.info('イベントを作成しました');
     return eventId;
   }
@@ -80,7 +81,7 @@ export class EventAdminService {
    * @throws {AdminOperationError} 存在しないイベント（Conflict）、保存失敗
    */
   async setCurrentEvent(id: EventId): Promise<void> {
-    await this.executor.run((pin) => this.gateway.setCurrentEvent(pin, id));
+    await this.executor.run((token) => this.gateway.setCurrentEvent(token, id));
     this.logger.info('現在イベントを切り替えました');
   }
 
@@ -113,7 +114,7 @@ export class EventAdminService {
       throw new AdminOperationError('Validation', { issues, code: 'VALIDATION' });
     }
     const updated = this.changeEvent(snapshot, name.value, TeamNames.of(team1.value, team2.value), settings.value);
-    await this.executor.run((pin) => this.gateway.updateEventSettings(pin, updated));
+    await this.executor.run((token) => this.gateway.updateEventSettings(token, updated));
     this.logger.info('イベントの設定を保存しました');
   }
 
@@ -134,11 +135,12 @@ export class EventAdminService {
 
   /**
    * 全イベントの一覧を読む（A-EVENTS）。
+   * @param team 対象のチーム
    * @throws {AdminOperationError} 読み取り失敗（Communication 等）
    */
-  async listEvents(): Promise<EventSummary[]> {
+  async listEvents(team: TeamId): Promise<EventSummary[]> {
     try {
-      return await this.eventRepository.listSummaries();
+      return await this.eventRepository.listSummaries(team);
     } catch (cause) {
       this.logger.error('イベント一覧を読み取れませんでした', cause);
       throw fromDataAccessError(cause);
@@ -147,12 +149,13 @@ export class EventAdminService {
 
   /**
    * 過去イベントを読み取り専用で表示するために読む（UC-027。運営ページ内のA-EVENTSから表示する）。
+   * @param team 対象のチーム
    * @returns 存在しなければ null
    * @throws {AdminOperationError} 読み取り失敗（Communication 等）
    */
-  async loadForReview(id: EventId): Promise<EventSnapshot | null> {
+  async loadForReview(team: TeamId, id: EventId): Promise<EventSnapshot | null> {
     try {
-      return await this.eventRepository.loadById(id);
+      return await this.eventRepository.loadById(team, id);
     } catch (cause) {
       this.logger.error('イベントを読み取れませんでした', cause);
       throw fromDataAccessError(cause);

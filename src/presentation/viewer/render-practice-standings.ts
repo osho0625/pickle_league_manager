@@ -4,7 +4,7 @@ import { PRACTICE_VIEWER_MESSAGES, STANDINGS_COLUMNS, formatPointDiff } from '@/
 
 /** 1人分の行。順位は並びの単純な連番（同点でも同じ順位にしない。AC-097）。 */
 function renderRow(row: PlayerStanding, rank: number): HTMLElement {
-  const cells = [row.wins, row.losses, row.pointsFor, row.pointsAgainst].map((value) => h('td', { class: 'practice-number', text: String(value) }));
+  const cells = [row.wins, row.losses, row.draws, row.pointsFor, row.pointsAgainst].map((value) => h('td', { class: 'practice-number', text: String(value) }));
   return h('tr', {}, [
     h('td', { class: 'practice-number', text: String(rank) }),
     h('th', { class: 'practice-name', text: row.name, attrs: { scope: 'row' } }),
@@ -14,7 +14,7 @@ function renderRow(row: PlayerStanding, rank: number): HTMLElement {
 }
 
 /**
- * 人ごとの成績の表（順位・名前・勝・敗・得点・失点・得失点差）。通算成績と日別の成績で共通。
+ * 人ごとの成績の表（順位・名前・勝・敗・分・得点・失点・得失点差）。通算成績と日別の成績で共通。
  * 行は渡された順（`PracticeStandings` の並び）に出す。名前は `textContent` で入れる。
  * @param rows 人ごとの成績
  * @param caption 表の見出し（読み上げ用。例「通算成績」）

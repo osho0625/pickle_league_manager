@@ -6,45 +6,56 @@ import { AuthorizedCommandExecutor } from '@/application/admin/authorized-comman
 import { EventAdminService } from '@/application/admin/event-admin-service';
 import { MatchTableEditService } from '@/application/admin/match-table-edit-service';
 import { MatchTableImportService } from '@/application/admin/match-table-import-service';
-import { PracticeRemoteService } from '@/application/admin/practice/practice-remote-service';
-import { PracticeRosterImportService } from '@/application/admin/practice/practice-roster-import-service';
-import { PracticeRoundService } from '@/application/admin/practice/practice-round-service';
-import { PracticeWorkspace } from '@/application/admin/practice/practice-workspace';
+import { ModeService } from '@/application/admin/mode-service';
+import { PracticeRecordRosterImportService } from '@/application/admin/practice/practice-record-roster-import-service';
+import { PracticeRecordRoundService } from '@/application/admin/practice/practice-record-round-service';
+import type { PracticeRecordServices } from '@/application/admin/practice/practice-record-services';
+import { PracticeRecordWorkspace } from '@/application/admin/practice/practice-record-workspace';
+import { PracticeSyncService } from '@/application/admin/practice/practice-sync-service';
 import { RoundSwitchService } from '@/application/admin/round-switch-service';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
+import { PlayDate } from '@/domain/practice/play-date';
 import { RosterCsvParser } from '@/domain/practice/roster-csv-parser';
 import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payload-serializer';
 import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
 import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
-import { LocalStoragePracticeSessionStore } from '@/infrastructure/admin/local-storage-practice-session-store';
+import { LegacyStorageCleaner } from '@/infrastructure/admin/legacy-storage-cleaner';
+import { LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
+import { BrowserConnectivityMonitor } from '@/infrastructure/admin/browser-connectivity-monitor';
+import { LocalStoragePracticeStateCache } from '@/infrastructure/admin/local-storage-practice-state-cache';
+import { LocalStoragePracticeQueueStore } from '@/infrastructure/admin/local-storage-practice-queue-store';
 import { MathPairingRandom } from '@/infrastructure/admin/math-pairing-random';
-import { PracticeUploadResultMapper } from '@/infrastructure/admin/practice-upload-result-mapper';
-import { SessionStorageAdminPinStore } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import { PracticeRpcResultMapper } from '@/infrastructure/admin/practice-rpc-result-mapper';
+import { PracticeRpcSerializer } from '@/infrastructure/admin/practice-rpc-serializer';
+import { PracticeRpcTransport } from '@/infrastructure/admin/practice-rpc-transport';
 import {
   DEFAULT_MAX_IMPORT_BYTES,
   loadSheetJsModule,
   SheetJsMatchTableFileParser,
 } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
 import { SupabaseAdminCommandGateway } from '@/infrastructure/admin/supabase-admin-command-gateway';
-import { SupabasePracticeUploadGateway } from '@/infrastructure/admin/supabase-practice-upload-gateway';
+import { SupabasePracticeCommandGateway } from '@/infrastructure/admin/supabase-practice-command-gateway';
+import { SupabasePracticeStateReader } from '@/infrastructure/admin/supabase-practice-state-reader';
 import { TextDecoderRosterCsvReader } from '@/infrastructure/admin/text-decoder-roster-csv-reader';
-import { PracticeSessionMapper } from '@/infrastructure/supabase/practice-session-mapper';
 import { SnapshotMapper } from '@/infrastructure/supabase/snapshot-mapper';
-import { SupabasePracticeSessionRepository } from '@/infrastructure/supabase/supabase-practice-session-repository';
 import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client-factory';
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
+import { SupabaseTeamReader } from '@/infrastructure/supabase/supabase-team-reader';
+import { ShareLinkBuilder } from '@/domain/team/share-link-builder';
+import { commitScore } from '@/presentation/admin/handler-practice-play';
 import { bindAdminHandlers } from '@/presentation/admin/handlers';
 import { renderAdminConfigError, renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
+import { createSessionLifecycle } from '@/presentation/admin/session-lifecycle';
 import { buildPublicViewerUrl } from '@/presentation/admin/share-url';
 import { createAdminUiState } from '@/presentation/admin/ui-state';
+import type { TeamId } from '@/domain/team/team-id';
 import { ConfigurationError, readConnectionConfig } from '@/shared/connection-config';
-import { formatLocalDate } from '@/shared/format-date';
 import { createLogger } from '@/shared/logger';
 
 /** 読み取りのタイムアウト（infra-interface-design.md 3.3: 10秒）。 */
@@ -74,6 +85,27 @@ function resolveSessionStorage(): Storage | null {
   }
 }
 
+/** 直近にログインしたチームIDの保存キー（ログイン画面の初期入力用。PINは保存しない）。 */
+const LAST_TEAM_ID_KEY = 'pickle.admin.lastTeamId.v1';
+
+/** 直近のチームIDを読む。保存領域が使えない・値がなければ空文字。 */
+function readLastTeamId(storage: Storage | null): string {
+  try {
+    return storage?.getItem(LAST_TEAM_ID_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** 直近のチームIDを保存する。失敗しても無視する（次回の初期入力が空になるだけ）。 */
+function writeLastTeamId(storage: Storage | null, teamId: string): void {
+  try {
+    storage?.setItem(LAST_TEAM_ID_KEY, teamId);
+  } catch {
+    // 保存できなくても運営操作には影響しない。
+  }
+}
+
 /** 具象クラスを組み立て、セッションを復元して画面を描く（コンポジションルート）。 */
 function main(): void {
   const root = document.getElementById('app');
@@ -97,32 +129,50 @@ function main(): void {
       { maxBytes: DEFAULT_MAX_IMPORT_BYTES },
       logger,
     );
-    const session = new AdminSession(gateway, new SessionStorageAdminPinStore(resolveSessionStorage(), logger), logger);
+    const session = new AdminSession(gateway, new LocalStorageAdminTokenStore(resolveLocalStorage(), logger), logger);
     const executor = new AuthorizedCommandExecutor(session, logger);
     const undo = new UndoRegistry();
     const workspace = new AdminWorkspace(eventRepository, notifier, logger);
     const eventAdmin = new EventAdminService(eventRepository, gateway, executor, logger);
-    const practiceWorkspace = new PracticeWorkspace(
-      new LocalStoragePracticeSessionStore(resolveLocalStorage(), logger),
-      { newSessionId: () => crypto.randomUUID(), today: () => formatLocalDate(new Date()), now: () => new Date() },
+    const practiceTransport = new PracticeRpcTransport(client, new PracticeRpcResultMapper(new AdminRpcResultMapper()), translator, logger, {
+      requestTimeoutMs: WRITE_TIMEOUT_MS,
+    });
+    const practiceSync = new PracticeSyncService(
+      new SupabasePracticeCommandGateway(practiceTransport, new PracticeRpcSerializer()),
+      new LocalStoragePracticeQueueStore(window.localStorage),
+      executor,
+      new BrowserConnectivityMonitor(window),
+      (fn, delayMs) => {
+        const timer = setTimeout(fn, delayMs);
+        return () => clearTimeout(timer);
+      },
       logger,
     );
-    const practice = {
+    const practiceStateCache = new LocalStoragePracticeStateCache(window.localStorage);
+    const practiceWorkspace = new PracticeRecordWorkspace(
+      new SupabasePracticeStateReader(practiceTransport, logger, {
+        store: practiceStateCache,
+        teamId: () => session.current()?.teamId.value ?? null,
+      }),
+      executor,
+      practiceSync,
+      { today: () => PlayDate.fromInstant(new Date()), now: () => new Date(), newId: () => crypto.randomUUID() },
+      logger,
+    );
+    const practice: PracticeRecordServices = {
       workspace: practiceWorkspace,
-      rounds: new PracticeRoundService(practiceWorkspace, new PairingPlanner(new MathPairingRandom())),
-      rosterImport: new PracticeRosterImportService(
+      rounds: new PracticeRecordRoundService(practiceWorkspace, new PairingPlanner(new MathPairingRandom())),
+      rosterImport: new PracticeRecordRosterImportService(
         practiceWorkspace,
         new TextDecoderRosterCsvReader(new ImportTextDecoder(), { maxBytes: MAX_ROSTER_CSV_BYTES }),
         new RosterCsvParser(),
       ),
-      remote: new PracticeRemoteService(
-        new SupabasePracticeSessionRepository(client, new PracticeSessionMapper(logger), translator, { requestTimeoutMs: READ_TIMEOUT_MS }),
-        new SupabasePracticeUploadGateway(client, new PracticeUploadResultMapper(), translator, logger, { requestTimeoutMs: WRITE_TIMEOUT_MS }),
-        practiceWorkspace,
-        logger,
-      ),
+      sync: practiceSync,
     };
+    const mode = new ModeService(gateway, executor, logger);
+    const teamReader = new SupabaseTeamReader(client, translator, { requestTimeoutMs: READ_TIMEOUT_MS });
     const services = {
+      mode,
       session,
       workspace,
       undo,
@@ -133,8 +183,11 @@ function main(): void {
       roundSwitch: new RoundSwitchService(gateway, executor, undo, logger),
     };
     const ui = createAdminUiState();
-    // 最初の描画で練習会が復元済みになるよう、ハンドラの登録（最初の描画）より前に開始する。
-    practiceWorkspace.start();
+    ui.teamIdInput = readLastTeamId(resolveLocalStorage());
+    const publicUrlOf = (teamId: TeamId | undefined): string => {
+      const base = buildPublicViewerUrl(window.location.href);
+      return teamId === undefined ? base : ShareLinkBuilder.publicUrl(teamId, base);
+    };
     bindAdminHandlers({
       root,
       services,
@@ -144,23 +197,48 @@ function main(): void {
           session: session.model(),
           workspace: workspace.model(),
           route,
+          mode: mode.current(),
+          teamName: mode.teamName(),
           now: new Date(),
           pending: undo.pending(new Date()),
           ui,
-          publicUrl: buildPublicViewerUrl(window.location.href),
+          publicUrl: publicUrlOf(session.current()?.teamId),
           previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
           drawQr: renderQrCode,
           practice: practiceWorkspace.model(),
+          practiceActions: {
+            today: practiceWorkspace.today().value,
+            onScore: (matchId, side, value) => {
+              commitScore(practiceWorkspace, matchId, side, value);
+            },
+          },
         }),
     });
-    // ログアウト時は取り消しを破棄する（取り消し対象の試合表・PINを残さない）。
-    session.subscribe((model) => {
-      if (model.state !== 'LoggedIn') {
-        undo.clear();
-      }
-    });
+    // 認証状態の変化の処理は session-lifecycle.ts（購読の破棄・写しの消去・チーム切替時の読み込み）。
+    session.subscribe(
+      createSessionLifecycle({
+        currentTeam: () => session.current()?.teamId ?? null,
+        undo,
+        mode,
+        workspace,
+        practiceSync,
+        practiceWorkspace,
+        cache: practiceStateCache,
+        onTeamLoggedIn: (team) => {
+          writeLastTeamId(resolveLocalStorage(), team.value);
+          // 再読み込みでは、サーバーの現在のモードを取得して前回のモードの画面を開く（AC-125）。
+          const nameBefore = mode.teamName();
+          void mode.restoreFromServer(teamReader, team).then((restored) => {
+            if ((restored || mode.teamName() !== nameBefore) && session.current()?.teamId.value === team.value) {
+              window.dispatchEvent(new HashChangeEvent('hashchange'));
+            }
+          });
+        },
+      }),
+    );
+    // 旧方式の保存データ（運営PIN・旧練習）は、ログイン状態の復元より前に1回だけ削除する（AC-134）。
+    new LegacyStorageCleaner(resolveLocalStorage(), resolveSessionStorage(), logger).clean();
     session.restore();
-    workspace.start();
     logger.info('運営ページを起動');
   } catch (cause) {
     logger.error('運営ページを起動できませんでした', cause);

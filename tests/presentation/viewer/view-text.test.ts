@@ -23,23 +23,15 @@ function timeOf(snapshot: EventSnapshot, round: number): string {
 }
 
 function modelOf(status: SyncStatus, lastFetchedAt: Date | null): SyncModel {
-  return { status, snapshot: null, lastFetchedAt, failure: null, consecutiveFailures: 0, connection: 'Connected' };
+  return { status, snapshot: null, team: null, practice: null, lastFetchedAt, failure: null, consecutiveFailures: 0, connection: 'Connected' };
 }
 
 describe('VIEWER_MESSAGES', () => {
-  it('tabLabels_allThree_areDistinct', () => {
-    const labels = [VIEWER_MESSAGES.tabHome, VIEWER_MESSAGES.tabRound, VIEWER_MESSAGES.tabPractice];
-    expect(new Set(labels).size).toBe(3);
-  });
   it('nowLabel_always_isCurrentRoundWord', () => {
     expect(VIEWER_MESSAGES.nowLabel).toBe('現在ラウンド');
   });
 
   it.each([
-    ['tabRound', '現在ラウンド'],
-    ['tabPractice', '練習'],
-    ['tabPractice', '練習'],
-    ['tabPractice', '練習'],
     ['viewRound', '現在ラウンドを見る →'],
     ['restPlayersLabel', '休憩'],
     ['roundNavLabel', 'ラウンドの切り替え'],

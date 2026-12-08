@@ -17,6 +17,15 @@
   justify-content: space-between;
   gap: 8px;
 }
+.admin-header .team-name {
+  margin-bottom: 4px;
+  overflow: hidden;
+  color: var(--sub);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .event-button {
   display: inline-flex;
   align-items: center;
@@ -863,4 +872,68 @@ table.practice-standings .practice-number {
 }
 .dialog-content {
   min-width: 0;
+}
+/* A-MODE（モード選択）。練習・交流戦の2つの大きなボタン。 */
+.mode-select__buttons { display: grid; gap: 12px; margin: 16px 0; }
+.mode-select__button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 72px; font-size: 1.25rem; }
+.mode-select__button.is-selected { outline: 3px solid currentColor; outline-offset: 2px; }
+.mode-select__badge { font-size: 0.875rem; font-weight: 700; }
+.header-button { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+/* ===== 練習（チーム・モード改修）: 保存状態バー・性別ボタン・参加トグル・ドラムロール・コートカード ===== */
+.save-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9375rem;
+}
+.save-status > span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.save-status .btn { min-height: 44px; }
+.save-status.error { border-color: var(--err); background: var(--err-surface); color: var(--err); font-weight: 700; }
+.gender-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.gender-buttons .chip { min-height: 44px; min-width: 64px; }
+.gender-buttons .chip.selected { border-color: var(--accent); background: var(--accent-surface); font-weight: 700; }
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 88px;
+  padding: 6px 14px;
+  border: 2px solid var(--ctl);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--sub);
+  font-weight: 700;
+  cursor: pointer;
+}
+.toggle.on { border-color: var(--ok); background: var(--ok-surface); color: var(--ok); }
+.toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.drum-roll {
+  display: inline-block;
+  min-width: 72px;
+  border: 2px solid var(--ctl);
+  border-radius: 10px;
+  background: var(--bg);
+  text-align: center;
+  user-select: none;
+  touch-action: none;
+}
+.drum-roll:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.drum-roll__item { color: var(--sub); opacity: 0.85; font-size: 1.125rem; }
+.drum-roll__item.selected { color: var(--text); opacity: 1; font-size: 1.5rem; font-weight: 700; }
+.drum-roll__marker { border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); box-sizing: border-box; }
+.court-card { overflow-wrap: anywhere; }
+.court-card .drum-roll { margin: 0 4px; }
+@media (max-width: 400px) {
+  .save-status .btn { flex: 1 1 100%; }
+  .court-card .practice-match-head { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drum-roll__strip { transition: none !important; }
 }

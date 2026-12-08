@@ -1,139 +1,88 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PracticeRemoteService } from '@/application/admin/practice/practice-remote-service';
-import { PracticeRosterImportService } from '@/application/admin/practice/practice-roster-import-service';
-import { PracticeRoundService } from '@/application/admin/practice/practice-round-service';
-import type { PracticeServices } from '@/application/admin/practice/practice-services';
-import { PracticeWorkspace } from '@/application/admin/practice/practice-workspace';
-import { PairingPlanner } from '@/domain/practice/pairing-planner';
-import { PracticeStandings } from '@/domain/practice/practice-standings';
-import { RosterCsvParser } from '@/domain/practice/roster-csv-parser';
-import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
-import { LocalStoragePracticeSessionStore } from '@/infrastructure/admin/local-storage-practice-session-store';
-import { TextDecoderRosterCsvReader } from '@/infrastructure/admin/text-decoder-roster-csv-reader';
-import { addMember, importCsv } from '@/presentation/admin/handler-practice-roster';
-import { recordScore, selectAllParticipants, setCourtCount, startRound } from '@/presentation/admin/handler-practice-play';
-import type { ActionContext } from '@/presentation/admin/handler-support';
-import { renderStandings } from '@/presentation/admin/render-practice-standings';
-import { createHandlerKit } from '../support/admin-handler-kit';
-import { InMemoryPracticeSessionRepository } from '../support/in-memory-practice-session-repository';
-import { RecordingPracticeUploadGateway } from '../support/recording-practice-upload-gateway';
-import { SeededPairingRandom } from '../support/seeded-pairing-random';
+import { afterEach, describe, expect, it } from 'vitest';
+import '@/presentation/styles/base.css';
+import '@/presentation/styles/admin.css';
+import { PracticeRecord } from '@/domain/practice/practice-record';
+import { dispatchPracticeAction, handlePracticeInput, submitPracticeForm } from '@/presentation/admin/handler-practice';
+import { commitScore } from '@/presentation/admin/handler-practice-play';
+import { renderPractice } from '@/presentation/admin/render-practice';
+import { createPracticeHandlerKit } from '../support/practice-handler-kit';
+import { PRACTICE_TEST_TODAY } from '../support/practice-services-kit';
 
-const SESSION_ID = '00000000-0000-4000-8000-0000000000aa';
-const MAX_CSV_BYTES = 1_048_576;
+/**
+ * 練習の一連の流れ（名簿に8人を追加 → 全員参加 → 試合を組む → 結果を入れる → 成績を見る → 全消去）を、
+ * 実ブラウザで 360px 幅の画面を描きながら通す（AC-044・049・061・069・070・099）。
+ */
+const FIRST_NAMES = ['山口', '田中', '鈴木', '佐藤', '高橋', '伊藤', '渡辺', '中村'];
+type Kit = ReturnType<typeof createPracticeHandlerKit>;
 
-function clearPracticeKeys(): void {
-  Object.keys(window.localStorage)
-    .filter((key) => key.startsWith('pickle.practice.'))
-    .forEach((key) => window.localStorage.removeItem(key));
-}
-
-/** 実 localStorage を使う練習の実サービス一式を新しく組み立てる（ページを開き直すたびの組み立てに相当）。 */
-function openPage(): { ctx: ActionContext; practice: PracticeServices; gateway: RecordingPracticeUploadGateway; loggedIn: () => boolean } {
-  const base = createHandlerKit('practice-flow', { loggedIn: false });
-  const workspace = new PracticeWorkspace(
-    new LocalStoragePracticeSessionStore(window.localStorage, base.kit.logger),
-    { newSessionId: () => SESSION_ID, today: () => '2026-12-05', now: () => new Date(2026, 11, 5, 19, 30, 0) },
-    base.kit.logger,
-  );
-  const gateway = new RecordingPracticeUploadGateway();
-  const practice: PracticeServices = {
-    workspace,
-    rounds: new PracticeRoundService(workspace, new PairingPlanner(new SeededPairingRandom(1))),
-    rosterImport: new PracticeRosterImportService(
-      workspace,
-      new TextDecoderRosterCsvReader(new ImportTextDecoder(), { maxBytes: MAX_CSV_BYTES }),
-      new RosterCsvParser(),
-    ),
-    remote: new PracticeRemoteService(new InMemoryPracticeSessionRepository(), gateway, workspace, base.kit.logger),
-  };
-  workspace.start();
-  const ctx: ActionContext = { ...base.ctx, services: { ...base.services, practice } };
-  return { ctx, practice, gateway, loggedIn: () => base.services.session.model().state === 'LoggedIn' };
-}
-
-function addByHand(ctx: ActionContext, name: string): void {
-  ctx.ui.practice.memberNameInput = name;
-  addMember(ctx);
-}
-
-function scoreButton(round: number, court: number, side: 'A' | 'B', delta: number): HTMLElement {
+function click(kit: Kit, dataset: Record<string, string>): void {
   const button = document.createElement('button');
-  Object.assign(button.dataset, { round: String(round), court: String(court), side, delta: String(delta) });
-  return button;
-}
-
-/** 点数を、押すボタンの組み合わせ（＋5・＋1）で作る。 */
-function enterScore(ctx: ActionContext, round: number, court: number, side: 'A' | 'B', total: number): void {
-  let rest = total;
-  for (const step of [5, 1]) {
-    while (rest >= step) {
-      recordScore(ctx, scoreButton(round, court, side, step));
-      rest -= step;
-    }
+  for (const [key, value] of Object.entries(dataset)) {
+    button.dataset[key] = value;
   }
+  dispatchPracticeAction(kit.ctx, button);
 }
 
-describe('practice-flow（運営の通し試験。実 localStorage・ログイン前）', () => {
-  beforeEach(clearPracticeKeys);
-  afterEach(clearPracticeKeys);
+function draw(kit: Kit): HTMLElement {
+  const frame = document.createElement('div');
+  frame.className = 'app';
+  frame.style.width = '360px';
+  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY, onScore: () => undefined, reducedMotion: true });
+  frame.append(root);
+  document.body.replaceChildren(frame);
+  return frame;
+}
 
-  it('rosterToStandings_withoutLoginAndWithRealLocalStorage_completesAndRestoresInNewInstance_AC001_AC002_AC047', async () => {
-    const first = openPage();
-    const { ctx } = first;
+/** 横にはみ出す要素がないこと（360px 幅）。 */
+function expectNoHorizontalOverflow(frame: HTMLElement): void {
+  expect(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth);
+}
 
-    addByHand(ctx, '山口');
-    addByHand(ctx, '田中');
-    const csv = '名前,性別\n佐藤,男\n鈴木,女\n高橋,男\n伊藤,女\n渡辺,男\n中村,女\n';
-    await importCsv(ctx, new File([csv], 'roster.csv', { type: 'text/csv' }));
-    expect(ctx.ui.practice.importSummary).toEqual({ added: 6, skipped: 0 });
+afterEach(() => document.body.replaceChildren());
 
-    selectAllParticipants(ctx);
-    ctx.ui.practice.courtCountInput = '2';
-    setCourtCount(ctx);
-    startRound(ctx);
-    enterScore(ctx, 1, 1, 'A', 11);
-    enterScore(ctx, 1, 1, 'B', 7);
-    enterScore(ctx, 1, 2, 'A', 3);
-    enterScore(ctx, 1, 2, 'B', 11);
-    startRound(ctx);
-    expect(ctx.ui.practice.roundError).toBeNull();
+describe('練習の一連の流れ（運営・360px）', () => {
+  it('practiceFlow_rosterToRoundToResultToStandingsToClear_works_AC044', async () => {
+    const kit = createPracticeHandlerKit('test/practice-flow');
+    kit.server.state = { record: PracticeRecord.empty(), standings: [] };
+    await kit.practice.workspace.start();
 
-    const before = first.practice.workspace.model().session!;
-    expect(before.roster.members.length).toBe(8);
-    expect(before.rounds.length).toBe(2);
-    expect(before.scoredRecords().length).toBe(2);
-    expect(first.loggedIn()).toBe(false);
-    expect(first.gateway.calls.length).toBe(0);
-
-    // ページを開き直した相当: 新しいインスタンスで端末内の保存から復元する。
-    const second = openPage();
-    const restored = second.practice.workspace.model().session!;
-    expect(restored.id.value).toBe(SESSION_ID);
-    expect(restored.roster.members.length).toBe(8);
-    expect(restored.participants.length).toBe(8);
-    expect(restored.rounds.length).toBe(2);
-    expect(restored.scoredRecords().length).toBe(2);
-
-    const standings = PracticeStandings.of(restored.scoredRecords());
-    const rows = standings.rows;
-    expect(rows.length).toBe(8);
-    expect(rows.reduce((sum, row) => sum + row.wins, 0)).toBe(4);
-    expect(rows.reduce((sum, row) => sum + row.losses, 0)).toBe(4);
-    expect(rows.reduce((sum, row) => sum + row.pointsFor, 0)).toBe(2 * (11 + 7 + 3 + 11));
-    expect(rows.reduce((sum, row) => sum + row.pointDiff, 0)).toBe(0);
-
-    const table = renderStandings({ rows });
-    for (const row of rows) {
-      expect(table.textContent).toContain(row.name);
+    kit.ui.practice.view = 'roster';
+    for (const name of FIRST_NAMES) {
+      handlePracticeInput(kit.ctx, 'practice-member-name', name);
+      submitPracticeForm(kit.ctx, 'practice-member-add');
     }
-  });
+    expect(kit.practice.workspace.model().record.roster.members).toHaveLength(8);
+    expect(kit.practice.workspace.model().record.roster.participants()).toHaveLength(0);
+    expectNoHorizontalOverflow(draw(kit));
 
-  it('newInstanceWithoutSavedSession_startsWithNewEmptySession_AC047', () => {
-    const page = openPage();
-    const session = page.practice.workspace.model().session!;
-    expect(session.roster.members.length).toBe(0);
-    expect(session.rounds.length).toBe(0);
-    expect(page.loggedIn()).toBe(false);
+    click(kit, { action: 'practice-participation-all' });
+    expect(kit.practice.workspace.model().record.roster.participants()).toHaveLength(8);
+
+    kit.ui.practice.view = 'play';
+    handlePracticeInput(kit.ctx, 'practice-court-count', '2');
+    click(kit, { action: 'practice-round-start' });
+    const frame = draw(kit);
+    expect(frame.querySelectorAll('.practice-match')).toHaveLength(2);
+    expect(frame.querySelectorAll('[role="spinbutton"]')).toHaveLength(4);
+    expectNoHorizontalOverflow(frame);
+
+    const match = kit.practice.workspace.model().record.rounds[0]?.matches[0];
+    expect(match?.id).not.toBeNull();
+    commitScore(kit.practice.workspace, match!.id!, 'A', 11);
+    commitScore(kit.practice.workspace, match!.id!, 'B', 7);
+    expect(kit.practice.workspace.model().record.standings().length).toBeGreaterThan(0);
+
+    kit.server.state = { record: kit.server.state.record, standings: [{ name: '山口', wins: 1, losses: 0, draws: 0, pointsFor: 11, pointsAgainst: 7, pointDiff: 4 }] };
+    click(kit, { action: 'practice-view', view: 'standings' });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const standings = draw(kit);
+    expect(standings.querySelector('table')).not.toBeNull();
+    expectNoHorizontalOverflow(standings);
+
+    click(kit, { action: 'practice-clear-open' });
+    click(kit, { action: 'practice-clear-confirm' });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(kit.calls).toContain('clearAll');
+    expect(kit.practice.workspace.model().record.rounds).toHaveLength(0);
   });
 });

@@ -18,6 +18,8 @@ import utf8CsvUrl from '../../fixtures/match-table-utf8.csv?url';
 import xlsxUrl from '../../fixtures/match-table.xlsx?url';
 import { createServiceKit, disposeServiceKits, type ServiceKit } from '../../support/admin-service-kit';
 import { buildEvent, buildRoster, buildSnapshot } from '../../support/domain-builders';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('service-kit');
 
 /**
  * 取込サービスの、サーバーの応答を要しない部分を実ブラウザで確かめる。
@@ -190,14 +192,14 @@ describe('MatchTableImportService.commit（保存前の拒否・読み取り失�
   it('commit_whenPreviewCannotCommit_throwsPlainError', async () => {
     const kit = createServiceKit('test/import-service');
     const preview = await previewOf(kit, invalidCsvUrl, null);
-    await expect(newService(kit).commit(preview, true)).rejects.toThrow('取込できない');
+    await expect(newService(kit).commit(TEAM, preview, true)).rejects.toThrow('取込できない');
   });
 
   it('commit_overwriteWithoutConfirmation_throwsPlainErrorBeforeAnyAccess', async () => {
     const kit = createServiceKit('test/import-service');
     const preview = await previewOf(kit, utf8CsvUrl, undefined);
     expect(preview.mode).toBe('Overwrite');
-    const rejection = newService(kit).commit(preview, false);
+    const rejection = newService(kit).commit(TEAM, preview, false);
     await expect(rejection).rejects.toThrow('上書きの確認');
     await expect(rejection).rejects.not.toBeInstanceOf(AdminOperationError);
     expect(kit.undo.pending(new Date('2026-12-03T10:00:01.000Z'))).toBeNull();
@@ -206,7 +208,7 @@ describe('MatchTableImportService.commit（保存前の拒否・読み取り失�
   it('commit_whenPreviousTableCannotBeRead_throwsCommunicationAndRegistersNoUndo', async () => {
     const kit = createServiceKit('test/import-service');
     const preview = await previewOf(kit, utf8CsvUrl, undefined);
-    const error = await newService(kit).commit(preview, true).catch((cause: unknown) => cause);
+    const error = await newService(kit).commit(TEAM, preview, true).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(AdminOperationError);
     expect((error as AdminOperationError).kind).toBe('Communication');
     expect(kit.undo.pending(new Date('2026-12-03T10:00:01.000Z'))).toBeNull();
@@ -217,7 +219,7 @@ describe('MatchTableImportService.commit（保存前の拒否・読み取り失�
     const kit = createServiceKit('test/import-service');
     const preview = await previewOf(kit, utf8CsvUrl, null);
     expect(preview.mode).toBe('New');
-    const error = await newService(kit).commit(preview, false).catch((cause: unknown) => cause);
+    const error = await newService(kit).commit(TEAM, preview, false).catch((cause: unknown) => cause);
     expect((error as AdminOperationError).kind).toBe('Communication');
     expect(kit.sink.includes('試合表を取り込みました')).toBe(false);
   }, 30_000);

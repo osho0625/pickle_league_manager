@@ -15,7 +15,7 @@ export class RestoreOpenSlotsOperation implements UndoableOperation {
   readonly ttlMs = SLOT_UNDO_TTL_MS;
 
   /**
-   * @param executor PIN付きでRPCを実行する実行器
+   * @param executor トークン付きでRPCを実行する実行器
    * @param gateway 運営操作のゲートウェイ
    * @param eventId 対象イベント
    * @param name OPEN化する前の名前
@@ -35,11 +35,11 @@ export class RestoreOpenSlotsOperation implements UndoableOperation {
 
   /**
    * まだOPENの枠を元の名前に戻し、欠席の記録を元の値に戻す。他の操作で埋まっていた枠は戻さず、RPCが成功すれば例外にしない。
-   * @throws {AdminOperationError} RPCが失敗したとき（未ログイン・PIN無効・検証失敗・通信失敗など）
+   * @throws {AdminOperationError} RPCが失敗したとき（未ログイン・トークン無効・検証失敗・通信失敗など）
    */
   async undo(): Promise<void> {
-    const outcome = await this.executor.run((pin) =>
-      this.gateway.restoreOpenSlots(pin, this.eventId, this.name, this.slots, this.previousAbsentFromRound),
+    const outcome = await this.executor.run((token) =>
+      this.gateway.restoreOpenSlots(token, this.eventId, this.name, this.slots, this.previousAbsentFromRound),
     );
     if (outcome.skippedCount > 0) {
       this.onSkipped?.(outcome.skippedCount);

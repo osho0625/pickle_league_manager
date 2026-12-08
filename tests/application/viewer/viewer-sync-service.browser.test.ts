@@ -9,6 +9,7 @@ import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
 import { createLogger, type LogSink } from '@/shared/logger';
 import { sleep, waitUntil } from '../../support/wait-until';
+import { FailingPracticeViewReader, FailingTeamReader, MemoryTeamStore, VIEWER_TEST_TEAM } from '../../support/viewer-sync-fakes';
 
 /**
  * 同期サービスの「失敗系」を、実ブラウザ・実の通信失敗（接続を受け付けないホスト）で確かめる。
@@ -56,7 +57,7 @@ function createService(config: Partial<SyncConfig>, sink: RecordingSink): Viewer
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
   });
   const notifier = new SupabaseEventChangeNotifier(client, { channelName: `viewer-sync-test-${crypto.randomUUID()}` });
-  const service = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger, config);
+  const service = new ViewerSyncService(new FailingTeamReader(), repository, new FailingPracticeViewReader(), new MemoryTeamStore(), notifier, new BrowserVisibilityNotifier(document, logger), logger, config);
   services.push(service);
   return service;
 }
@@ -83,7 +84,7 @@ describe('ViewerSyncService.start（接続できないとき）', () => {
     const service = createService(NEVER_POLL, new RecordingSink());
     const models = record(service);
     expect(models[0]?.status).toBe('Loading');
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', 'Failed への遷移');
     expect(service.model()).toMatchObject({ failure: 'FetchFailed', consecutiveFailures: 1, snapshot: null, lastFetchedAt: null });
     expect(models.map((model) => model.status)).toContain('Loading');
@@ -93,7 +94,7 @@ describe('ViewerSyncService.start（接続できないとき）', () => {
     const sink = new RecordingSink();
     const service = createService({ pollIntervalMs: 30, maxBackoffMs: 60 }, sink);
     const models = record(service);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().failure === 'ServiceSuspected', 'ServiceSuspected への遷移');
     expect(service.model().consecutiveFailures).toBeGreaterThanOrEqual(DEFAULT_SYNC_CONFIG.suspectAfterFailures);
     const failedSteps = models
@@ -105,7 +106,7 @@ describe('ViewerSyncService.start（接続できないとき）', () => {
   it('start_whenFirstFetchFails_logsErrorOnceAndWarningsAfterwards', async () => {
     const sink = new RecordingSink();
     const service = createService({ pollIntervalMs: 30, maxBackoffMs: 60 }, sink);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => sink.failureCount() >= 2, '2回目の失敗');
     expect(sink.lines.filter((line) => line.includes('[ERROR]') && line.includes('初回取得に失敗'))).toHaveLength(1);
     expect(sink.lines.some((line) => line.includes('[WARNING]') && line.includes('再取得に失敗（連続2回）'))).toBe(true);
@@ -113,9 +114,9 @@ describe('ViewerSyncService.start（接続できないとき）', () => {
 
   it('start_calledTwice_restartsFromLoading', async () => {
     const service = createService(NEVER_POLL, new RecordingSink());
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', '1回目の Failed');
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     expect(service.model()).toMatchObject({ status: 'Loading', consecutiveFailures: 0, failure: null });
     await waitUntil(() => service.model().status === 'Failed', '2回目の Failed');
     expect(service.model().consecutiveFailures).toBe(1);
@@ -125,7 +126,7 @@ describe('ViewerSyncService.start（接続できないとき）', () => {
 describe('ViewerSyncService.retry / refresh', () => {
   it('retry_fromFailed_returnsToLoadingThenFailsAgainWithCountedFailures', async () => {
     const service = createService(NEVER_POLL, new RecordingSink());
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', '最初の Failed');
     const models = record(service);
     await service.retry();
@@ -138,7 +139,7 @@ describe('ViewerSyncService.retry / refresh', () => {
   it('refresh_calledWhileFetching_runsExactlyOneExtraFetch', async () => {
     const sink = new RecordingSink();
     const service = createService(NEVER_POLL, sink);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await Promise.all([service.refresh(), service.refresh(), service.refresh()]);
     expect(sink.failureCount()).toBe(2);
     expect(service.model().consecutiveFailures).toBe(2);
@@ -147,7 +148,7 @@ describe('ViewerSyncService.retry / refresh', () => {
   it('refresh_afterFetchSettled_runsOneNewFetch', async () => {
     const sink = new RecordingSink();
     const service = createService(NEVER_POLL, sink);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', 'Failed への遷移');
     await service.refresh();
     expect(sink.failureCount()).toBe(2);
@@ -158,7 +159,7 @@ describe('ViewerSyncService のポーリング', () => {
   it('poll_withConsecutiveFailures_extendsIntervalExponentially', async () => {
     const sink = new RecordingSink();
     const service = createService({ pollIntervalMs: 200, maxBackoffMs: 400 }, sink);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await sleep(1_100);
     // 間隔が延びなければ 0・200・400…と約6回になる。延びると 0・200・600・1000 の4回前後になる。
     expect(sink.failureCount()).toBeGreaterThanOrEqual(3);
@@ -169,7 +170,7 @@ describe('ViewerSyncService のポーリング', () => {
     const sink = new RecordingSink();
     const service = createService({ pollIntervalMs: 30, maxBackoffMs: 30 }, sink);
     const models = record(service);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => sink.failureCount() >= 2, '2回目の失敗');
     service.stop();
     const failuresAtStop = sink.failureCount();
@@ -183,7 +184,7 @@ describe('ViewerSyncService のポーリング', () => {
     const sink = new RecordingSink();
     const service = createService(NEVER_POLL, sink);
     const models = record(service);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     service.stop();
     await sleep(500);
     expect(service.model().status).toBe('Loading');
@@ -195,7 +196,7 @@ describe('ViewerSyncService のポーリング', () => {
 describe('ViewerSyncService と画面復帰（実ブラウザの visibilitychange）', () => {
   it('start_whenPageBecomesVisible_refetchesImmediately', async () => {
     const service = createService(NEVER_POLL, new RecordingSink());
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', '最初の Failed');
     document.dispatchEvent(new Event('visibilitychange'));
     await waitUntil(() => service.model().consecutiveFailures === 2, '画面復帰による再取得');
@@ -204,7 +205,7 @@ describe('ViewerSyncService と画面復帰（実ブラウザの visibilitychang
   it('stop_thenVisibilityChange_doesNotRefetch', async () => {
     const sink = new RecordingSink();
     const service = createService(NEVER_POLL, sink);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', '最初の Failed');
     service.stop();
     document.dispatchEvent(new Event('visibilitychange'));
@@ -226,7 +227,7 @@ describe('ViewerSyncService.subscribe / model', () => {
     const models: SyncModel[] = [];
     const unsubscribe = service.subscribe((model) => models.push(model));
     unsubscribe();
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', 'Failed への遷移');
     expect(models).toHaveLength(1);
   });
@@ -238,7 +239,7 @@ describe('ViewerSyncService.subscribe / model', () => {
       throw new Error('購読者の失敗（試験用）');
     });
     const models = record(service);
-    service.start();
+    service.start(VIEWER_TEST_TEAM);
     await waitUntil(() => service.model().status === 'Failed', 'Failed への遷移');
     expect(models.at(-1)?.status).toBe('Failed');
     expect(sink.lines.some((line) => line.includes('[ERROR]') && line.includes('購読者の処理で例外'))).toBe(true);

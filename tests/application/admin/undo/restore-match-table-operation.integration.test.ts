@@ -9,6 +9,8 @@ import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payl
 import { createAdminStack, loginForTest } from '../../../support/admin-integration';
 import { buildMatchTable, ref, SAMPLE_SPECS } from '../../../support/domain-builders';
 import { createIntegrationContext, seedEvent } from '../../../support/integration-fixture';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 取込上書きの取り消し（上書き前の試合表と名簿・欠席者の復元）を、ローカル Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
@@ -30,16 +32,16 @@ async function prepare() {
 describe('RestoreMatchTableOperation.undo（試験用Supabase）', () => {
   it('undo_afterOverwritingTable_restoresPreviousTableAndRosterExactly', async () => {
     const { stack, eventId } = await prepare();
-    const before = (await stack.repository.loadById(eventId))!;
+    const before = (await stack.repository.loadById(TEAM, eventId))!;
     const previous = before.matchTable!;
     const previousRoster = before.event.roster;
     const overwritten = buildMatchTable([[1, 'A', ['新1', '新2'], ['新3', '新4']]], eventId);
     await stack.executor.run((pin) => stack.gateway.importMatchTable(pin, eventId, overwritten, null));
-    const overwrittenSnapshot = (await stack.repository.loadById(eventId))!;
+    const overwrittenSnapshot = (await stack.repository.loadById(TEAM, eventId))!;
     expect(overwrittenSnapshot.matchTable!.roundCount()).toBe(1);
     expect(rosterNames(overwrittenSnapshot.event.roster)).toEqual(['新1', '新2', '新3', '新4']);
     await new RestoreMatchTableOperation(stack.executor, stack.gateway, eventId, previous, previousRoster).undo();
-    const restored = (await stack.repository.loadById(eventId))!;
+    const restored = (await stack.repository.loadById(TEAM, eventId))!;
     expect(serializer.matches(restored.matchTable!)).toEqual(serializer.matches(previous));
     expect(restored.matchTable!.roundCount()).toBe(3);
     expect(rosterNames(restored.event.roster)).toEqual(rosterNames(previousRoster));
@@ -49,15 +51,15 @@ describe('RestoreMatchTableOperation.undo（試験用Supabase）', () => {
     const { stack, eventId } = await prepare();
     const origin = ref(2, 'A', 0);
     await stack.executor.run((pin) => stack.gateway.openSlotFromRound(pin, eventId, origin));
-    const before = (await stack.repository.loadById(eventId))!;
+    const before = (await stack.repository.loadById(TEAM, eventId))!;
     const previousRoster = before.event.roster;
     expect(previousRoster.absentFromRoundOf(PlayerName.of('山田'))?.value).toBe(2);
     await stack.executor.run((pin) =>
       stack.gateway.importMatchTable(pin, eventId, buildMatchTable([[1, 'A', ['新1', '新2'], ['新3', '新4']]], eventId), null),
     );
-    expect((await stack.repository.loadById(eventId))!.event.roster.absent).toHaveLength(0);
+    expect((await stack.repository.loadById(TEAM, eventId))!.event.roster.absent).toHaveLength(0);
     await new RestoreMatchTableOperation(stack.executor, stack.gateway, eventId, before.matchTable!, previousRoster).undo();
-    const restored = (await stack.repository.loadById(eventId))!;
+    const restored = (await stack.repository.loadById(TEAM, eventId))!;
     expect(restored.event.roster.absentFromRoundOf(PlayerName.of('山田'))?.value).toBe(2);
     expect(serializer.matches(restored.matchTable!)).toEqual(serializer.matches(before.matchTable!));
   }, 60_000);
@@ -65,13 +67,13 @@ describe('RestoreMatchTableOperation.undo（試験用Supabase）', () => {
   it('undo_whenOverwriteResetCurrentRound_restoresTableAndLeavesRoundNotStarted', async () => {
     const { stack, eventId } = await prepare();
     const previous = buildMatchTable(SAMPLE_SPECS, eventId);
-    const previousRoster = (await stack.repository.loadById(eventId))!.event.roster;
+    const previousRoster = (await stack.repository.loadById(TEAM, eventId))!.event.roster;
     const outcome = await stack.executor.run((pin) =>
       stack.gateway.importMatchTable(pin, eventId, buildMatchTable([[1, 'A', ['新1', '新2'], ['新3', '新4']]], eventId), null),
     );
     expect(outcome.currentRoundReset).toBe(true);
     await new RestoreMatchTableOperation(stack.executor, stack.gateway, eventId, previous, previousRoster).undo();
-    const snapshot = (await stack.repository.loadById(eventId))!;
+    const snapshot = (await stack.repository.loadById(TEAM, eventId))!;
     expect(snapshot.matchTable!.roundCount()).toBe(3);
     expect(snapshot.event.currentRound.isNotStarted()).toBe(true);
     await stack.executor.run((pin) => stack.gateway.setCurrentRound(pin, eventId, CurrentRound.of(2, 3)));
@@ -80,16 +82,16 @@ describe('RestoreMatchTableOperation.undo（試験用Supabase）', () => {
   it('undo_calledTwice_isIdempotent', async () => {
     const { stack, eventId } = await prepare();
     const previous = buildMatchTable(SAMPLE_SPECS, eventId);
-    const previousRoster = (await stack.repository.loadById(eventId))!.event.roster;
+    const previousRoster = (await stack.repository.loadById(TEAM, eventId))!.event.roster;
     const operation = new RestoreMatchTableOperation(stack.executor, stack.gateway, eventId, previous, previousRoster);
     await operation.undo();
     await operation.undo();
-    expect(serializer.matches((await stack.repository.loadById(eventId))!.matchTable!)).toEqual(serializer.matches(previous));
+    expect(serializer.matches((await stack.repository.loadById(TEAM, eventId))!.matchTable!)).toEqual(serializer.matches(previous));
   }, 60_000);
 
   it('undoLast_throughRegistry_restoresWithinTenSecondsAndExpiresAfter', async () => {
     const { stack, eventId } = await prepare();
-    const before = (await stack.repository.loadById(eventId))!;
+    const before = (await stack.repository.loadById(TEAM, eventId))!;
     const previous = before.matchTable!;
     const previousRoster = before.event.roster;
     await stack.executor.run((pin) =>
@@ -98,7 +100,7 @@ describe('RestoreMatchTableOperation.undo（試験用Supabase）', () => {
     const registry = new UndoRegistry();
     registry.register(new RestoreMatchTableOperation(stack.executor, stack.gateway, eventId, previous, previousRoster), T0);
     expect(await registry.undoLast(new Date(T0.getTime() + 9_999))).toBe('Undone');
-    expect((await stack.repository.loadById(eventId))!.matchTable!.roundCount()).toBe(3);
+    expect((await stack.repository.loadById(TEAM, eventId))!.matchTable!.roundCount()).toBe(3);
     registry.register(new RestoreMatchTableOperation(stack.executor, stack.gateway, eventId, previous, previousRoster), T0);
     expect(await registry.undoLast(new Date(T0.getTime() + 10_000))).toBe('Expired');
   }, 60_000);

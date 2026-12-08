@@ -85,7 +85,10 @@ export default tseslint.config(
     files: ['src/infrastructure/admin/**/*.ts'],
     rules: {
       'no-restricted-imports': importRule(
-        ['domain/', 'shared/', 'application/admin/ports/', 'infrastructure/admin/', 'infrastructure/supabase/supabase-error-translator$'],
+        [
+          'domain/', 'shared/', 'application/admin/ports/', 'infrastructure/admin/',
+          'infrastructure/supabase/supabase-error-translator$', 'infrastructure/supabase/practice-row-mapper$',
+        ],
         ['@supabase/supabase-js'],
       ),
     },
@@ -120,6 +123,39 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': importRule(adminMainAliases, ['@vendor/sheetjs/xlsx.mini.min.js']),
       'no-restricted-syntax': ['error', { selector: "ImportDeclaration[source.value=/^@vendor\\//]", message: 'SheetJS は動的 import のみ許可です。' }],
+    },
+  },
+  {
+    files: ['src/application/dev/**/*.ts'],
+    rules: { 'no-restricted-imports': importRule(['domain/', 'shared/', 'application/dev/', 'application/admin/pin-format$']) },
+  },
+  {
+    files: ['src/infrastructure/dev/**/*.ts'],
+    rules: {
+      'no-restricted-imports': importRule(
+        ['domain/', 'shared/', 'application/dev/ports/', 'infrastructure/dev/', 'infrastructure/supabase/supabase-error-translator$'],
+        ['@supabase/supabase-js'],
+      ),
+    },
+  },
+  {
+    files: ['src/presentation/dev/**/*.ts'],
+    ignores: ['src/presentation/dev/main.ts', 'src/presentation/dev/render-qr-code.ts'],
+    rules: {
+      'no-restricted-imports': importRule(['application/dev/', 'domain/', 'shared/', 'presentation/dev/', 'presentation/styles/']),
+    },
+  },
+  {
+    files: ['src/presentation/dev/render-qr-code.ts'],
+    rules: {
+      'no-restricted-imports': importRule(['application/dev/', 'domain/', 'shared/', 'presentation/dev/', 'presentation/styles/'], ['qrcode']),
+      'no-restricted-syntax': ['error', { selector: "ImportDeclaration[source.value='qrcode']", message: 'qrcode は動的 import のみ許可です。' }],
+    },
+  },
+  {
+    files: ['src/presentation/dev/main.ts'],
+    rules: {
+      'no-restricted-imports': importRule(['application/dev/', 'domain/', 'shared/', 'presentation/dev/', 'presentation/styles/', 'infrastructure/supabase/', 'infrastructure/dev/']),
     },
   },
 );

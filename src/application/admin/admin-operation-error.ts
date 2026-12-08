@@ -7,6 +7,7 @@ import type { GatewayErrorCode } from '@/application/admin/ports/admin-command-g
 export type AdminOperationErrorKind =
   | 'NotLoggedIn'
   | 'PinRejected'
+  | 'TokenRejected'
   | 'Locked'
   | 'Validation'
   | 'Conflict'
@@ -36,6 +37,7 @@ export interface AdminOperationErrorDetail {
 const KIND_MESSAGES: Readonly<Record<AdminOperationErrorKind, string>> = {
   NotLoggedIn: 'ログインしていません。',
   PinRejected: 'PINが確認できませんでした。',
+  TokenRejected: 'ログインの有効期限が切れました。もう一度ログインしてください。',
   Locked: 'PINの入力が一時的にロックされています。',
   Validation: '入力内容を確認してください。',
   Conflict: '他の運営者の変更により操作できませんでした。',

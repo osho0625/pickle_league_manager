@@ -40,6 +40,7 @@ export default defineConfig({
         test: {
           name: 'integration',
           environment: 'node',
+          globalSetup: ['tests/support/integration-global-setup.mjs'],
           include: ['tests/**/*.integration.test.ts'],
           // 実サービスの応答待ちを含むため、単体より長くする。
           testTimeout: 60_000,
@@ -65,6 +66,7 @@ export default defineConfig({
         test: {
           // 試験用 Supabase を呼ぶ、実ブラウザの統合試験（ブラウザ専用の実装を使うクラスの試験。手元のみ）。
           name: 'integration-browser',
+          globalSetup: ['tests/support/integration-global-setup.mjs'],
           include: ['tests/**/*.integration.browser.test.ts'],
           env: loadEnv('test', process.cwd(), 'SUPABASE_TEST_'),
           testTimeout: 60_000,

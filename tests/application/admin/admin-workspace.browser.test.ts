@@ -4,6 +4,8 @@ import { DEFAULT_WORKSPACE_CONFIG, type WorkspaceConfig, type WorkspaceModel } f
 import { EventId } from '@/domain/names/event-id';
 import { createUnreachableKit, type UnreachableKit } from '../../support/admin-unreachable';
 import { sleep, waitUntil } from '../../support/wait-until';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * 編集対象の保持・購読・再取得の、サーバーに届かないときの振る舞い（取得失敗・直列化・停止・ポーリング）を、
@@ -27,6 +29,13 @@ function failureCount(kit: UnreachableKit): number {
   return kit.sink.lines.filter((line) => line.includes('編集対象の取得に失敗しました')).length;
 }
 
+/** チームを渡して開始してから止めた状態にする（開始しない `reload` / `openEvent` の試験用。チームは停止後も保持される）。 */
+function newPrimedWorkspace(config: Partial<WorkspaceConfig>): { workspace: AdminWorkspace; kit: UnreachableKit } {
+  const made = newWorkspace(config);
+  made.workspace.start(TEAM);
+  made.workspace.stop();
+  return made;
+}
 function record(workspace: AdminWorkspace): WorkspaceModel[] {
   const models: WorkspaceModel[] = [];
   workspace.subscribe((model) => models.push(model));
@@ -61,7 +70,7 @@ describe('AdminWorkspace.start（接続できないとき）', () => {
   it('start_whenFirstFetchFails_movesFromLoadingToErrorWithCommunication', async () => {
     const { workspace } = newWorkspace(NEVER_POLL);
     const models = record(workspace);
-    workspace.start();
+    workspace.start(TEAM);
     expect(workspace.model().status).toBe('Loading');
     await waitUntil(() => workspace.model().status === 'Error', 'Error への遷移');
     expect(workspace.model()).toMatchObject({ error: 'Communication', snapshot: null, lastFetchedAt: null });
@@ -70,23 +79,23 @@ describe('AdminWorkspace.start（接続できないとき）', () => {
 
   it('start_whenFirstFetchFails_logsErrorOnceWithoutThrowing', async () => {
     const { workspace, kit } = newWorkspace(NEVER_POLL);
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => workspace.model().status === 'Error', 'Error への遷移');
     expect(failureCount(kit)).toBe(1);
   });
 
   it('start_calledTwice_restartsFromLoading', async () => {
     const { workspace } = newWorkspace(NEVER_POLL);
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => workspace.model().status === 'Error', '1回目の Error');
-    workspace.start();
+    workspace.start(TEAM);
     expect(workspace.model()).toMatchObject({ status: 'Loading', error: null });
     await waitUntil(() => workspace.model().status === 'Error', '2回目の Error');
   });
 
   it('start_whenNotifierNeverConnects_keepsPollingAtConfiguredInterval', async () => {
     const { workspace, kit } = newWorkspace({ pollIntervalMs: 30 });
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => failureCount(kit) >= 3, '3回以上の再取得（ポーリング）');
     expect(workspace.model().connection).not.toBe('Connected');
   });
@@ -95,7 +104,7 @@ describe('AdminWorkspace.start（接続できないとき）', () => {
 describe('AdminWorkspace.stop', () => {
   it('stop_afterStart_stopsPollingAndFurtherNotifications', async () => {
     const { workspace, kit } = newWorkspace({ pollIntervalMs: 30 });
-    workspace.start();
+    workspace.start(TEAM);
     await waitUntil(() => failureCount(kit) >= 2, '2回の取得');
     workspace.stop();
     await sleep(100);
@@ -108,7 +117,7 @@ describe('AdminWorkspace.stop', () => {
 
   it('stop_whileFirstFetchIsInFlight_discardsItsResult', async () => {
     const { workspace } = newWorkspace(NEVER_POLL);
-    workspace.start();
+    workspace.start(TEAM);
     workspace.stop();
     await sleep(300);
     expect(workspace.model().status).toBe('Loading');
@@ -122,7 +131,7 @@ describe('AdminWorkspace.stop', () => {
 
 describe('AdminWorkspace.openEvent / reload', () => {
   it('openEvent_withId_setsTargetAndLoadingImmediatelyThenFailsWithCommunication', async () => {
-    const { workspace } = newWorkspace(NEVER_POLL);
+    const { workspace } = newPrimedWorkspace(NEVER_POLL);
     const id = EventId.of(crypto.randomUUID());
     const pending = workspace.openEvent(id);
     expect(workspace.model()).toMatchObject({ status: 'Loading', snapshot: null, error: null });
@@ -144,14 +153,14 @@ describe('AdminWorkspace.openEvent / reload', () => {
   });
 
   it('reload_calledManyTimesConcurrently_coalescesIntoAtMostTwoFetches', async () => {
-    const { workspace, kit } = newWorkspace(NEVER_POLL);
+    const { workspace, kit } = newPrimedWorkspace(NEVER_POLL);
     await Promise.all(Array.from({ length: 6 }, () => workspace.reload()));
     expect(failureCount(kit)).toBeGreaterThanOrEqual(1);
     expect(failureCount(kit)).toBeLessThanOrEqual(2);
   });
 
   it('reload_afterFailure_canBeCalledAgain', async () => {
-    const { workspace, kit } = newWorkspace(NEVER_POLL);
+    const { workspace, kit } = newPrimedWorkspace(NEVER_POLL);
     await workspace.reload();
     await workspace.reload();
     expect(failureCount(kit)).toBe(2);
@@ -176,7 +185,7 @@ describe('AdminWorkspace.subscribe', () => {
   });
 
   it('subscribe_whenListenerThrows_otherListenersStillReceiveAndErrorIsLogged', async () => {
-    const { workspace, kit } = newWorkspace(NEVER_POLL);
+    const { workspace, kit } = newPrimedWorkspace(NEVER_POLL);
     workspace.subscribe((model) => {
       if (model.status === 'Error') {
         throw new Error('購読者の失敗');

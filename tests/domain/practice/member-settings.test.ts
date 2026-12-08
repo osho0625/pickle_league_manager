@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MemberId } from '@/domain/practice/member-id';
 import { MemberSettingsBook } from '@/domain/practice/member-settings';
 import type { PracticeResult } from '@/domain/practice/practice-error';
+import { memberIdOf, memberNumberOf, memberKey } from '../../support/member-ids';
 
-const id = (n: number) => MemberId.of(n);
+const id = (n: number) => memberIdOf(n);
 
 /** 成功した結果の値を取り出す（失敗ならテストを止める）。 */
 function unwrap<T>(result: PracticeResult<T>): T {
@@ -28,14 +28,14 @@ describe('MemberSettingsBook.empty / restore / get / entries', () => {
 
   it('entries_listsOnlyNonDefaultMembersInIdOrder', () => {
     const book = unwrap(MemberSettingsBook.empty().withAvoidPair(id(5), id(2), true));
-    expect(book.entries().map((e) => e.id.value)).toEqual([2, 5]);
+    expect(book.entries().map((e) => memberNumberOf(e.id))).toEqual([2, 5]);
   });
 
   it('restore_roundTripsEntries', () => {
     const original = unwrap(MemberSettingsBook.empty().withFixedPartner(id(1), id(2)));
     const restored = MemberSettingsBook.restore(original.entries());
-    expect(restored.get(id(1)).fixedPartner?.value).toBe(2);
-    expect(restored.get(id(2)).fixedPartner?.value).toBe(1);
+    expect(restored.get(id(1)).fixedPartner?.value).toBe(memberKey(2));
+    expect(restored.get(id(2)).fixedPartner?.value).toBe(memberKey(1));
   });
 
   it('restore_dropsDefaultEntries', () => {
@@ -66,8 +66,8 @@ describe('MemberSettingsBook.withPairKindAllowed', () => {
 describe('MemberSettingsBook.withAvoidPair', () => {
   it('withAvoidPair_on_isMutual', () => {
     const book = unwrap(MemberSettingsBook.empty().withAvoidPair(id(1), id(2), true));
-    expect(book.get(id(1)).avoidPair.map((m) => m.value)).toEqual([2]);
-    expect(book.get(id(2)).avoidPair.map((m) => m.value)).toEqual([1]);
+    expect(book.get(id(1)).avoidPair.map(memberNumberOf)).toEqual([2]);
+    expect(book.get(id(2)).avoidPair.map(memberNumberOf)).toEqual([1]);
   });
 
   it('withAvoidPair_off_removesBothSides', () => {
@@ -92,15 +92,15 @@ describe('MemberSettingsBook.withAvoidPair', () => {
     for (const other of [5, 3, 5, 4]) {
       book = unwrap(book.withAvoidPair(id(1), id(other), true));
     }
-    expect(book.get(id(1)).avoidPair.map((m) => m.value)).toEqual([3, 4, 5]);
+    expect(book.get(id(1)).avoidPair.map(memberNumberOf)).toEqual([3, 4, 5]);
   });
 });
 
 describe('MemberSettingsBook.withAvoidOpponent', () => {
   it('withAvoidOpponent_on_isMutualAndDoesNotAffectPair', () => {
     const book = unwrap(MemberSettingsBook.empty().withAvoidOpponent(id(1), id(2), true));
-    expect(book.get(id(1)).avoidOpponent.map((m) => m.value)).toEqual([2]);
-    expect(book.get(id(2)).avoidOpponent.map((m) => m.value)).toEqual([1]);
+    expect(book.get(id(1)).avoidOpponent.map(memberNumberOf)).toEqual([2]);
+    expect(book.get(id(2)).avoidOpponent.map(memberNumberOf)).toEqual([1]);
     expect(book.get(id(1)).avoidPair).toEqual([]);
   });
 
@@ -122,8 +122,8 @@ describe('MemberSettingsBook.withAvoidOpponent', () => {
 describe('MemberSettingsBook.withFixedPartner', () => {
   it('withFixedPartner_set_isMutual', () => {
     const book = unwrap(MemberSettingsBook.empty().withFixedPartner(id(1), id(2)));
-    expect(book.get(id(1)).fixedPartner?.value).toBe(2);
-    expect(book.get(id(2)).fixedPartner?.value).toBe(1);
+    expect(book.get(id(1)).fixedPartner?.value).toBe(memberKey(2));
+    expect(book.get(id(2)).fixedPartner?.value).toBe(memberKey(1));
   });
 
   it('withFixedPartner_sameAgain_succeedsWithoutChange', () => {
@@ -163,7 +163,7 @@ describe('MemberSettingsBook.withFixedPartner', () => {
   it('withFixedPartner_afterRelease_allowsNewPartner', () => {
     const book = unwrap(MemberSettingsBook.empty().withFixedPartner(id(1), id(2)));
     const next = unwrap(unwrap(book.withFixedPartner(id(1), null)).withFixedPartner(id(1), id(3)));
-    expect(next.get(id(3)).fixedPartner?.value).toBe(1);
+    expect(next.get(id(3)).fixedPartner?.value).toBe(memberKey(1));
     expect(next.get(id(2)).fixedPartner).toBeNull();
   });
 });
@@ -185,12 +185,12 @@ describe('MemberSettingsBook.dropMember', () => {
   it('dropMember_keepsUnrelatedSettings', () => {
     const book = unwrap(MemberSettingsBook.empty().withAvoidPair(id(2), id(3), true));
     const dropped = book.dropMember(id(1));
-    expect(dropped.get(id(2)).avoidPair.map((m) => m.value)).toEqual([3]);
+    expect(dropped.get(id(2)).avoidPair.map(memberNumberOf)).toEqual([3]);
   });
 
   it('dropMember_doesNotChangeOriginal', () => {
     const book = unwrap(MemberSettingsBook.empty().withAvoidPair(id(1), id(2), true));
     book.dropMember(id(1));
-    expect(book.get(id(2)).avoidPair.map((m) => m.value)).toEqual([1]);
+    expect(book.get(id(2)).avoidPair.map(memberNumberOf)).toEqual([1]);
   });
 });

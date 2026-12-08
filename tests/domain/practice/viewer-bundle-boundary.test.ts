@@ -39,10 +39,11 @@ function reachableFrom(entry: string): string[] {
 }
 const viewerFiles = reachableFrom(VIEWER_ENTRY);
 describe('閲覧ページのバンドルの境界（approach.md 12）', () => {
-  it('reachableFrom_viewerEntry_includesPracticeSessionAndStandings', () => {
-    expect(viewerFiles).toContain('domain/practice/practice-session.ts');
+  it('reachableFrom_viewerEntry_includesPracticeViewModulesAndNoRetiredSession', () => {
     expect(viewerFiles).toContain('domain/practice/practice-standings.ts');
-    expect(viewerFiles).toContain('domain/practice/practice-session-json.ts');
+    expect(viewerFiles).toContain('domain/practice/match-result.ts');
+    expect(viewerFiles).toContain('infrastructure/supabase/supabase-practice-view-reader.ts');
+    expect(viewerFiles).not.toContain('domain/practice/practice-session.ts');
     expect(viewerFiles).toContain('application/viewer/practice/practice-viewer-service.ts');
   });
   it('reachableFrom_viewerEntry_includesNoPairingModule', () => {

@@ -5,6 +5,8 @@ import { EventId } from '@/domain/names/event-id';
 import { CurrentRound } from '@/domain/schedule/current-round';
 import { createAdminStack, loginForTest } from '../../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../../support/integration-fixture';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * ラウンド切替の取り消しを、試験用 Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行）。
@@ -24,16 +26,16 @@ async function prepare() {
 describe('RestoreRoundOperation.undo（試験用Supabase）', () => {
   it('undo_afterSwitchingRound_restoresPreviousRound', async () => {
     const { stack, eventId } = await prepare();
-    expect((await stack.repository.loadById(eventId))!.event.currentRound.toInt()).toBe(2);
+    expect((await stack.repository.loadById(TEAM, eventId))!.event.currentRound.toInt()).toBe(2);
     await stack.executor.run((pin) => stack.gateway.setCurrentRound(pin, eventId, CurrentRound.of(3, 3)));
     await new RestoreRoundOperation(stack.executor, stack.gateway, eventId, CurrentRound.of(2, 3)).undo();
-    expect((await stack.repository.loadById(eventId))!.event.currentRound.toInt()).toBe(2);
+    expect((await stack.repository.loadById(TEAM, eventId))!.event.currentRound.toInt()).toBe(2);
   }, 60_000);
 
   it('undo_toNotStarted_restoresZero', async () => {
     const { stack, eventId } = await prepare();
     await new RestoreRoundOperation(stack.executor, stack.gateway, eventId, CurrentRound.NOT_STARTED).undo();
-    expect((await stack.repository.loadById(eventId))!.event.currentRound.isNotStarted()).toBe(true);
+    expect((await stack.repository.loadById(TEAM, eventId))!.event.currentRound.isNotStarted()).toBe(true);
   }, 60_000);
 
   it('undo_calledTwice_isIdempotent', async () => {
@@ -41,7 +43,7 @@ describe('RestoreRoundOperation.undo（試験用Supabase）', () => {
     const operation = new RestoreRoundOperation(stack.executor, stack.gateway, eventId, CurrentRound.of(1, 3));
     await operation.undo();
     await operation.undo();
-    expect((await stack.repository.loadById(eventId))!.event.currentRound.toInt()).toBe(1);
+    expect((await stack.repository.loadById(TEAM, eventId))!.event.currentRound.toInt()).toBe(1);
   }, 60_000);
 
   it('undoLast_throughRegistry_restoresAndDiscards', async () => {
@@ -50,7 +52,7 @@ describe('RestoreRoundOperation.undo（試験用Supabase）', () => {
     await stack.executor.run((pin) => stack.gateway.setCurrentRound(pin, eventId, CurrentRound.of(3, 3)));
     registry.register(new RestoreRoundOperation(stack.executor, stack.gateway, eventId, CurrentRound.of(2, 3)), T0);
     expect(await registry.undoLast(new Date(T0.getTime() + 4_999))).toBe('Undone');
-    expect((await stack.repository.loadById(eventId))!.event.currentRound.toInt()).toBe(2);
+    expect((await stack.repository.loadById(TEAM, eventId))!.event.currentRound.toInt()).toBe(2);
     expect(await registry.undoLast(new Date(T0.getTime() + 5_000))).toBe('Nothing');
   }, 60_000);
 

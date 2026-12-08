@@ -32,13 +32,22 @@ export type DialogContext =
   | { readonly kind: 'slot'; readonly ref: SlotRef }
   | { readonly kind: 'rename-scope'; readonly ref: SlotRef; readonly newName: string }
   | { readonly kind: 'create-event'; readonly eventId: string }
-  | { readonly kind: 'unsaved'; readonly destination: string };
+  | { readonly kind: 'unsaved'; readonly destination: string }
+  | { readonly kind: 'logout-pending' };
 
 /** 運営ページの画面の状態。描画の入力になり、ハンドラが更新する。 */
 export interface AdminUiState {
+  /** 入力中のチームID（ログイン画面）。 */
+  teamIdInput: string;
   pinInput: string;
   showPin: boolean;
   loginCommunicationError: boolean;
+  /** 直前のログインがチームID・PINの不一致で拒否されたか。 */
+  loginRejected: boolean;
+  /** モードの切り替えを保存中か（A-MODE のボタンを無効にする）。 */
+  modeSaving: boolean;
+  /** 直前のモード切り替えの失敗メッセージ。なければ null。 */
+  modeError: string | null;
   editRound: number | null;
   busy: boolean;
   busyRef: SlotRef | null;
@@ -66,9 +75,13 @@ export interface AdminUiState {
  */
 export function createAdminUiState(): AdminUiState {
   return {
+    teamIdInput: '',
     pinInput: '',
     showPin: false,
     loginCommunicationError: false,
+    loginRejected: false,
+    modeSaving: false,
+    modeError: null,
     editRound: null,
     busy: false,
     busyRef: null,

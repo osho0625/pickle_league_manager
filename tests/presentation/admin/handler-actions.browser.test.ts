@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { RestoreRoundOperation } from '@/application/admin/undo/restore-round-operation';
+import { MemberId } from '@/domain/practice/member-id';
+import { PracticeRecord } from '@/domain/practice/practice-record';
 import { CurrentRound } from '@/domain/schedule/current-round';
 import {
   askJumpRound,
@@ -26,14 +28,14 @@ import {
   stepRound,
   undoLast,
 } from '@/presentation/admin/handler-actions';
-import { openDialog } from '@/presentation/admin/handler-support';
+import { confirmDialog } from '@/presentation/admin/handler-dispatch';
+import { closeDialog, openDialog } from '@/presentation/admin/handler-support';
 import { renderDialog } from '@/presentation/admin/render-dialog';
 import { renderShare } from '@/presentation/admin/render-share';
-import { ADMIN_PIN_STORAGE_KEY } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { Roster } from '@/domain/event/roster';
 import { buildRoster, buildSnapshot, EVENT_ID, ref, SAMPLE_ROSTER_NAMES } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
-import { buildSession } from '../../support/practice-builders';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot } from '../../support/admin-browser-dom';
 
@@ -42,7 +44,6 @@ afterEach(async () => {
   await disposeServiceKits();
 });
 
-const PRACTICE_SESSION_ID = '33333333-3333-4333-8333-333333333333';
 const COMMUNICATION_TEXT = '保存できませんでした（通信エラー）。もう一度お試しください';
 const ABSENT_TEXT = 'この人は欠席として記録されています';
 const NOT_IN_ROSTER_TEXT = '名簿にない名前です。保存すると名簿に加わります';
@@ -80,14 +81,16 @@ function showDialogOnScreen(ui: { dialog: Parameters<typeof renderDialog>[0] | n
 describe('login', () => {
   it('login_whenServerUnreachable_flagsCommunicationErrorAndStaysLoggedOut', async () => {
     const { ctx, ui, services, renders, hashes } = createHandlerKit('test/actions', { loggedIn: false });
+    ui.teamIdInput = 'bay-team';
     ui.pinInput = 'abcdefgh';
     await login(ctx);
     expect(ui.loginCommunicationError).toBe(true);
+    expect(ui.loginRejected).toBe(false);
     expect(services.session.model().state).toBe('LoggedOut');
     expect(ui.pinInput).toBe('abcdefgh');
     expect(hashes).toEqual([]);
     expect(renders.count).toBeGreaterThan(0);
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
   });
 
   it('login_invalidFormat_doesNotCallServerAndDoesNotFlagCommunicationError', async () => {
@@ -108,9 +111,9 @@ describe('login', () => {
 });
 
 describe('logout', () => {
-  it('logout_clearsPinStoreStateAndUiAndNavigatesToProgress', () => {
+  it('logout_clearsTokenStoreStateAndUiAndNavigatesToProgress', () => {
     const { ctx, ui, services, hashes, kit } = createHandlerKit('test/actions');
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).not.toBeNull();
     services.undo.register(new RestoreRoundOperation(kit.executor, kit.gateway, EVENT_ID, CurrentRound.NOT_STARTED), ctx.now());
     ui.pinInput = 'leftover';
     ui.showPin = true;
@@ -119,30 +122,62 @@ describe('logout', () => {
     ui.dialog = { kind: 'DLG-8' };
     logout(ctx);
     expect(services.session.model().state).toBe('LoggedOut');
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
     expect(services.undo.pending(ctx.now())).toBeNull();
     expect([ui.pinInput, ui.showPin, ui.importState, ui.notice, ui.dialog, ui.settings, ui.reviewing, ui.importPreview]).toEqual(['', false, 'idle', null, null, null, null, null]);
     expect(hashes).toEqual(['#/progress']);
   });
 
-  it('logout_withPracticeDialogOpen_closesDialogAndEmptiesPinButKeepsPracticeSession', () => {
+  it('logout_withClearConfirmOpen_closesConfirmButKeepsPracticeRecord', async () => {
     const { ctx, ui, practiceKit } = createHandlerKit('test/actions');
-    practiceKit.practice.workspace.importRemote(buildSession({ members: 3, id: PRACTICE_SESSION_ID, name: '端末の練習', date: '2026-12-01' }));
-    ui.practice.dialog = { kind: 'PRACTICE-PIN-UPLOAD' };
-    ui.practice.dialogContext = { kind: 'upload' };
-    ui.practice.dialogPin = 'practice-pin';
-    ui.practice.dialogError = '運営PINを入力してください';
-    ui.practice.dialogBusy = true;
+    const added = PracticeRecord.empty().addMember('端末の人', 'UNSET', MemberId.of('00000000-0000-4000-9000-000000000001'));
+    if (!added.ok) {
+      throw new Error('setup');
+    }
+    practiceKit.server.state = { record: added.value, standings: [] };
+    await practiceKit.practice.workspace.start();
+    ui.practice.clearConfirmOpen = true;
     logout(ctx);
-    expect([ui.practice.dialog, ui.practice.dialogContext, ui.practice.dialogPin, ui.practice.dialogError, ui.practice.dialogBusy]).toEqual([null, null, '', null, false]);
-    expect(practiceKit.practice.workspace.model().session?.name.value).toBe('端末の練習');
+    expect(ui.practice.clearConfirmOpen).toBe(false);
+    expect(practiceKit.practice.workspace.model().record.roster.members[0]?.name.value).toBe('端末の人');
   });
 
-  it('logout_withoutPracticeDialog_leavesPracticeUiAsItWas', () => {
+  it('logout_withUnsentPracticeChanges_asksFirstAndStaysLoggedIn', () => {
+    const { ctx, ui, services, practiceKit, hashes } = createHandlerKit('test/actions');
+    practiceKit.pending.push({ id: 'p1', rpc: 'setResult', args: {}, targetKey: 'result:x', queuedAt: '' }, { id: 'p2', rpc: 'setResult', args: {}, targetKey: 'result:y', queuedAt: '' });
+    logout(ctx);
+    expect(ui.dialog).toEqual({ kind: 'DLG-10', pendingCount: 2 });
+    expect(ui.dialogContext).toEqual({ kind: 'logout-pending' });
+    expect(services.session.model().state).toBe('LoggedIn');
+    expect(hashes).toEqual([]);
+    const text = renderDialog(ui.dialog as Parameters<typeof renderDialog>[0]).textContent ?? '';
+    expect(text).toContain('未送信の変更が 2 件あります。ログアウトしても端末に残り、同じチームで再ログインすると送られます');
+  });
+
+  it('logout_confirmDialogOnUnsentChanges_logsOutAndKeepsTheQueue', async () => {
+    const { ctx, ui, services, practiceKit } = createHandlerKit('test/actions');
+    practiceKit.pending.push({ id: 'p1', rpc: 'setResult', args: {}, targetKey: 'result:x', queuedAt: '' });
+    logout(ctx);
+    await confirmDialog(ctx);
+    expect(services.session.model().state).toBe('LoggedOut');
+    expect(ui.dialog).toBeNull();
+    expect(practiceKit.practice.sync.pendingChanges()).toHaveLength(1);
+  });
+
+  it('logout_cancelDialogOnUnsentChanges_staysLoggedIn', () => {
+    const { ctx, ui, services, practiceKit } = createHandlerKit('test/actions');
+    practiceKit.pending.push({ id: 'p1', rpc: 'setResult', args: {}, targetKey: 'result:x', queuedAt: '' });
+    logout(ctx);
+    closeDialog(ctx);
+    expect(ui.dialog).toBeNull();
+    expect(services.session.model().state).toBe('LoggedIn');
+  });
+
+  it('logout_withoutClearConfirm_leavesPracticeUiAsItWas', () => {
     const { ctx, ui } = createHandlerKit('test/actions');
     ui.practice.view = 'roster';
     logout(ctx);
-    expect(ui.practice.dialog).toBeNull();
+    expect(ui.practice.clearConfirmOpen).toBe(false);
     expect(ui.practice.view).toBe('roster');
   });
 });

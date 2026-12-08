@@ -4,6 +4,8 @@ import { EventAdminService, type SettingsDraft } from '@/application/admin/event
 import { EventId } from '@/domain/names/event-id';
 import { createServiceKit, disposeServiceKits, type ServiceKit } from '../../support/admin-service-kit';
 import { buildSnapshot } from '../../support/domain-builders';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * イベント管理サービスの、サーバーの応答を要しない部分（入力検証・時刻プレビュー・読み取り失敗の変換）を実ブラウザで確かめる。
@@ -161,7 +163,7 @@ describe('EventAdminService.previewSchedule', () => {
 describe('EventAdminService.listEvents / loadForReview', () => {
   it('listEvents_whenServerUnreachable_throwsCommunicationAndLogsError', async () => {
     const kit = createServiceKit('test/event-admin');
-    const error = await errorOf(newService(kit).listEvents());
+    const error = await errorOf(newService(kit).listEvents(TEAM));
     expect(error.kind).toBe('Communication');
     expect(error.cause).toBeDefined();
     expect(kit.sink.includes('[ERROR]')).toBe(true);
@@ -169,6 +171,6 @@ describe('EventAdminService.listEvents / loadForReview', () => {
 
   it('loadForReview_whenServerUnreachable_throwsCommunication', async () => {
     const kit = createServiceKit('test/event-admin');
-    expect((await errorOf(newService(kit).loadForReview(NEW_EVENT_ID))).kind).toBe('Communication');
+    expect((await errorOf(newService(kit).loadForReview(TEAM, NEW_EVENT_ID))).kind).toBe('Communication');
   }, 30_000);
 });

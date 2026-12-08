@@ -7,8 +7,9 @@
 
 ## 設計方針
 
-- 責務: UC-001〜009 を実現する手順。(1)現在イベントの取得とデータ同期の状態管理（`ViewerSyncService`）、(2)取得したデータから画面表示用データの組み立て（`ViewerHomeQuery`）、(3)参加者の選択名の保持（`ParticipantSelection`）。
-- 判断・変換・状態遷移を、ブラウザ・DOM・supabase-jsから分離する。外部アクセスはポート（`EventRepository`・`EventChangeNotifier`・`VisibilityNotifier`・`ParticipantNameStore`）経由のみ。タイマーは標準の `setTimeout`/`clearTimeout` を使い、間隔は設定値で与える（短い間隔で実サービス試験する。layered-architecture.md 試験方針）。
+- 責務: UC-001〜009 を実現する手順。(1)チームの決定（`TeamResolver`）、(2)チームの公開状態（モード）に応じた取得とデータ同期の状態管理（`ViewerSyncService`）、(3)取得したデータから画面表示用データの組み立て（`ViewerHomeQuery`〔交流戦〕・`PracticeViewerService`〔練習〕）、(4)参加者の選択名の保持（`ParticipantSelection`）。
+- 変更WF 202612071524-team-mode-redesign（チーム対応）で、チームの決定・モード別の取得・練習の閲覧の作り替えを反映した。交流戦の純粋な問い合わせ（`ViewerHomeQuery`・`round-navigation.ts`）はチームを知らないため変更しない（AC-102）。
+- 判断・変換・状態遷移を、ブラウザ・DOM・supabase-jsから分離する。外部アクセスはポート（`TeamReader`・`EventRepository`・`PracticeViewReader`・`EventChangeNotifier`・`VisibilityNotifier`・`TeamStore`・`ParticipantNameStore`）経由のみ。タイマーは標準の `setTimeout`/`clearTimeout` を使い、間隔は設定値で与える（短い間隔で実サービス試験する。layered-architecture.md 試験方針）。
 - 取得の責務（AI判断・layered-architecture.md との整合）: 確定判定表は「ViewerHomeQuery が現在イベントを取得する」と記載しているが、取得の成否が同期状態（Live/Polling/Stale/Failed）と不可分であるため、取得は `ViewerSyncService` に集約し、`ViewerHomeQuery` は取得済みスナップショットから表示用データを組み立てる純粋な問い合わせに限定した（クラス構成・ポートの確定判定は不変。責務の置き場所のみの詳細化）。これにより `ViewerHomeQuery` はモックなしで入力→出力を試験できる。
 - 設計時の考慮事項:
 
@@ -21,30 +22,50 @@
 
 | クラス／インターフェース | 責務（1文） | 依存（コンストラクタ引数） |
 |---|---|---|
-| `ViewerSyncService` | 現在イベントの取得・購読・再取得の手順と、同期状態（Loading/Live/Polling/Stale/Failed）の遷移を管理し、状態を購読者へ通知する | `eventRepository: EventRepository`、`notifier: EventChangeNotifier`、`visibility: VisibilityNotifier`、`logger: Logger`、`config?: Partial<SyncConfig>`、`now?: () => Date` |
+| `TeamResolver`（`team-resolver.ts`） | 公開ページが開くチームを決める（URL の `?team=` → 端末が覚えているチーム → エラー）。存在確認と記憶の更新・消去も行う | `reader: TeamReader`、`store: TeamStore`、`logger: Logger` |
+| `ViewerSyncService` | チームの公開状態（モード）に応じて、交流戦の現在イベントまたは練習の表示データを取得・購読・再取得する手順と、同期状態（Loading/Live/Polling/Stale/Failed）の遷移を管理し、状態を購読者へ通知する | `teamReader: TeamReader`、`eventRepository: EventRepository`、`practiceViewReader: PracticeViewReader`、`teamStore: TeamStore`、`notifier: EventChangeNotifier`、`visibility: VisibilityNotifier`、`logger: Logger`、`now?: () => Date`（`config?: Partial<SyncConfig>` は維持） |
 | `ViewerHomeQuery` | スナップショットと選択名・固定表示から、自分の試合（ラウンドカードを含む）・現在ラウンド（1ラウンド分）・名前選択の表示用データを組み立て、固定表示を整理する（変更WF 202612041255） | `finder: NextMatchFinder`、`overviewBuilder: RoundOverviewBuilder` |
-| `ParticipantSelection` | 参加者の選択名を保持し（メモリ＋端末内保存）、保存領域が使えなくても動作を続ける | `store: ParticipantNameStore` |
+| `PracticeViewerService`（`practice/practice-viewer-service.ts`） | 取得済みの練習の表示データ（`PracticeView`）から、今日の試合・通算成績・名前候補・選択者の状態を組み立てる純粋な変換（練習モード用） | なし（引数なし。DS-76） |
+| `ParticipantSelection` | 参加者の選択名をチームごとに保持し（メモリ＋端末内保存）、保存領域が使えなくても動作を続ける | `store: ParticipantNameStore`、`teamId: TeamId` |
 | `VisibilityNotifier`（ポート） | 画面が見える状態に戻ったことを通知する | 実装: `BrowserVisibilityNotifier` |
-| `ParticipantNameStore`（ポート） | 選択名を端末内のみに読み書きする（UR-004） | 実装: `LocalStorageNameStore` |
+| `ParticipantNameStore`（ポート） | 選択名をチームごとに端末内のみに読み書きする（UR-004・AC-127） | 実装: `LocalStorageNameStore` |
+| `TeamStore`（ポート。`ports/team-store.ts`） | 端末が覚えているチームIDを読み書きする | 実装: `LocalStorageTeamStore` |
+| `TeamReader`・`PracticeViewReader`（ポート。ドメイン層 `src/domain/ports/`） | 公開のチーム情報（`get_team`）・練習の表示データ（`get_practice_view`）を読む | 実装: `SupabaseTeamReader`・`SupabasePracticeViewReader`（共通インフラ層） |
+
+## `TeamResolver`（新規。変更WF 202612071524-team-mode-redesign）
+
+### 役割（具体）
+- 入力: URL の `?team=` の値（`string | null`）、`TeamStore` に覚えているチームID。出力: `TeamResolution`。
+- `TeamResolution = Resolved{team: TeamSummary} | NotSpecified | NotFound{source: 'url' | 'memory'} | CommunicationError`。`TeamSummary = {id, displayName, mode: DisplayMode, currentEventId, revision, practiceRevision}`。
+- 責務外: 取得・同期（`ViewerSyncService`）、選択名の保持（`ParticipantSelection`）。
+
+| メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
+|---|---|---|---|---|---|
+| `resolve` | `(urlTeam: string \| null)` | `Promise<TeamResolution>` | (1) `urlTeam` があれば `TeamId.tryCreate`（不正なら `NotFound{url}`）→`TeamReader.find`。存在すれば `TeamStore.save` して `Resolved`。存在しなければ `NotFound{url}`（**記憶は変えない**。AC-126）。(2) なければ `TeamStore.load()`（`TeamId.tryCreate` を通らない値は破棄して `clear()`）。あれば `find`→存在で `Resolved`、不在で `TeamStore.clear()` して `NotFound{memory}`（AC-142）。(3) どちらもなければ `NotSpecified`。通信失敗は `CommunicationError` | `TeamStore` の保存・消去 | なし（失敗は結果として表す） |
+
+- 検証順序（M-8）: 画面入力・URL・端末の記憶から得た文字列は、まず `TeamId.tryCreate` で形式検証する。**検証済みの `TeamId` だけ**を `get_team`・`get_snapshot`・`get_practice_view` の引数、Realtime の `filter`（`team_id=eq.<値>`）、URL の生成に渡す。
+- 選択名のチーム切替: 実装では `ParticipantSelection` を受け取らない（DS-46）。選択名は `{teamId, name}` で保存され、`ParticipantSelection` は `Resolved` の結果の後で作る（別チームの名前は `load(teamId)` が読まない。AC-127）。
+- テスト観点: URL 指定の存在・不存在・不正形式、記憶の存在・削除済み・不正値、両方なし、通信失敗。`TeamReader` は実サービス（試験用Supabase）で試験（ダミー不使用）。
 
 ## `ViewerSyncService`
 
 ### 役割（具体）
-- 入力: `EventRepository.loadCurrent()` の結果、`EventChangeNotifier` のChangeSignal・接続状態、`VisibilityNotifier` の復帰通知、利用者の「再読み込み」操作。
-- 出力: `SyncModel`（購読者へ通知。画面が表示を決めるために必要な全情報）。
-- 責務外: 表示用データの組み立て（`ViewerHomeQuery`）、選択名の保持（`ParticipantSelection`）、DOM操作、通信・購読の具体（インフラ層）。
+- 入力: チームID（`start(team: TeamId)`。`TeamResolver` が決めた検証済みの値）、`TeamReader.find(team)` の結果（`get_team`。モード・版数）、モードに応じた `EventRepository.loadCurrent(team)`（交流戦）または `PracticeViewReader.read(team)`（練習）の結果、`EventChangeNotifier` のChangeSignal・接続状態、`VisibilityNotifier` の復帰通知、利用者の「再読み込み」操作。
+- 出力: `SyncModel`（購読者へ通知。画面が表示を決めるために必要な全情報）と、画面が使う判定の純粋関数 `viewStateOf(model): ViewState`。
+- 責務外: 表示用データの組み立て（`ViewerHomeQuery`・`PracticeViewerService`）、選択名の保持（`ParticipantSelection`）、チームの決定（`TeamResolver`）、DOM操作、通信・購読の具体（インフラ層）。
 
 ### 型
 - `SyncStatus = 'Loading' | 'Live' | 'Polling' | 'Stale' | 'Failed'`
-- `FailureReason = 'NoCurrentEvent' | 'FetchFailed' | 'ServiceSuspected'`（`Failed` のときのみ）
-- `SyncModel`（読み取り専用）: `status: SyncStatus`、`snapshot: EventSnapshot \| null`（取得済みの最新。Stale・Pollingでも保持）、`lastFetchedAt: Date \| null`（フッターの「確認 HH:MM:SS」）、`failure: FailureReason \| null`、`consecutiveFailures: number`、`connection: ConnectionState`
-- `SyncConfig`（設定値）: `pollIntervalMs = 30000`、`maxBackoffMs = 120000`、`staleAfterFailures = 2`、`suspectAfterFailures = 3`。値の根拠: 成功基準S3（30秒以内の反映）、gui-design.md 3.4「2回連続のポーリング失敗」、2.5「取得が連続失敗」（AI判断: 連続3回でサービス停止の疑いとする）
+- `FailureReason = 'NoCurrentEvent' | 'FetchFailed' | 'ServiceSuspected' | 'TeamNotFound'`（`Failed` のときのみ。`NoCurrentEvent` は交流戦モードで現在の大会が未選択のときだけ。練習モードでは起こらない。`TeamNotFound` は `get_team` が `team: null`〔チーム削除〕を返したとき。DS-64）
+- `SyncModel`（読み取り専用）: `status: SyncStatus`、`snapshot: EventSnapshot \| null`（取得済みの最新。Stale・Pollingでも保持）、`team: TeamSummary \| null`（`mode`・`displayName`・`revision`・`practiceRevision`）、`practice: PracticeView \| null`（練習モードの取得済みの最新）、`lastFetchedAt: Date \| null`（フッターの「確認 HH:MM:SS」）、`failure: FailureReason \| null`、`consecutiveFailures: number`、`connection: ConnectionState`
+- `ViewState = TeamError | Unpublished（mode == unselected）| Match(snapshot) | Practice(view) | Pending`（`viewStateOf(model)` の戻り。`Pending` は取得前・取得中）。チームが無い（`TeamNotFound`）→ `TeamError`、モード未選択 → `Unpublished`、`match`・`practice` は取得済みの内容があるときだけ。
+- `SyncConfig`（設定値）: `pollIntervalMs = 15000`、`maxBackoffMs = 30000`、`staleAfterFailures = 2`、`suspectAfterFailures = 3`。値の根拠: 成功基準S3、AC-037（公開側のポーリングは15秒。取得に失敗したらバックオフし、間隔の上限は30秒。成功で15秒に戻す。m-5）、gui-design.md 3.4「2回連続のポーリング失敗」、2.5「取得が連続失敗」（AI判断: 連続3回でサービス停止の疑いとする）。旧値（30秒・120秒）はチーム対応で改めた。
 
 ### パブリックメソッド
 
 | メソッド | 引数 | 戻り値 | 処理概要（責務の対応） | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `start` | `()` | `void` | 状態をLoadingにして初回取得を開始し、`notifier.start`・`visibility.start` を購読する（入力: 通知源） | 購読開始、タイマー設定、INFOログ | なし（失敗は状態として表す） |
+| `start` | `(team: TeamId)` | `void` | 状態をLoadingにして初回取得を開始し、`notifier.start(team, listener)`・`visibility.start` を購読する（入力: 通知源）。1回の取得は `teamReader.find(team)`（`get_team`）→ `mode` が `match` なら `eventRepository.loadCurrent(team)`、`practice` なら `practiceViewReader.read(team)`。`find` が `null`（チーム削除）なら `Failed(TeamNotFound)` にして `teamStore.clear()`（AC-142）。すでに開始済みなら一度止めてからやり直す | 購読開始、タイマー設定、INFOログ | なし（失敗は状態として表す） |
 | `stop` | `()` | `void` | タイマーと購読を解除する（ページ離脱・テスト終了時） | 解除 | なし |
 | `refresh` | `()` | `Promise<void>` | 即時に1回再取得する。取得中に呼ばれた場合は完了後にもう1回だけ実行する（通知の取りこぼし防止。同時に2本のリクエストを出さない） | ネットワーク読み取り | なし |
 | `retry` | `()` | `Promise<void>` | 「再読み込み」操作。FailedからLoadingへ遷移して即時取得 | 同上 | なし |
@@ -67,9 +88,9 @@
 | Stale | 取得失敗 | Stale のまま | 取得済みsnapshotを保持（警告バナー表示） |
 | Failed | `retry` | Loading | 「再読み込み」ボタン |
 | Failed | 自動再取得に成功 | Live または Polling。ただし結果が `NoCurrentEvent` なら Failed のまま | 画面を放置している場合の自動復旧（AI判断。gui-design.md の遷移図にはボタン経由のみ記載だが、イベント制御表「取得失敗: 再試行（間隔を延ばす）」と整合するため自動再取得も継続する） |
-| 任意 | ChangeSignal受信／画面復帰／ポーリングタイマー | （上記「取得」を実行） | 取得中なら完了後に1回追加。ただし `EventUpdated` は、`eventId` が表示中のイベントと異なる場合（運営が次のイベントを準備中）は再取得しない（表示中のイベントが未選択=nullのときは再取得する）。`CurrentEventChanged` は常に再取得（infra-interface-design.md 2.6） |
+| 任意 | ChangeSignal受信／画面復帰／ポーリングタイマー | （上記「取得」を実行） | 取得中なら完了後に1回追加。ただし `EventUpdated` は、`eventId` が表示中のイベントと異なる場合（運営が次のイベントを準備中）は再取得しない（表示中のイベントが未選択=nullのときは再取得する）。`CurrentEventChanged` は常に再取得（infra-interface-design.md 2.6）。`ModeChanged` は常に再取得（`get_team` から取り直し、モードに応じた詳細も取る。AC-021・123）。`PracticeChanged` は練習モードのときだけ再取得（AC-037）。ポーリングは `get_team` の版数（`revision`・`practiceRevision`）を比べて詳細の再取得を判断する |
 
-- 再取得のタイミング: (a)`notifier` のChangeSignal、(b)`pollIntervalMs` ごと（Realtime接続中も省略しない。安全のため）、(c)画面復帰、(d)`refresh`/`retry`。(b)の間隔は失敗が続くと延長する: 連続失敗0〜1回は `pollIntervalMs`、以降は `min(pollIntervalMs × 2^(失敗回数−1), maxBackoffMs)`（30秒→60秒→120秒で頭打ち）。成功で `pollIntervalMs` に戻す。
+- 再取得のタイミング: (a)`notifier` のChangeSignal（`CurrentEventChanged`・`EventUpdated`・`ModeChanged`・`PracticeChanged`）、(b)`pollIntervalMs` ごと（Realtime接続中も省略しない。安全のため）、(c)画面復帰、(d)`refresh`/`retry`。(b)の間隔は失敗が続くと延長する: 連続失敗0〜1回は `pollIntervalMs`、以降は `min(pollIntervalMs × 2^(失敗回数−1), maxBackoffMs)`（15秒→30秒で頭打ち）。成功で `pollIntervalMs`（15秒）に戻す。
 - 競合・順序: 取得は常に直列（1本のみ）。完了順＝要求順のため、古い結果が新しい結果を上書きしない。
 - ログ（system-requirements.md 7章）: INFO 「Realtime購読を開始」、WARNING 「Realtime切断を検知。ポーリングに切替」「再取得に失敗（連続N回）」、ERROR 「初回取得に失敗」。ペイロードの中身・個人名をINFO以上に出さない。
 - エラーハンドリング: `DataAccessError` を捕捉し、`kind` に関わらず同じ状態遷移とする（原因別の文言は画面側。通信・タイムアウト・停止の違いはログのみ）。想定外の例外は握りつぶさずERRORログのうえ失敗として扱う。
@@ -109,13 +130,16 @@
 ## `ParticipantSelection`
 
 ### 役割（具体）
-- 入力: ページ起動時の保存済み選択名、利用者の名前選択。出力: 現在の選択名。
+- 入力: ページ起動時の保存済み選択名（現在のチームのもの）、利用者の名前選択。出力: 現在の選択名。
 - 責務外: 名簿・試合表との照合（`ViewerHomeQuery`＋ドメイン）、保存の具体（`LocalStorageNameStore`）。
+- コンストラクタ `(store: ParticipantNameStore, teamId: TeamId)`。生成時に `store.load(teamId)` の結果で初期化する。選択名はチームごとに管理し、保存は `{teamId, name}`。
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `current` | `()` | `PlayerName \| null` | 現在の選択名（生成時に `store.load()` の結果で初期化。以降はメモリ値） | なし | なし |
-| `select` | `(name: PlayerName)` | `{ persisted: boolean }` | メモリ値を更新し `store.save(name)` を呼ぶ。保存に失敗しても選択はメモリで有効（そのタブ内の間は表示が続く）。`persisted=false` の場合、画面は「この端末では選択を保存できません」を出せる | 端末内保存（ポート経由） | なし（ポートは例外を送出しない契約） |
+| `current` | `()` | `PlayerName \| null` | 現在の選択名（生成時に `store.load(teamId)` の結果で初期化。以降はメモリ値） | なし | なし |
+| `select` | `(name: PlayerName)` | `{ persisted: boolean }` | メモリ値を更新し `store.save(teamId, name)` を呼ぶ。保存に失敗しても選択はメモリで有効（そのタブ内の間は表示が続く）。`persisted=false` の場合、画面は「この端末では選択を保存できません」を出せる | 端末内保存（ポート経由） | なし（ポートは例外を送出しない契約） |
+| `resetForTeam` | `(teamId: TeamId)` | `void` | 別チームに変わったとき、選択を外し、そのチームの保存済みの名前（なければ未選択）にする。同じチームなら何もしない（AC-127） | 端末内保存の読み取り | なし |
+| `clear` | `()` | `void` | 選択を外す（メモリと保存の両方）。交流戦から練習へ切り替わったとき、練習の名簿にいない名前を外すために使う（DS-49。名簿にいれば維持。m-8） | 端末内保存の消去 | なし |
 
 - localStorage利用不可時の動作（phase7申し送りの決定。UC-002 AF-2）: 起動時は「名前未選択」。選択はそのタブのメモリ内でのみ有効で、リロードで失われる。サーバーへは一切書き込まない（UR-004）。
 
@@ -124,12 +148,18 @@
 | ポート | メソッド | 契約 |
 |---|---|---|
 | `VisibilityNotifier` | `start(onVisible: () => void): Unsubscribe` | 画面が非表示→表示に戻るたびに `onVisible` を呼ぶ。購読解除は戻り値の関数。例外を送出しない |
-| `ParticipantNameStore` | `load(): PlayerName \| null` | 保存済みの選択名。未保存・利用不可・保存値が `PlayerName` として不正のときはnull。例外を送出しない |
-| | `save(name: PlayerName): boolean` | 保存に成功すればtrue。容量超過・プライベートモード等で失敗ならfalse。例外を送出しない |
+| `ParticipantNameStore` | `load(teamId: TeamId): PlayerName \| null` | 保存済みの選択名。未保存・利用不可・保存値が `PlayerName` として不正・**保存された `teamId` が引数と違う**ときはnull。例外を送出しない |
+| | `save(teamId: TeamId, name: PlayerName): boolean` | 保存に成功すればtrue。容量超過・プライベートモード等で失敗ならfalse。例外を送出しない |
+| | `clear(): void` | 保存済みの選択名を消す（チームが変わったとき・練習の名簿にいない名前を外すとき）。例外を送出しない |
+| `TeamStore` | `load(): TeamId \| null` | 覚えているチームID。未保存・利用不可・形式不正のときはnull。例外を送出しない |
+| | `save(id: TeamId): boolean` | 保存に成功すればtrue。失敗ならfalse。例外を送出しない |
+| | `clear(): void` | 記憶を消す（削除済みのチームを覚えていたとき。AC-142）。例外を送出しない |
+| `TeamReader`（`src/domain/ports/`） | `find(teamId: TeamId): Promise<TeamSummary \| null>` | `get_team`。存在しなければ `null`。失敗は `DataAccessError` で reject |
+| `PracticeViewReader`（`src/domain/ports/`） | `read(team: TeamId): Promise<PracticeView>` | `get_practice_view`。失敗は `DataAccessError` で reject |
 
 ## 依存関係とレイヤー規則
 
-- 依存先: ドメイン層（`EventRepository`・`EventChangeNotifier`・`EventSnapshot`・`NextMatchFinder`・`RoundOverviewBuilder`・`PlayerName`・`DataAccessError` 等）、共通の純粋関数（`Logger`）。
+- 依存先: ドメイン層（`EventRepository`・`EventChangeNotifier`・`TeamReader`・`PracticeViewReader`・`TeamId`・`DisplayMode`・`EventSnapshot`・`NextMatchFinder`・`RoundOverviewBuilder`・`PlayerName`・`DataAccessError` 等）、共通の純粋関数（`Logger`）。
 - 依存元: プレゼンテーション層（画面の関数群・`main`）。具象クラスの組み立ては `main` のみ。アプリケーション層の関数部分 `round-navigation.ts`（`resolveRoundNavigation`・`settlePinnedRound`）は、`ViewerHomeQuery` とプレゼンテーション層（`ViewerUiState`・`render-round-nav.ts`）から使われる（変更WF 202612041255）。
 - 禁止: インフラ層・プレゼンテーション層・DOM・supabase-js・SheetJS・qrcode・admin-page への `import`。
 
@@ -137,7 +167,7 @@
 
 | 基準 | 結果 |
 |---|---|
-| S | 同期状態管理／表示用データ組み立て／選択名保持の3責務を別クラスに分離。各クラスは「参加者の閲覧」という単一アクターのみ |
+| S | チーム決定／同期状態管理／表示用データ組み立て（交流戦・練習）／選択名保持を別クラスに分離。各クラスは「参加者の閲覧」という単一アクターのみ |
 | O | 同期状態の追加は状態クラスの追加。表示ビューの追加は `ViewerHomeQuery` のメソッド追加（既存メソッドは不変。変更WF 202612041255 では `buildAll` を画面の廃止に伴って削除し、`buildHome` は引数の追加のみ、`buildRound`・`settlePins` を追加） |
 | L | 各ポートの契約（例外を送出しない・null/falseで表す）を実装が守る前提を明記 |
 | I | ポートは用途単位で最小（`VisibilityNotifier` は1メソッド、`ParticipantNameStore` は2メソッド）。フラグで用途を切り替えない |
@@ -147,35 +177,35 @@
 
 ---
 
-## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+## 練習の閲覧（変更WF 202612071524-team-mode-redesign で作り替え）
 
-> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-application.md 3章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+> 変更WF 202612051511-practice-pairing で追加した「練習」タブ用の `PracticeViewerService`（練習日の一覧・日別・手動更新）は、チーム対応（練習会の廃止・タブの廃止・自動更新）で作り替えた。旧設計（`PracticeViewerStatus`・`PracticeDetailModel`・`openSession`・`closeSession`・`load`・`PracticeSessionRepository` への依存）は廃止した。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/`（delta-object-design.md 2.4・delta-design-practice-v2.md 4章・delta-design-presentation-viewer.md 1章）に履歴として残す。
 
-### 3. 閲覧: `application/viewer/practice/`
+### `PracticeViewerService`（`application/viewer/practice/practice-viewer-service.ts`。練習モードの表示データの組み立て）
 
-#### `PracticeViewerService`（`practice-viewer-service.ts`。「練習」タブの表示データの取得と保持）
+- 役割: `ViewerSyncService` が取得した `PracticeView`（`get_practice_view`。`today`・`members`・`currentRound`・`todayRounds`・`standings`）と選択名から、画面の表示データ `PracticeViewerModel` を作る**純粋な変換**。読み取り（`PracticeViewReader`）・ポーリング・Realtime の購読は `ViewerSyncService` が持つ（このクラスは取得も保持もしない）。
+- コンストラクタ: 引数なし（DS-76。ロガー・時刻が不要な純粋変換のため）。
 - 型（`practice-viewer-model.ts`）:
   ```
-  type PracticeViewerStatus = 'Idle' | 'Loading' | 'Loaded' | 'Failed';
-  type PracticeDetailModel =
-    | { readonly kind: 'None' }
-    | { readonly kind: 'Loading'; readonly id: string }
-    | { readonly kind: 'Loaded'; readonly session: PracticeSession; readonly standings: readonly PlayerStanding[] }
-    | { readonly kind: 'Failed'; readonly id: string; readonly reason: 'NotFound' | 'Communication' | 'Unexpected' };
+  type PracticeSelectedStatus = 'None' | 'Participating' | 'NotParticipating';
+  interface PracticeNameCandidate extends PracticeViewMember { readonly isSelected: boolean }
   interface PracticeViewerModel {
-    readonly status: PracticeViewerStatus;
-    readonly sessions: readonly PracticeSessionSummary[];      // 練習日の一覧（日付の新しい順。同じ日は更新の新しい順）
-    readonly standings: readonly PlayerStanding[];             // 通算成績（全練習会を合算）
-    readonly loadedAt: Date | null;                            // 最後に読み込めた時刻
-    readonly failure: 'Communication' | 'Unexpected' | null;
-    readonly detail: PracticeDetailModel;
+    readonly today: PlayDate;
+    readonly currentRound: PracticeViewRound | null;       // 今日の最後のラウンド
+    readonly todayRounds: readonly PracticeViewRound[];     // 今日のラウンド
+    readonly members: readonly PracticeNameCandidate[];     // 名簿の全員（参加・不参加を問わない。AC-139）
+    readonly standings: readonly PlayerStanding[];          // 通算成績（サーバー集計の全期間。draws を含む。結果ありの試合だけ）
+    readonly selected: PlayerName | null;
+    readonly selectedStatus: PracticeSelectedStatus;        // 選択者が不参加なら 'NotParticipating'
   }
   ```
-- `constructor(repository: PracticeSessionRepository, logger: Logger, now: () => Date)`
-- `model(): PracticeViewerModel`、`subscribe(listener): () => void`。
-- `load(): Promise<void>`: 練習日の一覧と通算の元データを並行して取得し（`repository.listSessions()`・`loadScoredRecords()`）、`PracticeStandings.of(records).rows` を通算成績にする（AC-062〜067・104）。読み込み中は `Loading`、成功は `Loaded`（0件でも `Loaded`。AC-061）、失敗は `Failed`（取得済みの一覧は残さず、再度の `load` で回復）。**呼ばれるのは、練習タブを開いたときと手動の更新のときだけ**（定期更新・Realtime・画面復帰の再取得の対象にしない。AC-103）。連続して呼ばれたときは、後の呼び出しの結果だけを採用する（世代番号。古い応答で上書きしない）。
-- `openSession(id: string): Promise<void>`: 練習日を選んだとき、`repository.loadSession(PracticeSessionId.of(id))` で本体を読み、`detail` を `Loaded`（その練習会の `PracticeStandings` つき）にする（AC-059）。無ければ `NotFound`、失敗は `Communication`／`Unexpected`。ID の形式が不正なら `Unexpected`（画面の属性が書き換えられても状態を壊さない）。
-- `closeSession(): void`: `detail` を `None` にする（一覧へ戻る）。
-- 変更理由: 交流戦の同期（`ViewerSyncService`）と独立した状態にして、イベント未選択・取得失敗でも練習タブを開けるようにする（approach.md 9）。
 
+| メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
+|---|---|---|---|---|---|
+| `build` | `(view: PracticeView, selected: PlayerName \| null)` | `PracticeViewerModel` | 今日の試合（`TodayRound`＝今のラウンドのコートごとの組み合わせ・休み・結果）・通算成績・名前候補（名簿の全員）・選択者の状態（参加／不参加／未選択）を組み立てる。名簿にいない名前は未選択として扱う。「自分の試合」（相手・パートナー・結果）の抽出は画面側がこのモデルから行う（AC-076・075〜080・139・140） | なし | なし |
+| `reconcileSelection` | `(view: PracticeView, selection: ParticipantSelection)` | `boolean` | 交流戦から練習へ切り替わったとき、選んでいた名前が練習の名簿にいなければ `selection.clear()` で選択を外す（保存済みの名前も消す）。名簿にいれば維持。外したら true（AC-127・m-8） | 選択名の端末内保存の消去 | なし |
 
+- 更新の規則: 旧設計の「練習タブを開いたときと手動の更新のときだけ読む」を廃止した。モードが練習の間は `ViewerSyncService` のポーリング（15秒。失敗時のバックオフ上限30秒）と `PracticeChanged` 通知で自動更新する（AC-037）。練習日の一覧・日別・手動更新ボタンはない（AC-045・080）。
+- 通算成績: サーバー集計（全期間）の結果をそのまま表示する。クライアントの `PracticeStandings` で再集計しない。引き分け（`draws`）の列を持つ（U-2・I-12）。
+- テスト観点: 参加・不参加・名簿にいない選択名・今日の試合なし（`currentRound = null`）・不参加の選択者・名前候補が名簿の全員であること・`reconcileSelection`（名簿にいる／いない）。ドメインの実データを入力にでき、モック不要。
+- 変更理由: 練習会の廃止（REQ-C-008）・タブの廃止（REQ-C-004）・自動更新（REQ-C-007）。交流戦の同期（`ViewerSyncService`）と取得を統合し、モード別に本文を切り替える。

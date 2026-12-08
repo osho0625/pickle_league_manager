@@ -2,9 +2,7 @@ import { createLogger } from '@/shared/logger';
 import { changeDialogText, login } from '@/presentation/admin/handler-actions';
 import { confirmDialog, dispatchAction } from '@/presentation/admin/handler-dispatch';
 import { analyzeImport, changeSettingsField, submitSettings, syncSettingsDraft } from '@/presentation/admin/handler-forms';
-import { handlePracticeInput, submitPracticeForm } from '@/presentation/admin/handler-practice';
-import { setCourtCount } from '@/presentation/admin/handler-practice-play';
-import { cancelDialog as cancelPracticeDialog } from '@/presentation/admin/handler-practice-remote';
+import { closeClearConfirm, handlePracticeInput, submitPracticeForm } from '@/presentation/admin/handler-practice';
 import { importCsv } from '@/presentation/admin/handler-practice-roster';
 import { closeDialog, openDialog, type ActionContext, type AdminServices } from '@/presentation/admin/handler-support';
 import { describeLogin } from '@/presentation/admin/login-state';
@@ -68,7 +66,7 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
   let pressing = false;
   let redrawAfterPress = false;
   let pressGuardTimer: ReturnType<typeof setTimeout> | null = null;
-  const currentRoute = (): AdminRoute => parseAdminHash(location.hash, services.session.model().state === 'LoggedIn');
+  const currentRoute = (): AdminRoute => parseAdminHash(location.hash, services.session.model().state === 'LoggedIn', 'Restored', services.mode.current());
 
   /**
    * 画面全体を描き直す。ボタンを押している間（押してから離して click が起きるまで）は、描き直しを待たせる。
@@ -208,11 +206,18 @@ edraw が true のときに行う。 */
     }
     const field = target.dataset['input'] ?? '';
     run(() => {
-      if (field === 'pin') {
-        ui.pinInput = target.value;
+      if (field === 'pin' || field === 'team-id') {
+        if (field === 'pin') {
+          ui.pinInput = target.value;
+        } else {
+          ui.teamIdInput = target.value;
+        }
         const button = document.getElementById(LOGIN_SUBMIT_ID);
         if (button instanceof HTMLButtonElement) {
-          button.disabled = !describeLogin(services.session.model(), now(), target.value, ui.loginCommunicationError).canSubmit;
+          button.disabled = !describeLogin(services.session.model(), now(), ui.pinInput, ui.loginCommunicationError, {
+            teamIdInput: ui.teamIdInput,
+            rejected: ui.loginRejected,
+          }).canSubmit;
         }
       } else if (field === 'dialog-text') {
         changeDialogText(actionContext, target.value);
@@ -249,18 +254,13 @@ edraw が true のときに行う。 */
       return;
     }
     handlePracticeInput(actionContext, field, practiceValueOf(target));
-    if (field === 'practice-court-count') {
-      run(() => setCourtCount(actionContext));
-    } else if (field === 'practice-session-date') {
-      run(() => submitPracticeForm(actionContext, 'practice-session-info'));
-    }
   };
 
   /** Escape で閉じる（取り消し扱い）。 */
   const onCancel = (event: Event): void => {
     if (event.target instanceof HTMLDialogElement) {
       event.preventDefault();
-      run(() => (ui.practice.dialog !== null ? cancelPracticeDialog(actionContext) : closeDialog(actionContext)));
+      run(() => (ui.practice.clearConfirmOpen ? closeClearConfirm(actionContext) : closeDialog(actionContext)));
     }
   };
 

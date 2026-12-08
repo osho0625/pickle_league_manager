@@ -71,11 +71,15 @@ export async function commitImport(ctx: ActionContext, confirmedOverwrite: boole
   if (preview === null) {
     return;
   }
+  const team = ctx.services.session.current()?.teamId;
+  if (team === undefined) {
+    return;
+  }
   closeDialog(ctx);
   ui.importState = 'saving';
   ui.busy = true;
   ctx.rerender();
-  const result = await attempt(ctx, () => ctx.services.importService.commit(preview, confirmedOverwrite));
+  const result = await attempt(ctx, () => ctx.services.importService.commit(team, preview, confirmedOverwrite));
   if (result.ok) {
     await ctx.services.workspace.reload();
     ui.importState = 'done';

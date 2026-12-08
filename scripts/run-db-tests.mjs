@@ -8,8 +8,8 @@
  * - 接続文字列は環境変数 SUPABASE_TEST_DB_URL で受け取る（このファイルに秘密を持たない）。
  * - 各テストファイルは begin ... rollback で完結させる。万一途中で失敗しても、
  *   ここで必ず rollback を発行するため、試験用DBにデータは残らない。
- * - 前提: 試験用DBに pgTAP 拡張が入っていること（本番には入れない。
- *   マイグレーションではなく試験用DBの準備として一度だけ `create extension pgtap with schema extensions;`）。
+ * - pgTAP 拡張は、実行の前にここで `create extension if not exists pgtap with schema extensions` を流して用意する（冪等）。
+ *   本番には入れない（マイグレーションではなく、試験用DB・CI の使い捨て DB の準備。作成権限がなければ手順を表示して終了コード2）。
  * - 使い方: `npm run test:db`（全部）／`npm run test:db -- 03`（ファイル名に 03 を含むものだけ）
  */
 import { readdir, readFile } from 'node:fs/promises';
@@ -70,6 +70,28 @@ async function runOne(client, sql) {
 }
 
 /**
+ * pgTAP 拡張を用意する（CI の使い捨てローカル DB では `db reset` の後に作られていないため、ここで作る。冪等）。
+ * 作れなければ（権限不足など）準備の手順を表示して false を返す。
+ * @param {pg.Client} client 接続済みのクライアント
+ * @returns {Promise<boolean>} 拡張が使えるとき true
+ */
+async function ensurePgtap(client) {
+  try {
+    await client.query('create extension if not exists pgtap with schema extensions');
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error(`pgTAP 拡張を作成できませんでした（${detail}）。試験用DBの準備として一度だけ次を実行してください: create extension if not exists pgtap with schema extensions;`);
+    return false;
+  }
+  const pgtap = await client.query("select 1 from pg_extension where extname = 'pgtap'");
+  if (pgtap.rowCount === 0) {
+    console.error('試験用DBに pgTAP 拡張がありません。');
+    return false;
+  }
+  return true;
+}
+
+/**
  * 全テストファイルを実行する。
  * @returns {Promise<number>} 終了コード
  */
@@ -89,11 +111,7 @@ async function main() {
   const client = new pg.Client({ connectionString, ssl: tlsOption(connectionString, process.env) });
   try {
     await client.connect();
-    const pgtap = await client.query("select 1 from pg_extension where extname = 'pgtap'");
-    if (pgtap.rowCount === 0) {
-      console.error('試験用DBに pgTAP 拡張がありません。試験用DBの準備として一度だけ次を実行してください: create extension if not exists pgtap with schema extensions;');
-      return EXIT_NOT_CONFIGURED;
-    }
+    if (!(await ensurePgtap(client))) return EXIT_NOT_CONFIGURED;
     let failedFiles = 0;
     let totalTests = 0;
     for (const file of files) {

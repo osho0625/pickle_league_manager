@@ -1,58 +1,59 @@
 import type { Gender } from '@/domain/practice/gender';
-import { MemberId } from '@/domain/practice/member-id';
-import { PracticeDate } from '@/domain/practice/practice-date';
-import { PracticeSession } from '@/domain/practice/practice-session';
-import { PracticeSessionId } from '@/domain/practice/practice-session-id';
-import { PracticeSessionName } from '@/domain/practice/practice-session-name';
+import type { MemberId } from '@/domain/practice/member-id';
+import { PlayDate } from '@/domain/practice/play-date';
+import { PracticeRecord } from '@/domain/practice/practice-record';
 import type { RoundPlan } from '@/domain/practice/round-plan';
-
-/** 試験用の練習会の既定の ID（UUID v4 の形）。 */
-export const PRACTICE_SESSION_ID = '11111111-1111-4111-8111-111111111111';
-
-/** `buildSession` の指定。 */
-export interface BuildSessionOptions {
-  /** 名簿・参加者の人数（ID は 1 から。既定 8）。 */
+import { memberIdOf } from './member-ids';
+/** 試験用の「今日」（JST の練習日）。 */
+export const BUILDER_TODAY = PlayDate.of('2026-12-05');
+/** 試験用の既定のコート数。 */
+export const BUILDER_COURT_COUNT = 2;
+/** 試験用: 連番から決まった形の試合 ID（uuid 形式）を作る。 */
+export function matchIdOf(n: number): string {
+  return `22222222-2222-4222-8222-${n.toString(16).padStart(12, '0')}`;
+}
+/** `buildRecord` の指定。 */
+export interface BuildRecordOptions {
+  /** 名簿の人数（ID は 1 から。全員を参加にする。既定 8）。 */
   readonly members?: number;
   /** 人ごとの性別（足りない分は未設定）。 */
   readonly genders?: readonly Gender[];
   /** 作成済みのラウンド数（既定 0）。参加者を1人ずつずらして並べる。 */
   readonly rounds?: number;
   readonly courtCount?: number;
-  readonly id?: string;
-  readonly name?: string;
-  readonly date?: string;
-  /** 真のとき、作成した全試合の点数を入れる（ペアAが11点・ペアBが 7 点）。 */
+  readonly today?: PlayDate;
+  /** 真のとき、作成した全試合の結果を入れる（ペアAが11点・ペアBが 7 点）。 */
   readonly scored?: boolean;
 }
-
 /**
- * 人数・ラウンド数を指定して、練習会を組み立てる（ドメインの実クラスだけを使う）。
- * 名前は `P1`・`P2`…、ラウンドは `buildRound` が作る単純な並び（ペア決めのロジックには依存しない）。
+ * 人数・ラウンド数を指定して、練習の記録を組み立てる（ドメインの実クラスだけを使う）。
+ * 名前は `P1`・`P2`…、人は全員が参加。ラウンドは `buildRound` が作る単純な並び（ペア決めのロジックには依存しない）。
  * @param options 組み立ての指定
  * @throws {Error} ドメインの操作が失敗したとき（指定が上限を超えるなど）
  */
-export function buildSession(options: BuildSessionOptions = {}): PracticeSession {
+export function buildRecord(options: BuildRecordOptions = {}): PracticeRecord {
   const memberCount = options.members ?? 8;
-  let session = PracticeSession.create({
-    id: PracticeSessionId.of(options.id ?? PRACTICE_SESSION_ID),
-    name: PracticeSessionName.of(options.name ?? '練習'),
-    date: PracticeDate.of(options.date ?? '2026-12-05'),
-  });
+  const courtCount = options.courtCount ?? BUILDER_COURT_COUNT;
+  const today = options.today ?? BUILDER_TODAY;
+  let record = PracticeRecord.empty();
   for (let i = 1; i <= memberCount; i += 1) {
-    session = expectOk(session.addMember(`P${i}`, options.genders?.[i - 1] ?? 'UNSET'));
+    record = expectOk(record.addMember(`P${i}`, options.genders?.[i - 1] ?? 'UNSET', memberIdOf(i)));
   }
-  const ids = Array.from({ length: memberCount }, (_, i) => MemberId.of(i + 1));
-  session = expectOk(session.withParticipants(ids));
-  session = expectOk(session.withCourtCount(options.courtCount ?? PracticeSession.DEFAULT_COURT_COUNT));
+  record = record.setAllParticipation(true);
+  const ids = Array.from({ length: memberCount }, (_, i) => memberIdOf(i + 1));
+  let matchNumber = 1;
   for (let r = 0; r < (options.rounds ?? 0); r += 1) {
-    session = expectOk(session.appendRound(buildRound(ids, session.courtCount, r)));
+    const plan = buildRound(ids, courtCount, r);
+    const matchIds = plan.matches.map(() => matchIdOf(matchNumber++));
+    record = expectOk(record.appendRound(plan, today, courtCount, matchIds));
     if (options.scored === true) {
-      session = scoreAllMatches(session, r + 1);
+      for (const matchId of matchIds) {
+        record = expectOk(record.recordResult(matchId, 11, 7));
+      }
     }
   }
-  return session;
+  return record;
 }
-
 /**
  * 単純な並びで1ラウンド分の計画を作る。参加者を `shift` 人ぶんずらし、先頭から4人ずつを1試合にする。
  * @param participants 参加者（並びの基準）
@@ -69,19 +70,9 @@ export function buildRound(participants: readonly MemberId[], courtCount: number
   });
   return { matches, resting: order.slice(matchCount * 4) };
 }
-
-function scoreAllMatches(session: PracticeSession, roundNumber: number): PracticeSession {
-  let next = session;
-  for (const match of session.rounds[roundNumber - 1]?.matches ?? []) {
-    next = expectOk(next.recordScore(roundNumber, match.courtNumber, 'A', 11));
-    next = expectOk(next.recordScore(roundNumber, match.courtNumber, 'B', 7));
-  }
-  return next;
-}
-
 function expectOk<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: { readonly code: string } }): T {
   if (!result.ok) {
-    throw new Error(`練習会の組み立てに失敗しました: ${result.error.code}`);
+    throw new Error(`練習の記録の組み立てに失敗しました: ${result.error.code}`);
   }
   return result.value;
 }

@@ -11,9 +11,11 @@ const MANIFEST = {
   'index.html': { file: 'assets/main.js', src: 'index.html', isEntry: true, imports: ['_common.js'] },
   '_common.js': { file: 'assets/common.js' },
   'admin/index.html': { file: 'assets/admin.js', src: 'admin/index.html', isEntry: true, imports: ['_common.js'] },
+  'dev/index.html': { file: 'assets/dev.js', src: 'dev/index.html', isEntry: true, imports: ['_common.js'] },
 };
 
 const BASE = '/pickle_league_manager/';
+// 開発者ページは運営ページのアイコンを参照する（新しい画像は作らない）。
 const ICON_FILES = ['viewer', 'admin'].flatMap((kind) => [32, 180, 192].map((size) => `icons/${kind}-${size}.png`));
 
 /** アイコンの `<link>`（タブ用2・ホーム画面用1）を持つ HTML。 */
@@ -34,9 +36,11 @@ function makeDist(extra: Record<string, string | Buffer> = {}, manifest: object 
   const files: Record<string, string | Buffer> = {
     'index.html': pageWith('viewer'),
     'admin/index.html': pageWith('admin'),
+    'dev/index.html': pageWith('admin'),
     'assets/main.js': 'console.log("viewer")',
     'assets/common.js': 'console.log("shared")',
     'assets/admin.js': 'console.log("admin")',
+    'assets/dev.js': 'console.log("dev")',
     '.vite/manifest.json': JSON.stringify(manifest),
     ...Object.fromEntries(ICON_FILES.map((name) => [name, Buffer.alloc(64, 1)])),
     ...extra,
@@ -81,6 +85,40 @@ describe('scripts/check-dist.mjs', () => {
     expect(out).toContain('admin_rpc');
   });
 
+  it('閲覧ページの静的チャンクに開発者用 RPC 名・チームのログイン RPC 名があれば終了コード1', () => {
+    const dev = run(makeDist({ 'assets/common.js': 'rpc("dev_login")' }));
+    expect(dev.status).toBe(1);
+    expect(dev.out).toContain('dev_rpc');
+    const team = run(makeDist({ 'assets/main.js': 'rpc("team_login")' }));
+    expect(team.status).toBe(1);
+    expect(team.out).toContain('team_auth_rpc');
+  });
+  it('運営ページの静的チャンクに開発者用 RPC 名があれば終了コード1（運営の admin_* は可）', () => {
+    expect(run(makeDist({ 'assets/admin.js': 'rpc("admin_set_mode");rpc("team_login")' })).status).toBe(0);
+    const { status, out } = run(makeDist({ 'assets/admin.js': 'rpc("dev_delete_team")' }));
+    expect(status).toBe(1);
+    expect(out).toContain('dev_rpc');
+  });
+  it('開発者ページの静的チャンクに運営用 RPC 名があれば終了コード1（開発者の dev_* は可）', () => {
+    expect(run(makeDist({ 'assets/dev.js': 'rpc("dev_login")' })).status).toBe(0);
+    const { status, out } = run(makeDist({ 'assets/dev.js': 'rpc("admin_set_mode")' }));
+    expect(status).toBe(1);
+    expect(out).toContain('admin_rpc');
+  });
+  it('dev/index.html が無ければ終了コード2（必須エントリ）', () => {
+    expect(run(makeDist({}, MANIFEST, ['dev/index.html'])).status).toBe(2);
+  });
+  it('開発者ページのアイコン参照が無ければ終了コード1', () => {
+    const { status, out } = run(makeDist({ 'dev/index.html': '<html><head></head></html>' }));
+    expect(status).toBe(1);
+    expect(out).toContain('dev/index.html');
+    expect(out).toContain('icon_link_missing');
+  });
+  it('ソースマップ（*.map）があれば終了コード1', () => {
+    const { status, out } = run(makeDist({ 'assets/main.js.map': '{}' }));
+    expect(status).toBe(1);
+    expect(out).toContain('source_map');
+  });
   it('dist やマニフェストが無ければ終了コード2', () => {
     expect(run(join(tmpdir(), 'check-dist-not-exist')).status).toBe(2);
     const dir = makeDist();

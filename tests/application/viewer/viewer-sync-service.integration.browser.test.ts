@@ -9,8 +9,10 @@ import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
 import { createLogger } from '@/shared/logger';
 import { readBrowserIntegrationEnvironment } from '../../support/integration-environment-browser';
-import { createContext, seedEvent } from '../../support/integration-seed';
+import { INTEGRATION_DEDICATED_TEAMS, createContext, seedEvent } from '../../support/integration-seed';
 import { sleep, waitUntil } from '../../support/wait-until';
+import { TeamId } from '@/domain/team/team-id';
+import { FailingPracticeViewReader, FixedModeTeamReader, MemoryTeamStore } from '../../support/viewer-sync-fakes';
 
 /**
  * 同期サービスを、試験用 Supabase（実サービス）の実Realtime・実ポーリングで確かめる統合試験
@@ -19,7 +21,9 @@ import { sleep, waitUntil } from '../../support/wait-until';
  * 失敗系（接続できない・サービス停止の疑い）は viewer-sync-service.browser.test.ts で確かめる。
  */
 const environment = readBrowserIntegrationEnvironment();
-const context = createContext(environment);
+/** 現在イベントを切り替える試験なので、他のファイルと共有しない専用チームを使う。 */
+const TEAM = TeamId.create(INTEGRATION_DEDICATED_TEAMS.viewerSync);
+const context = createContext(environment, TEAM.value);
 const WAIT_MS = 20_000;
 const SLOW_POLL: Partial<SyncConfig> = { pollIntervalMs: 600_000 };
 const FAST_POLL: Partial<SyncConfig> = { pollIntervalMs: 500, maxBackoffMs: 2_000 };
@@ -34,7 +38,7 @@ const extraClients: SupabaseClient[] = [];
 function createService(config: Partial<SyncConfig>, client: SupabaseClient = context.client): ViewerSyncService {
   const repository = new SupabaseEventRepository(client, new SnapshotMapper(), new SupabaseErrorTranslator(), { requestTimeoutMs: 10_000 });
   const notifier = new SupabaseEventChangeNotifier(client, { channelName: `viewer-sync-it-${crypto.randomUUID()}` });
-  const service = new ViewerSyncService(repository, notifier, new BrowserVisibilityNotifier(document, logger), logger, config);
+  const service = new ViewerSyncService(new FixedModeTeamReader('match', TEAM), repository, new FailingPracticeViewReader(), new MemoryTeamStore(), notifier, new BrowserVisibilityNotifier(document, logger), logger, config);
   services.push(service);
   return service;
 }
@@ -63,7 +67,7 @@ afterAll(async () => {
 describe('ViewerSyncService（試験用Supabase）', () => {
   it('start_withCurrentEvent_becomesLiveWithConsistentSnapshot', async () => {
     const service = createService(SLOW_POLL);
-    service.start();
+    service.start(TEAM);
     await waitUntil(() => service.model().status === 'Live', 'Live への遷移', WAIT_MS);
     const model = service.model();
     expect(model.snapshot?.event.id.value).toBe(currentEventId);
@@ -74,7 +78,7 @@ describe('ViewerSyncService（試験用Supabase）', () => {
 
   it('start_whenEventUpdated_refetchesByRealtimeWithoutPolling', async () => {
     const service = createService(SLOW_POLL);
-    service.start();
+    service.start(TEAM);
     await waitUntil(() => service.model().status === 'Live', 'Live への遷移', WAIT_MS);
     const before = service.model().snapshot?.event.currentRound.toInt();
     const target = before === 3 ? 1 : 3;
@@ -84,7 +88,7 @@ describe('ViewerSyncService（試験用Supabase）', () => {
 
   it('start_whenOtherEventUpdated_doesNotRefetch', async () => {
     const service = createService(SLOW_POLL);
-    service.start();
+    service.start(TEAM);
     await waitUntil(() => service.model().status === 'Live', 'Live への遷移', WAIT_MS);
     const fetchedAt = service.model().lastFetchedAt;
     await seedEvent(context, '統合試験 閲覧同期（別イベント）', false);
@@ -95,7 +99,7 @@ describe('ViewerSyncService（試験用Supabase）', () => {
   it('start_whenRealtimeDisconnected_switchesToPollingAndKeepsUpdating', async () => {
     const client = createDedicatedClient();
     const service = createService(FAST_POLL, client);
-    service.start();
+    service.start(TEAM);
     await waitUntil(() => service.model().status === 'Live', 'Live への遷移', WAIT_MS);
     await client.realtime.disconnect();
     await waitUntil(() => service.model().status === 'Polling', 'Polling への遷移', WAIT_MS);
@@ -108,7 +112,7 @@ describe('ViewerSyncService（試験用Supabase）', () => {
 
   it('start_whenPageBecomesVisible_refetchesImmediately', async () => {
     const service = createService(SLOW_POLL);
-    service.start();
+    service.start(TEAM);
     await waitUntil(() => service.model().status === 'Live', 'Live への遷移', WAIT_MS);
     const fetchedAt = service.model().lastFetchedAt;
     await sleep(20);
@@ -118,7 +122,7 @@ describe('ViewerSyncService（試験用Supabase）', () => {
 
   it('stop_afterLive_stopsFollowingChanges', async () => {
     const service = createService(FAST_POLL);
-    service.start();
+    service.start(TEAM);
     await waitUntil(() => service.model().status === 'Live', 'Live への遷移', WAIT_MS);
     service.stop();
     const before = service.model().snapshot?.event.currentRound.toInt();
@@ -129,7 +133,7 @@ describe('ViewerSyncService（試験用Supabase）', () => {
 
   it('start_whenCurrentEventChanged_switchesToNewCurrentEvent', async () => {
     const service = createService(SLOW_POLL);
-    service.start();
+    service.start(TEAM);
     await waitUntil(() => service.model().status === 'Live', 'Live への遷移', WAIT_MS);
     const nextEventId = await seedEvent(context, '統合試験 閲覧同期（切替先）', true);
     await context.seeder.setCurrentEvent(nextEventId);

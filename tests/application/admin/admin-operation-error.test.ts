@@ -16,6 +16,7 @@ import { CourtId } from '@/domain/schedule/court-id';
 const ALL_KINDS: readonly AdminOperationErrorKind[] = [
   'NotLoggedIn',
   'PinRejected',
+  'TokenRejected',
   'Locked',
   'Validation',
   'Conflict',

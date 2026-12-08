@@ -4,6 +4,7 @@ import type { ValidationIssue, ValidationIssueCode, ValidationIssueParams } from
 /** 既知のRPC失敗コード。`Record` にして、`GatewayErrorCode` に値が増えたとき型検査で漏れに気づけるようにする。 */
 const KNOWN_CODES: Readonly<Record<GatewayErrorCode, true>> = {
   PIN_INVALID: true,
+  TOKEN_INVALID: true,
   LOCKED: true,
   PIN_NOT_SET: true,
   VALIDATION: true,
@@ -15,6 +16,8 @@ const KNOWN_CODES: Readonly<Record<GatewayErrorCode, true>> = {
   NAME_ALREADY_IN_ROUND: true,
   NAME_ABSENT_IN_ROUND: true,
   ROSTER_FULL: true,
+  DUPLICATE: true,
+  RESULT_OUT_OF_RANGE: true,
   COMMUNICATION: true,
   TIMEOUT: true,
   SERVICE_UNAVAILABLE: true,

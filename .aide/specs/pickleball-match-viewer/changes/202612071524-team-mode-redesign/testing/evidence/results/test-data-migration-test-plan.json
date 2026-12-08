@@ -1,0 +1,289 @@
+{
+  "planId": "test-data-migration-test-plan",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "DM-01",
+      "title": "kpc-yokohama（表示名「KPC」）のチームが存在する",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "実環境（本番）の確認と、実際の移行（旧データの引き継ぎ）の確認は未実施。移行後の状態を CI のDBへ模擬投入して確認（実際の移行は scripts/rehearse-migration.mjs の CI 手順で検証）",
+      "observed": [
+        "確認: 公開ページのパドルを10回タップして開発者ページを開いた",
+        "確認: 開発者PINでログインできた",
+        "確認: 一覧に kpc-yokohama の行があり、表示名が「KPC」",
+        "画面(DM-01-1.png): チーム一覧の kpc-yokohama",
+        "確認: 公開ページがエラーにならず、表示名が「KPC」",
+        "画面(DM-01-2.png): kpc-yokohama の公開ページ",
+        "確認: （補助確認）DB の表示名が KPC"
+      ],
+      "shots": [
+        "shots/DM-01-1.png",
+        "shots/DM-01-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:04:35.378Z",
+      "finishedAt": "2026-12-07T18:04:36.708Z"
+    },
+    {
+      "id": "DM-02",
+      "title": "移行前の大会「テスト」のデータが KPC チームの画面で見える（移行前後で一致）",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "移行前の記録（切替前の記録 JSON）との照合は、移行リハーサルの模擬データ（prod-like-seed.sql と同一の内容）で実施。実際の移行・実環境での照合は未実施",
+      "observed": [
+        "確認: kpc-yokohama で運営ログインできた",
+        "確認: モード「交流戦」を選んだ",
+        "確認: 現在の大会が「テスト」（テスト ▼）",
+        "確認: イベント一覧に大会「テスト」があり「表示中」",
+        "確認: 進行: 現在ラウンドが R2",
+        "確認: ヘッダーの状態「現在ラウンド: R2 19:33 ・ 試合表なし」",
+        "確認: ラウンド数が3（未開始＋R1〜R3 の 4 個のチップ）",
+        "確認: 設定: コート数 2、イベント名 テスト、チーム名 チームA／チームB",
+        "画面(DM-02-1.png): 設定",
+        "確認: 編集: R1 の全試合の4つの名前（OPEN を含む）が移行前の記録と一致（山田・佐藤・田中・伊藤・鈴木・高橋・渡辺・中村）",
+        "確認: 編集: R2 の全試合の4つの名前（OPEN を含む）が移行前の記録と一致（山田・鈴木・田中・渡辺・佐藤・高橋・伊藤・中村）",
+        "確認: 編集: R3 の全試合の4つの名前（OPEN を含む）が移行前の記録と一致（山田・佐藤・田中・伊藤・鈴木・OPEN ＋割当・渡辺・中村）",
+        "画面(DM-02-2.png): R3（OPEN を含む）",
+        "確認: 名簿の人数が 8 名（R1 に全員が登場: 8名）",
+        "R3 の休憩行の表示: 休憩 なし（高橋は R3 から欠席の記録）",
+        "確認: 公開ページのラウンド表が現在ラウンド R2（R2）",
+        "確認: 公開ページの R2 の組み合わせ（山田・鈴木・田中・渡辺 ／ 佐藤・高橋・伊藤・中村）",
+        "画面(DM-02-3.png): 公開ページのラウンド表（R2）",
+        "公開ページの名前の一覧: 8名（山田・佐藤・鈴木・高橋・田中・伊藤・渡辺・中村）",
+        "高橋さん（R3 から欠席）の「この後の予定」: R2 19:33 コートB R3 19:41 欠席"
+      ],
+      "shots": [
+        "shots/DM-02-1.png",
+        "shots/DM-02-2.png",
+        "shots/DM-02-3.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:04:36.708Z",
+      "finishedAt": "2026-12-07T18:04:40.098Z"
+    },
+    {
+      "id": "DM-03",
+      "title": "同じ運営PINで kpc-yokohama にログインできる",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "「移行前から使っている運営PINと同じ値」でのログインは未実施（本試験では dev_reset_operator_pin で再設定したPINを使用）。移行前のPINのハッシュ移送と旧PINでのログインは scripts/rehearse-migration.mjs（team_login 項目）で検証",
+      "observed": [
+        "確認: 誤PINの表示「チームIDまたはPINが正しくありません」",
+        "確認: 残り回数が表示されない",
+        "確認: 入力した PIN の値が画面のどこにも表示されない（伏せ字の入力欄は除く）",
+        "画面(DM-03-1.png): 誤PINの失敗表示",
+        "確認: kpc-yokohama の運営PINでログインでき、モード選択の画面が出る",
+        "確認: ログイン後も PIN の値が画面・保存領域に無い",
+        "画面(DM-03-2.png): ログイン後のモード選択"
+      ],
+      "shots": [
+        "shots/DM-03-1.png",
+        "shots/DM-03-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:04:40.098Z",
+      "finishedAt": "2026-12-07T18:04:41.164Z"
+    },
+    {
+      "id": "DM-04",
+      "title": "既存の練習データは引き継がれず、練習の記録は0件から始まる",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: kpc-yokohama で運営ログインした",
+        "確認: モード「練習」を選んだ",
+        "確認: 練習の名簿が0名（0 / 100名（参加 0 名））",
+        "確認: 成績（通算）が空の表示「まだ結果が入っていません」",
+        "画面(DM-04-1.png): 運営の練習の成績",
+        "公開ページの「今日の試合」: 今日の試合 通算成績 名前を選ぶ 今日の試合はまだ始まっていません",
+        "確認: 公開ページの通算成績が空の表示「まだ点数が入っていません」",
+        "画面(DM-04-2.png): 公開ページの通算成績",
+        "確認: 移行前の練習日・試合結果の表が出ない"
+      ],
+      "shots": [
+        "shots/DM-04-1.png",
+        "shots/DM-04-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:04:41.164Z",
+      "finishedAt": "2026-12-07T18:04:42.632Z"
+    },
+    {
+      "id": "DM-05",
+      "title": "移行前から存在した大会が kpc-yokohama 以外のチームから見えない",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 1 試験用チームの公開ページ（モード未選択）は「まだ公開されていません」",
+        "画面(DM-05-1.png): 試験用チームの公開ページ",
+        "確認: 試験用チームで運営ログインした",
+        "確認: モード「交流戦」を選んだ",
+        "確認: 2 試験用チームのイベント一覧に大会「テスト」が無い（0件）",
+        "画面(DM-05-2.png): 試験用チームのイベント一覧",
+        "確認: kpc-yokohama で運営ログインした",
+        "確認: 3 kpc-yokohama では大会「テスト」が見える"
+      ],
+      "shots": [
+        "shots/DM-05-1.png",
+        "shots/DM-05-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:04:42.632Z",
+      "finishedAt": "2026-12-07T18:04:45.041Z"
+    },
+    {
+      "id": "DM-06",
+      "title": "チームAの操作がチームBの画面に現れない（2チーム分離）",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "チームAの練習の試合結果の記録（ドラム式のスコア入力）は未実施。練習の名簿1名の追加で A の練習データを用意。DB統合試験（CI の db-test）は DM-10 で実行",
+      "observed": [
+        "確認: 1 チームAで試合表を取り込んで大会を作った（取り込みました（3ラウンド・出場者 8名）。）",
+        "確認: 2 チームAでモード「練習」にした",
+        "確認: チームAの練習の名簿に1名を追加した",
+        "確認: 3 チームBでモード「交流戦」を選んだ",
+        "確認: チームBの大会一覧は0件（A の大会が出ない）",
+        "確認: チームBの進行画面に A の大会・名簿が出ない（「現在のイベントがありません」）",
+        "画面(DM-06-1.png): チームBの交流戦",
+        "確認: 4 チームBでモード「練習」にした",
+        "確認: チームBの練習の名簿は0名（A の証跡太郎が出ない）",
+        "確認: チームBの通算成績は空",
+        "画面(DM-06-2.png): チームBの練習の成績",
+        "確認: 5 チームBの公開ページ（練習）の名簿は空で、A の名前が出ない",
+        "確認: チームBをモード「交流戦」に戻した",
+        "確認: チームBの公開ページ（交流戦）に A の内容が無い（「現在表示できる交流戦がありません 運営が交流戦を選択すると表示されます 再読み込み」）",
+        "画面(DM-06-3.png): チームBの公開ページ（交流戦）",
+        "確認: 6 チームAが別の大会を作り、現在の大会を切り替えた",
+        "確認: A の現在の大会の切替で、チームBの公開ページの表示が変わらない（「現在表示できる交流戦がありません 運営が交流戦を選択すると表示されます 再読み込み」）"
+      ],
+      "shots": [
+        "shots/DM-06-1.png",
+        "shots/DM-06-2.png",
+        "shots/DM-06-3.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:04:45.041Z",
+      "finishedAt": "2026-12-07T18:05:08.010Z"
+    },
+    {
+      "id": "DM-07",
+      "title": "公開ページからはデータの読み取りだけができる（ログインなしでは運営・開発者の画面に入れない）",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "書き込み・管理の拒否（権限）の検査は自動検査 DM-10 で実施。実環境のスマホでの確認は未実施（実機・本番が必要）",
+      "observed": [
+        "確認: 1 ログインなしの端末で、公開ページのラウンド表が読める",
+        "確認: 2 ログインなしで運営ページを開くと、ログイン画面だけで運営の操作画面は出ない",
+        "確認: 3 開発者PINなしで開発者ページを開くと、PIN入力画面だけでチーム一覧は出ない",
+        "確認: 運営ログインした",
+        "確認: 4 ログアウト後に運営ページを開き直しても、操作画面は出ない",
+        "確認: 画面に PIN のハッシュやトークンらしい文字列が表示されない（4画面を確認）",
+        "画面(DM-07-1.png): ログインなしの運営ページ",
+        "画面(DM-07-2.png): PINなしの開発者ページ"
+      ],
+      "shots": [
+        "shots/DM-07-1.png",
+        "shots/DM-07-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:05:08.010Z",
+      "finishedAt": "2026-12-07T18:05:09.210Z"
+    },
+    {
+      "id": "DM-08",
+      "title": "【自動検査】PIN・トークンが配布物・リポジトリ・ログに含まれない",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "ビルドログ（build-log.txt）の検査は未実施（CI では npm run build の出力を保存していない。dist・リポジトリ・全履歴は検査済み）。「ログイン中はトークンだけが保存される」確認は team-login の TL-03 で実施",
+      "observed": [
+        "手段: CLI実行。npm run check:dist: 終了コード 0。末尾: > pickle-league-manager@0.1.0 check:dist | > node scripts/check-dist.mjs | check:dist 成功: 禁止パターンなし・閲覧/運営/開発者ページのバンドル分離OK・アイコンの参照OK・ソースマップなし（検査ファイル 16件）",
+        "確認: npm run check:dist が成功した（禁止パターン・ソースマップ・書き込み用の名前が配布物に無い）",
+        "手段: CLI実行。node scripts/check-secret-leak.mjs: 終了コード 0。出力: [OK] 配信物（dist） | [OK] リポジトリのファイル（追跡＋未追跡） | [OK] git の全履歴（git log --all -p） | [未検査] ビルドログ（/tmp/build-log.txt がありません） | check-secret-leak: 検査した範囲に混入はありません（未検査あり）（実行場所 pickle_league_manager）",
+        "確認: node scripts/check-secret-leak.mjs が成功した（配布物・リポジトリ・全履歴に PIN の混入なし）",
+        "確認: 実行ログに PIN の値が出ていない",
+        "確認: 運営ページ・開発者ページで誤ったPINでログインしたあと、保存領域（localStorage・sessionStorage）にPINの値が無い",
+        "確認: コンソール（3件）にPINの値が出ていない"
+      ],
+      "shots": [],
+      "error": null,
+      "startedAt": "2026-12-07T18:05:09.210Z",
+      "finishedAt": "2026-12-07T18:05:10.856Z"
+    },
+    {
+      "id": "DM-09",
+      "title": "公開・運営・開発者の全画面が白背景で、文字が読みやすい",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "文字・ボタンの読みやすさの目視確認と、明るい場所・暗い場所での実機スマホ確認は未実施（実機が必要）。背景色の自動確認のみ。コントラスト比の自動検査は DM-11",
+      "observed": [
+        "確認: ライトモードで28画面すべての背景が白",
+        "確認: 端末設定がダークモードでも28画面すべての背景が白",
+        "確認した画面（28画面 × ライト・ダーク）: 公開: 交流戦ホーム、公開: 名前選択シート、公開: 交流戦ラウンド表、公開: 練習（今日の試合）、公開: 練習（通算成績）、公開: まだ公開されていません、公開: エラー（指定なし）、公開: エラー（見つからない）、運営: ログイン、運営: モード選択、運営: 進行、運営: 編集、運営: 取込、運営: 設定、運営: 共有、運営: イベント管理、運営: 編集の操作ダイアログ、運営: 練習（roster）、運営: 練習（play）、運営: 練習（settings）、運営: 練習（standings）、開発者: ログイン、開発者: チーム一覧、開発者: 作成ダイアログ、開発者: rename ダイアログ、開発者: reset-pin ダイアログ、開発者: delete ダイアログ、開発者: show-qr ダイアログ",
+        "画面(DM-09-1.png): ダークモード設定の端末での公開ページ"
+      ],
+      "shots": [
+        "shots/DM-09-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:05:10.856Z",
+      "finishedAt": "2026-12-07T18:05:35.681Z"
+    },
+    {
+      "id": "DM-10",
+      "title": "【自動検査】公開キーの権限（読み取りのみ）と、無効トークンでの書き込み拒否",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "手順2（本番の scripts/smoke-prod-rpc.mjs で旧トークンの書き込み拒否を確認）は未実施（本番が必要）。手順1（試験専用DBの pgTAP）のみ実施",
+      "observed": [
+        "手段: CLI実行。npm run test:db（pgTAP の権限試験ほか）: 終了コード 0。末尾: PASS 10_teams_and_migration.test.sql (77 tests) | PASS 11_token_and_team_scope.test.sql (67 tests) | PASS 12_dev_rpc.test.sql (93 tests) | PASS 13_practice_v2.test.sql (171 tests) | 12 files, 1299 tests, 0 failed files",
+        "確認: npm run test:db が全件成功した",
+        "実行前に、この試験の他の項目が DB に残した開発者PINと kpc-yokohama の運営PINを外し、実行後に開発者PINを戻した（pgTAP は空のDB前提のため）"
+      ],
+      "shots": [],
+      "error": null,
+      "startedAt": "2026-12-07T18:05:35.693Z",
+      "finishedAt": "2026-12-07T18:05:41.932Z"
+    },
+    {
+      "id": "DM-11",
+      "title": "【自動検査】全画面のテーマ・コントラスト試験",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "手順2（GitHub の verify ワークフローが緑であること）は確認していない（本試験とは別のワークフロー）",
+      "observed": [
+        "手段: CLI実行。npm run test:browser: 終了コード 0。末尾:  \u001b[32m✓\u001b[39m \u001b[30m\u001b[42m browser (chromium) \u001b[49m\u001b[39m tests/infrastructure/viewer/local-storage-team-store.browser.test.ts \u001b[2m(\u001b[22m\u001b[2m9 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 24\u001b[2mms\u001b[22m\u001b[39m |  \u001b[32m✓\u001b[39m \u001b[30m\u001b[42m browser (chromium) \u001b[49m\u001b[39m tests/application/admin/practice/practice-record-workspace-restore.browser.test.ts \u001b[2m(\u001b[22m\u001b[2m19 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 90\u001b[2mms\u001b[22m\u001b[39m | \u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m61 passed\u001b[39m\u001b[22m\u001b[90m (61)\u001b[39m | \u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m1429 passed\u001b[39m\u001b[22m\u001b[90m (1429)\u001b[39m | \u001b[2m   Start at \u001b[22m 18:05:42 | \u001b[2m   Duration \u001b[22m 12.10s\u001b[2m (tests 69%, worker 20%, import 11%)\u001b[22m",
+        "確認: npm run test:browser が全件成功した"
+      ],
+      "shots": [],
+      "error": null,
+      "startedAt": "2026-12-07T18:05:41.932Z",
+      "finishedAt": "2026-12-07T18:05:54.978Z"
+    }
+  ]
+}

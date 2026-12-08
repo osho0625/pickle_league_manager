@@ -2,6 +2,7 @@ import { AdminWorkspace } from '@/application/admin/admin-workspace';
 import { EventAdminService } from '@/application/admin/event-admin-service';
 import { MatchTableEditService } from '@/application/admin/match-table-edit-service';
 import { MatchTableImportService } from '@/application/admin/match-table-import-service';
+import { ModeService } from '@/application/admin/mode-service';
 import { RoundSwitchService } from '@/application/admin/round-switch-service';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
@@ -32,7 +33,7 @@ export interface HandlerKit {
 /**
  * 操作（アクション）の試験用に、実サービスと記録付きの描画・通知・遷移を持つ部品を作る。
  * @param moduleName ロガーのモジュール名
- * @param options `snapshot`: 編集対象のスナップショット。`now`: 現在時刻。`loggedIn`: PINを保持したログイン状態にするか
+ * @param options `snapshot`: 編集対象のスナップショット。`now`: 現在時刻。`loggedIn`: トークンを保持したログイン状態にするか
  */
 export function createHandlerKit(
   moduleName: string,
@@ -57,6 +58,7 @@ export function createHandlerKit(
     roundSwitch: new RoundSwitchService(kit.gateway, kit.executor, kit.undo, kit.logger, now),
     eventAdmin: new EventAdminService(kit.repository, kit.gateway, kit.executor, kit.logger),
     practice: practiceKit.practice,
+    mode: new ModeService(kit.gateway, kit.executor, kit.logger),
   };
   const ui = createAdminUiState();
   const notices: (AdminNotice | null)[] = [];

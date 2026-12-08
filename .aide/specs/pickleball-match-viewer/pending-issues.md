@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-07 23:30（変更WF 202612071524-team-mode-redesign の Step11 差し戻し（T-144〜146）の再レビュー3回目の Low 指摘として PENDING-043〜046 を追加。既存の記述は変更なし）。以前: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -243,3 +243,487 @@
 - 推奨対応ワークフロー: 変更（設計書訂正追加）
 - 対応状況: 未対応
 - 備考: 最終フェーズ後処理の pending-issues-management(present) の対応方針は、ユーザーの全判断の委任に基づき「保留」と記録した。
+
+### PENDING-012: チーム制マイグレーション（20261210100000_team_mode.sql）の節 J・K と commit; が未作成
+- 発生日時: 2026-12-07 18:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の s10p1）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 未実装（時間切れ）
+- 重要度: 高（T-028・T-029 が済むまで db-test が通らない。begin のまま終わる）
+- 詳細: マイグレーションは節 F〜I までで、末尾は節 J 以降のプレースホルダ行。T-028（節J。practice_* RPC 11本＋practice_get_state＋get_practice_view）、T-029（節K。末尾検査・commit;・権限の最終確認）、T-033（rehearse-migration.mjs・prod-like-seed.sql）、T-031（run-db-tests.mjs・verify-db-concurrency.mjs の追従）、pgTAP T-034〜T-043 が未着手。
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql、delta-task-list.md
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（2026-12-07。記録担当2）: 節J（T-028）・節K と commit;（T-029）は s10p1b が作成済み。残りは T-033・pgTAP T-034〜T-036・T-038〜T-042 のみ。実行確認は PENDING-014
+### PENDING-013: チーム制マイグレーションの SQL の実行試験が未実施（CI の db-test が初回の実行になる）
+- 発生日時: 2026-12-07 18:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の s10p1）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 中
+- 詳細: ローカルに PostgreSQL・Docker がなく、SQL は libpg-query による構文解析（SQL 全文・plpgsql 本文とも OK）までしか確認していない。pgcrypto の extensions. 修飾と、\u0001 を含む正規表現（set_team_pin・operator_pin_issue）が実行時に通るかは CI の db-test で確認が必要。PENDING-001（DB テスト実行）と関連する。
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql
+- 推奨対応workflow: 変更（CI の db-test 結果の確認）
+- 対応状況: 未対応
+- 追記（2026-12-07。記録担当3）: CI（draft PR #1、run 47798056108、コミット 7d348ab）で db reset が通り、新しい 20261210100000_team_mode.sql を含む11本のマイグレーションの適用は成功した。pgTAP 13_practice_v2 は 171件 PASS。残りは 01〜08 の実行確認（PENDING-014・017）
+
+### PENDING-014: チーム制マイグレーションの節A〜K と pgTAP 13 を CI の db-test で実行して確認する
+- 発生日時: 2026-12-07 19:10
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当2）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 高
+- 詳細: 節A〜K は libpg-query の構文解析（SQL 全文234文・plpgsql 関数41本・節K の do ブロック）までしか確認していない。型の暗黙キャスト・plpgsql の実行時エラーがありうる。13_practice_v2（plan 171）の初回実行と、practice_save_round の保持（1万件超の削除。order by play_date, round_no, court_no limit N の副問い合わせ）の実行時間（目安は数十〜数百 ms）も確認する。既存の pgTAP 01〜08 は旧署名のままで、T-038〜T-042 が済むまで db-test は失敗する。PENDING-013 と関連
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql、pickle_league_manager/supabase/tests/database/13_practice_v2.test.sql
+- 推奨対応workflow: 変更（CI の db-test 結果の確認）
+- 対応状況: 未対応
+- 追記（2026-12-07。記録担当3）: pgTAP の plan は機械カウンタで合わせたが、カウンタは「statement が 1 件の検査」と「[+N] 注記」が前提で、注記の N の誤りは見逃す。CI の結果が正。13_practice_v2 は CI で 171件 PASS 済み（コミット 7d348ab）
+
+### PENDING-015: 節K の権限の最終確認が、Supabase プラットフォーム側の既定権限で誤検知しないか確認する
+- 発生日時: 2026-12-07 19:10
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当2）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 中
+- 詳細: 節K は teams・practice_*・private の3表に anon・authenticated の権限がないことなどを検査する。supabase_admin 所有の default privileges により anon に権限が付くテーブルがあると誤検知しうる。各節で明示的に revoke all しているため通る想定だが、CI の db reset で確認する。誤検知なら検査の条件側を直す（権限を緩めない）
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql
+- 推奨対応workflow: 変更（CI の db-test 結果の確認）
+- 対応状況: 未対応
+- 追記（2026-12-07。記録担当3）: 01 の table_privs_are（権限なし）の検査も、Supabase の default privileges の影響を受けうる。CI の結果で確認する
+
+### PENDING-016: 練習の画面・試験の DOM の id と属性が数値 ID を前提にしている箇所を、MemberId の uuid 化（T-012）後に実行して確認する
+- 発生日時: 2026-12-07 19:10
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当2）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 中
+- 詳細: test:browser は未実行。practice-member-edit-2 のような DOM の id や data-member='2' が数値前提の箇所が、実行時に失敗するおそれがある（型検査は通る）。T-105〜T-108・T-121 で画面を作り直すときに一緒に更新する。対象: tests/presentation/admin/*practice*.browser.test.ts、tests/presentation/viewer/render-practice-detail.browser.test.ts、src/presentation の render-practice-*
+- 関連ファイル: pickle_league_manager/src/presentation/admin/（練習の描画）、pickle_league_manager/tests/presentation/
+- 推奨対応workflow: 変更（練習画面の作り直しと同時）
+- 対応状況: 未対応
+- 追記（2026-12-07。記録担当3）: s10p4b が practice の browser 試験（handler-practice-play ほか）を result 前提に更新したが、未実行。s10p3b の browser 全体実行では practice 系（handler-practice*・render-practice* ほか）に失敗がある
+
+### PENDING-017: pgTAP 06〜08 が旧署名のまま（T-042 未着手）で、05 から除いた異常系の置換も未実施
+- 発生日時: 2026-12-07 19:40
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当3）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 高
+- 詳細: 06_atomicity_and_idempotency・07_rpc_roster_import_and_open_propagation・08_rpc_rename_member は旧署名（p_pin・private.set_admin_pin・events.team_id なし・app_state(id)）のため CI の db-test で失敗する。T-042 で 04 と同じ手順（teams・app_state・team_pin・team_login でトークン作成→pg_temp.tok で呼ぶ）で更新し、07 に admin_import_match_table の異常系（範囲・重複・欠番・予約語・上限。約40ケース）の置換を足す。T-034〜T-036（10〜12）も未作成
+- 関連ファイル: pickle_league_manager/supabase/tests/database/
+- 推奨対応workflow: 変更（Step10 の続き。T-042）
+- 対応状況: 未対応
+- 追記（2026-12-07。記録担当4）: T-042（06〜08）は s10p1d が更新し、07 に admin_import_match_table の異常系（11件＋NULL）を置換した。T-034〜T-036（10〜12）・T-033（リハーサル）も作成済み。残りは実行確認。CI（draft PR #1、run 47802214209、コミット d8e3c6a）の結果: pgTAP 01（264）・02（141）・03（54）・05（36）・13（171）が PASS（計666件）。04 は「permission denied for function tok」（試験内の補助関数の権限）で失敗。06〜08 はこのコミットの後に更新（s10p1d）のため結果は次回の CI で確認する。10〜12・リハーサルも次回の CI で確認する
+- 追記（2026-12-07。記録担当5）: CI（draft PR #1、run 47804897471、コミット 9b9a5fe）の結果: pgTAP 12 ファイル 1085 件のうち 01・02・03・05・07・10・11・12・13 が PASS。04 は「permission denied for function tok」。06 は計画 40 件に対して実行 56 件（plan 数の不一致）。08 は「function like(text, unknown, unknown) does not exist」。移行リハーサルは pgTAP の失敗で未実行。04・06・08 の修正と、リハーサルの実行確認が残る
+- 追記（記録担当6）: s10p8 が CI の失敗3件を修正（04: 補助関数 pg_temp.tok() を anon 行で使わない、06: plan 40→56、08: like()→alike() と plan 104→105）。機械突き合わせは全12ファイルで plan と検査数が一致、構文は libpg-query で OK。実行は CI の再実行で確認が必要。06 の revision 検査は緩めた（DS候補9）ため、意図どおりかも CI で確認する
+
+### PENDING-018: 運営画面の再読み込み時に、サーバー側の現在モードを取得する手段がない
+- 発生日時: 2026-12-07 19:40
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当3）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 中
+- 詳細: restore 後は mode が unselected になり、常に #/mode が開く（設計は前回のモードの画面を開く）。サーバー側の現在モードを返す RPC（または team_login/check_token の応答への項目追加）が必要か判断する。DS-32
+- 関連ファイル: pickle_league_manager/src/application/admin/mode-service.ts、src/presentation/admin/routing.ts
+- 推奨対応workflow: 変更（設計判断後に実装）
+- 対応状況: 未対応
+
+### PENDING-019: 統合試験（*.integration*.test.ts）が試験用DB・チーム登録（TEST_TEAM_ID）前提で未実行
+- 発生日時: 2026-12-07 19:40
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当3）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 検証未実施
+- 重要度: 中
+- 詳細: admin-session・authorized-command-executor・supabase-admin-command-gateway・handlers の統合試験は、試験用DBへの接続とチーム（integration-test）の登録が前提。ローカルでは未実行。PENDING-001 と同じ環境で、チーム登録の手順も含めて確認する
+- 関連ファイル: pickle_league_manager/tests/support/admin-integration.ts、tests/application/admin/*.integration*.test.ts
+- 推奨対応workflow: 変更（CI または Docker の PC で確認）
+- 対応状況: 未対応
+
+### PENDING-020: 旧練習会の PracticeSession.recordScore（±ボタン）は画面の置き換えまでの暫定
+- 発生日時: 2026-12-07 19:40
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当3）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 暫定対応
+- 重要度: 低
+- 詳細: T-011 で ScoreValue 化した際、旧練習会側は MatchResult 経由（入っていない側は 0。0〜30 に丸め）の暫定にした。T-105〜T-108（画面の作り直し）と T-138（旧練習会の削除）で解消する
+- 関連ファイル: pickle_league_manager/src/domain/practice/practice-session.ts
+- 推奨対応workflow: 変更（T-138 と同時）
+- 対応状況: 未対応
+
+### PENDING-021: 運営ページの練習側の差し替え（T-068〜T-071・T-088・T-089・T-092・T-100〜T-102・T-104〜T-115）が未着手
+- 発生日時: 2026-12-07 20:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当4）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 高
+- 詳細: T-068（PracticeWorkspace 新版）は、現行 practice-workspace.ts が旧画面（handler-practice*・render-practice*）で使われるため、置換すると旧画面の型が一斉に壊れる。T-105〜T-110 とセットで差し替える担当の割り当てが必要。T-088・T-089・T-092 は着手可能（T-064 完了）だが T-080・T-092 は T-022 に依存。tests/domain/practice/practice-record.test.ts の 'MF'（PairKind に合わない）の型エラー3件は s10p4b の範囲で未解消
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/、src/presentation/admin/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（記録担当5）: T-088・T-089（serializer・mapper・gateway・state reader）は s10p5b で完了。PracticeStateReader.read は GatewayResult を返す（DS-55）。残りは T-068〜T-071・T-092・T-100〜T-102・T-104〜T-115・T-138（旧画面の一括置換。まとまった枠で担当を割り当てる）。依存の T-088・T-089 は満たされた
+- 追記（記録担当6）: s10p5c が T-068〜T-071 を新規ファイル PracticeRecord*（旧画面を残したまま）で追加（DS-69）。T-070 は試験未作成（PENDING-029）。画面の一括差し替え（T-100〜T-115）・T-138 の手順: 新画面を PracticeRecordServices で作る→main.ts を切り替える→旧画面・旧 Workspace・practice-session 系を削除→新クラスを旧名へ改名。まとまった枠で担当を割り当てる
+- 追記（記録担当7）: s10p5d が運営の練習画面（T-100〜T-110）を新ワークスペースに差し替え、main.ts を PracticeRecordServices に接続。旧クラス・旧ファイルの削除は T-138・T-116 で行う。残作業は PENDING-035
+
+### PENDING-022: 閲覧・開発者ページの画面系（T-023・T-075・T-076・T-080〜T-082・T-117・T-119〜T-134）が未着手
+- 発生日時: 2026-12-07 20:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当4）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 高
+- 詳細: T-023（EventRepository 等の team 引数）はポート変更で運営側（T-056〜T-061）と Supabase 実装（T-083〜T-085）の型が一斉に壊れるため担当をまたぐ。T-075・T-076 は T-023 に依存。T-127〜T-134（開発者ページ・main.ts・dev/index.html・vite 入力）は T-078・T-079・T-096 が揃っており着手可能。閲覧の既存試験4本（all-screens-theme.browser ほか）は暫定のチームID provisional-team を渡している（T-124・T-123 周辺で置換）
+- 関連ファイル: pickle_league_manager/src/application/viewer/、src/presentation/viewer/、src/presentation/dev/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（記録担当5）: T-023・T-075・T-127〜T-134 は完了。閲覧 main.ts は暫定（provisional-team と UnavailableTeamReader・UnavailablePracticeViewReader）で、実機では取得に失敗する。T-081・T-082（SupabaseTeamReader・SupabasePracticeViewReader）と T-124（TeamResolver による起動順）で置き換える。残りは T-076・T-080〜T-082・T-117・T-119〜T-126
+- 追記（記録担当6）: s10p7b が T-076・T-081・T-082・T-117・T-119〜T-126 を完了。閲覧 main.ts は暫定部品を外して SupabaseTeamReader・SupabasePracticeViewReader に接続済み（実機は未確認。PENDING-030）。閲覧側の残りは T-080 のみ。T-082 の統合試験は CI
+
+### PENDING-023: DevTeamEntry.mode と T-096 の統合試験
+- 発生日時: 2026-12-07 20:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当4）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 中
+- 詳細: dev_list_teams の戻りに mode がなく、SupabaseDevGateway は常に unselected を返す。dev 一覧にモードを出すなら dev_list_teams に mode を追加、出さないなら一覧から外す（T-129 の前に決める。DS-47）。supabase-dev-gateway.integration.test.ts は未作成（CI の db-test で作成・実行）
+- 関連ファイル: pickle_league_manager/src/infrastructure/dev/、supabase/migrations/
+- 推奨対応workflow: 変更（設計判断後に実装）
+- 対応状況: 未対応
+
+### PENDING-024: T-043 の tests/ 側の廃止対象が残っている
+- 発生日時: 2026-12-07 20:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当4）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 低
+- 詳細: 09_rpc_practice_sessions.test.sql は削除済み。残りは tests/infrastructure/supabase/supabase-practice-session-repository.test.ts。対応する src（SupabasePracticeSessionRepository など）の削除と一緒に行う。完了後に T-043 を ✅ にする
+- 関連ファイル: pickle_league_manager/tests/infrastructure/supabase/
+- 推奨対応workflow: 変更（T-138 と同時）
+- 対応状況: 未対応
+- 追記（記録担当6）: tests 側の削除（tests/infrastructure/supabase/supabase-practice-session-repository.test.ts ほか）は s10p5c が旧ファイルを残したため、画面差し替えと T-138 の後に実施する
+
+### PENDING-025: PracticeRpcSerializer の importMembers 要素形の確認
+- 発生日時: 2026-12-07 21:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当5）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 中
+- 詳細: p_members の各要素を upsert と同じ {id,name,gender,position} と仮定した（SQL の項目は未確認。DS-58）。CI の db-test で確認する
+- 関連ファイル: pickle_league_manager/src/infrastructure/admin/practice-rpc-serializer.ts
+- 推奨対応workflow: 変更（CI の結果で確認）
+- 対応状況: 未対応
+
+### PENDING-026: T-133 の main.browser.test.ts が未作成
+- 発生日時: 2026-12-07 21:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当5）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: 開発者ページの main.ts は Supabase 接続設定を要するため試験未作成。起動の統合は CI 側または別担当で行う
+- 関連ファイル: pickle_league_manager/tests/presentation/dev/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-027: scripts/check-dist.mjs・scripts/lib/dist-check.mjs の dev エントリ対応
+- 発生日時: 2026-12-07 21:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当5）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: 設計3章の対応。担当範囲外のため未編集。現状は dev/index.html を必須とせず、アイコン検査の pages にも入っていない。dev/index.html のアイコンは運営と同じ3リンクなので、検査に追加すればそのまま通る見込み
+- 関連ファイル: pickle_league_manager/scripts/check-dist.mjs、scripts/lib/dist-check.mjs
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（記録担当6）: s10p8 が dist-check.mjs・check-dist.mjs を dev エントリ対応に更新（dev/index.html を必須エントリ化、アイコン検査・3バンドル検査）。実ビルドで check:dist 成功。本件は解消
+
+### PENDING-028: T-023・T-075 の差分設計への追記と integration 系試験の確認
+- 発生日時: 2026-12-07 21:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当5）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 低
+- 詳細: DS-64〜DS-66 を差分設計 presentation-viewer 1章へ追記する。tests/infrastructure/supabase/*.integration.test.ts・tests/application/admin/*.integration.test.ts はチーム引数を integration-test に置換しただけ。シード（integration-seed）が team_id 付きの行を作るかは CI の db-test・integration で確認する
+- 関連ファイル: pickle_league_manager/tests/infrastructure/supabase/、tests/application/admin/
+- 推奨対応workflow: 変更（CI の結果で確認）
+- 対応状況: 未対応
+
+### PENDING-029: PracticeRecord* の試験未作成と30秒再取得
+- 発生日時: 2026-12-07 21:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当6）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: PracticeRecordRosterImportService の試験（T-070 の write_test）、PracticeRecordWorkspace の reload・refreshProgress・同期購読（Saved 遷移で refreshProgress）の試験が未作成。30秒ごとの成績の再取得は未実装（成績タブ側のタイマーとして呼ぶ。T-105〜T-110 で対応）
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-record-*.ts、tests/application/admin/practice/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（記録担当7）: T-070 の試験（practice-record-roster-import-service.test.ts 10ケース）は s10p9 が作成し PASS。この部分は解消。PracticeRecordWorkspace の reload・refreshProgress の試験と、30秒再取得の確認は PENDING-035 に引き継ぐ
+
+### PENDING-030: 閲覧ページの統合試験と実機確認
+- 発生日時: 2026-12-07 21:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当6）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: T-081・T-082 の統合試験（supabase-team-reader.integration.test.ts・supabase-practice-view-reader.integration.test.ts）は CI の db-test で作成・実施。閲覧 main.ts は main.browser.test.ts が未作成で、実機の通し確認（?team= あり・なし・存在しない・記憶のチームが削除済み・練習／交流戦／未公開の切り替え・15秒ポーリング）が残る
+- 関連ファイル: pickle_league_manager/tests/infrastructure/supabase/、src/presentation/viewer/main.ts
+- 推奨対応workflow: 変更（CI の結果・実機で確認）
+- 対応状況: 未対応
+
+### PENDING-031: 閲覧ページの掃除と T-080 との重複整理
+- 発生日時: 2026-12-07 21:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当6）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 低
+- 詳細: viewer.css の旧 .tabs・.tab・.practice-list・.practice-header 系の規則が未使用（追加のみの方針で未削除）。ViewerSyncService の fetchDetail のコメントに文字化け1箇所（T-075 由来）。T-080（PracticeRowMapper）を作る担当は、toPracticeView（DS-73）との重複を整理する（閲覧バンドルに運営のコードを入れない）
+- 関連ファイル: pickle_league_manager/src/presentation/viewer/styles/viewer.css、src/application/viewer/viewer-sync-service.ts、src/infrastructure/supabase/supabase-practice-view-reader.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-032: T-047 の backup-prod-json.mjs が未作成
+- 発生日時: 2026-12-07 21:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当6）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: T-047 の対象3本のうち scripts/backup-prod-json.mjs が未作成。smoke-prod-rpc.mjs・snapshot-prod-before.mjs は完了。T-047 は一部完了
+- 関連ファイル: pickle_league_manager/scripts/backup-prod-json.mjs
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（記録担当7）: s10p9 が scripts/backup-prod-json.mjs・scripts/lib/prod-backup.mjs を作成（17ケース PASS）。本件は解消。実接続の確認は PENDING-037
+
+### PENDING-033: check-secret-leak の実行時間と unit の1件失敗
+- 発生日時: 2026-12-07 21:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当6）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 低
+- 詳細: s10p7b の全体 unit で tests/scripts/check-secret-leak.test.ts が1件失敗（26秒。リポジトリ全体の走査。s10p8 の範囲の単体は PASS。他担当の変更の影響か環境かは未切り分け）。git log --all -p の量による実リポジトリでの実行時間も未測定
+- 関連ファイル: pickle_league_manager/scripts/check-secret-leak.mjs、tests/scripts/check-secret-leak.test.ts
+- 推奨対応workflow: 変更（Step10 の最終確認）
+- 対応状況: 未対応
+- 追記（記録担当7）: s10p9 が原因を、子プロセス（node・git）を起動する各ケースが全体の並列実行で既定の5秒を超えることと判断し、describe に timeout: 30_000 を設定。全体の npm test での再確認が残る。なお失敗が続く場合は vitest.config.ts の unit の testTimeout を延ばす案がある
+
+### PENDING-034: 運営の practice-state-mapper.ts を practice-row-mapper.ts の共用関数へ置換
+- 発生日時: 2026-12-07 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当7）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 低
+- 詳細: 閲覧と運営で同じ行変換を二重に持つ（DS-89）。点数が範囲外のときの扱いが閲覧は例外、運営は未入力扱いで異なるため、置換時に挙動の揃え方を決める。eslint の許可は追加済み
+- 関連ファイル: pickle_league_manager/src/infrastructure/admin/practice-state-mapper.ts、src/infrastructure/supabase/practice-row-mapper.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-035: 運営の練習画面の残作業（試験・CSS・旧ファイル・ルート）
+- 発生日時: 2026-12-07 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当7）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: (1) handlers.browser.test.ts・handler-actions.browser.test.ts・render-admin-app.browser.test.ts・all-screens-theme.browser.test.ts・handlers.integration.browser.test.ts の型エラー（PracticeUiState の dialog 系・旧 services.practice 前提。T-111・T-112 で更新）。(2) practice-layout（360px 幅）・practice-flow（通し）相当の browser 試験が未作成。(3) admin.css（T-115）未着手: .save-status・.gender-buttons・.toggle・.drum-roll*・.court-card。(4) 旧 PracticeWorkspace・PracticeRoundService と tests/support の in-memory-practice-session-*・recording-practice-upload-gateway・practice-builders は未削除（T-138・T-116）。(5) #/practice が未ログインでも開ける旧仕様（T-111）。(6) main.ts の restore タイミングとモード連動（T-114）。(7) タブを離れた後のドラムロール確定待ちは再描画後も 400ms 後に onCommit が走る（destroy は呼ばない）
+- 関連ファイル: pickle_league_manager/src/presentation/admin/、tests/presentation/admin/、tests/support/
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（記録担当8）: s10p11・s10p12 で (1) 運営の browser 試験の型エラー更新・(3) admin.css・(4) 旧クラス・旧ファイルの削除・(5) 練習のログイン必須化・(6) モード復元は対応済み。(2) 360px 幅の通し試験は practice-flow.browser.test.ts を追加済み。残りは PENDING-041（結合試験・実機確認）
+
+### PENDING-036: T-137 admin-handler-kit.ts の型エラー1件（T-136 待ち）
+- 発生日時: 2026-12-07 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当7）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: tests/support/admin-handler-kit.ts(60,5): Property 'sync' is missing in type 'PracticeServices' but required in type 'PracticeRecordServices'。practice-services-kit.ts（T-136）が未更新。T-136 完了後に admin-handler-kit の practice を新しい kit の戻りに合わせる。T-137 は未完了
+- 関連ファイル: pickle_league_manager/tests/support/admin-handler-kit.ts、tests/support/practice-services-kit.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+- 追記（記録担当8）: s10p5d の practice-services-kit 更新で型エラーは解消済み。T-137 は ✅ 完了。本件は解消
+
+### PENDING-037: 統合試験・backup-prod-json の実環境での確認
+- 発生日時: 2026-12-07 22:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当7）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: CI の db-test で確認: globalSetup の private.set_team_pin・private.set_dev_pin_hash 呼び出し（$2a$・gen_salt('bf', 10)）、app_state の insert が team_id だけで通ること、supabase status -o env の ANON_KEY の変数名（CLI 3.5.0 で PUBLISHABLE_KEY に変わっていると失敗）、get_team の revision が setMode で +1 になること、practice_clear_all 後に公開ビューへ反映されること。T-083〜T-085・T-092 の統合試験も CI。backup-prod-json.mjs の実接続は本番作業（切替手順の手順2）。統合試験は同じ DB を共有するため --no-file-parallelism が前提
+- 関連ファイル: pickle_league_manager/tests/support/integration-global-setup.mjs、tests/integration/、.github/workflows/deploy.yml、scripts/backup-prod-json.mjs
+- 推奨対応workflow: 変更（CI の結果・本番作業で確認）
+- 対応状況: 未対応
+
+### PENDING-038: 未使用になったファイルの整理（match-score・team・match-table-repository 系）
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当8）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 低
+- 詳細: 利用側がなくなったが未削除: src/domain/practice/match-score.ts（+test）、src/domain/team/team.ts（+test）、src/domain/ports/match-table-repository.ts、src/infrastructure/supabase/supabase-match-table-repository.ts（+integration test）。ADR・設計上の扱いを確認してから削除するか判断が必要（s10p12）
+- 関連ファイル: pickle_league_manager/src/domain/practice/match-score.ts、src/domain/team/team.ts、src/domain/ports/match-table-repository.ts、src/infrastructure/supabase/supabase-match-table-repository.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-039: ドラムロールの選択されていない数字のコントラスト不足（約2.58:1）
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当8）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 中
+- 詳細: .drum-roll__item（color var(--sub)・opacity 0.55）の選択されていない数字は白背景上で約 2.58:1（#9ca2a9）。選択行は 17.74:1。隣の数字の文字として 3:1 以上にするなら opacity を 0.75 前後以上にする。contrast.test.ts は選択行のみ検査しており、非選択の検査も追加したい（s10p12 の指摘）
+- 関連ファイル: pickle_league_manager/src/presentation/styles/admin.css、tests/presentation/styles/contrast.test.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 解消（2026-12-07。s10fin。admin.css の .drum-roll__item の opacity を 0.55 → 0.85 に変更し、非選択の数字は約 5.1:1 になった。contrast.test.ts に非選択の数字の検査を追加）
+
+### PENDING-040: PracticeRound.playDate・PracticeMatch.id の null 許容の必須化と古いコメント
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当8）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計との差
+- 重要度: 低
+- 詳細: 旧練習会の互換で null 許容のまま（DS-104）。「旧練習会〔T-138 で削除〕」のコメントと round-plan.ts の PracticeSession 参照コメント（DS-105）も未更新
+- 関連ファイル: pickle_league_manager/src/domain/practice/、round-plan.ts
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-041: main.ts の組み立ての結合試験・360px 幅の実機確認
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の記録担当8）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 実装漏れ
+- 重要度: 中
+- 詳細: (1) main.ts の共有 URL・restoreFromServer のつなぎの結合試験が未作成（T-114）。(2) 実機・360px 幅でのドラムロールと CSS の目視確認が未実施（T-115）。(3) all-screens-theme の admin 練習の試験が nav.tabbar を期待していないかの確認（browser は全件 PASS）
+- 関連ファイル: pickle_league_manager/src/presentation/admin/main.ts、src/presentation/styles/admin.css
+- 推奨対応workflow: 変更（Step10 の続き）
+- 対応状況: 未対応
+
+### PENDING-042: admin_set_current_round など他の RPC の events 二重 UPDATE
+- 発生日時: 2026-12-07 22:50
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の CI 反復。s10it3）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（タスク実装ループ）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: admin_import_match_table は events の UPDATE を1回にまとめた（DS-109）。admin_set_current_round など他の RPC も touch_event の前後で events を2回 UPDATE し、Realtime の通知が2回になる。閲覧側は通知を合流するため影響は軽微で未変更。旧マイグレーションも同じ構造（交流戦の既存の振る舞い）
+- 関連ファイル: pickle_league_manager/supabase/migrations/20261210100000_team_mode.sql
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-043: A→B→A と戻ったときの飛行中変更の二重送信（PracticeSyncService）
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認 NG からの差し戻し T-144〜146 の再レビュー3回目）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分のタスク実装ループ・再レビュー3回目。PASS 判定の Low 指摘）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: practice-sync-service.ts:79-96・200-266（restore・pump・settleStale）。A の送信中に A→B→A と戻ると、restore(A) が保存済みキュー（送信中の先頭を含む）を再読込し、古い pump の終了後に同じ先頭を再送し得る（upsert 系は冪等。saveRound などは Conflict 拒否として A に出る可能性）。範囲は同一リクエスト飛行中の往復のみ。試験なし。修正方向: settleStale で this.teamId === teamId のとき this.queue からも先頭を外して persist する、または restore 時に送信中 ID をキューから除く
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-044: 古い送信の TOKEN_INVALID／LOCKED が現在のセッションに反映される競合
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認 NG からの差し戻し T-144〜146 の再レビュー3回目）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分のタスク実装ループ・再レビュー3回目。PASS 判定の Low 指摘）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: authorized-command-executor.ts の run（呼び出し元 practice-sync-service.ts:268-271）。古い pump の送信が TOKEN_INVALID／LOCKED で終わると、executor が現在のセッション（別チーム B）に onTokenRejected／onLocked を適用し、B がログアウトされ得る。A のトークンはログアウトで失効依頼済みで、送信が失効後にサーバーへ届く競合が前提のため発生は稀。修正方向: 送信時のトークンと現在のトークンが違うときは session へ反映しない
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-045: Locked／Verifying 中の読み取り完了で UNEXPECTED になり start() が Failed になる
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認 NG からの差し戻し T-144〜146 の再レビュー3回目）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分のタスク実装ループ・再レビュー3回目。PASS 判定の Low 指摘）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: supabase-practice-state-reader.ts:22-27。Locked／Verifying の一瞬で teamId() が null になる間に読み取りが終わると UNEXPECTED の失敗を返し、start() は Failed になる。ログアウト中は無害で、再ログインで start() が再実行されるため実害は小さい。修正方向: teamId() が null の間の完了は破棄として扱い、Failed にしない（または再ログイン後の再読み込みに任せる旨を設計に明記する）
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-046: ページ再読み込み後に別チームでログインすると前チームの写しが端末に残る
+- 発生日時: 2026-12-07 23:30
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認 NG からの差し戻し T-144〜146 の再レビュー3回目）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分のタスク実装ループ・再レビュー3回目。PASS 判定の Low 指摘）
+- 種別: 設計不備
+- 重要度: 低
+- 詳細: session-lifecycle.ts:34-35。lastTeamId はメモリのみ。トークン無効（TokenRejected）で A が落ち、ページ再読み込み後に B でログインすると lastTeamId=null のため A の写し（pickle.admin.practiceState.v1.<A>）が消えない。共有端末では名簿の名前・成績が端末に残る。修正方向: 起動時に localStorage の写しのキーを走査し、ログインしたチーム以外を消す（PracticeStateCache に keys／clearOthers を追加）。設計では DS-124 のとおり「トークン無効では残す」としており、扱いの確定が要る
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-sync-service.ts、pickle_league_manager/src/presentation/admin/session-lifecycle.ts、pickle_league_manager/src/infrastructure/admin/supabase-practice-state-reader.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-047: ユーザーの実機確認が必要な試験5件が未実施（EM-02・RST-06・RST-12・TL-11・VU-02）
+- 発生日時: 2026-12-08 04:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認・試験実行）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step11（CI 上の Playwright 実動作確認。最終 run 47885695176 で OK 140・NG 0・未実施 5）
+- 種別: 実機確認（ユーザー対応）
+- 重要度: 中
+- 詳細: CI のブラウザでは再現できない 5 件が未実施。試験書は pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/testing/ 配下。運営ログインの PIN は別途伝達（試験書・本書には書かない）。実施したら各試験書の「確認結果」「試験実施日時」を更新し、test-function-list.md の集計も更新する
+  1. EM-02（test-exchange-match-test-plan.md。AC-100）本番切替後の旧記録の表示: 本番の kpc-yokohama の運営ページにログインし、モード「交流戦」を選ぶ。進行・名簿・設定の各画面で、大会「テスト」のラウンド数・コート数・名簿の人数・現在ラウンド・全試合の4つの名前（OPEN を含む）を、docs/release-team-cutover.md の「切替前の記録」と見比べて一致を確認する（本番切替が済んでいることが前提。同等の確認は DM-02 で模擬実施済み）
+  2. RST-06（test-practice-roster-test-plan.md。AC-063）実機スマホでのタップしやすさ: スマホで運営ページの名簿の追加画面を開き、「男」「女」「未設定」を親指で各5回ずつ順にタップし、押し間違い（隣のボタンが反応する）がないこと、明るい環境で文字が読めることを確認する（ボタンの大きさは RST-04 に記録済み）
+  3. RST-12（同。AC-121）日付をまたいだ表示: 何人かを参加、他を不参加にして運営ページを閉じ、翌日（日付が変わった後）に運営ページを開いて名簿を表示し、前日の参加/不参加と見比べて、トグルが勝手に戻っていないことを確認する（実時間の待ちが必要）
+  4. TL-11（test-team-login-test-plan.md。AC-113）一晩以上経過後のログイン保持: スマホでチームAにログインして運営ページを閉じ、一晩以上（目安24時間以上、可能なら数日）そのままにして開く。ログイン画面が出ず、PIN 入力なしで前回モードの画面が表示され、書き込み操作もできることを確認する
+  5. VU-02（test-viewer-team-url-test-plan.md。AC-012）スマホのカメラで QR を読む: 運営ページの共有画面（または開発者ページのチームQR）で QR を表示し、記憶のないスマホのカメラで読み取って開く。URL に ?team=チームAのID が含まれ、VU-01 と同じ公開内容が表示されることを確認する（QR が指す URL の表示は VU-12・VU-13 で確認済み）
+- 関連ファイル: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/testing/test-function-list.md、同 testing/test-exchange-match-test-plan.md・test-practice-roster-test-plan.md・test-team-login-test-plan.md・test-viewer-team-url-test-plan.md
+- 推奨対応workflow: ユーザーによる実機確認（変更ワークフロー完了後。結果が NG なら変更ワークフロー）
+- 対応状況: 未対応（ユーザーへ確認依頼）
+### PENDING-048: 証跡の DP-01 が1回だけ初回表示で時間切れした（不安定）
+- 発生日時: 2026-12-08 04:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 試験実行）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step11（CI 上の Playwright 実動作確認の繰り返し実行）
+- 種別: 試験の不安定
+- 重要度: 低
+- 詳細: 開発者ページの試験 DP-01（初回表示）が、複数回の実行のうち1回だけ時間切れで NG になった。再実行では OK。原因は未調査（CI の負荷による待ち時間不足の可能性。DP-02 は同じ時期に、ヘッダーの差し替え中に boundingBox が null になるレースで NG になり、checkPaddle の待機で直した前例がある）。再発したら待機条件（読み込み完了・ヘッダーの安定）を見直す
+- 関連ファイル: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/testing/evidence/dev-page.mjs
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-049: 読み取り中（Loading）に入力した変更が、読み取り中に送信確定まで進むと結果で消える窓がある
+- 発生日時: 2026-12-08 04:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 差し戻し T-148 の再レビュー）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分の再レビュー。設計・コードとも PASS 判定の Low-2）
+- 種別: 設計不備（既存の挙動）
+- 重要度: 低
+- 詳細: practice-record-workspace.ts の start() の読み取り中（loadStatus が Loading）に apply した変更が、読み取り中に送信確定まで進むと、queuedAtStart にも読み取り後の pendingChanges() にも無いため、読み取り結果で消える。T-148 の差分の範囲外で、以前からある挙動。Loading 中の入力は画面上ほぼ起きない想定。対応するなら、apply 時にも控えに加える（読み取り中に積んだ変更の ID を控える）か、Loading 中は入力を受けない
+- 関連ファイル: pickle_league_manager/src/application/admin/practice/practice-record-workspace.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-050: handlers.browser.test.ts の userEvent 往復が全体実行で遅い（backButtonOnEvents 6〜7秒ほか）
+- 発生日時: 2026-12-08 04:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 の typingPin 不安定の調査）
+- 発見元ドキュメントフォルダ: .aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign
+- 発見フェーズ: Step10（差し戻し分の試験の安定化。DS-134）
+- 種別: 試験の遅さ
+- 重要度: 低
+- 詳細: typingPin・toggleButton・enterWithValid… は userEvent.fill と DOM の .click() に変えて 5.4／6.5 秒と 2.1／2.6 秒に短縮した（15 秒の上限に対し余裕を回復）。同じファイルの backButtonOnEvents が全体実行で 6.6〜7.5 秒、boot_withConfig が約 5.8 秒かかる（userEvent の往復による）。15 秒には余裕があるが、試験数が増えれば同様の対処（fill・.click() への置き換え、または vitest.config.ts の browser project の testTimeout・並列数の見直し）が要る
+- 関連ファイル: pickle_league_manager/tests/presentation/admin/handlers.browser.test.ts、pickle_league_manager/vitest.config.ts
+- 推奨対応workflow: 変更
+- 対応状況: 未対応

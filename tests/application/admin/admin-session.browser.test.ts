@@ -2,29 +2,37 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AdminOperationError } from '@/application/admin/admin-operation-error';
 import { AdminSession } from '@/application/admin/admin-session';
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
-import { ADMIN_PIN_STORAGE_KEY, SessionStorageAdminPinStore } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import type { AdminToken } from '@/application/admin/ports/admin-login';
+import { TeamId } from '@/domain/team/team-id';
+import { ADMIN_SESSION_STORAGE_KEY, LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { createUnreachableKit, type UnreachableKit } from '../../support/admin-unreachable';
 
 /**
- * 認証状態の遷移のうち、サーバーの応答を要しない部分（保存済みPINの復元・形式検査・ログアウト・
- * ロック表示・購読・通信失敗）を、実ブラウザの sessionStorage と実の通信失敗で確かめる。
- * PINの照合・失敗回数・ロックは admin-session.integration.test.ts（試験用Supabase）で確かめる。
+ * 認証状態の遷移のうち、サーバーの応答を要しない部分（保存済みトークンの復元・形式検査・ログアウト・
+ * ロック表示・購読・通信失敗）を、実ブラウザの localStorage と実の通信失敗で確かめる。
+ * チームIDとPINの照合・ロックは admin-session.integration.test.ts（試験用Supabase）で確かめる。
  */
+const TEAM = 'bay-team';
 const PIN = 'valid-pin-12345';
+const TOKEN = 'secret-token-for-session-test' as AdminToken;
 const T0 = new Date('2026-12-02T10:00:00.000Z');
 const kits: UnreachableKit[] = [];
 
 interface Fixture {
   readonly session: AdminSession;
-  readonly store: SessionStorageAdminPinStore;
+  readonly store: LocalStorageAdminTokenStore;
   readonly kit: UnreachableKit;
 }
 
 function newFixture(): Fixture {
   const kit = createUnreachableKit('test/admin-session');
   kits.push(kit);
-  const store = new SessionStorageAdminPinStore(window.sessionStorage, kit.logger);
+  const store = new LocalStorageAdminTokenStore(window.localStorage, kit.logger);
   return { session: new AdminSession(kit.gateway, store, kit.logger), store, kit };
+}
+
+function storeLogin(store: LocalStorageAdminTokenStore): void {
+  store.save({ token: TOKEN, teamId: TeamId.create(TEAM) });
 }
 
 function after(ms: number): Date {
@@ -32,92 +40,103 @@ function after(ms: number): Date {
 }
 
 beforeEach(() => {
-  window.sessionStorage.removeItem(ADMIN_PIN_STORAGE_KEY);
+  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
 });
 
 afterEach(async () => {
-  window.sessionStorage.removeItem(ADMIN_PIN_STORAGE_KEY);
+  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
   await Promise.all(kits.splice(0).map((kit) => kit.client.removeAllChannels()));
 });
 
-describe('AdminSession.restore / requirePin / logout', () => {
-  it('restore_withoutStoredPin_staysLoggedOut', () => {
+describe('AdminSession.restore / requireToken / logout', () => {
+  it('restore_withoutStoredLogin_staysLoggedOut', () => {
     const { session } = newFixture();
     session.restore();
-    expect(session.model()).toEqual({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null });
+    expect(session.model()).toEqual({ state: 'LoggedOut', lockedUntil: null, notice: null });
+    expect(session.current()).toBeNull();
   });
 
-  it('restore_withStoredPin_becomesLoggedInAndRequirePinReturnsIt', () => {
+  it('restore_withStoredLogin_becomesLoggedInAndRequireTokenReturnsIt', () => {
     const { session, store } = newFixture();
-    store.save(PIN);
+    storeLogin(store);
     session.restore();
     expect(session.model().state).toBe('LoggedIn');
-    expect(session.requirePin()).toBe(PIN);
+    expect(session.requireToken()).toBe(TOKEN);
+    expect(session.current()?.teamId.value).toBe(TEAM);
   });
 
-  it('requirePin_whenLoggedOut_throwsNotLoggedIn', () => {
+  it('requireToken_whenLoggedOut_throwsNotLoggedIn', () => {
     const { session } = newFixture();
     session.restore();
-    expect(() => session.requirePin()).toThrow(AdminOperationError);
+    expect(() => session.requireToken()).toThrow(AdminOperationError);
     try {
-      session.requirePin();
+      session.requireToken();
     } catch (error) {
       expect((error as AdminOperationError).kind).toBe('NotLoggedIn');
     }
   });
 
-  it('requirePin_beforeRestore_throwsNotLoggedIn', () => {
-    expect(() => newFixture().session.requirePin()).toThrow(AdminOperationError);
+  it('requireToken_beforeRestore_throwsNotLoggedIn', () => {
+    expect(() => newFixture().session.requireToken()).toThrow(AdminOperationError);
   });
 
-  it('logout_whenLoggedIn_clearsStoreMemoryAndState', () => {
+  it('logout_whenLoggedIn_clearsStoreMemoryAndState', async () => {
     const { session, store } = newFixture();
-    store.save(PIN);
+    storeLogin(store);
     session.restore();
-    session.logout();
+    await session.logout();
     expect(session.model().state).toBe('LoggedOut');
     expect(store.load()).toBeNull();
-    expect(() => session.requirePin()).toThrow(AdminOperationError);
+    expect(() => session.requireToken()).toThrow(AdminOperationError);
   });
 
-  it('logout_afterPinRejectedNotice_clearsNotice', () => {
-    const { session, store } = newFixture();
-    store.save(PIN);
+  it('logout_whenServerUnreachable_stillClearsLoginAndDoesNotThrow', async () => {
+    const { session, store, kit } = newFixture();
+    storeLogin(store);
     session.restore();
-    session.onPinRejected();
-    session.logout();
+    await expect(session.logout()).resolves.toBeUndefined();
+    expect(store.load()).toBeNull();
+    expect(kit.sink.includes('team_logout')).toBe(true);
+  });
+
+  it('logout_afterTokenRejectedNotice_clearsNotice', async () => {
+    const { session, store } = newFixture();
+    storeLogin(store);
+    session.restore();
+    session.onTokenRejected();
+    await session.logout();
     expect(session.model().notice).toBeNull();
   });
 
-  it('logout_whenLockedAndRestoredAgain_isLoggedOutWithoutPin', () => {
+  it('logout_whenLockedAndRestoredAgain_isLoggedOutWithoutLogin', async () => {
     const { session, store } = newFixture();
     session.onLocked(after(60_000));
-    session.logout();
+    await session.logout();
     session.restore();
     expect(session.model().state).toBe('LoggedOut');
     expect(store.load()).toBeNull();
   });
 });
 
-describe('AdminSession.onPinRejected / onLocked / tick / remainingLockSeconds', () => {
-  it('onPinRejected_whenLoggedIn_discardsPinAndSetsNotice', () => {
+describe('AdminSession.onTokenRejected / onLocked / tick / remainingLockSeconds', () => {
+  it('onTokenRejected_whenLoggedIn_discardsLoginAndSetsNotice', () => {
     const { session, store } = newFixture();
-    store.save(PIN);
+    storeLogin(store);
     session.restore();
-    session.onPinRejected();
-    expect(session.model()).toEqual({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: 'PinRejected' });
+    session.onTokenRejected();
+    expect(session.model()).toEqual({ state: 'LoggedOut', lockedUntil: null, notice: 'TokenRejected' });
     expect(store.load()).toBeNull();
-    expect(() => session.requirePin()).toThrow(AdminOperationError);
+    expect(() => session.requireToken()).toThrow(AdminOperationError);
   });
 
-  it('onLocked_whenLoggedIn_discardsPinAndLocksUntilGivenTime', () => {
+  it('onLocked_whenLoggedIn_discardsLoginAndLocksUntilGivenTime', () => {
     const { session, store } = newFixture();
-    store.save(PIN);
+    storeLogin(store);
     session.restore();
     session.onLocked(after(60_000));
-    expect(session.model()).toEqual({ state: 'Locked', lockedUntil: after(60_000), remainingAttempts: null, notice: null });
+    expect(session.model()).toEqual({ state: 'Locked', lockedUntil: after(60_000), notice: null });
     expect(store.load()).toBeNull();
-    expect(() => session.requirePin()).toThrow(AdminOperationError);
+    expect(() => session.requireToken()).toThrow(AdminOperationError);
   });
 
   it('tick_beforeLockedUntil_keepsLocked', () => {
@@ -131,7 +150,7 @@ describe('AdminSession.onPinRejected / onLocked / tick / remainingLockSeconds', 
     const { session } = newFixture();
     session.onLocked(after(60_000));
     session.tick(after(60_000));
-    expect(session.model()).toEqual({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null });
+    expect(session.model()).toEqual({ state: 'LoggedOut', lockedUntil: null, notice: null });
   });
 
   it('tick_whenNotLocked_changesNothing', () => {
@@ -164,34 +183,36 @@ describe('AdminSession.onPinRejected / onLocked / tick / remainingLockSeconds', 
 
 describe('AdminSession.login（接続できないとき・形式不正）', () => {
   it.each([
-    ['短すぎる', 'short'],
-    ['長すぎる', 'a'.repeat(65)],
-    ['制御文字を含む', 'abcd\tefgh'],
-  ])('login_withInvalidFormat_%s_returnsInvalidFormatWithoutCallingServer', async (_label, pin) => {
+    ['PINが短すぎる', TEAM, 'short'],
+    ['PINが長すぎる', TEAM, 'a'.repeat(65)],
+    ['PINに制御文字を含む', TEAM, 'abcd\tefgh'],
+    ['チームIDが短すぎる', 'ab', PIN],
+    ['チームIDに大文字を含む', 'Bay-Team', PIN],
+  ])('login_withInvalidFormat_%s_returnsInvalidFormatWithoutCallingServer', async (_label, teamId, pin) => {
     const { session, kit } = newFixture();
     session.restore();
-    const outcome = await session.login(pin, T0);
+    const outcome = await session.login(teamId, pin, T0);
     expect(outcome).toEqual({ kind: 'InvalidFormat' });
     expect(session.model().state).toBe('LoggedOut');
-    expect(kit.sink.includes('admin_verify_pin')).toBe(false);
+    expect(kit.sink.includes('team_login')).toBe(false);
   });
 
   it('login_whenServerUnreachable_returnsCommunicationErrorAndStaysLoggedOut', async () => {
     const { session, store } = newFixture();
     session.restore();
-    const outcome = await session.login(PIN, T0);
+    const outcome = await session.login(TEAM, PIN, T0);
     expect(outcome).toEqual({ kind: 'CommunicationError' });
-    expect(session.model()).toEqual({ state: 'LoggedOut', lockedUntil: null, remainingAttempts: null, notice: null });
+    expect(session.model()).toEqual({ state: 'LoggedOut', lockedUntil: null, notice: null });
     expect(store.load()).toBeNull();
-    expect(() => session.requirePin()).toThrow(AdminOperationError);
+    expect(() => session.requireToken()).toThrow(AdminOperationError);
   });
 
   it.each([8, 64])('login_withBoundaryLengthPin_%i_isSentToServer', async (length) => {
     const { session, kit } = newFixture();
     session.restore();
-    const outcome = await session.login('p'.repeat(length), T0);
+    const outcome = await session.login(TEAM, 'p'.repeat(length), T0);
     expect(outcome).toEqual({ kind: 'CommunicationError' });
-    expect(kit.sink.includes('admin_verify_pin')).toBe(true);
+    expect(kit.sink.includes('team_login')).toBe(true);
   });
 
   it('login_whileVerifying_sharesInFlightRequestAndCallsServerOnce', async () => {
@@ -199,46 +220,46 @@ describe('AdminSession.login（接続できないとき・形式不正）', () =
     session.restore();
     const states: string[] = [];
     session.subscribe((model) => states.push(model.state));
-    const first = session.login(PIN, T0);
-    const second = session.login(PIN, T0);
+    const first = session.login(TEAM, PIN, T0);
+    const second = session.login(TEAM, PIN, T0);
     expect(session.model().state).toBe('Verifying');
     expect(await first).toEqual({ kind: 'CommunicationError' });
     expect(await second).toEqual({ kind: 'CommunicationError' });
     expect(states).toEqual(['LoggedOut', 'Verifying', 'LoggedOut']);
-    expect(kit.sink.lines.filter((line) => line.includes('admin_verify_pin') && line.includes('[DEBUG]'))).toHaveLength(1);
+    expect(kit.sink.lines.filter((line) => line.includes('team_login') && line.includes('[DEBUG]'))).toHaveLength(1);
   });
 
   it('login_afterFailure_canBeRetried', async () => {
     const { session } = newFixture();
     session.restore();
-    await session.login(PIN, T0);
-    expect(await session.login(PIN, T0)).toEqual({ kind: 'CommunicationError' });
+    await session.login(TEAM, PIN, T0);
+    expect(await session.login(TEAM, PIN, T0)).toEqual({ kind: 'CommunicationError' });
   });
 
   it('login_whileLockedBeforeDeadline_returnsLockedWithoutCallingServer', async () => {
     const { session, kit } = newFixture();
     session.onLocked(after(60_000));
-    const outcome = await session.login(PIN, after(30_000));
+    const outcome = await session.login(TEAM, PIN, after(30_000));
     expect(outcome).toEqual({ kind: 'Locked', until: after(60_000) });
     expect(session.model().state).toBe('Locked');
-    expect(kit.sink.includes('admin_verify_pin')).toBe(false);
+    expect(kit.sink.includes('team_login')).toBe(false);
   });
 
   it('login_whileLockedAfterDeadlineWithoutTick_callsServer', async () => {
     const { session, kit } = newFixture();
     session.onLocked(after(60_000));
-    const outcome = await session.login(PIN, after(60_000));
+    const outcome = await session.login(TEAM, PIN, after(60_000));
     expect(outcome).toEqual({ kind: 'CommunicationError' });
     expect(session.model().state).toBe('LoggedOut');
-    expect(kit.sink.includes('admin_verify_pin')).toBe(true);
+    expect(kit.sink.includes('team_login')).toBe(true);
   });
 
-  it('login_withPinRejectedNotice_clearsNoticeOnNextAttempt', async () => {
+  it('login_withTokenRejectedNotice_clearsNoticeOnNextAttempt', async () => {
     const { session, store } = newFixture();
-    store.save(PIN);
+    storeLogin(store);
     session.restore();
-    session.onPinRejected();
-    await session.login(PIN, T0);
+    session.onTokenRejected();
+    await session.login(TEAM, PIN, T0);
     expect(session.model().notice).toBeNull();
   });
 });
@@ -285,16 +306,20 @@ describe('AdminSession.subscribe / model', () => {
 });
 
 describe('AdminSession（ログ）', () => {
-  it('allOperations_neverLogThePin', async () => {
+  it('allOperations_neverLogThePinOrToken', async () => {
     const { session, store, kit } = newFixture();
     session.restore();
-    await session.login(PIN, T0);
-    store.save(PIN);
+    await session.login(TEAM, PIN, T0);
+    storeLogin(store);
     session.restore();
-    session.onPinRejected();
+    session.onTokenRejected();
+    storeLogin(store);
+    session.restore();
+    await session.logout();
     session.onLocked(after(60_000));
-    session.logout();
     expect(kit.sink.lines.length).toBeGreaterThan(0);
-    expect(kit.sink.lines.join('\n')).not.toContain(PIN);
+    const logs = kit.sink.lines.join('\n');
+    expect(logs).not.toContain(PIN);
+    expect(logs).not.toContain(TOKEN);
   });
 });

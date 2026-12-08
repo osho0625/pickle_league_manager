@@ -1,12 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+﻿import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { selectAllParticipants } from '@/presentation/admin/handler-practice-play';
+import { MemberId } from '@/domain/practice/member-id';
+import { PracticeRecord } from '@/domain/practice/practice-record';
 import { bindAdminHandlers, type Unbind } from '@/presentation/admin/handlers';
 import { renderAdminApp } from '@/presentation/admin/render-admin-app';
 import type { AdminUiState } from '@/presentation/admin/ui-state';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { parseAdminHash } from '@/presentation/admin/routing';
-import { ADMIN_PIN_STORAGE_KEY } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { createPracticeHandlerKit, type PracticeHandlerKit } from '../../support/practice-handler-kit';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-browser-dom';
@@ -33,6 +34,8 @@ function mount(options: { loggedIn: boolean }): Mounted {
   window.location.hash = '';
   const kit = createPracticeHandlerKit('test/handlers', { loggedIn: options.loggedIn });
   const root = mountAdminRoot();
+  // 再読み込み（復元）のときは前回のモードの画面を開く。ここでは交流戦のモードとして起動する。
+  kit.services.mode.restore('match');
   const unbind = bindAdminHandlers({
     root,
     services: kit.practiceCtx.services,
@@ -42,6 +45,7 @@ function mount(options: { loggedIn: boolean }): Mounted {
         session: kit.services.session.model(),
         workspace: kit.services.workspace.model(),
         route,
+        mode: kit.services.mode.current(),
         now: new Date(),
         pending: kit.services.undo.pending(new Date()),
         ui: kit.ui,
@@ -70,7 +74,7 @@ describe('bindAdminHandlers: 起動と認証前', () => {
     expect(root.querySelector('nav.tabbar')).toBeNull();
   });
 
-  it('bindAdminHandlers_atStart_rendersTabsWhenPinWasKeptInTab', () => {
+  it('bindAdminHandlers_atStart_rendersTabsWhenLoginWasKeptInStorage', () => {
     const { root } = mount({ loggedIn: true });
     expect(root.querySelector('nav.tabbar')).not.toBeNull();
     expect(root.querySelector('header .event-button')).not.toBeNull();
@@ -80,9 +84,13 @@ describe('bindAdminHandlers: 起動と認証前', () => {
     const { root, ui } = mount({ loggedIn: false });
     const input = pick<HTMLInputElement>(root, '#pin-input');
     const submit = pick<HTMLButtonElement>(root, '#login-submit');
-    await userEvent.type(input, 'abcdefg');
+    // 1文字ずつ打つと、全体実行（多数の試験ファイルが同時に動く）では1打鍵ごとの往復が遅くなり15秒に迫る。
+    // 検証したいのは「入力イベントで送信ボタンの有効・無効だけが変わる」ことなので、まとめて入力する。
+    await userEvent.fill(pick(root, '#team-id-input'), 'bay-team');
+    expect(ui.teamIdInput).toBe('bay-team');
+    await userEvent.fill(input, 'abcdefg');
     expect(submit.disabled).toBe(true);
-    await userEvent.type(input, 'h');
+    await userEvent.fill(input, 'abcdefgh');
     expect(submit.disabled).toBe(false);
     expect(ui.pinInput).toBe('abcdefgh');
     expect(root.querySelector('#pin-input')).toBe(input);
@@ -90,21 +98,23 @@ describe('bindAdminHandlers: 起動と認証前', () => {
 
   it('bindAdminHandlers_toggleButton_switchesBetweenMaskedAndPlainKeepingInput', async () => {
     const { root } = mount({ loggedIn: false });
-    await userEvent.type(pick(root, '#pin-input'), 'abcdefgh');
-    await userEvent.click(pick(root, '[data-action="toggle-pin"]'));
+    await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
+    // ボタンの押下は DOM の click で行う（全体実行では userEvent の往復が1回あたり数秒かかるため）。
+    pick<HTMLButtonElement>(root, '[data-action="toggle-pin"]').click();
     expect(pick<HTMLInputElement>(root, '#pin-input').type).toBe('text');
     expect(pick<HTMLInputElement>(root, '#pin-input').value).toBe('abcdefgh');
-    await userEvent.click(pick(root, '[data-action="toggle-pin"]'));
+    pick<HTMLButtonElement>(root, '[data-action="toggle-pin"]').click();
     expect(pick<HTMLInputElement>(root, '#pin-input').type).toBe('password');
   });
 
-  it('bindAdminHandlers_enterWithValidPinWhenUnreachable_showsConnectionErrorAndKeepsPinOutOfStorage', async () => {
+  it('bindAdminHandlers_enterWithValidTeamIdAndPinWhenUnreachable_showsConnectionErrorAndKeepsNothingInStorage', async () => {
     const { root } = mount({ loggedIn: false });
-    await userEvent.type(pick(root, '#pin-input'), 'abcdefgh');
+    await userEvent.fill(pick(root, '#team-id-input'), 'bay-team');
+    await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => root.textContent?.includes('接続できませんでした') ?? false);
     expect(pick(root, '#login-message').textContent).toBe('接続できませんでした。通信を確認して再試行してください');
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
   });
 
   it('bindAdminHandlers_hashChangeWhileLoggedOut_keepsLogin', async () => {
@@ -160,12 +170,12 @@ describe('bindAdminHandlers: ログイン後の画面移動', () => {
     expect(window.location.hash).toBe('#/share');
   });
 
-  it('bindAdminHandlers_logoutButton_returnsToLoginAndClearsStoredPin', async () => {
+  it('bindAdminHandlers_logoutButton_returnsToLoginAndClearsStoredLogin', async () => {
     const { root, kit } = mount({ loggedIn: true });
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).not.toBeNull();
     await userEvent.click(pick(root, '[data-action="logout"]'));
     expect(root.querySelector('form[data-form="login"]')).not.toBeNull();
-    expect(window.sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
     expect(kit.services.session.model().state).toBe('LoggedOut');
   });
 });
@@ -292,11 +302,11 @@ describe('bindAdminHandlers: 解除', () => {
 });
 
 describe('bindAdminHandlers: セッション変化への追従', () => {
-  it('bindAdminHandlers_pinRejectedElsewhere_switchesToLoginWithNotice', async () => {
+  it('bindAdminHandlers_tokenRejectedElsewhere_switchesToLoginWithNotice', async () => {
     const { root, kit } = mount({ loggedIn: true });
-    kit.services.session.onPinRejected();
+    kit.services.session.onTokenRejected();
     await waitFor(() => root.querySelector('form[data-form="login"]') !== null);
-    expect(pick(root, '#login-message').textContent).toBe('PINが確認できませんでした。再度入力してください');
+    expect(pick(root, '#login-message').textContent).toBe('ログインの有効期限が切れました。もう一度ログインしてください');
   });
 
   it('bindAdminHandlers_lockedSession_countsDownAndReturnsToLoginForm', async () => {
@@ -310,25 +320,45 @@ describe('bindAdminHandlers: セッション変化への追従', () => {
   });
 });
 
-/** 練習の作業場を変えずに通知だけ出して、本物の描き直しを起こす。 */
-function redraw(kit: PracticeHandlerKit): void {
-  kit.practice.workspace.update((session) => ({ ok: true, value: session }));
+function uuid(n: number): string {
+  return `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
 }
-/** 練習の画面（指定の切り替え）を開いた状態で起動する。 */
-async function mountPractice(view: 'play' | 'roster' | 'settings' | 'standings' | 'sessions', options: { loggedIn: boolean } = { loggedIn: false }): Promise<Mounted> {
-  const mounted = mount(options);
+/** 参加中の選手が count 人いる練習の記録。 */
+function participatingRecord(count: number): PracticeRecord {
+  let record = PracticeRecord.empty();
+  for (let i = 1; i <= count; i += 1) {
+    const added = record.addMember(`選手${String(i)}`, i % 2 === 0 ? 'FEMALE' : 'MALE', MemberId.of(uuid(i)));
+    if (!added.ok) {
+      throw new Error('setup');
+    }
+    record = added.value;
+  }
+  return record.setAllParticipation(true);
+}
+/** ログイン済みで、練習の画面（指定の切り替え）を開いた状態で起動する。 */
+async function mountPractice(view: 'play' | 'roster' | 'settings' | 'standings', record: PracticeRecord = PracticeRecord.empty()): Promise<Mounted> {
+  const mounted = mount({ loggedIn: true });
+  mounted.kit.server.state = { record, standings: [] };
+  await mounted.kit.practice.workspace.start();
   mounted.ui.practice.view = view;
   window.location.hash = '#/practice';
   await waitFor(() => mounted.root.querySelector('.practice') !== null);
-  redraw(mounted.kit);
   return mounted;
 }
 describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
-  it('bindAdminHandlers_practiceHashWithoutLogin_rendersPracticeScreen_AC001', async () => {
+  it('bindAdminHandlers_practiceHashWithoutLogin_rendersLoginNotPractice_AC035', () => {
+    const { root } = mount({ loggedIn: false });
+    window.location.hash = '#/practice';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(root.querySelector('form[data-form="login"]')).not.toBeNull();
+    expect(root.querySelector('.practice')).toBeNull();
+    expect(parseAdminHash('#/practice', false)).toBe('login');
+  });
+  it('bindAdminHandlers_practiceHashLoggedIn_rendersPracticeWithoutMatchTabBar', async () => {
     const { root } = await mountPractice('play');
     expect(root.querySelector('.practice')).not.toBeNull();
-    expect(root.querySelector('form[data-form="login"]')).toBeNull();
     expect(root.querySelector('nav.tabbar')).toBeNull();
+    expect(root.querySelector('#practice-save-status')).not.toBeNull();
   });
   it('bindAdminHandlers_typingMemberName_updatesUiWithoutRerenderingTheField', async () => {
     const { root, ui } = await mountPractice('roster');
@@ -340,44 +370,35 @@ describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
   it('bindAdminHandlers_enterInMemberForm_addsMemberThroughSubmitBranch', async () => {
     const { root, kit } = await mountPractice('roster');
     await userEvent.type(pick(root, '#practice-member-name'), '山口{Enter}');
-    await waitFor(() => kit.practice.workspace.model().session!.roster.active().length === 1);
-    expect(kit.practice.workspace.model().session!.roster.active()[0]!.name.value).toBe('山口');
+    await waitFor(() => kit.practice.workspace.model().record.roster.members.length === 1);
+    expect(kit.practice.workspace.model().record.roster.members[0]!.name.value).toBe('山口');
+    expect(kit.enqueued.map((c) => c.rpc)).toEqual(['upsertMember']);
     await waitFor(() => root.querySelector('.practice-member') !== null);
     expect(pick<HTMLInputElement>(root, '#practice-member-name').value).toBe('');
   });
-  it('bindAdminHandlers_changingGenderSelect_updatesUiThroughChangeBranch', async () => {
+  it('bindAdminHandlers_clickingGenderButton_updatesUiThroughClickBranch', async () => {
     const { root, ui } = await mountPractice('roster');
-    const select = pick<HTMLSelectElement>(root, '#practice-member-gender');
-    select.value = 'FEMALE';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await userEvent.click(pick(root, '.gender-buttons[data-gender-field="add"] [data-gender="FEMALE"]'));
     expect(ui.practice.memberGenderInput).toBe('FEMALE');
+    await waitFor(() => root.querySelector('.gender-buttons[data-gender-field="add"] [data-gender="FEMALE"][aria-pressed="true"]') !== null);
   });
-  it('bindAdminHandlers_changingCourtCount_appliesToSession_AC011', async () => {
-    const { root, kit } = await mountPractice('play');
-    const input = pick<HTMLInputElement>(root, '#practice-court-count');
-    input.value = '4';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    await waitFor(() => kit.practice.workspace.model().session!.courtCount === 4);
-    expect(kit.practice.workspace.model().session!.courtCount).toBe(4);
-  });
-  it('bindAdminHandlers_courtCountEnteredThenStartButtonClickedDirectly_createsRoundOnFirstClick_SG05', async () => {
-    const { root, kit } = await mountPractice('play');
-    kit.practice.workspace.update((session) => ({ ok: true, value: session.addMembers(Array.from({ length: 8 }, (_, i) => ({ name: `P${i + 1}`, gender: 'UNSET' as const }))).session }));
-    selectAllParticipants(kit.practiceCtx);
-    await waitFor(() => root.querySelectorAll('.practice-participants .name-button').length === 8);
+  it('bindAdminHandlers_courtCountEnteredThenStartButtonClickedDirectly_createsRoundWithThatCourtCount_SG05', async () => {
+    const { root, kit, ui } = await mountPractice('play', participatingRecord(8));
     // 欄に入力したまま、欄を離れずに直接ボタンを押す（押した瞬間に欄の change が起きる）。
-    await userEvent.fill(pick(root, '#practice-court-count'), '4');
+    await userEvent.fill(pick(root, '#practice-court-count'), '1');
     await userEvent.click(pick(root, '#practice-round-start'));
-    await waitFor(() => kit.practice.workspace.model().session!.rounds.length > 0);
-    expect(kit.practice.workspace.model().session!.courtCount).toBe(4);
-    expect(kit.practice.workspace.model().session!.rounds.length).toBe(1);
+    await waitFor(() => kit.practice.workspace.model().record.rounds.length > 0);
+    expect(ui.practice.courtCountInput).toBe('1');
+    const rounds = kit.practice.workspace.model().record.rounds;
+    expect(rounds).toHaveLength(1);
+    expect(rounds[0]!.matches).toHaveLength(1);
   });
   it('bindAdminHandlers_redrawWhilePointerIsDown_keepsPressedButtonAndRedrawsAfterRelease_SG05', async () => {
-    const { root, kit } = await mountPractice('play');
+    const { root, ui } = await mountPractice('play');
     const button = pick<HTMLButtonElement>(root, '#practice-round-start');
     button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    redraw(kit);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    ui.practice.courtCountInput = '3';
     await tick(30);
     expect(button.isConnected).toBe(true);
     expect(root.querySelector('#practice-round-start')).toBe(button);
@@ -386,69 +407,24 @@ describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
     await waitFor(() => root.querySelector('#practice-round-start') !== button);
     expect(root.querySelector('#practice-round-start')).not.toBe(button);
   });
-  it('bindAdminHandlers_courtCountOutOfRange_showsReasonAndKeepsValue', async () => {
-    const { root, kit } = await mountPractice('play');
-    const input = pick<HTMLInputElement>(root, '#practice-court-count');
-    input.value = '30';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    await waitFor(() => root.querySelector('#practice-round-error') !== null);
-    expect(pick(root, '#practice-round-error').textContent).toBe('コート数は1〜25の整数で指定してください');
-    expect(kit.practice.workspace.model().session!.courtCount).toBe(2);
-  });
   it('bindAdminHandlers_choosingCsvFile_importsRosterAndClearsFileInput_AC073', async () => {
     const { root, kit, ui } = await mountPractice('roster');
     const file = pick<HTMLInputElement>(root, '#practice-csv-file');
     await userEvent.upload(file, new File([new TextEncoder().encode('山口,男\n田中,女\n')], 'roster.csv', { type: 'text/csv' }));
     await waitFor(() => ui.practice.importSummary !== null);
     expect(ui.practice.importSummary).toEqual({ added: 2, skipped: 0 });
-    expect(kit.practice.workspace.model().session!.roster.active().length).toBe(2);
-    await waitFor(() => root.querySelector('.practice-import [role="status"]') !== null);
-    expect(pick(root, '.practice-import [role="status"]').textContent).toBe('追加 2 件・飛ばした 0 件');
+    expect(kit.practice.workspace.model().record.roster.members).toHaveLength(2);
   });
-  it('bindAdminHandlers_changingCarryRosterCheckbox_updatesUi_AC111', async () => {
-    const { root, ui } = await mountPractice('sessions');
-    const box = pick<HTMLInputElement>(root, '#practice-carry-roster');
-    box.checked = false;
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(ui.practice.carryRoster).toBe(false);
-    box.checked = true;
-    box.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(ui.practice.carryRoster).toBe(true);
-  });
-  it('bindAdminHandlers_changingSessionDate_savesSessionInfo_AC107', async () => {
-    const { root, kit } = await mountPractice('sessions');
-    const date = pick<HTMLInputElement>(root, '#practice-session-date');
-    date.value = '2026-12-06';
-    date.dispatchEvent(new Event('input', { bubbles: true }));
-    date.dispatchEvent(new Event('change', { bubbles: true }));
-    await waitFor(() => kit.practice.workspace.model().session!.date.value === '2026-12-06');
-    expect(kit.practice.workspace.model().session!.date.value).toBe('2026-12-06');
-  });
-  it('bindAdminHandlers_enterInPracticeDialogPin_confirmsAndEmptiesPin_AC050', async () => {
-    const { root, kit, ui } = await mountPractice('sessions');
-    ui.practice.dialog = { kind: 'PRACTICE-PIN-UPLOAD' };
-    ui.practice.dialogContext = { kind: 'upload' };
-    redraw(kit);
-    await waitFor(() => root.querySelector('dialog#practice-dialog') !== null);
-    await userEvent.type(pick(root, '#practice-dialog-pin'), '246810{Enter}');
-    await waitFor(() => kit.gateway.calls.length === 1);
-    expect(kit.gateway.calls[0]).toMatchObject({ kind: 'upload', pin: '246810' });
-    expect(ui.practice.dialogPin).toBe('');
-    await waitFor(() => ui.practice.dialog === null);
-    expect(root.querySelector('dialog')).toBeNull();
-  });
-  it('bindAdminHandlers_escapeOnPracticeDialog_closesItAndKeepsExistingDialogState', async () => {
-    const { root, kit, ui } = await mountPractice('sessions');
-    ui.practice.dialog = { kind: 'PRACTICE-PIN-UPLOAD' };
-    ui.practice.dialogContext = { kind: 'upload' };
-    redraw(kit);
-    await waitFor(() => root.querySelector('dialog#practice-dialog') !== null);
+  it('bindAdminHandlers_escapeOnClearConfirm_closesItWithoutClearing_AC130', async () => {
+    const { root, kit, ui } = await mountPractice('play');
+    ui.practice.clearConfirmOpen = true;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitFor(() => root.querySelector('dialog#practice-clear-dialog') !== null);
     await userEvent.keyboard('{Escape}');
-    await waitFor(() => ui.practice.dialog === null);
-    expect(ui.practice.dialog).toBeNull();
+    await waitFor(() => !ui.practice.clearConfirmOpen);
+    expect(ui.practice.clearConfirmOpen).toBe(false);
     expect(ui.dialog).toBeNull();
-    expect(root.querySelector('dialog')).toBeNull();
+    expect(kit.calls.length).toBe(0);
   });
   it('bindAdminHandlers_unknownFormAndUnknownInput_areIgnored', async () => {
     const { root, ui } = await mountPractice('roster');
@@ -466,20 +442,17 @@ describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
   });
   it('bindAdminHandlers_practiceWorkspaceChange_redrawsScreen', async () => {
     const { root, kit } = await mountPractice('roster');
-    kit.practice.workspace.update((session) => session.addMember('追加された人', 'UNSET'));
+    const id = MemberId.of(uuid(90));
+    kit.practice.workspace.apply((record) => {
+      const added = record.addMember('追加された人', 'UNSET', id);
+      return added.ok ? { ok: true, value: { record: added.value, operation: null } } : added;
+    });
     await waitFor(() => (root.querySelector('.practice-member-list')?.textContent ?? '').includes('追加された人'));
     expect(pick(root, '.practice-member-list').textContent).toContain('追加された人');
   });
-  it('bindAdminHandlers_afterUnbind_practiceWorkspaceChangeDoesNotRedraw', async () => {
-    const { root, kit, unbind } = await mountPractice('roster');
-    unbind();
-    kit.practice.workspace.update((session) => session.addMember('解除後の人', 'UNSET'));
-    await tick(100);
-    expect(root.textContent).not.toContain('解除後の人');
-  });
   it('bindAdminHandlers_existingSettingsAndLoginBranches_stillWorkWithPracticeState', async () => {
     const { root, ui } = mount({ loggedIn: false });
-    await userEvent.type(pick(root, '#pin-input'), 'abcdefgh');
+    await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
     expect(ui.pinInput).toBe('abcdefgh');
     expect(ui.practice.memberNameInput).toBe('');
   });

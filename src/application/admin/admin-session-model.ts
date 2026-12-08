@@ -1,4 +1,7 @@
-/** 認証状態。LoggedOut=未ログイン、Verifying=PIN確認中、LoggedIn=ログイン済み、Locked=失敗ロック中。 */
+import type { AdminLogin } from '@/application/admin/ports/admin-login';
+import type { DisplayMode } from '@/domain/team/display-mode';
+
+/** 認証状態。LoggedOut=未ログイン、Verifying=ログイン確認中、LoggedIn=ログイン済み、Locked=失敗ロック中。 */
 export type AuthState = 'LoggedOut' | 'Verifying' | 'LoggedIn' | 'Locked';
 
 /** 画面が認証状態の表示を決めるために必要な値（読み取り専用）。 */
@@ -6,17 +9,23 @@ export interface AdminSessionModel {
   readonly state: AuthState;
   /** `Locked` のとき、ロック解除時刻。それ以外は null。 */
   readonly lockedUntil: Date | null;
-  /** 直近のPIN失敗で、ロックまでに許される残り回数。不明・失敗直後でなければ null。 */
-  readonly remainingAttempts: number | null;
-  /** RPCがPIN無効を返したとき `PinRejected`（UC-031のメッセージ表示用）。ログイン成功でクリアする。 */
-  readonly notice: 'PinRejected' | null;
+  /** RPCがトークン無効を返したとき `TokenRejected`（ログイン画面のメッセージ表示用）。ログイン成功・ログアウトでクリアする。 */
+  readonly notice: 'TokenRejected' | null;
 }
 
-/** `login` の結果。 */
+/** `login` の成功の内容。画面は表示名とモードで次の画面を決める。 */
+export interface LoginSuccess {
+  readonly kind: 'Success';
+  readonly login: AdminLogin;
+  readonly displayName: string;
+  readonly mode: DisplayMode;
+}
+
+/** `login` の結果。`Rejected` は残り回数を持たない（チームの有無を推測させないため）。 */
 export type LoginOutcome =
-  | { readonly kind: 'Success' }
+  | LoginSuccess
   | { readonly kind: 'InvalidFormat' }
-  | { readonly kind: 'Rejected'; readonly remainingAttempts: number | null }
+  | { readonly kind: 'Rejected' }
   | { readonly kind: 'Locked'; readonly until: Date }
   | { readonly kind: 'CommunicationError' };
 

@@ -285,3 +285,54 @@ describe('固定色の残り（変数化されていない色）', () => {
     expect(colorOf('--text')).toBe('#111827');
   });
 });
+
+describe('練習の新しい部品（admin.css。T-142）', () => {
+  it.each([
+    ['.save-status', '--text', '--surface', 16.24],
+    ['.save-status.error', '--err', '--err-surface', 5.28],
+    ['.toggle', '--sub', '--surface', 6.92],
+    ['.toggle.on', '--ok', '--ok-surface', 6.18],
+    ['.drum-roll__item.selected', '--text', '--bg', 17.74],
+  ])('contrastRatio_%s_textOnBackgroundMeetsThreshold', (selector, textName, surfaceName, designed) => {
+    const declarations = declarationsOf(readStyle('admin'), selector);
+    expect(declarations.get('color')).toBe(`var(${textName})`);
+    if (selector !== '.drum-roll__item.selected') {
+      expect(declarations.get('background')).toBe(`var(${surfaceName})`);
+    }
+    const ratio = ratioOf(colorOf(textName), colorOf(surfaceName));
+    expect(rounded(ratio)).toBe(designed);
+    expect(ratio).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it('contrastRatio_drumRollUnselectedItem_blendedWithOpacityOnBackgroundMeetsTextThreshold', () => {
+    const declarations = declarationsOf(readStyle('admin'), '.drum-roll__item');
+    expect(declarations.get('color')).toBe('var(--sub)');
+    const opacity = Number.parseFloat(declarations.get('opacity') ?? '');
+    expect(opacity).toBeGreaterThan(0);
+    expect(opacity).toBeLessThanOrEqual(1);
+    // 不透明度は文字色を背景（.drum-roll の --bg）に混ぜる。混ぜた後の色で比を取る
+    const blended = [1, 3, 5].map((start) => {
+      const fg = Number.parseInt(colorOf('--sub').slice(start, start + 2), 16);
+      const bg = Number.parseInt(colorOf('--bg').slice(start, start + 2), 16);
+      return Math.round(fg * opacity + bg * (1 - opacity));
+    });
+    const hex = `#${blended.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+    expect(ratioOf(hex, colorOf('--bg'))).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it('contrastRatio_toggleAndDrumRollBorders_meetPartThreshold', () => {
+    for (const selector of ['.toggle', '.drum-roll']) {
+      expect(declarationsOf(readStyle('admin'), selector).get('border')).toBe('2px solid var(--ctl)');
+    }
+    expect(ratioOf(colorOf('--ctl'), colorOf('--surface'))).toBeGreaterThanOrEqual(PART_MIN);
+    expect(ratioOf(colorOf('--ctl'), colorOf('--bg'))).toBeGreaterThanOrEqual(PART_MIN);
+  });
+
+  it('contrastRatio_genderButtonSelected_usesAccentBorderOnAccentSurface', () => {
+    const declarations = declarationsOf(readStyle('admin'), '.gender-buttons .chip.selected');
+    expect(declarations.get('border-color')).toBe('var(--accent)');
+    expect(declarations.get('background')).toBe('var(--accent-surface)');
+    expect(ratioOf(colorOf('--accent'), colorOf('--accent-surface'))).toBeGreaterThanOrEqual(PART_MIN);
+    expect(ratioOf(colorOf('--text'), colorOf('--accent-surface'))).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+});

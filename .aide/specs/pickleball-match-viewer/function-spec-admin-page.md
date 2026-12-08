@@ -6,6 +6,7 @@
 
 - 対象プログラム成果物: admin-page（program-artifact-list.md #2）
 - 設計モデル: 関数部分（layered-architecture.md 確定判定: 混合構成の関数部分＝プレゼンテーション層。クラス化部分は object-design-admin-page-application.md / object-design-admin-page-infrastructure.md）
+- 変更WF 202612071524-team-mode-redesign（チーム対応と運営・公開ページの作り直し）の反映: 認可を PIN からトークンに置き換え、ログインをチームID＋運営PINにし、モード選択（A-MODE）を足し、練習の画面を「名簿・試合・対戦設定・成績」の4切替と保存状態バーに作り直した。**本書の 1〜23 の各仕様のうち、`main`・`parseAdminHash`・`describeLogin`・`messageOfOperationError`・`buildPublicViewerUrl`・`renderAdminApp`・`renderLogin`・`renderShare`・`bindAdminHandlers` は、各項の「変更WF 202612071524」の注記が正である。** 練習の画面と操作（旧「練習機能の追加（変更WF 202612051511）」の章）は廃止し、末尾の「チーム対応と練習の作り直し（変更WF 202612071524）」の章に置き換えた。
 - 上流成果物（設計入力）: gui-design.md（A-LOGIN〜A-EVENTS・A-DLG・イベント制御表3.3・共通UIルール4章）、usecases（UC-011〜039）
 - 採用プラットフォーム規定構成: Vite（TypeScript, vanilla-ts）。エントリは `admin/index.html`。ハッシュルーティング。qrcode は運営ページのみ（QR描画関数が動的importで読み込む）。配置先（確定はphase10）: `src/presentation/admin/`。
 - 設計時の考慮事項（仕様拡張の可能性）: 画面（タブ）の追加はルート定義＋描画関数の追加。文言は `messages` に集約。Undo対象が増えてもトースト表示関数は `UndoRegistry.pending` の結果を描くだけで変更不要。
@@ -15,24 +16,24 @@
 
 | # | 関数名 | 区分 | 役割（1文） |
 |---|---|---|---|
-| 1 | `main` | 起動 | コンポジションルート。具象クラスを組み立て、セッションを復元し、画面を描画する |
-| 2 | `parseAdminHash` | 純粋 | ハッシュと認証状態から表示画面を決める（未認証は常にA-LOGIN） |
-| 3 | `describeLogin` | 純粋 | A-LOGINの状態（エラー文言・残り回数・ロック秒・ボタン有効）を決める |
+| 1 | `main` | 起動 | コンポジションルート。旧キーを削除し、トークンを復元し、チームの範囲でワークスペース・練習の同期を組み立てて描画する（変更WF 202612071524） |
+| 2 | `parseAdminHash` | 純粋 | ハッシュ・認証状態・入口（ログイン直後／復元）・モードから表示画面を決める（未認証は常にA-LOGIN。ログイン直後は常にA-MODE） |
+| 3 | `describeLogin` | 純粋 | A-LOGINの状態（エラー文言・ロック秒・ボタン有効）を決める。チームIDの形式も検査する |
 | 4 | `messageOfOperationError` | 純粋 | `AdminOperationError` を利用者向けの日本語メッセージにする |
 | 5 | `messageOfIssue` | 純粋 | `ValidationIssue` を欄ごとのエラー文言にする（UC-033） |
 | 6 | `messageOfImportIssue` | 純粋 | `ImportIssue` を「N行目: 〜」形式の文言にする（UC-015） |
 | 7 | `isSettingsDirty` | 純粋 | A-SETTINGSの入力が保存済みの値から変わっているかを判定する（DLG-8） |
 | 8 | `splitRosterText` | （削除） | 変更WF 202612021415 で削除（運営の名簿入力の廃止。名簿は取込で自動作成される） |
 | 9 | `buildTemplateCsv` | 純粋 | 取込専用CSVの雛形（ヘッダー行つき）を生成する（UR-008） |
-| 10 | `buildPublicViewerUrl` | 純粋 | 閲覧ページの固定URLを現在のURLから組み立てる（UR-025） |
+| 10 | `buildPublicViewerUrl` | 純粋 | 公開ページのルートURLを現在のURLから組み立てる。チーム別の `?team=` は `ShareLinkBuilder` が付ける（UR-025・UR-066） |
 | 11 | `h` | DOM補助 | 要素を `textContent`・属性で安全に作る（`innerHTML` を使わない） |
 | 12 | `renderAdminApp` | 描画 | ヘッダー・ステータス行・タブバー・本文・トーストを描き直す |
-| 13 | `renderLogin` | 描画 | A-LOGIN（PIN入力・表示切替・エラー・ロックのカウントダウン） |
+| 13 | `renderLogin` | 描画 | A-LOGIN（チームID・運営PIN入力・表示切替・エラー・ロックのカウントダウン） |
 | 14 | `renderProgress` | 描画 | A-PROGRESS（現在ラウンド・前へ/次へ・ラウンドチップ・組み合わせ） |
 | 15 | `renderEdit` | 描画 | A-EDIT（ラウンドチップ・コートカード・名前枠・OPEN枠・休憩者行） |
 | 16 | `renderImport` | 描画 | A-IMPORT（ファイル選択・雛形・サマリ・出場者数・注記・エラー/警告（名簿に無い名前の警告は廃止）・プレビュー・確定ボタン・上書きバナー） |
 | 17 | `renderSettings` | 描画 | A-SETTINGS（設定入力・時刻プレビュー・保存。名簿入力は変更WF 202612021415 で廃止） |
-| 18 | `renderShare` | 描画 | A-SHARE（QR・URL・コピー・PNG保存・前日確認ガイド） |
+| 18 | `renderShare` | 描画 | A-SHARE（チーム別のQR・URL・コピー・PNG保存・前日確認ガイド） |
 | 19 | `renderEvents` | 描画 | A-EVENTS（イベント一覧・現在イベント・新規作成・閲覧） |
 | 20 | `renderDialog` | 描画 | DLG-1〜DLG-9（確認・入力・範囲選択ダイアログ）を種別で描く（DLG-9 は変更WF 202612042124 で追加） |
 | 21 | `renderUndoToast` | 描画 | 「元に戻す」トースト（5秒/10秒）を描く |
@@ -49,10 +50,12 @@
 - **副作用**: `readConnectionConfig`→`SupabaseClientFactory.create`。`SupabaseEventRepository`・`SupabaseMatchTableRepository`・`SupabaseEventChangeNotifier`・`SupabaseAdminCommandGateway`・`SessionStorageAdminPinStore`・`SheetJsMatchTableFileParser`（`loadSheetJs` に動的importを渡す）を生成し、`AdminSession`・`AuthorizedCommandExecutor`・`AdminWorkspace`・`MatchTableImportService`・`MatchTableEditService`・`RoundSwitchService`・`EventAdminService`・`UndoRegistry` に注入。`session.restore()`、`workspace.start()`、各 `subscribe` から `renderAdminApp`、`hashchange` 購読、1秒ごとの `session.tick`（ロック表示用。ロック中のみ動作）。ログアウト時に `undo.clear()`。QR描画関数 `renderQrCode` はここから注入する（ポートは設けない。YAGNI）。
 - **例外**: `ConfigurationError`・想定外例外は全画面の設定エラー表示（キー・URLの値は出さない）。
 - **依存**: 上記クラス群。**テスト観点**: 実ブラウザで起動、環境変数欠落時の設定エラー表示、`vendor` のSheetJSが運営ページのみに含まれること（バンドル解析）。
+- **変更WF 202612071524（これが正）**: 起動順は固定（D-T06）。(1) `LegacyStorageCleaner.clean()`（旧キー `pickle.admin.pin.v1`〔sessionStorage〕・`pickle.practice.*` を削除。AC-134）→(2) `AdminSession(gateway, LocalStorageAdminTokenStore, logger)` と `session.restore()`（トークンの復元）→(3) 組み立て: `SupabaseAdminCommandGateway`・`AuthorizedCommandExecutor`（トークンを付けて実行）・`AdminWorkspace`（チームの範囲）・`ModeService`・`SupabaseTeamReader`・練習側（`PracticeRpcTransport`・`SupabasePracticeCommandGateway`・`PracticeSyncService`〔未送信キュー `LocalStoragePracticeQueueStore`・`BrowserConnectivityMonitor`〕・`PracticeRecordWorkspace`〔`LocalStoragePracticeStateCache`・`SupabasePracticeStateReader`〕・`PracticeRecordRoundService`〔`PairingPlanner(new MathPairingRandom())`〕・`PracticeRecordRosterImportService`〔`TextDecoderRosterCsvReader`・`RosterCsvParser`〕）。`createSessionLifecycle`（`session-lifecycle.ts`）が、ログイン成功・ログアウト・`TOKEN_INVALID`・別チームのログインのたびに、Undo の破棄（`UndoRegistry.clear()`）・`AdminWorkspace` と練習のワークスペース・同期の停止／開始を束ねる（AC-136）。ログイン成功の直後は常にA-MODE、再読み込み・再起動のときだけ前回のモードで開く（AC-031・125）。`SessionStorageAdminPinStore` と、練習会の組み立て（`PracticeWorkspace`・`PracticeRemoteService`・`LocalStoragePracticeSessionStore` ほか）は廃止。PIN は保持しない。
 
 ### 2. `parseAdminHash`
 - **引数**: `hash: string`、`isLoggedIn: boolean`。**戻り値**: `'login' | 'progress' | 'edit' | 'import' | 'settings' | 'share' | 'events'`。未認証なら常に `login`。認証済みで不明・空は `progress`。ログイン画面（認証済みで `#/login`）は `progress`。
 - **副作用/例外/依存**: なし。**テスト観点**: 7ルート×認証有無（gui-design.md F7・F17）。
+- **変更WF 202612071524（これが正）**: 引数 `(hash: string, isLoggedIn: boolean, entry: RouteEntry = 'Restored', mode: DisplayMode = 'match')`、戻り値 `AdminRoute = 'login' | 'mode' | 'progress' | 'edit' | 'import' | 'settings' | 'share' | 'events' | 'practice'`。未認証は常に `login`（`#/practice` も同じ。PIN なしの練習画面は廃止。AC-035）。認証済みでハッシュが既知のルート（`#/mode`・`#/progress`・`#/edit`・`#/import`・`#/settings`・`#/share`・`#/events`・`#/practice`）ならそのルート。それ以外（空・不明・`#/login`）は、`entry === 'FreshLogin'` または `mode === 'unselected'` なら `mode`、そうでなければ `mode === 'practice'` で `practice`、交流戦は `progress`。`ADMIN_TAB_ROUTES` は交流戦モードの5タブ（`progress`・`edit`・`import`・`settings`・`share`。練習タブは廃止）。`RouteEntry = 'FreshLogin' | 'Restored'`。テスト観点: 認証有無×入口×モード（AC-031〜035・125）。
 
 ### 3. `describeLogin`
 - **引数**: `model: AdminSessionModel`、`now: Date`、`pinInput: string`、`communicationError: boolean`。**戻り値**: `{ message: string \| null; severity: 'error' \| 'info' \| null; lockSeconds: number; canSubmit: boolean }`。
@@ -62,6 +65,9 @@
   - `communicationError`: 「接続できませんでした。通信を確認して再試行してください」。
   - `canSubmit`: `Verifying`・`Locked` でなく、PINが8文字以上（`AdminSession` と同じ形式）のとき true。
 - **副作用/例外**: なし。**依存**: `AdminSession.remainingLockSeconds` と同じ計算。**テスト観点**: gui-design.md 2.7・UC-012の全文言の完全一致、ロック中・残り回数。
+- **変更WF 202612071524（これが正）**: 引数は `(model, now, pinInput, communicationError, extra: { teamIdInput?: string; rejected?: boolean })`。文言: `Locked` →「PINの入力に複数回失敗したため、{N}秒後に再試行してください」（チームごとのロック。AC-112）、`rejected`（チームID・PINの不一致）→「チームIDまたはPINが正しくありません」（チームの有無・残り回数を推測させない同形の文言。AC-114。「あと{N}回」は出さない）、`notice==='TokenRejected'`（トークン無効）→「ログインの有効期限が切れました。もう一度ログインしてください」、通信エラーは従来どおり。`canSubmit`: `Verifying`・`Locked` でなく、PINが形式を満たし（`isValidPinFormat`）、チームIDの入力欄があるときは `TeamId.tryCreate` が成功するとき true。
+ejected\（チームID・PINの不一致）→「チームIDまたはPINが正しくありません」（チームの有無・残り回数を推測させない同形の文言。AC-114。「あと{N}回」は出さない）、\
+otice==='TokenRejected'\（トークン無効）→「ログインの有効期限が切れました。もう一度ログインしてください」、通信エラーは従来どおり。\canSubmit\: \Verifying\・\Locked\ でなく、PINが形式を満たし（\isValidPinFormat\）、チームIDの入力欄があるとき \TeamId.tryCreate\ が成功するとき true。
 
 ### 4. `messageOfOperationError`
 - **引数**: `error: AdminOperationError`。**戻り値**: `{ message: string; action: 'relogin' \| 'retry' \| 'reload' \| 'none' }`。
@@ -71,6 +77,8 @@
   - `Communication`→retry「保存できませんでした（通信エラー）。もう一度お試しください」。`serviceSuspected` が true のときは「サービスが一時停止している可能性があります」を併記（UC-032 AF-2）。
   - `ServiceUnavailable`→none（「サービスを利用できません。運営の管理者に連絡してください」。`PIN_NOT_SET` は「運営PINが設定されていません」）。`Unexpected`→retry「保存できませんでした。もう一度お試しください」。`NotLoggedIn`→relogin。
 - **副作用/例外/依存**: なし。内部コード・スタックを文言に含めない（system-requirements.md 6.4）。**テスト観点**: 全8種別。
+- **変更WF 202612071524（これが正）**: `error.kind` に `TokenRejected` を追加し、`relogin` とする（`TOKEN_INVALID`。端末のトークンを破棄してA-LOGINへ戻す。練習の未送信キューは消さない。AC-041）。文言は「ログインの有効期限が切れたか、無効になりました。再度ログインしてください」。`PinRejected` は交流戦の旧経路の名残として型に残るが、認可はトークンのため通常は発生しない。他の種別・文言は不変。
+elogin\ とする（\TOKEN_INVALID\。端末のトークンを破棄してA-LOGINへ戻すが、練習の未送信キューは消さない。AC-041）。文言は「ログインの有効期限が切れたか、無効になりました。再度ログインしてください」。他の種別・文言は不変。
 
 ### 5. `messageOfIssue`
 - **引数**: `issue: ValidationIssue`、`fieldLabel: string`。**戻り値**: `string`。例: `OUT_OF_RANGE`（試合の長さ）→「1〜60分で入力してください」、`TOO_LONG`→「{上限}文字以内で入力してください」、`REQUIRED`→「入力してください」、`INVALID_CHAR`→「使用できない文字が含まれています」、`RESERVED_WORD`→「OPEN は名前に使えません」、`DUPLICATE`→「同じ名前が重複しています」、`COURT_IN_USE`（コート数）→「試合表で使用中のコートがあるため、{N}面未満にはできません」。範囲値は `params` から取る。
@@ -93,6 +101,7 @@
 
 ### 10. `buildPublicViewerUrl`
 - **引数**: `locationHref: string`（運営ページの現在のURL）。**戻り値**: `string`。運営ページ `…/pickle_league_manager/admin/` の `admin/` 以降（クエリ・ハッシュ含む）を除いたルート（`…/pickle_league_manager/`）。末尾は `/`。**副作用/例外**: 不正なURLは `TypeError`。**依存**: `URL`。**テスト観点**: 本番（GitHub Pages）URL・開発（`localhost:5173/admin/`）・末尾スラッシュなし。
+- **変更WF 202612071524**: 本関数は、公開ページのルート（チームなし）を返す役割のまま。A-SHARE と開発者ページの QR の URL は、`ShareLinkBuilder.publicUrl(teamId, baseUrl)`（`src/domain/team/share-link-builder.ts`。`<ルート>?team=<チームID>`）に本関数の結果を `baseUrl` として渡して作る（AC-094・095。UR-066）。
 
 ### 11. `h`
 - viewer-page の `h` と同一仕様（`textContent` と許可属性のみ。`on*` 属性・`javascript:` の `href` を拒否）。**テスト観点**: 名前・チーム名に `<img src=x onerror=alert(1)>` を含むデータを描画しても実行されない。
@@ -157,154 +166,115 @@
 
 ---
 
-## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+## チーム対応と練習の作り直し（変更WF 202612071524-team-mode-redesign。Step12 で差分設計から反映）
 
-> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-presentation-admin.md・delta-design-existing-changes.md 1章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+> 本章は変更WF 202612071524-team-mode-redesign の差分設計（delta-design-presentation-admin.md・delta-design-drum-roll.md・delta-design-team-auth.md・delta-design-practice-v2.md・delta-gui-design.md 2.5・2.6）を、実装（`src/presentation/admin/`。画面側の最終形）に合わせて反映したものである。**旧「練習機能の追加（変更WF 202612051511-practice-pairing）」の章（練習会・端末の localStorage 保存・PIN 付きアップロード・点数ボタン・`PracticeWorkspace` 系）は、練習会の廃止（UR-049〜051。AC-043〜047）に伴い本章に置き換えた。** 旧章の原本は `changes/202612051511-practice-pairing/` に履歴として残る。
+> 画面の仕様の正は gui-design.md（A-LOGIN・A-MODE・A-PRACTICE）。練習のドメイン（`PracticeRecord`・`PairingPlanner` ほか）・同期（`PracticeSyncService`）の仕様は object-design-admin-page-application.md・object-design-shared-logic-domain.md。
 
-### A. 練習の画面（新規ファイル）
+### 1. 関数一覧（追加・変更・廃止）
 
-#### 1. 画面の状態 `practice-ui-state.ts`
-- `type PracticeView = 'play' | 'roster' | 'settings' | 'standings' | 'sessions'`（練習の画面の中の切り替え。ハッシュは増やさず状態で持つ。approach.md 7）。
-- `interface PracticeUiState`（再描画しても入力が消えないように保持する）:
-  - `view: PracticeView`（初期 `play`）。
-  - 名簿: `memberNameInput: string`・`memberGenderInput: Gender`（追加フォーム）、`rosterError: PracticeError \| null`（追加の失敗理由。AC-072・074）、`editingMemberId: number \| null`・`editNameInput`・`editGenderInput`・`editError`（修正中の人）、`importSummary: { added: number; skipped: number } \| { error: 'TOO_LARGE' \| 'UNREADABLE' } \| null`（取込の結果。AC-073）。
-  - 試合: `courtCountInput: string`、`swapMode: boolean`・`swapFirst: number \| null`（入れ替えの1人目。AC-037・038）、`roundError: PracticeError \| null`（人数不足など。AC-078）。
-  - 設定: `settingsMemberId: number \| null`（人ごとの設定を開いている人）、`settingsError: PracticeError \| null`（矛盾する設定の拒否。AC-086）。
-  - 練習会: `sessionNameInput: string`・`sessionDateInput: string`（練習会の名前・日付の入力。AC-107・108）、`sessionInfoError: ValidationIssue \| null`、`carryRoster: boolean`（新しい練習会で名簿を引き継ぐか）、`remote: { status: 'Idle' \| 'Loading' \| 'Loaded' \| 'Failed'; sessions: readonly PracticeSessionSummary[]; failure: PracticeRemoteFailure \| null }`（アップロード済みの一覧）。
-  - ダイアログ: `dialog: PracticeDialogProps \| null`・`dialogContext: PracticeDialogContext \| null`・`dialogPin: string`（PIN 入力の欄の値。**確定の直前に取り出して空にする。保持しない**）・`dialogError: string \| null`・`dialogBusy: boolean`。
-- `createPracticeUiState(): PracticeUiState`（初期値）。`AdminUiState`（`ui-state.ts`）に `practice: PracticeUiState` を足す（既存の変更。`createAdminUiState` が `createPracticeUiState()` を呼ぶ）。
-- 変更理由: 既存の `AdminUiState` に練習の入力を直接混ぜると、`ui-state.ts` の肥大とテストの複雑化を招く。練習の状態を1つの型にまとめる。
+| ファイル | 関数・部品 | 区分 | 役割 |
+|---|---|---|---|
+| `routing.ts` | `parseAdminHash` | 変更 | 上記 2. のとおり。`'mode'` ルートを追加、`'practice'` はモードに従属 |
+| `login-state.ts` | `describeLogin` | 変更 | 上記 3. のとおり（チームID・同形の失敗文言） |
+| `messages.ts` | `messageOfOperationError` | 変更 | `TokenRejected` を `relogin` にする |
+| `render-login.ts` | `renderLogin(props: LoginProps)` | 変更 | 「チームID」「運営PIN」の2欄。「練習（PINなしで使えます）」リンクを削除 |
+| `render-mode-select.ts` | `renderModeSelect(props: ModeSelectProps)` | 新規 | A-MODE（練習・交流戦の大きなボタン2つ） |
+| `render-admin-app.ts` | `renderAdminApp(root, ctx)` | 変更 | ヘッダーにチーム表示名・モード切替・ログアウト。下部タブは交流戦モードのときだけ5つ |
+| `render-share.ts`・`share-url.ts` | `renderShare`・`buildPublicViewerUrl` | 変更 | チーム別 URL（`?team=`）の QR・URL・コピー |
+| `session-lifecycle.ts` | `createSessionLifecycle(deps)` | 新規 | ログイン・ログアウト・トークン無効・別チームのログイン時の後始末の束ね |
+| `render-practice.ts` | `renderPractice(input)` | 変更 | 練習の本文全体（4切替＋保存状態バー） |
+| `render-save-status.ts` | `renderSaveStatus(input)` | 新規 | 保存状態バー |
+| `render-practice-roster.ts`・`handler-practice-roster.ts` | `renderRoster`・名簿の操作 | 変更 | 性別3ボタン・参加/不参加トグル・「全員を参加/不参加」 |
+| `gender-buttons.ts`・`participation-toggle.ts` | `renderGenderButtons`・`renderParticipationToggle` | 新規 | 性別3ボタン・参加トグル |
+| `render-practice-play.ts`・`render-practice-round.ts`・`handler-practice-play.ts` | `renderPlay`・`renderRoundCard`・試合の操作 | 変更 | 「次の試合を組む」・コート数入力・ドラムロールの結果入力 |
+| `drum-roll-model.ts`・`drum-roll.ts` | `DrumRollModel`・`createDrumRoll` | 新規 | 数字のドラムロール（0〜30） |
+| `render-practice-settings.ts`・`handler-practice-settings.ts` | `renderSettings`・設定の操作 | 変更 | 「対戦設定」。参加者だけが対象 |
+| `render-practice-standings.ts` | `renderStandings` | 変更 | サーバー集計の全期間の成績・全消去 |
+| `render-practice-clear-confirm.ts` | `renderPracticeClearConfirm(input)` | 新規 | 練習の記録の全消去の確認ダイアログ |
+| `handler-practice.ts` | `dispatchPracticeAction`・`handlePracticeInput`・`submitPracticeForm`・`stopStandingsRefresh`・`closeClearConfirm` | 変更 | 練習の操作の振り分け |
+| `practice-messages.ts`・`practice-ui-state.ts` | 文言・画面状態 | 変更 | 練習会・アップロードの文言と状態を削除、同期状態の文言を追加 |
+| `render-practice-score.ts`・`render-practice-sessions.ts`・`render-practice-dialog.ts`・`handler-practice-remote.ts` | — | **廃止** | 点数ボタン・練習会の一覧と切替・PIN ダイアログ（アップロード・削除・上書き）・アップロード/読み込み/削除 |
 
-#### 2. 描画（`render-practice*.ts`。いずれも新規。`HTMLElement` を返す純粋な描画関数）
+### 2. ログインとモード選択
 
-| ファイル | 関数 | 内容 |
+#### 2.1 `renderLogin(props: LoginProps): HTMLElement`
+- 変更WF 202612071524: 要素の ID は `TEAM_ID_INPUT_ID`（`team-id-input`）・`PIN_INPUT_ID`（`pin-input`）・`LOGIN_SUBMIT_ID`（`login-submit`）。「チームID」欄の初期値は、直近にログインしたチームID（localStorage `pickle.admin.lastTeamId.v1`。PIN は復元しない）。失敗は `role="alert"`「チームIDまたはPINが正しくありません」（残り回数・チームの有無は出さない）。ロック中は秒数のカウントダウンだけ。PIN の「表示」「隠す」と「参加者向けページへ戻る」は維持。「練習（PINなしで使えます）」リンクは削除（AC-023・035）。
+- テスト観点: 失敗文言・ロック文言の完全一致、チームIDの形式不正で送信不可、PIN の値が DOM の属性・文字列に残らない。
+
+#### 2.2 `renderModeSelect(props: ModeSelectProps): HTMLElement`（新規）
+- 「練習」「交流戦」の大きなボタン2つ（縦並び・48px以上）。現在のモードのボタンに `SELECTED_BADGE_TEXT`（「✓ 選択中」。色だけに頼らない）。注記 `MODE_NOTE_TEXT`「選ぶと参加者の画面も切り替わります」。保存中は `SAVING_TEXT`「切り替えています…」でボタンを無効にする。失敗は `role="alert"`（AC-031〜034・123）。
+- 押下: `ModeService.select(mode)`（`application/admin/mode-service.ts`。`executor.run(token => gateway.setMode(token, mode))`。成功で現在のモードを更新し、選んだモードの画面へ移る。失敗は `AdminOperationError`）。再読み込み時は `ModeService.restoreFromServer(teamReader, teamId)` が `get_team` の `mode` で復元する（取得中に運営が自分でモードを選んだ場合・ログアウトした場合は上書きしない。AC-125）。
+- 副作用: RPC `admin_set_mode`（トークン付き）。テスト観点: 選択中バッジ、保存中の無効化、失敗表示、未選択のときの表示。
+
+#### 2.3 `renderAdminApp(root, ctx)` の変更
+- ヘッダー: チーム表示名（`ModeService.teamName()`）・モード切替ボタン（常時。押すと `#/mode`）・ログアウト。交流戦モードのときだけ、イベント名タップ（A-EVENTS）と下部タブバー5つ（進行・編集・取込・設定・共有）を出す。練習モードは下部タブを出さず、画面内の4切替（名簿・試合・対戦設定・成績）と保存状態バーを出す。練習ではイベント管理を隠す。
+- ルート `mode` は `renderModeSelect`、`practice` は `renderPractice`、他は従来の交流戦の画面（変更なし。AC-100・102）。再描画でフォーカス・入力欄の選択範囲・スクロール位置を維持する点は従来どおり。練習の確認ダイアログ（全消去）が開いている間は呼び出し元へフォーカスを戻さない。
+
+#### 2.4 `createSessionLifecycle(deps: SessionLifecycleDeps): AdminSessionListener`（新規）
+- **役割**: `AdminSession` の状態変化（ログイン成功・ログアウト・トークン無効・別チームのログイン）を購読し、後始末を1か所に束ねる（D-T06・AC-136）。
+- **処理**: ログイン成功 → `AdminWorkspace.start(teamId)`・練習のワークスペース `start()`・`PracticeSyncService.restore(teamId)`・`ModeService.restoreFromServer`。ログアウト／トークン無効／別チームへの切替 → `UndoRegistry.clear()`・`AdminWorkspace.stop()`・練習のワークスペースの停止・成績の定期更新の停止・画面状態（取込・設定入力・ダイアログ・練習の入力）の初期化。**練習の未送信キューは消さない**（トークン無効のとき。AC-041）。別チームの旧トークンは破棄する。
+- 副作用: 上記の開始・停止。例外: 外へ送出しない（ERRORログ）。テスト観点: ログアウトと再ログインで前のチームの Undo・ワークスペースが残らない。
+
+### 3. 共有（A-SHARE）
+- `renderShare(props: ShareProps)`: `publicUrl` はログイン中のチームの `ShareLinkBuilder.publicUrl(teamId, buildPublicViewerUrl(location.href))`（`?team=<チームID>` つき）。QR（`QR_CANVAS_ID`）・URL のテキスト・コピー・「QR画像を保存（PNG）」・前日確認ガイドは従来どおり。QR の生成失敗は `QR_ERROR_MESSAGE` を出して URL 表示を継続（従来どおり）。AC-094・095。
+
+### 4. 練習の画面（`render-practice.ts` ほか）
+
+#### 4.1 画面の状態 `practice-ui-state.ts`
+- `type PracticeView = 'roster' | 'play' | 'settings' | 'standings'`（練習の画面内の切替。ハッシュは増やさない）。
+- `interface PracticeUiState`（再描画しても入力が消えないよう保持）: `view`、名簿の追加フォーム（名前・性別・エラー）、修正中の人（`editingMemberId`・名前・性別・エラー）、CSV 取込の結果（`PracticeImportSummary`）、コート数の入力、入れ替え（`swapMode`・`swapFirst`）、`roundError`、設定（`settingsMemberId`・`settingsError`）、全消去の確認ダイアログの表示・失敗の状態。`createPracticeUiState()` が初期値を返し、`AdminUiState.practice` に持つ。練習会の名前・日付・端末内一覧・アップロード済み一覧・PIN 欄・`carryRoster` は廃止。
+
+#### 4.2 `renderPractice(input: PracticeRenderInput): HTMLElement`
+- `PracticeRenderInput = { model: PracticeRecordWorkspaceModel（同期状態 `syncState`・読み込み状態 `loadStatus` を含む）; ui: PracticeUiState; today: string（今日。日本時間の YYYY-MM-DD）; onScore: ScoreCommit; reducedMotion: boolean }`。4切替（名簿・試合・対戦設定・成績。`role="tablist"`・`id="practice-tab-{view}"`・本文 `id="practice-panel"` の `role="tabpanel"`）と、画面下部の保存状態バー（`renderSaveStatus`）。読み込み中はスケルトン。読み込みに失敗したら `role="alert"` と「サーバーの状態を読み込み直す」。フォーカスを受ける要素には、内容から決まる一意の `id`（例 `practice-participant-<id>`）を付ける（`focus-memory.ts` が `id` で復元するため。旧章と同じ規則）。
+
+#### 4.3 `renderSaveStatus(input: SaveStatusInput): HTMLElement`（新規）
+- `SaveStatusInput = { syncState: SyncState; loadStatus: PracticeLoadStatus; clearFailed?: boolean }`。`id="practice-save-status"`。
+  - `Saved`: `role="status"`「保存しました」（読み込み中は「読み込み中…」）。
+  - `Pending`: `role="status"`「未送信 N 件（通信できていません）」＋「再送する」（`practice-sync-retry`）。
+  - `Sending`: 「送信しています…」。`AwaitingLogin`: 「ログインが必要です」。
+  - `Rejected`: `role="alert"`「保存できなかった変更が N 件あります: 〈理由〉」＋「破棄」（`practice-discard-rejected` → `PracticeSyncService.discardRejected()`）と「サーバーの状態を読み込み直す」（`practice-reload` → `PracticeRecordWorkspace.reload()`）。サーバーが恒久的に拒否した変更はキューの先頭から外れ、後続の送信は続く。
+  - 読み込み失敗: `role="alert"`＋「サーバーの状態を読み込み直す」。全消去に失敗: `role="alert"`（`SAVE_TEXT.clearFailed`）。
+- 文言は `practice-messages.ts`（`SAVE_TEXT`・`messageOfPending(count)`・`messageOfRejected(rejected)`）。AC-038〜041。
+
+#### 4.4 名簿 `renderRoster`・`gender-buttons.ts`・`participation-toggle.ts`
+- `renderRoster(input: RosterRenderInput)`: 追加フォーム（名前＋性別3ボタン。既定は未設定。`<select>` は使わない）、CSV 取込（`<input type="file" accept=".csv,text/csv">`。取込した人は不参加から始まる。追加 N 件・飛ばした M 件）、上部に「全員を参加」「全員を不参加」（名簿0人のとき無効。**押下は1回の `setAllParticipation`**〔1リクエスト〕）と「N / 100名（参加 M 名）」、名簿の一覧（性別バッジ・参加トグル・修正・削除）。AC-048・061〜065・120・135・144。
+- `renderGenderButtons(selected: Gender, field: 'add' | 'edit'): HTMLElement`: 男・女・未設定の3ボタン（`aria-pressed`。選択中は太枠＋チェック記号。48px以上）。`data-action="practice-gender"`・`data-field`。
+- `renderParticipationToggle(member: PracticeMember): HTMLElement`: `role="switch"`・`aria-checked`・「参加」「不参加」の文字を常時表示（色だけに頼らない）。1タップで切替。
+- 操作（`handler-practice-roster.ts`）: `addMember(ctx)`・`importCsv(ctx, file)`・`startEditMember`・`saveMember`・`cancelEditMember`・`removeMember`・`toggleParticipation(ctx, id)`・`setAllParticipation(ctx, participating)`・`pickGender(ctx, field, gender)`。いずれも `PracticeRecordWorkspace.apply(...)` の結果が失敗なら `rosterError` に入れて再描画（AC-072・074）。人の ID は安全な整数だけ受け付ける。削除は確認なし（名簿から外すだけ。過去のラウンドの表示は残る）。
+
+#### 4.5 試合 `renderPlay`・`renderRoundCard`・`handler-practice-play.ts`
+- `renderPlay(input: PlayRenderInput)`: 「次の試合を組む」ボタン（最初の試合も同じ。AC-119）、その横のコート数入力（1〜`MAX_COURTS`=25。既定値は `defaultCourtCount(participantCount)`）。参加者が `MIN_PARTICIPANTS`=4 人未満のときは理由「参加者が4人未満のため、ラウンドを作れません」。**参加者パネルは廃止**（参加者は名簿のトグルで決める）。今日（日本時間）のラウンドを新しい順に表示し、最新のラウンドは展開、過去は `<details>`（閉じた状態）。不参加の人は休みに出さない。
+- `renderRoundCard(input: RoundCardInput)`: 見出し「ラウンド N」、各コートの試合（ペアA・ドラムロール・「vs」・ドラムロール・ペアB。360px 幅では縦積み）、結果なしバッジ、「結果を消す」ボタン、休みの人。最新ラウンドだけ「作り直し」「入れ替え」を出す。入れ替え中は名前を `practice-swap-pick` のボタンにする（1人目は `aria-pressed="true"`）。点数の確定は `ScoreCommit = (matchId, side, value) => void` で受ける。
+- 操作: `startRound(ctx)`（`PracticeRecordRoundService.createNextRound(courtCount)`。失敗は `roundError`。AC-078）・`redoRound`（`redoLatest`）・`startSwap`・`pickSwap(ctx, id)`（1人目と同じ人をもう一度押すと取消）・`cancelSwap`・`commitScore(workspace, matchId, side, value)`・`clearResult(ctx, matchId)`（結果を消す。両ドラムロールを0表示・未操作に戻す。AC-105）。ペア決めの入力（名簿の登録順の添字を数値キーにして従来のアルゴリズムへ渡す。履歴は今日のラウンドだけ）は application 層の `PairingContextBuilder` が行う（D-T09）。
+- テスト観点: 参加者4人未満の理由、コート数の範囲、最新ラウンドだけに作り直し・入れ替え、結果を消すと「結果なし」に戻る。
+
+#### 4.6 ドラムロール `DrumRollModel`・`createDrumRoll`（新規。試合結果の入力。AC-066〜073・103〜105）
+- `DrumRollModel`（純粋ロジック。DOM を知らない）: `MIN=0`・`MAX=30`・`STEP_LARGE=5`、`clamp(value)`（0〜30に丸める。NaN は 0）、`fromOffset(offsetPx, itemHeight)`、`snapOffset(value, itemHeight)`、`stepBy(value, steps)`、`settle(offsetPx, velocityPxPerMs, itemHeight)`（慣性の終点＝`fromOffset(offsetPx + velocity × 180ms)`）、`keyToValue(key, value)`（`ArrowUp/Down` ±1・`PageUp/Down` ±5・`Home` 0・`End` 30。**数字キーなどは `null`＝文字入力しない**）。
+- `createDrumRoll(options: { label: string; value: number | null; onCommit(value: number): void; reducedMotion: boolean }): { element; setValue(value | null); destroy() }`: 幅56px以上・高さ144px（48px×3行）の窓。ポインタのドラッグ・マウスのホイール・キーボードで操作。**操作が止まってスナップが終わってから `DRUM_COMMIT_DELAY_MS`（400ms）後に `onCommit(value)` を1回だけ呼ぶ**（回している途中は呼ばない）。**値を実際に変えたときだけ呼ぶ**（触れただけ・元に戻しただけでは「結果あり」にならない。`value === null` は未操作で表示は0）。`role="spinbutton"`・`aria-valuemin/max/now`・`aria-label`（「ペアAの得点」「ペアBの得点」）。確定時のみ `aria-live="polite"`。`prefers-reduced-motion` では慣性を省く。縦スクロールとの競合を避けるため、窓の上だけ `touch-action: none`。
+- 結果の確定: 左右いずれかの確定で、もう一方が未操作なら0として `MatchResult` を作り（`Scored(a, b)`。0対0は一度別の値で確定してから0に戻す操作で記録される。AC-069・071）、`PracticeRecordWorkspace.apply` → `PracticeSyncService.enqueue`（`targetKey = result:<matchId>` で畳み込み）。範囲外（30超・0未満）は選べず、サーバーの `RESULT_OUT_OF_RANGE` は二重防御。
+
+#### 4.7 対戦設定 `renderSettings`・`handler-practice-settings.ts`
+- タブ名「対戦設定」（AC-055。旧「設定」）。試合全体の対戦種類のON/OFF、人ごとの設定（ペア種類・「ペアにしない」「対戦させない」の相手・固定ペア）。**人ごとの設定の一覧と相手の選択肢は、参加している人だけ**。注記「不参加の人の設定は残っています。参加にすると再び効きます」。固定ペアの相手が不参加の行に「相手は不参加のため、この条件は今は使われません」（AC-057・122・137）。
+- 操作: `toggleMatchup(ctx, kind)`・`openMemberSettings(ctx, id)`（もう一度押すと閉じる）・`togglePairKind`・`toggleAvoidPair`・`toggleAvoidOpponent`・`setFixedPartner(ctx, id, other | null)`（同じ相手の再指定と `null` は解除）。`kind` は定数の一覧に含まれるものだけ受け付ける。矛盾する設定は `settingsError` に理由を出して拒否（AC-086）。
+
+#### 4.8 成績 `renderStandings`・全消去
+- `renderStandings(input: StandingsRenderInput)`: 順位・名前・勝・敗・分・得点・失点・得失点差（サーバー集計の全期間）。注記「結果が入っている試合だけを数えています」。ページ下部に「練習の記録をすべて消す」（赤）。押下で `renderPracticeClearConfirm(input)`（`<dialog>`・キャンセルが先・「名簿と対戦設定は消えません」）→ `PracticeSyncService.clearAll()`（キューを経由しない）。
+- **成績タブを開いている間は `STANDINGS_REFRESH_MS`（30秒）ごと、およびキューが空になったときに `PracticeRecordWorkspace.refreshProgress()`（`practice_get_state`）で再取得する。タブを離れる・ログアウトで `stopStandingsRefresh()` が止める**（M-6）。AC-070・077・130。
+
+#### 4.9 操作の振り分け（`handler-practice.ts`）
+- `dispatchPracticeAction(ctx, element): boolean`（`data-action` が `practice-` で始まるものを処理して true。未知の `practice-*` も扱ったとして true）、`handlePracticeInput(ctx, field, value): boolean`（`data-input` が `practice-` で始まる入力欄の値を `ui.practice` に反映。再描画しない）、`submitPracticeForm(ctx, form)`（`data-form`: `practice-member-add`・`practice-member-edit`）、`stopStandingsRefresh()`、`closeClearConfirm(ctx)`。`handler-dispatch.ts` は `practice-` で始まる操作を先頭で `dispatchPracticeAction` に渡す。
+- `handlers.ts`: `PracticeRecordWorkspace.subscribe` と `PracticeSyncService.subscribe` の通知で再描画する。ボタンを押している間（`pointerdown`〜`click`。上限1秒）は描き直しを待たせる仕組み（`PRESS_GUARD_MS`。入力欄の `change` による描き直しでボタンが作り直されて `click` が起きない不具合を防ぐ）は維持する。
+- 日付またぎ: 日付が変わると運営画面は今日（日本時間）の分だけを表示する（前日のラウンド・結果は表示せず修正もできない）。同じラウンドを2台が同時に保存したときは後勝ち。
+
+### 5. 廃止したもの（旧章の対応表）
+
+| 廃止 | 理由 | 置き換え先 |
 |---|---|---|
-| `render-practice.ts` | `renderPractice(input: PracticeRenderInput): HTMLElement` | 練習の画面の本文全体。`PracticeRenderInput = { model: PracticeWorkspaceModel; ui: PracticeUiState; loggedIn: boolean }`。練習会の名前・日付・保存状態の行（`role="status"`。保存できなかったときは `role="alert"` で「端末に保存できませんでした。ブラウザの保存領域の容量を確認してください。入力は画面上では続けられますが、閉じると失われます」（容量不足の場合。GUI 設計に合わせた。DS-25）。AC-098）と、5つの切り替えボタン（試合・名簿・設定・成績・練習会。`role="tablist"`）、本文（各画面の描画関数）。練習会が未準備（`model.session === null`）ならスケルトン |
-| `render-practice-play.ts` | `renderPlay(input): HTMLElement` | 参加者（名簿の `active` の人をボタンで選ぶ。選ぶと追加、外すと抜け。ラウンドがあるときは、操作で `addParticipant`／`removeParticipant`。AC-010・016・017）、コート数の入力（数値。AC-011）、「試合を始める」（ラウンドがないとき）／「次のラウンド」（あるとき）のボタン、人数が足りないときの理由、ラウンドの表示 |
-| `render-practice-round.ts` | `renderRoundCard(input): HTMLElement` | 1ラウンド分: 見出し「ラウンド N」、各コートの試合（コート記号・ペアA・点数・「vs」・ペアB・点数）、休みの人。最新のラウンドには「作り直し」「入れ替え」を出し、過去のラウンドは `<details>`（閉じた状態）に入れて操作を出さない（AC-089）。入れ替えの途中は、名前を `data-action="practice-swap-pick"` のボタンにする（1人目に選んだ人は `aria-pressed="true"`） |
-| `render-practice-score.ts` | `renderScoreControl(input: { round: number; court: number; side: 'A' \| 'B'; label: string; value: number \| null }): HTMLElement` | 点数の部品（`role="group"`、`aria-label="{label}の点数"`）。ボタン「−5」「−1」［値］「＋1」「＋5」。値は `<output>`（未入力は「—」。AC-093）。ボタンは `data-action="practice-score"`＋`data-round`・`data-court`・`data-side`・`data-delta`（`-5`・`-1`・`1`・`5`）。値が0のとき「−」、99のとき「＋」を押しても範囲外にならない（ドメインが丸める。ボタンは無効にしない＝点数の入力の途中で迷わせない。AC-095）。文字入力欄は使わない |
-| `render-practice-roster.ts` | `renderRoster(input): HTMLElement` | 追加フォーム（名前＋性別〔男・女・未設定〕の選択＋「追加」）、CSV の取込（`<input type="file" accept=".csv,text/csv">`＋説明）、取込結果「追加 N 件・飛ばした M 件」（AC-073）、名簿の一覧（名前・性別・「修正」「削除」）。修正中の行は入力欄と「保存」「取消」。削除は確認なし（名簿から外すだけ。ラウンドの表示は残る。AC-076） |
-| `render-practice-settings.ts` | `renderSettings(input): HTMLElement` | 試合全体の対戦種類6つのON/OFF（スイッチ。`aria-pressed`。AC-024）と、人ごとの設定（名簿の人の一覧から1人を選んで開く）。開いた人: ペア種類3つのON/OFF（AC-028）、「ペアにしない」「対戦させない」の相手の選択（他の人のボタン列。複数。AC-030・031）、固定ペアの選択（1人まで・解除ボタン。AC-032）。矛盾の拒否の理由を表示（AC-086） |
-| `render-practice-standings.ts` | `renderStandings(input): HTMLElement` | 人ごとの成績の表（順位・名前・勝・敗・得点・失点・得失点差）。`PracticeStandings.of(session.scoredRecords())` の結果。点数入りの試合がなければ「まだ点数が入っていません」（AC-043〜045・097） |
-| `render-practice-sessions.ts` | `renderSessions(input): HTMLElement` | 練習会の名前・日付の編集（AC-107・108）、「新しい練習会を始める」（名簿を引き継ぐか空で始めるかの選択。AC-111）、端末内の練習会の一覧（名前・日付・「開く」。AC-110）、アップロード（「アップロード」ボタン→PIN ダイアログ。AC-049）、アップロード済みの一覧（読み込み〔PINなし〕・削除〔PIN〕。更新ボタン。AC-053〜055）。読み込み中・取得失敗の表示 |
-| `render-practice-dialog.ts` | `renderPracticeDialog(props: PracticeDialogProps): HTMLDialogElement` | ダイアログ3種: `PRACTICE-PIN-UPLOAD`（運営PINの入力→アップロード）、`PRACTICE-PIN-DELETE`（削除する練習会の名前を示し、運営PINの入力）、`PRACTICE-OVERWRITE`（端末の同じ練習会を上書きして読み込む確認。AC-102）。PIN 欄は `type="password" autocomplete="off"`。確定は `<form data-form="practice-dialog">`（Enter でも確定）。誤PIN・ロック・通信失敗はダイアログ内に `role="alert"` で出す（ダイアログは閉じない）。ダイアログ内ではキャンセルを既定のフォーカスにしない（PIN 欄が先）。 |
-| `practice-messages.ts` | `messageOfPracticeError(error: PracticeError): string`、`messageOfRemoteFailure(failure: PracticeRemoteFailure): string`、`messageOfSaveFailure(reason: StoreFailureReason \| null): string`、`messageOfImportError(reason): string`、`describePairKind(kind)`・`describeMatchup(kind)`・`describeGender(g)` | 日本語の文言（内部コード・スタックを出さない。system-requirements.md 6.4）。例: `NAME_DUPLICATE`「同じ名前の人がすでにいます」、`ROSTER_FULL`「名簿がいっぱい（100名）です」、`NOT_ENOUGH_PARTICIPANTS`「参加者が4人未満のため、ラウンドを作れません」、`FIXED_AND_AVOID_PAIR`「この2人には『必ずペア』と『ペアにしない』を同時に設定できません」、`PinRejected`「PINが正しくありません（あと N 回で60秒ロックされます）」、`Locked`「PINの入力に複数回失敗したため、N秒後に再試行してください」。ロック中を「正しいPINでも受け付けません」と示す（AC-100） |
-
-- **フォーカスの維持（再描画で入力・押したボタンのフォーカスを失わないため）**: 既存の `focus-memory.ts`（変更しない）は、要素の `id`、なければ `data-action` と `data-round`・`data-court`・`data-position`・`data-event-id`・`data-name` で要素を探す。練習の画面は `data-member`・`data-kind`・`data-side`・`data-delta`・`data-id` を使うため、そのままでは別の要素にフォーカスが移る。**フォーカスを受ける練習の要素（ボタン・入力欄・選択欄）には、内容から決まる一意の `id`（例 `practice-score-r2-c1-A-p1`・`practice-member-name`・`practice-participant-12`・`practice-switch-MM_FF`）を付ける**。`id` は描画関数の引数（ラウンド・コート・メンバーID・種類）から作る。\n- **画面の切り替えで残る入力の初期化**: 開いている練習会が変わるとき（`startNew`・`open`・`importRemote`）は、`swapMode`・`swapFirst`・`editingMemberId`・`settingsMemberId`・各エラー・`importSummary`・ダイアログを初期化する（別の練習会の人の ID を持ち越さない）。\n- **参加者の一覧**: ラウンドがないときは展開した `<details>`、あるときは閉じた `<details>`（見出しに「参加者 N名を選択中」）にして、100名でも縦に長くなりすぎないようにする。\n- 色・部品: 既存の CSS 変数と `.btn`・`.chip`・`.card`・`.badge`・`.court-badge`・`.notice`・`.name-button`・`.choice-list` を再利用する。新しい色の変数は足さない（コントラストは既存の組み合わせ。delta-gui-design.md 4章）。新しい部品（点数の部品・成績の表・設定のスイッチ・人の選択ボタン列・ラウンドカード）のクラスは `admin.css` に追加する（`practice-` 接頭辞）。
-- アクセシビリティ: すべてのボタンは文字ラベル付き・タップ領域48×48px以上。点数の値は `<output>`（変化を支援技術に伝える）。切り替えは `role="tablist"`・`aria-selected`。名前・メッセージは `textContent`。
-
-#### 3. 操作（`handler-practice*.ts`。いずれも新規）
-
-| ファイル | 関数 | 内容 |
-|---|---|---|
-| `handler-practice.ts` | `dispatchPracticeAction(ctx: ActionContext, element: HTMLElement): boolean` | `data-action` が `practice-` で始まるものを振り分け、処理したら true（既存の `dispatchAction` から呼ぶ。非同期の操作は内部で `void` として開始する）。`practice-view`（`data-view` が5つのどれか以外は無視）・`practice-score`・`practice-swap-*`・名簿・設定・練習会・リモートの各操作を下のハンドラへ |
-| `handler-practice.ts` | `handlePracticeInput(ctx, field: string, value: string): boolean` | `data-input` が `practice-` で始まる入力欄の値を `ui.practice` に反映する（再描画しない。入力中のフォーカスを保つ）。`practice-member-name`・`practice-member-gender`・`practice-edit-name`・`practice-court-count`（`change` で確定）・`practice-session-name`・`practice-session-date`・`practice-dialog-pin` |
-| `handler-practice.ts` | `submitPracticeForm(ctx, form: string): void` | `data-form` が `practice-member-add`（名簿への追加）・`practice-member-edit`（名前・性別の修正）・`practice-session-info`（名前・日付の確定）・`practice-dialog`（ダイアログの確定）のもの。`ActionContext` に `ui.practice` と `services.practice` がある前提 |
-| `handler-practice-roster.ts` | `addMember(ctx)`・`importCsv(ctx, file: File)`・`startEditMember(ctx, id)`・`saveMember(ctx)`・`removeMember(ctx, id)` | 名簿の操作。`workspace.update(s => s.addMember(…))`（失敗は `rosterError` に入れて再描画。AC-072・074）。CSV は `file.arrayBuffer()` → `rosterImport.importCsv`（結果を `importSummary` に。AC-073） |
-| `handler-practice-play.ts` | `toggleParticipant(ctx, id)`・`setCourtCount(ctx)`・`startRound(ctx)`・`redoRound(ctx)`・`startSwap(ctx)`・`pickSwap(ctx, id)`・`cancelSwap(ctx)`・`recordScore(ctx, element)` | 試合の操作。`startRound` は `rounds.createNextRound()`（失敗は `roundError`。AC-078）。`pickSwap` は1人目を覚え、2人目で `workspace.update(s => s.swapInLatestRound(a, b))`（AC-037・038）。`recordScore` は `data-round`・`data-court`・`data-side`（`A`/`B`）・`data-delta`（`-5`/`-1`/`1`/`5`）を検査し（画面の属性が書き換えられても状態を壊さない）、`workspace.update(s => s.recordScore(…))`（AC-040・093〜095） |
-| `handler-practice-settings.ts` | `toggleMatchup(ctx, kind)`・`openMemberSettings(ctx, id)`・`togglePairKind(ctx, id, kind)`・`toggleAvoidPair(ctx, id, other)`・`toggleAvoidOpponent(ctx, id, other)`・`setFixedPartner(ctx, id, other \| null)` | 設定の操作。`data-kind` は定数の一覧に含まれるものだけ受け付ける。失敗（矛盾）は `settingsError`（AC-086） |
-| `handler-practice-remote.ts` | `askUpload(ctx)`・`askDelete(ctx, id)`・`refreshRemote(ctx)`・`loadRemote(ctx, id)`・`confirmDialog(ctx)`・`cancelDialog(ctx)` | アップロード・削除・読み込み。`askUpload`/`askDelete` は PIN ダイアログを開く。`confirmDialog` は PIN 入力欄の値を**取り出して即座に欄を空にし**、`remote.upload(pin)`／`remove(pin, id)` を呼ぶ（ログイン済みでも毎回入力。PIN を `ui` に残さない。AC-050）。成功ならダイアログを閉じて通知、失敗ならダイアログ内にエラー（`PinRejected`・`Locked`・`Communication` など。AC-052・100）。`loadRemote` は同じ ID が端末にあれば上書き確認ダイアログを開き（AC-102）、確認後に `loadRemote(id, true)`、取り消しは何も変えない |
-
-- 失敗の処理: アプリケーション層の失敗は値（`PracticeOpResult`・`PracticeRemoteFailure`）で受け、文言に変換して通知（`ctx.notify`）またはその欄に表示する。想定外の例外はログ（種別だけ）に残し、通知「操作できませんでした。もう一度お試しください」を出す。画面の再描画で入力が消えない（`ui.practice` が値を持つ）。
-- PIN: `dialogPin` は確定の直前に読み取って空にする。`PracticeRemoteService.upload(pin)` の引数にだけ渡す。ログ・`AdminSession`・sessionStorage に出さない。ログアウトしても端末内の練習は消えない（`PracticeWorkspace` は `AdminSession` と独立）。
-- テスト観点: 属性の改ざん（`data-delta="100"`・`data-kind="XX"`）で状態が壊れない、PIN 欄が確定後に空、誤PIN・ロックでダイアログが閉じない、同じ ID の上書き確認と取り消し、入れ替えの2タップ、ログイン前（`loggedIn=false`）でも名簿・試合・点数が動く（AC-001・002）。
-
-- 押している間の描き直し待機（DS-24。D-111）: `bindAdminHandlers` の `refresh()` は、ボタン等を押している間（`pointerdown`/`mousedown` から `mouseup`/`pointercancel`/`click` まで。離したことを検知できないときのため上限1秒）は描き直さず、離した直後（click の処理のあと）に1回だけ描き直す。欄に入力したまま直接ボタンを押すと、押した瞬間に欄の `change`（コート数・練習会の日付）で状態が更新され描き直しが走り、押されたボタンが作り直されて click が起きない不具合（SG-05）を防ぐ。click の操作自身の描き直しは待たせない（click の前に待機を終える）。試験: handlers.browser.test.ts の SG05 2件。
-- 文言の補正（DS-27。D-114）: `practice-messages.ts` の `PinRejected`「PINが正しくありません（あと N 回で60秒間ロックされます）」、`Locked`「PINの入力に複数回失敗したため、N秒後に再試行してください（ロック中は正しいPINでも受け付けません）」、`Communication`「接続できませんでした。端末の内容は変わっていません。もう一度お試しください」（GUI 設計に合わせた。上の表の例の「60秒ロック」は誤り）。削除ダイアログの props は `{ kind: 'PRACTICE-PIN-DELETE'; sessionName: string; sessionDate: string }`（日付は一覧の練習会の YYYY-MM-DD）で、本文は「「名前」（日付）を削除します。削除すると閲覧ページの一覧・通算成績からも消えます。端末内の写しは残ります。」。交流戦の PIN の文言（login-state.ts・messages.ts）は変えない。
-
-
-### B. 既存コードの変更（運営ページ。before→after）
-
-#### 1. 運営ページ
-
-##### 1.1 `src/presentation/admin/routing.ts`
-- before:
-  ```
-  export type AdminRoute = 'login' | 'progress' | 'edit' | 'import' | 'settings' | 'share' | 'events';
-  export const ADMIN_TAB_ROUTES = ['progress', 'edit', 'import', 'settings', 'share'] as const;
-  ROUTE_OF_HASH = { '#/progress', '#/edit', '#/import', '#/settings', '#/share', '#/events' }
-  parseAdminHash(hash, isLoggedIn): 未認証は常に 'login'。認証済みで空・不明は 'progress'
-  ```
-- after:
-  ```
-  export type AdminRoute = 'login' | 'progress' | 'edit' | 'import' | 'settings' | 'share' | 'events' | 'practice';
-  export const ADMIN_TAB_ROUTES = ['progress', 'edit', 'import', 'settings', 'share', 'practice'] as const;
-  ROUTE_OF_HASH に '#/practice': 'practice' を追加
-  parseAdminHash(hash, isLoggedIn): hash が '#/practice' のときは認証状態によらず 'practice'（先頭で判定）。それ以外は従来どおり
-  ```
-- 変更理由: 練習の画面はログイン前から開ける（AC-001・002。approach.md 7）。
-- 後方互換: 既存の画面IDとハッシュの対応は不変。未認証で `#/practice` 以外を開くと従来どおりログイン画面。
-- 影響する呼び出し元: `handlers.ts:56`（`currentRoute`）・`handlers.ts:61`（タブか判定）・`render-admin-app.ts`・`handler-forms.ts:113`（`route === 'settings'` の比較だけ。影響なし）・試験（`routing.test.ts`・`render-admin-app.browser.test.ts`・`handlers.browser.test.ts`・`all-screens-theme.browser.test.ts`）。
-
-##### 1.2 `src/presentation/admin/render-admin-app.ts`
-- before: `AdminRenderContext` は `session`・`workspace`・`route`・`now`・`pending`・`ui`・`publicUrl`・`previewSchedule`・`drawQr`。`TAB_LABELS` は5タブ。`renderAdminApp` は `loggedIn`（`LoggedIn` かつ `route !== 'login'`）のときだけ `appScreen`（ヘッダー・通知・本文・トースト・タブバー）を描き、そうでなければ `loginScreen`。ダイアログは `loggedIn && ui.dialog !== null` のときだけ描く。
-- after:
-  - `AdminRenderContext` に `readonly practice: PracticeWorkspaceModel`（練習会の作業場の現在値）を追加。
-  - `TAB_LABELS` に `practice: { icon: '◎', text: '練習' }` を追加（6つ目のタブ）。
-  - 新しい関数 `practiceScreen(ctx, loggedIn): HTMLElement[]`: ログイン済みなら既存の `header(ctx)`、未ログインなら練習用の簡素なヘッダー（「← ログイン画面へ」〔`#/login`〕と「練習（運営PINなしで使えます）」）、通知、`renderPractice({ model: ctx.practice, ui: ctx.ui.practice, loggedIn })`、トースト（ログイン済みのみ）、タブバー（ログイン済みのみ）。
-  - `renderAdminApp`: `ctx.route === 'practice'` のときは認証状態によらず `practiceScreen` を描く。ダイアログは、`route === 'practice'` のとき `ctx.ui.practice.dialog !== null` なら `renderPracticeDialog` を描いて `showModal`（認証状態によらない）。それ以外は従来どおり。`drawQrIfShown` は従来どおり（練習の画面にはキャンバスがない）。`restoreFocus` の第4引数（ダイアログが開いているか）は `ctx.ui.dialog !== null || ctx.ui.practice.dialog !== null` にする（練習のダイアログが開いている間に、フォーカスを呼び出し元へ戻さない）。
-- 変更理由: 練習の画面を認証前から描く経路と、6つ目のタブが必要（approach.md 7）。
-- 後方互換: `practice` は必須フィールドの追加。呼び出し元（`main.ts` と `all-screens-theme.browser.test.ts` の `adminContext`）で渡す（デフォルト値を許さない＝渡し忘れを型で検出する）。
-
-##### 1.3 `src/presentation/admin/ui-state.ts`
-- before: `AdminUiState` は交流戦の画面の入力・状態（`pinInput`・`editRound`・`settings`・`dialog` ほか）。`createAdminUiState` が初期値を返す。
-- after: `AdminUiState` に `practice: PracticeUiState`（delta-design-presentation-admin.md 1章）を追加。`createAdminUiState` が `practice: createPracticeUiState()` を返す。`DialogContext`・`DialogProps` は変更しない（練習のダイアログは `ui.practice.dialog` で別に持つ）。
-- 後方互換: 既存フィールドは不変。`createAdminUiState()` を呼ぶ既存の試験は、追加フィールドを無視して動く（`ui-state.test.ts` の初期値の検査は更新が必要）。
-
-##### 1.4 `src/presentation/admin/handler-support.ts`
-- before: `AdminServices` は `session`・`workspace`・`undo`・`importService`・`editService`・`roundSwitch`・`eventAdmin`。
-- after: `AdminServices` に `readonly practice: PracticeServices` を追加。`PracticeServices = { workspace: PracticeWorkspace; rounds: PracticeRoundService; rosterImport: PracticeRosterImportService; remote: PracticeRemoteService }`（型は `application/admin/practice/` から import。`practice-services.ts` に定義）。`ActionContext` は変更しない（`services` 経由で使う）。
-- 影響する呼び出し元: `main.ts`（組み立て）、`tests/support/admin-handler-kit.ts`（`AdminServices` のオブジェクトを作る箇所。実クラスの `PracticeWorkspace`＋`InMemoryPracticeSessionStore` を足す）。
-
-##### 1.5 `src/presentation/admin/handler-dispatch.ts`
-- before: `dispatchAction(ctx, element, goBack)` は `dispatchSessionAndEditAction` が false のとき `dispatchPageAction` へ。
-- after: `action` が `practice-` で始まるときは `dispatchPracticeAction(ctx, element)`（`handler-practice.ts`）を呼んで終了する（先頭で判定。未知の `practice-*` は無視）。それ以外は従来どおり。
-- 後方互換: 既存の `data-action` は `practice-` で始まらないため影響しない。
-
-##### 1.6 `src/presentation/admin/handlers.ts`
-- before: `onSubmit` は `login`・`settings`・`dialog-input` の3つ。`onInput` は `pin`・`dialog-text`・設定欄だけを扱う（`HTMLInputElement`・`HTMLTextAreaElement`）。`onChange` は取込ファイルだけ。`onCancel` は `HTMLDialogElement` を閉じて `closeDialog`。購読は `session`・`workspace`。
-- after:
-  - `onSubmit`: `data-form` が `practice-` で始まるものは `submitPracticeForm(actionContext, form)` を呼ぶ（`default` の分岐）。
-  - `onInput`: 既存の分岐の最後に `handlePracticeInput(actionContext, field, value)`（`data-input` が `practice-` で始まる入力欄）。
-  - `onChange`: 対象が `HTMLInputElement`・`HTMLSelectElement` で `data-input` が `practice-` で始まるときは `handlePracticeInput` を呼び、`practice-court-count`・`practice-session-date` は確定の操作へ、`practice-roster-file`（ファイル）は `importCsv` へ。
-  - `onCancel`: `ui.practice.dialog !== null` なら `cancelDialog`（練習のダイアログを閉じる）。それ以外は従来どおり。
-  - 購読: `services.practice.workspace.subscribe(() => refresh())` を追加し、解除関数の中で解除する。
-  - `onHashChange`: 変更なし。
-- 変更理由: 練習の画面の入力・操作・ダイアログを既存の委譲の仕組みに載せる。
-- 後方互換: 既存の分岐の順序・条件は不変。
-
-##### 1.7 `src/presentation/admin/handler-actions.ts`（`logout` のみ）
-- before: `logout` は PIN・取込・設定・ダイアログなどの状態を消す。
-- after: 練習のダイアログと PIN 欄も閉じて空にする（`ui.practice.dialog = null; ui.practice.dialogContext = null; ui.practice.dialogPin = ''`）。**端末内の練習の内容（`PracticeWorkspace`）は消さない**（ログアウトしても練習は消えない。UC-013 の確認事項）。
-- 変更理由: ダイアログが残ったままログイン画面へ戻るのを防ぐ。
-- 実装時の補足（DS-19）: 初期化は `handler-practice-remote.ts` の `closeDialog`（ダイアログ・コンテキスト・PIN・エラー・送信中の5項目）を使う。
-
-##### 1.8 `src/presentation/admin/render-login.ts`
-- before: ログイン画面の最後に「参加者向けページへ戻る」のリンク。
-- after: その上（フォームの下）に「練習（PINなしで使えます）」のリンク `<a href="#/practice">` を追加する（練習の画面への入口。ログイン前の導線）。
-- 後方互換: ログインのフォーム・文言は不変。
-- 実装時の補足（DS-19）: 練習のリンクは独立の段落（`p.sub.small`）で、参加者向けリンクの段落の上に置く。文言は定数 `PRACTICE_LINK_TEXT`。
-
-##### 1.9 `src/presentation/admin/main.ts`（コンポジションルート）
-- before: Supabase クライアント・リポジトリ・通知・ゲートウェイ・パーサー・セッション・各サービスを組み立て、`bindAdminHandlers`・`renderAdminApp`・`session.restore()`・`workspace.start()`。
-- after: 練習用の具象クラスを組み立てる: `LocalStoragePracticeSessionStore(resolveLocalStorage(), logger)`、`PairingPlanner(new MathPairingRandom())`、`PracticeWorkspace(store, { newSessionId: () => crypto.randomUUID(), today: () => formatLocalDate(new Date()), now: () => new Date() }, logger)`、`PracticeRoundService`、`PracticeRosterImportService(workspace, new TextDecoderRosterCsvReader(new ImportTextDecoder(), { maxBytes: 1_048_576 }), new RosterCsvParser())`、`PracticeRemoteService(new SupabasePracticeSessionRepository(client, new PracticeSessionMapper(), translator, { requestTimeoutMs: READ_TIMEOUT_MS }), new SupabasePracticeUploadGateway(client, new PracticeUploadResultMapper(), translator, logger, { requestTimeoutMs: WRITE_TIMEOUT_MS }), workspace, logger)`。`services.practice` に渡し、`renderAdminApp` の入力に `practice: practiceWorkspace.model()` を足す。`practiceWorkspace.start()` は `bindAdminHandlers` の前に呼ぶ（最初の描画で練習会が復元済みになる）。`resolveLocalStorage()` は閲覧ページの `resolveStorage` と同じ形（取得時に例外が出る環境で null）。
-- 新規の小さな共有部品: `src/shared/format-date.ts` の `formatLocalDate(date: Date): string`（端末の現地の日付を `YYYY-MM-DD` で返す。年月日はゼロ埋め）。
-- 後方互換: 既存の組み立ては不変。練習の組み立てが失敗しても（例: 保存領域なし）交流戦の機能は動く（`LocalStoragePracticeSessionStore` は例外を出さない）。
-
-### 実装時の補足（変更WF 202612051511 の design-sync-log.md より。実装の最終形）
-
-> 差分設計の記述と実装の最終形が異なる箇所は、本表の「対応（実装）」が正である。全件は program-design-index.md の「実装時の設計補足一覧」と changes/202612051511-practice-pairing/design-sync-log.md にある。（DS-12 の原本は消失しており、復元版の推定を含む。PENDING-009）
-
-| ID | 日付 | 対象タスク | 種別 | 食い違いの内容 | 対応（実装） | 反映（設計書） |
-|---|---|---|---|---|---|---|
-| DS-8 | 2026-12-05 | D-035・D-047・D-072・D-093・D-094 | 設計の不足・矛盾（シグネチャ・補助型） | (a) `PairingSearch` の「評価回数の記録」の公開の形が未定。(b) `PracticeWorkspace` のコンストラクタの `deps` の型名が未定。(c) `renderPracticeList(sessions)` は日付の表示に現在時刻が必要（DS-1 で `formatPracticeDate` が `now` を受けるようになった）。(d) `renderStandings(input)` の `input` の形が未定。(e) 成績表の見出し・「8名・3ラウンド」・得失点差の符号付き表示の置き場所が未定 | (a) `PairingSearch.evaluationCount`（直前の探索で評価した配置の数を返す getter）を追加。(b) `PracticeWorkspaceDeps`（`newSessionId`・`today`・`now`）を `practice-workspace.ts` に定義。(c) `renderPracticeList(sessions, now)` にした。(d) `renderStandings(input: { rows: readonly PlayerStanding[] })`（呼び出し側が `PracticeStandings.of(session.scoredRecords()).rows` を渡す）。(e) `practice-view-text.ts` に `STANDINGS_COLUMNS`・`formatSessionCounts`・`formatPointDiff` を追加（運営ページはページ間 import 禁止のためファイル内に同じ見出しを持つ） | delta-design-pairing-planner.md 5章・delta-design-application.md 2章・delta-design-presentation-viewer.md 1章・delta-design-presentation-admin.md 2章に追記（Step12 で反映） |
-| DS-11 | 2026-12-05 | D-065・D-081・D-096・D-097 | 設計の不足・タスク順序の影響 | (a) ダイアログの型（`PracticeDialogProps`・`PracticeDialogContext`）の置き場所が未定（ui-state で `dialog: PracticeDialogProps \| null` を使うが、定義は D-074 の描画関数側の予定）。(b) D-081（Wave 10）で `ADMIN_TAB_ROUTES` に `practice` を加えると、`render-admin-app.ts` の `TAB_LABELS`（`Record<(typeof ADMIN_TAB_ROUTES)[number], ...>`）で型エラーと、既存試験の「タブは5つ」の期待値の失敗が出る（D-088 が後の Wave 14 のため）。(c) `PracticeTabView`（`list`・`total`）の置き場所。(d) `renderPracticeScreen` を使うときのフッターの文言 | (a) 型を `practice-ui-state.ts` に定義した（D-074 はここから import する）。`resetOnSessionChange(state)` を追加（「開いている練習会が変わるときの初期化」の実体）。(b) 型検査を0件に保つため、`TAB_LABELS` に `practice: { icon: '◎', text: '練習' }` を先行して追加（D-088 の 1.2 の一部）し、`render-admin-app.browser.test.ts` の期待値（タブ・href をいずれも6つ）を更新した。練習の画面本体・ログイン前の描画は D-088 で行う（それまではタブを押しても従来の画面が出る）。(c) `render-practice.ts` に `PracticeTabView` を定義し、`handler-practice.ts` が import する。(d) 最終取得時刻は「最終取得 HH:MM:SS」（未取得は空） | delta-design-presentation-admin.md 1章・delta-design-presentation-viewer.md 1・2章・delta-design-existing-changes.md 1.2 に追記（Step12 で反映） |
-| DS-12 | 2026-12-05 | D-069・D-077 | 設計の不足（操作の関数。※推定：原本の記述は消失したため、D-069・D-077 の記録（工程チェック表の設計準拠欄・親タスク完了チェックの注記）から復元） | 画面設計（gui-design 2.2）には試合の画面の参加者に「全員を選ぶ」「選択を解除」があるが、delta-design-presentation-admin.md の描画関数・操作関数の一覧には載っていない | `renderPlay`（D-069）に「全員を選ぶ」「選択を解除」のボタンを追加し、`handler-practice-play.ts`（D-077）に `selectAllParticipants`・`clearParticipants` を追加した（設計外の追加。画面設計どおり） | 差分設計への補足の有無は原本の記録が消失しており不明（推定：Step12 で反映） |
-| DS-13 | 2026-12-05 | D-075・D-076・D-077・D-078・D-079 | 設計の不足（操作関数の引数・補助の挙動・試験の部品） | (a) 操作ハンドラの試験は、D-105（運営の試験キットへの practice の追加・Wave 16）より前に、実の練習サービスを載せた `ActionContext` を要する。(b) 操作関数の引数の型（`id`・`kind`）が未定。画面の属性の改ざんを無視する責務の置き場所が未定（D-078 の試験観点は `data-kind` の改ざん）。(c) 「同じ人をもう一度押す」ときの挙動が未定（設定を開く・固定ペア・入れ替えの1人目）。(d) PIN が空のまま確定したとき、送信前の扱いが未定。削除に成功したあとの一覧の扱いが未定。(e) 練習の画面の切り替えの要素 ID・ログイン状態の持ち方が未定 | (a) `tests/support/practice-handler-kit.ts`（`createPracticeHandlerKit`）を新設。`createHandlerKit` に実の `PracticeWorkspace`・`PracticeRoundService`・`PracticeRosterImportService`・`PracticeRemoteService` と、`InMemoryPracticeSessionStore`・`InMemoryPracticeSessionRepository`・`RecordingPracticeUploadGateway`・`SeededPairingRandom` を載せる。名簿の CSV の読み取りは D-061（Wave 14）が未実装のため、キット内に `ImportTextDecoder` を使う実装（UTF-8 → Shift_JIS・1MB 上限）を持つ。D-105 では `admin-handler-kit.ts` に practice を足し、このキットを共通の部品へ寄せる。(b) 人の ID は `MemberId`・`PracticeSessionId` で受け（文字列からの変換と不正値の無視は D-080 の振り分けが行う）、種類（`kind`）は文字列で受けて定数の一覧に含まれるものだけを処理する（含まれなければ何も変えず再描画もしない）。点数ボタンは設計どおり要素を受けて検査する。(c) `openMemberSettings` は選択中の人をもう一度選ぶと閉じる。`setFixedPartner` は現在の固定相手と同じ人を指定すると解除（`null` も解除）。`pickSwap` は1人目と同じ人をもう一度押すと1人目を取り消す。(d) PIN が空のアップロード・削除は送信せず「運営PINを入力してください」をダイアログ内に出す。削除に成功したらダイアログを閉じて一覧を読み直す。(e) 切り替えは `id="practice-tab-{view}"`・本文は `id="practice-panel"`（`role="tabpanel"`）。`renderPractice` は `data-logged-in` を持つ（表示の違いはヘッダー側）。名簿の取込欄の `data-input` は `practice-roster-file` | delta-design-presentation-admin.md 2・3章・delta-design-tests.md に追記（Step12 で反映） |
-| DS-14 | 2026-12-05 | D-058・D-080・D-076 | 設計の不足・ファイル分割 | (a) `local-storage-practice-session-store.ts` が229行になり「1ファイル200行以下」の目安を超えた。(b) 描画（D-070）が出す `practice-member-edit-cancel`（修正の取消）の処理が D-076 の関数一覧にない。(c) `dispatchPracticeAction` の戻り値（未知の `practice-*` を true にするか）、チェック欄・ファイル欄の入力の値の渡し方、名前・日付の入力欄を空にして保存したときの扱いが未定。入力が空文字のままだと「まだ触っていない」と区別できず、「空にして保存」の拒否（AC-108）に届かない | (a) 一覧の保存形式（検査・直列化・要約との変換）を `src/infrastructure/admin/practice-store-index.ts`（新規・約110行・同じフォルダ内の分割で依存方向に影響しない）へ分けた。(b) `handler-practice-roster.ts` に `cancelEditMember(ctx)` を追加（D-076 の補足。試験1件を追加）。(c) `dispatchPracticeAction` は `practice-` で始まる操作を（未知のものも）扱ったとして true を返し、既存の振り分けへ進ませない。`practice-carry-roster` の値は `'true'`／`'false'`（D-086 が `String(checked)` を渡す）、`practice-roster-file`（ファイル欄）は D-086 が `importCsv(ctx, file)` へ渡す。名前・日付の入力欄が空になったときは空白1つを入れて「空にした」ことを表し、確定時に REQUIRED／INVALID_FORMAT で拒否する（空文字は「触っていない」＝今の値のまま）。人の ID の属性は安全な整数だけ受け付ける | delta-design-presentation-admin.md 3章・delta-program-structure.md に追記（Step12 で反映） |
-| DS-16 | 2026-12-06 | D-089・D-101 | 設計の不足（CSS の部品名・試験） | (a) 設計は `.practice-*` の部品としか書いておらず、具体的な名前・構造がない。(b) 閲覧の CSS には `.notice` がなく、練習タブの読み込み失敗の表示（`notice error`）が装飾されない。(c) 運営の `select`（性別の選択）に既存のスタイルがない。(d) 高さ48px以上・320pxの横ずれなし・6タブの確認を実ブラウザで行う試験が delta-design-tests.md にない | (a) 描画関数が付けているクラスをすべて定義した（新しい色の変数は足さない）。(b) `viewer.css` に `.practice-main .notice`（練習タブの中だけ）を足した。(c) `.practice select` だけに適用（既存の画面に影響しない）。選択中の人の✓は `.practice .name-button[aria-pressed='true']::before`（練習の中だけ）。(d) `tests/presentation/admin/practice-layout.browser.test.ts`（11件）・`tests/presentation/viewer/practice-layout.browser.test.ts`（6件）を新設 | delta-gui-design.md 4章・delta-design-tests.md 1章に補足（Step12 で反映） |
-| DS-19 | 2026-12-06 | D-085・D-087 | 設計の補足（共通部品の再利用・リンクの並び） | (a) 設計 1.7 は logout で練習のダイアログ・コンテキスト・PIN 欄の3つを初期化するとするが、ダイアログのエラー・送信中の状態（`dialogError`・`dialogBusy`）が残ると次に開いたとき古い表示になる。同じ初期化を行う `closeDialog` が handler-practice-remote.ts にある。(b) 設計 1.8 はログイン画面の「参加者向けページへ戻る」の「その上」に練習のリンクを置くとする。既存の試験が最初の `a` を参加者向けのリンクとして選んでいた | (a) `handler-practice-remote.ts` の `closeDialog` を export して logout から使う（5項目を初期化。重複する関数は書かない）。(b) 練習のリンクを独立の段落（`p.sub.small`）にして参加者向けリンクの上に置き、既存の試験は参加者向けリンクを `href="../"` で選ぶよう更新した | delta-design-existing-changes.md 1.7・1.8 に補足 |
-| DS-24 | 2026-12-07 | D-111（Step11 工程④ SG-05 NG からの差し戻し） | 設計の不足（描き直しとボタン操作の関係） | 設計は「入力欄の change で状態を更新し、subscribe で画面全体を描き直す」とするが、欄に入力したまま直接ボタンを押すと、押した瞬間（mousedown 後のフォーカス移動）に欄の change が起き、描き直しでボタンが作り直されて離した要素が別物になり click が起きない（コート数の入力後の「試合を始める」が1回目に効かない。スマホ実機でも起きうる）。前回の試み（setCourtCount の描き直しだけ止める）は workspace.subscribe 経由の描き直しで効かなかった。同型の箇所の調査: change で状態を更新して描き直す欄は、コート数（setCourtCount）と練習会の日付（practice-session-info の保存）の2つ。名前・性別・編集中の欄・取込の選択・PINは ui の更新だけで描き直さない。人ごとの設定・対戦のON/OFF・点数・参加者は click（ボタン）で、change を伴わない | `handlers.ts` の `refresh()` に、ボタンを押している間（pointerdown/mousedown〜mouseup/click。上限 `PRESS_GUARD_MS`=1秒）は描き直しを待たせる仕組みを追加した。click の前に待機を終え（操作の描き直しは通常どおり）、待たせた描き直しは離した直後に1回行う。個々の欄でなく描き直しの入口で止めるので、同型の欄・将来の欄にも効く。コート数を input で反映する案は、フォーカス復元と入力途中の値の扱いが増えるため採らなかった | delta-design-presentation-admin.md に補足 |
-| DS-25 | 2026-12-07 | D-112（Step11 工程④ LC-08 の注記からの差し戻し） | 設計書間の食い違い（保存失敗の警告の文言） | delta-gui-design.md は容量不足の警告を「端末に保存できませんでした。ブラウザの保存領域の容量を確認してください。入力は画面上では続けられますが、閉じると失われます」とし、delta-design-presentation-admin.md と実装は「端末に保存できませんでした。容量を確認してください」だった（AC-098 は両方満たす） | オーケストレータ判断で、利用者への説明として正しい GUI 設計の文言に合わせた。実装（practice-messages.ts の QUOTA）・試験2本・delta-design-presentation-admin.md を更新。UNAVAILABLE・FAILED は変更なし | delta-design-presentation-admin.md の render-practice.ts の項を修正済み |
-| DS-27 | 2026-12-07 | D-114（Step11 工程④ UP-03・UP-04・UP-06・UP-11・VW-11 の NG からの差し戻し） | 実装漏れ（練習の文言・表示が GUI 設計とずれていた） | delta-gui-design.md は、誤PIN「あとN回で60秒間ロックされます」・ロック中「…N秒後に再試行してください（ロック中は正しいPINでも受け付けません）」・通信失敗「接続できませんでした。端末の内容は変わっていません。もう一度お試しください」・削除ダイアログに名前と日付・通算成績に「名前は完全一致で合算する」旨の注記、と定めていたが、実装は「60秒ロック」・注記なし・別の通信失敗文言・日付なし・注記なしだった（挙動は期待どおり）。delta-design-presentation-admin.md の practice-messages の例も「60秒ロック」と書かれていて GUI 設計と食い違っていた | 実装を GUI 設計に合わせた（練習用の practice-messages.ts・render-practice-dialog.ts・閲覧の通算成績のみ。交流戦の login-state.ts・messages.ts・supabase-error-translator.ts は変更なし）。GUI 設計に通算成績の注記の正確な文言がなかったため、利用者に分かりやすい「名前は完全一致で合算します（全角と半角・空白の違う名前は、別の人として数えます）」を採った。削除ダイアログの日付は一覧と同じ YYYY-MM-DD の形。差分設計の例の文言を GUI 設計に合わせた | delta-design-presentation-admin.md・delta-design-presentation-viewer.md に補足 |
-
+| 運営ルート `#/practice` の PIN なし表示・ログイン画面の練習リンク・練習用の簡素なヘッダー | 認可はログイン必須（AC-035） | `parseAdminHash` が未認証を常に `login` にする |
+| 練習会（名前・日付・新規・端末内一覧・切替）・`PracticeWorkspace`・`LocalStoragePracticeSessionStore` | 練習会の廃止（AC-043〜047） | サーバーの行単位データ（`PracticeRecordWorkspace`）と今日（日本時間）のラウンド |
+| アップロード・読み込み・削除と PIN ダイアログ3種・上書き確認 | アップロードは自動保存に置換 | 保存状態バーと全消去 |
+| 点数ボタン（−5/−1/＋1/＋5）・文字入力 | AC-066・073 | ドラムロール |
+| 参加者パネル（選択ボタン列）・「試合を始める／次のラウンド」 | AC-048・119 | 名簿の参加トグル・「次の試合を組む」 |
+| 端末への保存の警告（容量不足） | 保存先がサーバーになった | 保存状態バー（未送信・保存できませんでした） |
+| 性別 `<select>` | AC-061〜063 | 性別3ボタン |

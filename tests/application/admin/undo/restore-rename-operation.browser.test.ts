@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AdminOperationError } from '@/application/admin/admin-operation-error';
 import { AdminSession } from '@/application/admin/admin-session';
+import type { AdminToken } from '@/application/admin/ports/admin-login';
+import { TeamId } from '@/domain/team/team-id';
 import { AuthorizedCommandExecutor } from '@/application/admin/authorized-command-executor';
 import type { RestoreRenameRequest } from '@/application/admin/ports/admin-command-gateway';
 import { RestoreRenameOperation } from '@/application/admin/undo/restore-rename-operation';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
-import { ADMIN_PIN_STORAGE_KEY, SessionStorageAdminPinStore } from '@/infrastructure/admin/session-storage-admin-pin-store';
+import { ADMIN_SESSION_STORAGE_KEY, LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { EVENT_ID, name, ref } from '../../../support/domain-builders';
 import { createUnreachableKit, type UnreachableKit } from '../../../support/admin-unreachable';
 
@@ -15,7 +17,7 @@ import { createUnreachableKit, type UnreachableKit } from '../../../support/admi
  * 取り消しRPCの成功（枠・名簿・欠席の記録が実際に戻ること、onSkipped の呼び出し）は
  * restore-rename-operation.integration.test.ts（試験用Supabase）で確かめる。
  */
-const PIN = 'undo-rename-secret-pin-1';
+const TOKEN = 'undo-rename-secret-token-1' as AdminToken;
 const T0 = new Date('2026-12-04T10:00:00.000Z');
 const kits: UnreachableKit[] = [];
 
@@ -38,10 +40,10 @@ interface Fixture {
 function newFixture(loggedIn: boolean): Fixture {
   const kit = createUnreachableKit('test/restore-rename-operation');
   kits.push(kit);
-  const store = new SessionStorageAdminPinStore(window.sessionStorage, kit.logger);
+  const store = new LocalStorageAdminTokenStore(window.localStorage, kit.logger);
   const session = new AdminSession(kit.gateway, store, kit.logger);
   if (loggedIn) {
-    store.save(PIN);
+    store.save({ token: TOKEN, teamId: TeamId.create('bay-team') });
   }
   session.restore();
   return { executor: new AuthorizedCommandExecutor(session, kit.logger), session, kit };
@@ -62,11 +64,11 @@ async function errorOf(run: Promise<unknown>): Promise<AdminOperationError> {
 }
 
 beforeEach(() => {
-  window.sessionStorage.removeItem(ADMIN_PIN_STORAGE_KEY);
+  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
 });
 
 afterEach(async () => {
-  window.sessionStorage.removeItem(ADMIN_PIN_STORAGE_KEY);
+  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
   await Promise.all(kits.splice(0).map((kit) => kit.client.removeAllChannels()));
 });
 
@@ -94,7 +96,7 @@ describe('RestoreRenameOperation.undo（接続できないとき）', () => {
     expect(error.kind).toBe('Communication');
     expect(error.code).toBe('COMMUNICATION');
     expect(fixture.session.model().state).toBe('LoggedIn');
-    expect(fixture.kit.sink.lines.join('\n')).not.toContain(PIN);
+    expect(fixture.kit.sink.lines.join('\n')).not.toContain(TOKEN);
     expect(skipped).toEqual([]);
   });
 });

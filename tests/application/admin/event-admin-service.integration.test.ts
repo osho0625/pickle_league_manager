@@ -4,6 +4,8 @@ import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import { EventId } from '@/domain/names/event-id';
 import { createAdminStack, loginForTest, type AdminIntegrationStack } from '../../support/admin-integration';
 import { createIntegrationContext, seedEvent } from '../../support/integration-fixture';
+import { TeamId } from '@/domain/team/team-id';
+const TEAM = TeamId.create('integration-test');
 
 /**
  * イベント管理サービスを、試験用 Supabase の実RPCで確かめる（`npm run test:integration` でのみ実行。
@@ -26,7 +28,7 @@ async function prepare(): Promise<Scene> {
 }
 
 async function reload(scene: Scene, id: EventId): Promise<EventSnapshot> {
-  const snapshot = await scene.stack.repository.loadById(id);
+  const snapshot = await scene.stack.repository.loadById(TEAM, id);
   if (snapshot === null) {
     throw new Error('試験用イベントを読み取れませんでした');
   }
@@ -47,7 +49,7 @@ describe('EventAdminService.createEvent / setCurrentEvent（試験用Supabase）
     const { service } = await prepare();
     const id = EventId.of(crypto.randomUUID());
     expect(await service.createEvent(id, '統合試験 作成')).toBe(id);
-    const created = (await service.listEvents()).find((summary) => summary.id.equals(id));
+    const created = (await service.listEvents(TEAM)).find((summary) => summary.id.equals(id));
     expect(created?.name.value).toBe('統合試験 作成');
     expect(created?.roundCount).toBe(0);
     expect(created?.matchTableUpdatedAt).toBeNull();
@@ -58,7 +60,7 @@ describe('EventAdminService.createEvent / setCurrentEvent（試験用Supabase）
     const id = EventId.of(crypto.randomUUID());
     await service.createEvent(id, '統合試験 冪等');
     await expect(service.createEvent(id, '統合試験 冪等')).resolves.toBe(id);
-    expect((await service.listEvents()).filter((summary) => summary.id.equals(id))).toHaveLength(1);
+    expect((await service.listEvents(TEAM)).filter((summary) => summary.id.equals(id))).toHaveLength(1);
   }, 60_000);
 
   it('createEvent_invalidName_isRejectedBeforeSaving', async () => {
@@ -70,7 +72,7 @@ describe('EventAdminService.createEvent / setCurrentEvent（試験用Supabase）
     const { service } = await prepare();
     const id = EventId.of(await seedEvent(context, '統合試験 現在イベント', true));
     await service.setCurrentEvent(id);
-    const summaries = await service.listEvents();
+    const summaries = await service.listEvents(TEAM);
     expect(summaries.filter((summary) => summary.isCurrent).map((summary) => summary.id.value)).toEqual([id.value]);
   }, 60_000);
 
@@ -115,7 +117,7 @@ describe('EventAdminService.listEvents / loadForReview（試験用Supabase）', 
   it('listEvents_afterSeeding_includesEventWithRoundCountAndUpdateTimes', async () => {
     const { service } = await prepare();
     const id = EventId.of(await seedEvent(context, '統合試験 一覧', true));
-    const found = (await service.listEvents()).find((summary) => summary.id.equals(id));
+    const found = (await service.listEvents(TEAM)).find((summary) => summary.id.equals(id));
     expect(found?.roundCount).toBe(3);
     expect(found?.matchTableUpdatedAt).not.toBeNull();
   }, 60_000);
@@ -123,13 +125,13 @@ describe('EventAdminService.listEvents / loadForReview（試験用Supabase）', 
   it('loadForReview_existingEvent_returnsSnapshotWithMatchTable', async () => {
     const { service } = await prepare();
     const id = EventId.of(await seedEvent(context, '統合試験 閲覧', true));
-    const snapshot = await service.loadForReview(id);
+    const snapshot = await service.loadForReview(TEAM, id);
     expect(snapshot?.event.name.value).toBe('統合試験 閲覧');
     expect(snapshot?.matchTable?.roundCount()).toBe(3);
   }, 60_000);
 
   it('loadForReview_unknownEvent_returnsNull', async () => {
     const { service } = await prepare();
-    expect(await service.loadForReview(EventId.of(crypto.randomUUID()))).toBeNull();
+    expect(await service.loadForReview(TEAM, EventId.of(crypto.randomUUID()))).toBeNull();
   }, 60_000);
 });

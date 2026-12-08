@@ -74,6 +74,15 @@ const INVALID_SNAPSHOT_MUTATIONS: ReadonlyArray<readonly [string, Mutation<Json>
 ];
 
 describe('SnapshotMapper.toSnapshot', () => {
+  it('toSnapshot_withTeamIdColumns_readsSameSnapshotAsWithout', () => {
+    const plain = mapper.toSnapshot(fixture());
+    const json = fixture();
+    json['event'].team_id = 'team-a';
+    json['team_id'] = 'team-a';
+    const withTeam = mapper.toSnapshot(json);
+    expect(withTeam?.event.id.value).toBe(plain?.event.id.value);
+    expect(withTeam?.event.revision).toBe(plain?.event.revision);
+  });
   it('toSnapshot_withContractFixture_mapsEventFields', () => {
     const snapshot = mapper.toSnapshot(fixture());
     expect(snapshot).not.toBeNull();

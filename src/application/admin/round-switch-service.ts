@@ -16,7 +16,7 @@ export interface SwitchOutcome {
 export class RoundSwitchService {
   /**
    * @param gateway 運営操作のゲートウェイ
-   * @param executor PIN付き実行器
+   * @param executor トークン付き実行器
    * @param undo 取り消しの登録先
    * @param logger ロガー
    * @param now 時計（Undoの期限の起点）。既定は現在時刻
@@ -67,7 +67,7 @@ export class RoundSwitchService {
       this.logger.debug('現在と同じラウンドのため、切替を行いませんでした');
       return { changed: false };
     }
-    await this.executor.run((pin) => this.gateway.setCurrentRound(pin, id, target));
+    await this.executor.run((token) => this.gateway.setCurrentRound(token, id, target));
     this.undo.register(new RestoreRoundOperation(this.executor, this.gateway, id, currentRound), this.now());
     this.logger.info(`現在ラウンドを切り替えました（${currentRound.toInt()}→${target.toInt()}）`);
     return { changed: true };

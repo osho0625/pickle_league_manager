@@ -47,6 +47,16 @@ describe('SupabaseClientFactory.create', () => {
     expect(error.message).toContain('VITE_SUPABASE_URL');
   });
 
+  it.each(['http://127.0.0.1:54321', 'http://localhost:54321', 'http://127.0.0.1', 'http://localhost/'])('create_withLoopbackHttpUrl(%s)_returnsClient', (url) => {
+    const client = SupabaseClientFactory.create({ url, publishableKey: PUBLISHABLE_KEY });
+    expect(typeof client.rpc).toBe('function');
+  });
+
+  it.each(['http://example.com', 'http://127.0.0.1.example.com', 'http://localhost.evil.test:54321', 'http://127.0.0.10:54321'])('create_withNonLoopbackHttpUrl(%s)_throwsConfigurationError', (url) => {
+    const error = configErrorOf({ url, publishableKey: PUBLISHABLE_KEY });
+    expect(error.message).toContain('VITE_SUPABASE_URL');
+  });
+
   it('create_withUrlWithoutScheme_throwsConfigurationError', () => {
     expect(() => SupabaseClientFactory.create({ url: 'example-project.supabase.co', publishableKey: PUBLISHABLE_KEY })).toThrow(ConfigurationError);
   });
