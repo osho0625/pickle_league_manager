@@ -191,12 +191,14 @@ try {
     it.check((await drumValue(card, 'A')) > 11, `ドラッグ（スワイプ）で数字が動く（上へ数字2つぶん以上: 11 → ${await drumValue(card, 'A')}。勢いで少し進むことがある）`);
     await setDrum(card, 'A', 11);
     await left.focus();
-    await page.keyboard.press('End');
-    await sleep(300);
-    const max = await drumValue(card, 'A');
-    await page.keyboard.press('Home');
-    await sleep(300);
-    const min = await drumValue(card, 'A');
+    // 確定は DRUM_COMMIT_DELAY_MS（400ms）遅れる。固定待ちではなく、期待値になるまで待つ（時間切れなら観察値で判定する）。
+    const reachValue = async (key, expected) => {
+      await page.keyboard.press(key);
+      await waitUntil(async () => (await drumValue(card, 'A')) === expected, { timeout: 5000, interval: 100, description: `${key} で ${expected} になる` }).catch(() => undefined);
+      return drumValue(card, 'A');
+    };
+    const max = await reachValue('End', 30);
+    const min = await reachValue('Home', 0);
     it.check(max === 30 && min === 0 && (await left.getAttribute('aria-valuemin')) === '0' && (await left.getAttribute('aria-valuemax')) === '30', `数字は 0 から 30 まで（End で ${max}、Home で ${min}）。それを超えては動かない`);
     await page.keyboard.press('ArrowUp');
     await left.focus();
