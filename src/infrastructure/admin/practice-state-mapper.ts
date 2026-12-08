@@ -58,6 +58,22 @@ function settingOf(raw: unknown): MemberSetting {
   };
 }
 
+/** FNV-1a（32bit）。名前から ID を決めるための簡易ハッシュ（暗号用途ではない）。 */
+function fnv1a(text: string, seed: number): number {
+  let hash = seed;
+  for (const char of text) {
+    hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+/** 名簿にいない人（試合の名前の控えだけが残る人）の ID。同じ名前なら読み込みのたびに同じ値。先頭を ffffffff で固定し、サーバーが振る行 ID と区別する。 */
+function departedIdOf(name: string): MemberId {
+  const a = fnv1a(name, 0x811c9dc5).toString(16).padStart(8, '0');
+  const b = fnv1a(name, 0x9747b28c).toString(16).padStart(8, '0');
+  return MemberId.of(`ffffffff-${a.slice(0, 4)}-4${a.slice(4, 7)}-8${b.slice(0, 3)}-${b.slice(3)}${a.slice(7)}000000`);
+}
+
 function scoreOf(match: Json): MatchResult {
   const a = match['score1'];
   const b = match['score2'];
@@ -82,7 +98,19 @@ export function mapPracticeState(envelope: Json): PracticeState {
     ),
   );
   const idOfName = new Map(roster.members.map((m) => [m.name.value, m.id] as const));
-  const idOf = (name: unknown): MemberId => idOfName.get(str(name, 'name')) ?? fail('名簿にいない名前');
+  // 名簿にいない名前（削除した人。サーバーは試合に名前のスナップショットだけを持つ）は、名前から決まる ID を割り当てて名前の控えに入れる。
+  const formerNames = new Map<string, string>();
+  const idOf = (raw: unknown): MemberId => {
+    const name = str(raw, 'name');
+    const known = idOfName.get(name);
+    if (known !== undefined) {
+      return known;
+    }
+    const departed = departedIdOf(name);
+    idOfName.set(name, departed);
+    formerNames.set(departed.value, name);
+    return departed;
+  };
   const entries: MemberSettingEntry[] = members.map((m) => ({ id: MemberId.of(str(m['id'], 'id')), setting: settingOf(m['settings']) }));
   const matchups = obj(envelope['matchups'], 'matchups');
   const rules = MatchupRules.restore(Object.fromEntries(MATCHUP_KINDS.map((k) => [k, matchups[k] !== false])) as Record<(typeof MATCHUP_KINDS)[number], boolean>);
@@ -118,7 +146,7 @@ export function mapPracticeState(envelope: Json): PracticeState {
     };
   });
   return {
-    record: PracticeRecord.restore({ roster, matchups: rules, settings: MemberSettingsBook.restore(entries), rounds }),
+    record: PracticeRecord.restore({ roster, matchups: rules, settings: MemberSettingsBook.restore(entries), rounds, formerNames }),
     standings,
   };
 }

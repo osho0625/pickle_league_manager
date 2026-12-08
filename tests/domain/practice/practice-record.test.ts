@@ -204,3 +204,56 @@ describe('RecordPairingContextBuilder', () => {
     expect(ctx?.previous?.matches).toHaveLength(1);
   });
 });
+
+describe('名簿から削除した人がラウンドにいるとき（D-045）', () => {
+  const REMOVED_TEXT = '（削除した人）';
+  function withRoundThenRemove(removed: number): PracticeRecord {
+    const plan: RoundPlan = { matches: [{ pairA: [id(1), id(2)], pairB: [id(3), id(4)] }], resting: [id(5), id(6)] };
+    const record = okOf(okOf(recordWith(6).appendRound(plan, TODAY, 1, [matchId(1)])).recordResult(matchId(1), 11, 7));
+    return okOf(record.removeMember(id(removed)));
+  }
+
+  it('removeMember_whenInRound_keepsTheNameAsFormerName', () => {
+    const record = withRoundThenRemove(1);
+    expect(record.roster.find(id(1))).toBeUndefined();
+    expect(record.displayNameOf(id(1))).toBe('P1');
+    expect(record.displayNameOf(id(2))).toBe('P2');
+  });
+
+  it('displayNameOf_withUnknownId_returnsPlaceholderWithoutThrowing', () => {
+    expect(recordWith(2).displayNameOf(id(9))).toBe(REMOVED_TEXT);
+  });
+
+  it('scoredRecords_whenPlayerRemoved_usesFormerNameNotId', () => {
+    const [scored] = withRoundThenRemove(1).scoredRecords();
+    expect(scored?.names).toEqual(['P1', 'P2', 'P3', 'P4']);
+  });
+
+  it('standings_whenPlayerRemoved_listsFormerName', () => {
+    expect(withRoundThenRemove(1).standings().map((row) => row.name)).toContain('P1');
+  });
+
+  it('replaceLatestRound_whenParticipantRemoved_dropsThemFromRound', () => {
+    const record = withRoundThenRemove(1);
+    const plan: RoundPlan = { matches: [{ pairA: [id(2), id(3)], pairB: [id(4), id(5)] }], resting: [id(6)] };
+    const replaced = okOf(record.replaceLatestRound(plan, [matchId(2)]));
+    const round = replaced.rounds[0];
+    expect(round?.participants.map((p) => p.value)).toEqual([2, 3, 4, 5, 6].map((n) => id(n).value));
+    expect(round?.matches[0]?.id).toBe(matchId(2));
+  });
+
+  it('forRedo_whenParticipantRemoved_excludesThemWithoutThrowing', () => {
+    const record = withRoundThenRemove(1);
+    const ctx = RecordPairingContextBuilder.forRedo(record, TODAY, 1);
+    expect(ctx?.participants.map((p) => p.id.value)).toEqual([2, 3, 4, 5, 6].map((n) => id(n).value));
+  });
+
+  it('swapInLatestRound_removedPlayerWithRestingPlayer_swapsAndKeepsFormerName', () => {
+    const record = withRoundThenRemove(1);
+    const swapped = okOf(record.swapInLatestRound(id(1), id(5)));
+    const round = swapped.rounds[0];
+    expect(round?.matches[0]?.pairA[0].equals(id(5))).toBe(true);
+    expect(round?.resting.some((rest) => rest.equals(id(1)))).toBe(true);
+    expect(swapped.displayNameOf(id(1))).toBe('P1');
+  });
+});

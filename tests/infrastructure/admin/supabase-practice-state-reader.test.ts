@@ -41,6 +41,32 @@ describe('SupabasePracticeStateReader.read', () => {
     }
   });
 
+  it('read_whenRoundHasPeopleDeletedFromRoster_mapsThemWithTheServerNameSnapshot_D045', async () => {
+    const withRound = {
+      ...(ENVELOPE as unknown as Record<string, unknown>),
+      today_rounds: [
+        {
+          round_no: 1,
+          court_count: 1,
+          rest_names: ['四郎'],
+          matches: [{ id: '22222222-2222-4222-8222-000000000001', court: 1, p1a: '太郎', p1b: '花子', p2a: '次郎', p2b: '三郎', score1: 11, score2: 7 }],
+        },
+      ],
+    } as unknown as RpcEnvelope;
+    const { reader } = readerWith({ ok: true, value: withRound });
+    const first = await reader.read(TOKEN);
+    const second = await readerWith({ ok: true, value: withRound }).reader.read(TOKEN);
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    if (first.ok && second.ok) {
+      const record = first.value.record;
+      const round = record.rounds[0];
+      expect(round?.matches[0]?.members().map((m) => record.displayNameOf(m))).toEqual(['太郎', '花子', '次郎', '三郎']);
+      expect(round?.resting.map((m) => record.displayNameOf(m))).toEqual(['四郎']);
+      expect(record.scoredRecords()[0]?.names).toEqual(['太郎', '花子', '次郎', '三郎']);
+      expect(round?.matches[0]?.pairA[1].value).toBe(second.value.record.rounds[0]?.matches[0]?.pairA[1].value);
+    }
+  });
   it('read_whenTransportFails_returnsTheFailureAsIs', async () => {
     const { reader } = readerWith({ ok: false, code: 'TOKEN_INVALID' });
     expect(await reader.read(TOKEN)).toEqual({ ok: false, code: 'TOKEN_INVALID' });

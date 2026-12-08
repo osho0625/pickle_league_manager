@@ -138,7 +138,7 @@ export const RecordPairingContextBuilder = {
     return assembleFromRecord(record, ids, history, newcomers, null, courtCount);
   },
   /**
-   * 今日の最新ラウンドを作り直す入力。参加者は最新ラウンドの参加者、履歴は最新を除く。
+   * 今日の最新ラウンドを作り直す入力。参加者は最新ラウンドの参加者（名簿から削除した人は除く）、履歴は最新を除く。
    * @returns 今日のラウンドがなければ null
    */
   forRedo(record: PracticeRecord, today: PlayDate, courtCount: number): PairingContext | null {
@@ -150,11 +150,16 @@ export const RecordPairingContextBuilder = {
     const history = rounds.slice(0, -1);
     const beforeLatest = history[history.length - 1];
     const prior = beforeLatest === undefined ? null : toValues(beforeLatest.participants);
-    const newcomers = prior === null ? [] : latest.participants.filter((id) => !prior.has(id.value));
-    const previous: RoundPlan = {
+    const participants = latest.participants.filter((id) => record.roster.find(id) !== undefined);
+    const newcomers = prior === null ? [] : participants.filter((id) => !prior.has(id.value));
+    const present = toValues(participants);
+    const lastPlan: RoundPlan = {
       matches: latest.matches.map((match) => ({ pairA: match.pairA, pairB: match.pairB })),
       resting: latest.resting,
     };
-    return assembleFromRecord(record, latest.participants, history, newcomers, previous, courtCount);
+    // 削除した人がいる配置は、そのままでは再現できない（同じ配置を避ける・返す対象にしない）ので「直前の配置なし」として作る。
+    const reproducible = [...lastPlan.matches.flatMap((match) => [...match.pairA, ...match.pairB]), ...lastPlan.resting].every((id) => present.has(id.value));
+    const previous: RoundPlan | null = reproducible ? lastPlan : null;
+    return assembleFromRecord(record, participants, history, newcomers, previous, courtCount);
   },
 } as const;

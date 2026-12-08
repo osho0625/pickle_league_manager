@@ -3,7 +3,7 @@ import { createRecorder, launchBrowser, newDevice, sleep } from './lib/harness.m
 import { createFreshTeam, readSeedFromEnv } from './lib/seed.mjs';
 import { expectCliPass, vitestBrowser, vitestUnit } from './lib/cli-checks.mjs';
 import {
-  addMember, bodyText, courtCard, courtNames, hasHorizontalScroll, isParticipating, loginAndSettle, memberRow, openAdmin, openBottom, reloadAdmin, rosterCounts,
+  addMember, bodyText, clickBottom, courtCard, courtNames, hasHorizontalScroll, isParticipating, loginAndSettle, memberRow, openAdmin, openBottom, reloadAdmin, rosterCounts,
   seedRoster, setDrum, latestRoundSnapshot, startRound, switchTop, toggleOf, waitSaved,
 } from './lib/admin-ui.mjs';
 
@@ -198,7 +198,7 @@ try {
 
   await rec.item('PRR-06', 'ゴミ箱を押すと、確認なしで名簿から外れる', async (it) => {
     it.watch(page);
-    await openBottom(page, '名簿');
+    await setParticipation({ 甲: true, 乙: true, 丙: true, 丁: true, 戊: false });
     let browserDialog = false;
     const onDialog = (dialog) => {
       browserDialog = true;
@@ -210,12 +210,21 @@ try {
     await sleep(500);
     page.off('dialog', onDialog);
     const after = await rosterCounts(page);
-    it.check(!browserDialog && (await page.locator('dialog[open]').count()) === 0, '確認のダイアログは出ない');
-    it.check((await memberRow(page, '丁').count()) === 0 && after.total === before.total - 1 && after.participating === before.participating - 1, `丁の行がすぐ一覧から消え、人数表示が ${before.text} → ${after.text} になる`);
-    await it.shot(page, '丁を削除した名簿');
+    let failure = null;
+    try {
+      it.check(!browserDialog && (await page.locator('dialog[open]').count()) === 0, '確認のダイアログは出ない');
+      it.check((await memberRow(page, '丁').count()) === 0 && after.total === before.total - 1 && after.participating === before.participating - 1, `丁の行がすぐ一覧から消え、人数表示が ${before.text} → ${after.text} になる`);
+      await it.shot(page, '丁を削除した名簿');
+    } catch (error) {
+      failure = error;
+    }
+    // 後続の項目のため、確認が失敗しても丁を入れ直してから結果を返す
     await addMember(page, '丁', '女');
     await toggleOf(page, '丁').click();
     it.observe('（試験の後始末）丁を女・参加で入れ直した');
+    if (failure !== null) {
+      throw failure;
+    }
   });
 
   await rec.item('PRR-07', '幅 320px でも1つの行に部品が収まり、横スクロールがない', async (it) => {
@@ -329,6 +338,11 @@ try {
     await it.shot(page, '丑が不参加の子の設定');
     await gear('子').click();
     await toggleOf(page, '丑').click();
+    await clickBottom(page, '試合');
+    await sleep(800);
+    if ((await bodyText(page)).includes('画面を表示できませんでした')) {
+      throw new Error('製品の不具合候補: 「試合」を開くと「画面を表示できませんでした。ページを再読み込みしてください」になる（名簿から外した人（丁）を含む作成済みラウンドの表示。render-practice-round.ts の roster.nameOf が例外）');
+    }
     await openBottom(page, '試合');
     await startRound(page);
     const card = courtCard(page, 1);
