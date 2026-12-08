@@ -71,7 +71,8 @@
   border-top: 2px solid var(--line);
   background: var(--surface);
 }
-.tabbar a {
+.tabbar a,
+.tabbar button {
   flex: 1;
   min-height: 56px;
   padding: 6px 0;
@@ -81,13 +82,54 @@
   text-align: center;
   text-decoration: none;
 }
-.tabbar a b {
+.tabbar button {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.tabbar a b,
+.tabbar button b {
   display: block;
   font-size: 1.25rem;
 }
-.tabbar a.on {
+.tabbar a.on,
+.tabbar button.on {
   background: var(--accent);
   color: var(--bg);
+}
+.top-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.top-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 2px solid var(--ctl);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.top-tab[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+.top-tab[aria-selected='true']::before {
+  content: '✓ ';
+}
+.top-tab:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .notice {
   margin: 12px 16px 0;
@@ -562,36 +604,12 @@ table.pv td {
   margin: 16px 0;
   color: var(--sub);
 }
-.practice-tabs {
-  display: flex;
-  gap: 4px;
-  margin: 0 0 12px;
-}
-.practice-tabs .chip {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0 2px;
-}
-.practice-tabs .chip[aria-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--bg);
-}
 .practice-panel {
   min-width: 0;
 }
 .practice-empty {
   margin: 12px 0;
   color: var(--sub);
-}
-.practice-bulk {
-  display: flex;
-  gap: 8px;
-  margin: 8px 0;
-}
-.practice-bulk .btn {
-  flex: 1 1 0;
-  margin: 0;
 }
 .practice-participants-panel {
   margin: 0 0 12px;
@@ -733,17 +751,32 @@ table.pv td {
   padding: 0;
   list-style: none;
 }
-.practice-member {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-height: 56px;
-  padding: 6px 0;
+.practice-member-item {
   border-top: 1px solid var(--line);
 }
+.practice-member {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 4px 0;
+}
+.practice-member__text {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+}
 .practice-member .practice-name {
-  flex: 1 1 8em;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.practice-member-item > .practice-member-setting {
+  padding: 8px 0 12px;
 }
 .practice-member .btn {
   width: auto;
@@ -753,6 +786,37 @@ table.pv td {
 }
 .practice-member.editing {
   display: block;
+  border-top: 1px solid var(--line);
+  padding: 6px 0;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 48px;
+  min-width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--ctl);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.icon-btn svg {
+  width: 24px;
+  height: 24px;
+}
+.icon-btn[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+.icon-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .practice-member.editing form {
   margin: 0;
@@ -873,11 +937,6 @@ table.practice-standings .practice-number {
 .dialog-content {
   min-width: 0;
 }
-/* A-MODE（モード選択）。練習・交流戦の2つの大きなボタン。 */
-.mode-select__buttons { display: grid; gap: 12px; margin: 16px 0; }
-.mode-select__button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 72px; font-size: 1.25rem; }
-.mode-select__button.is-selected { outline: 3px solid currentColor; outline-offset: 2px; }
-.mode-select__badge { font-size: 0.875rem; font-weight: 700; }
 .header-button { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 /* ===== 練習（チーム・モード改修）: 保存状態バー・性別ボタン・参加トグル・ドラムロール・コートカード ===== */
 .save-status {
@@ -902,17 +961,43 @@ table.practice-standings .practice-number {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  min-width: 88px;
-  padding: 6px 14px;
+  flex: none;
+  min-width: 64px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.toggle__track {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 52px;
+  height: 30px;
   border: 2px solid var(--ctl);
   border-radius: 999px;
   background: var(--surface);
-  color: var(--sub);
-  font-weight: 700;
-  cursor: pointer;
 }
-.toggle.on { border-color: var(--ok); background: var(--ok-surface); color: var(--ok); }
+.toggle__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ctl);
+  color: var(--bg);
+  font-size: 0.875rem;
+  font-weight: 800;
+  transition: transform 120ms ease-out;
+}
+.toggle.on .toggle__track { border-color: var(--ok); background: var(--ok-surface); }
+.toggle.on .toggle__thumb { background: var(--ok); transform: translateX(22px); }
 .toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .drum-roll {
   display: inline-block;
@@ -930,10 +1015,20 @@ table.practice-standings .practice-number {
 .drum-roll__marker { border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); box-sizing: border-box; }
 .court-card { overflow-wrap: anywhere; }
 .court-card .drum-roll { margin: 0 4px; }
+.practice-score-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); align-items: center; column-gap: 4px; }
+.practice-score-row .practice-side { min-width: 0; }
+.practice-score-row .practice-pair { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px; font-weight: 700; }
+.practice-score-row .practice-side[data-side='A'] .practice-pair { align-items: flex-end; text-align: right; }
+.practice-score-row .practice-side[data-side='B'] .practice-pair { align-items: flex-start; text-align: left; }
+.practice-score-row .practice-name { overflow-wrap: anywhere; }
+.practice-score-row .practice-pair .name-button { flex: none; width: auto; max-width: 100%; }
+.practice-score-row .drum-roll { min-width: 56px; margin: 0; }
+.practice-score-row .practice-vs { margin: 0 4px; }
 @media (max-width: 400px) {
   .save-status .btn { flex: 1 1 100%; }
   .court-card .practice-match-head { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .drum-roll__strip { transition: none !important; }
+  .toggle__thumb { transition: none; }
 }

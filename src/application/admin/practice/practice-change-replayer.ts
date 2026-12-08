@@ -79,7 +79,10 @@ function matchups(record: PracticeRecord, args: Args): PracticeRecord {
 }
 
 function saveRound(record: PracticeRecord, args: Args): PracticeRecord {
-  const idOfName = new Map(record.roster.members.map((m) => [m.name.value, m.id] as const));
+  const idOfName = new Map<string, MemberId>([...record.formerNames].map(([id, name]) => [name, MemberId.of(id)] as const));
+  for (const member of record.roster.members) {
+    idOfName.set(member.name.value, member.id);
+  }
   const idOf = (name: unknown): MemberId => {
     const id = idOfName.get(text(name));
     if (id === undefined) {
@@ -103,7 +106,7 @@ function saveRound(record: PracticeRecord, args: Args): PracticeRecord {
   const round = PracticeRound.of(roundNo, [...matches.flatMap((m) => m.members()), ...resting], matches, resting, playDate);
   const sameKey = (r: PracticeRound): boolean => r.number === roundNo && (r.playDate?.value ?? null) === (playDate?.value ?? null);
   const rounds = record.rounds.some(sameKey) ? record.rounds.map((r) => (sameKey(r) ? round : r)) : [...record.rounds, round];
-  return PracticeRecord.restore({ roster: record.roster, matchups: record.matchups, settings: record.settings, rounds });
+  return PracticeRecord.restore({ roster: record.roster, matchups: record.matchups, settings: record.settings, rounds, formerNames: record.formerNames });
 }
 
 function applyOne(record: PracticeRecord, change: PracticeChange): PracticeRecord {

@@ -1,14 +1,18 @@
+import type { MemberSettingsBook } from '@/domain/practice/member-settings';
 import type { PracticeError } from '@/domain/practice/practice-error';
 import type { PracticeMember } from '@/domain/practice/practice-member';
 import { PracticeRoster } from '@/domain/practice/practice-roster';
 import { h } from '@/presentation/admin/dom';
 import { renderGenderButtons } from '@/presentation/admin/gender-buttons';
+import { renderIconButton } from '@/presentation/admin/icon-button';
 import { renderParticipationToggle } from '@/presentation/admin/participation-toggle';
 import { describeGender, messageOfImportError, messageOfPracticeError } from '@/presentation/admin/practice-messages';
 import type { PracticeUiState } from '@/presentation/admin/practice-ui-state';
+import { renderMemberSetting } from '@/presentation/admin/render-practice-member-setting';
 /** 名簿の画面に渡す値。 */
 export interface RosterRenderInput {
   readonly roster: PracticeRoster;
+  readonly settings: MemberSettingsBook;
   readonly ui: PracticeUiState;
 }
 const CSV_HELP =
@@ -82,45 +86,52 @@ function renderEditRow(member: PracticeMember, ui: PracticeUiState): HTMLElement
     h('form', { attrs: { 'data-form': 'practice-member-edit', novalidate: '' } }, children.filter((c): c is HTMLElement => c !== null)),
   ]);
 }
-/** 通常の行（参加トグル・名前・性別バッジ・修正・削除）。 */
-function renderMemberRow(member: PracticeMember): HTMLElement {
+/** 名簿の行の3つのアイコンボタン（⚙・✐・ゴミ箱）。読み上げ名に名前を含める。 */
+function renderRowButtons(member: PracticeMember, ui: PracticeUiState): HTMLElement[] {
   const id = member.id.value;
-  return h('li', { class: 'practice-member' }, [
-    renderParticipationToggle(member),
-    h('span', { class: 'practice-name', text: member.name.value }),
-    h('span', { class: 'badge', text: describeGender(member.gender) }),
-    h('button', {
-      class: 'btn secondary',
-      text: '修正',
-      attrs: { type: 'button', id: `practice-member-edit-${id}`, 'data-action': 'practice-member-edit-start', 'data-member': id, 'aria-label': `${member.name.value}を修正` },
+  const name = member.name.value;
+  return [
+    renderIconButton({
+      icon: 'gear',
+      label: `${name}の対戦設定`,
+      id: `practice-member-gear-${id}`,
+      action: 'practice-settings-open',
+      data: { 'data-member': id },
+      expanded: ui.settingsMemberId === id,
     }),
-    h('button', {
-      class: 'btn secondary',
-      text: '削除',
-      attrs: { type: 'button', id: `practice-member-remove-${id}`, 'data-action': 'practice-member-remove', 'data-member': id, 'aria-label': `${member.name.value}を名簿から削除` },
-    }),
-  ]);
+    renderIconButton({ icon: 'pencil', label: `${name}を修正`, id: `practice-member-edit-${id}`, action: 'practice-member-edit-start', data: { 'data-member': id } }),
+    renderIconButton({ icon: 'trash', label: `${name}を名簿から削除`, id: `practice-member-remove-${id}`, action: 'practice-member-remove', data: { 'data-member': id } }),
+  ];
 }
-/** 「全員を参加」「全員を不参加」（名簿0人のとき無効）。 */
-function renderBulk(empty: boolean): HTMLElement {
-  const attrs = (id: string, action: string): Record<string, string> => ({ type: 'button', id, 'data-action': action, ...(empty ? { disabled: '' } : {}) });
-  return h('div', { class: 'practice-bulk' }, [
-    h('button', { class: 'btn secondary', text: '全員を参加', attrs: attrs('practice-participation-all', 'practice-participation-all') }),
-    h('button', { class: 'btn secondary', text: '全員を不参加', attrs: attrs('practice-participation-none', 'practice-participation-none') }),
+/** 通常の行（参加トグル・名前と性別バッジ・⚙・✐・ゴミ箱）。⚙が開いている人だけ、行の下に設定のパネルを出す。 */
+function renderMemberRow(member: PracticeMember, input: RosterRenderInput): HTMLElement {
+  const { roster, settings, ui } = input;
+  const row = h('div', { class: 'practice-member' }, [
+    renderParticipationToggle(member),
+    h('span', { class: 'practice-member__text' }, [
+      h('span', { class: 'practice-name', text: member.name.value }),
+      h('span', { class: 'badge', text: describeGender(member.gender) }),
+    ]),
+    ...renderRowButtons(member, ui),
   ]);
+  if (ui.settingsMemberId !== member.id.value) {
+    return h('li', { class: 'practice-member-item' }, [row]);
+  }
+  const others = roster.members.filter((other) => other.id.value !== member.id.value);
+  const panel = renderMemberSetting({ member, setting: settings.get(member.id), others, error: ui.settingsError });
+  return h('li', { class: 'practice-member-item' }, [row, panel]);
 }
 /**
- * 名簿の画面を作る（追加フォーム・CSV の取込・全員の参加切替・一覧・人数）。削除は確認なし（AC-076）。名前は `textContent` で入れる。
- * @param input 名簿と画面の状態
+ * 名簿の画面を作る（追加フォーム・CSV の取込・人数・一覧。一覧の行は⚙で個人設定のパネルを開く）。削除は確認なし（AC-076）。名前は `textContent` で入れる。
+ * @param input 名簿・人ごとの設定・画面の状態
  */
 export function renderRoster(input: RosterRenderInput): HTMLElement {
   const { roster, ui } = input;
-  const rows = roster.members.map((member) => (ui.editingMemberId === member.id.value ? renderEditRow(member, ui) : renderMemberRow(member)));
+  const rows = roster.members.map((member) => (ui.editingMemberId === member.id.value ? renderEditRow(member, ui) : renderMemberRow(member, input)));
   const participating = roster.participants().length;
   return h('section', { class: 'practice-roster' }, [
     renderAddForm(ui),
     renderImport(ui.importSummary),
-    renderBulk(roster.members.length === 0),
     h('p', { class: 'practice-roster-count', text: `${roster.members.length} / ${PracticeRoster.MAX_ACTIVE}名（参加 ${participating} 名）`, attrs: { role: 'status' } }),
     h('ul', { class: 'practice-member-list' }, rows),
   ]);

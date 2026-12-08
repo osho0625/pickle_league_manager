@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-07 23:30（変更WF 202612071524-team-mode-redesign の Step11 差し戻し（T-144〜146）の再レビュー3回目の Low 指摘として PENDING-043〜046 を追加。既存の記述は変更なし）。以前: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-08 18:00（変更WF 202612081030-admin-tabs-practice-ui の Step11 で PENDING-051〜053 を追加。既存の記述は変更なし）。以前: 2026-12-07 23:30（変更WF 202612071524-team-mode-redesign の Step11 差し戻し（T-144〜146）の再レビュー3回目の Low 指摘として PENDING-043〜046 を追加。既存の記述は変更なし）。以前: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -727,3 +727,36 @@
 - 関連ファイル: pickle_league_manager/tests/presentation/admin/handlers.browser.test.ts、pickle_league_manager/vitest.config.ts
 - 推奨対応workflow: 変更
 - 対応状況: 未対応
+### PENDING-051: 実機・本番での確認が必要な未実施の動作確認（PRR-10 と、各試験書で「実機・本番未確認」とした部分）
+- 発生日時: 2026-12-08 18:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認・設計同期）
+- 発見元ドキュメントフォルダ: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081030-admin-tabs-practice-ui
+- 発見フェーズ: Step11（工程④ 動作確認の実行。CI run 48014914176。60項目中 OK 58・NG 0・未実施 2〔PRR-10・RGH-A1〕）
+- 種別: 実機確認の未実施
+- 重要度: 中
+- 詳細: (1) PRR-10（test-practice-roster-v2-test-plan.md。AC-039）変更前の版で人ごとの設定を入れた移行データで、設定が消えず同じ内容で表示され組み合わせに使われること。画面操作の証跡では実施できず（移行リハーサルが DB を作り直す）、DB 試験（npm run test:db）と移行リハーサルで保持を確認しただけ。実環境の既存データでの確認はユーザーが行う。(2) 各試験書の scope に「実機・本番未確認」とある部分: スマホ実機のタップ・指の操作・明るい屋外での見え方（PRR-02、PPL-07、RGH-10）、長押しの手動操作（PPL-07）、公開ページの反映待ち（ATT-05 は各操作後に数秒＋最後に35秒の確認）、本番 GitHub Pages・時刻帯 Asia/Tokyo の実環境、変更前画面との画像比較（RGH-06）、1万試合の状態（RGH-A4 は試験データのみ）。いずれも CI の使い捨て環境と画面幅・タッチ・時刻帯の再現までで、実機では未実施。(3) RGH-A1（混入検査）は開発者の PC で実行済み（OK・注記付き）。git の全履歴の検出は 2 件で、試験書の期待の「1件」と差がある。25463a0 は、以前からある 1 件（cff640c）をダミー値に差し替えたコミットの削除行で、新しい混入ではない。最新のファイルに検出なし（AC-079 を満たす）
+- 関連ファイル: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081030-admin-tabs-practice-ui/testing/test-practice-roster-v2-test-plan.md、同 testing/test-regression-and-hygiene-test-plan.md、同 testing/evidence/README.md
+- 推奨対応workflow: ユーザーによる実機確認（変更ワークフロー完了後。結果が NG なら変更ワークフロー）
+- 対応状況: 未対応（ユーザーへ確認依頼）
+### PENDING-052: 削除した人の名前の控え・下部タブまわりのレビュー Low（3件）
+- 発生日時: 2026-12-08 18:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認・設計同期）
+- 発見元ドキュメントフォルダ: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081030-admin-tabs-practice-ui
+- 発見フェーズ: Step11 差し戻し D-044〜D-046 の独立レビュー（設計・コードとも PASS。Low の指摘）
+- 種別: 設計不備・コードの重複（軽微）
+- 重要度: 低
+- 詳細: (1) サーバーで、削除した人 A がラウンドにいる状態で同じラウンドの別の人 B を A と同じ名前に改名すると、試合に同名が 2 つ入り、practice-state-mapper が同じ合成 ID を割り当てて PracticeRound.of が DUPLICATE になり、読み込み全体が失敗しうる（非常にまれ）。サーバーが名簿との重複しか見ないことが原因。修正方向: サーバーの改名で、今日のラウンド内の重複も検査する（または同一ラウンド内で同名が重なるときの扱いを設計で定める）。(2) formerNames は削除後に消えない（今日のラウンドが無くなっても残る）。成長は人数分までで影響は小さい。(3) 名前の 3 段フォールバック（名簿 → 控え →「（削除した人）」）が render-practice-round.ts と practice-record.ts の displayNameOf の 2 か所にある。presentation も record.displayNameOf を渡す形に寄せるか、共通関数に 1 本化する。また、合成 ID の性質（ffffffff 始まり・uuid 形式・別名で別 ID）と、同名の人を再追加した場合の試験が無い。あわせて、下部タブの表示が練習（button）と交流戦（a）で別実装の部分（line-height の継承差が原因で D-046 を要した）は、共通の部品にまとめると差が出にくい
+- 関連ファイル: pickle_league_manager/src/infrastructure/admin/practice-state-mapper.ts、src/presentation/admin/render-practice-round.ts、src/domain/practice/practice-record.ts、src/presentation/admin/render-tab-bars.ts、supabase/migrations/20261210100000_team_mode.sql（名簿の改名の RPC）
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
+### PENDING-053: AC-052 の要件（名前は最大2行まで）と実装の差（長い名前は3行以上になる）
+- 発生日時: 2026-12-08 18:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認・設計同期）
+- 発見元ドキュメントフォルダ: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081030-admin-tabs-practice-ui
+- 発見フェーズ: Step10・Step11（W8 レビューの Low、試験書レビュー Round 1 の指摘 4、PPL-04）
+- 種別: 要件と実装の差
+- 重要度: 低
+- 詳細: AC-052 は「左右のペアの名前は、長いときは名前のところだけが最大2行まで折り返し、省略（「…」）されず全文が見える」。実装（admin.css S-5）は、名前を省略しないことを優先し、行数で打ち切らない（overflow-wrap: anywhere）。幅 360px で約5文字（320px は約3文字）を超える名前は 3 行以上になり、20 文字の名前は 4〜5 行になりうる。試験は行数を見ず、PPL-04 も行数で合否を判定しない。ユーザーが実機（360px）で長い名前の見え方を確認し、「全文が読める」を許容するか、名前の長さ・文字の大きさ・折り返し方を見直すか（要件の変更）を決める
+- 関連ファイル: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081030-admin-tabs-practice-ui/delta-design-ac-decisions.md（D-C1）、同 design-sync-log.md（DS-9）、pickle_league_manager/src/presentation/styles/admin.css
+- 推奨対応workflow: ユーザー判断のうえ変更
+- 対応状況: 未対応（ユーザーへ確認依頼）

@@ -2,6 +2,7 @@ import { AdminOperationError } from '@/application/admin/admin-operation-error';
 import type { AdminSession } from '@/application/admin/admin-session';
 import type { AdminWorkspace } from '@/application/admin/admin-workspace';
 import type { EventAdminService } from '@/application/admin/event-admin-service';
+import type { BottomScreenMemory } from '@/application/admin/ports/bottom-screen-memory';
 import type { MatchTableEditService } from '@/application/admin/match-table-edit-service';
 import type { ModeService } from '@/application/admin/mode-service';
 import type { MatchTableImportService } from '@/application/admin/match-table-import-service';
@@ -31,6 +32,8 @@ export interface AdminServices {
   readonly eventAdmin: EventAdminService;
   /** 練習（名簿・ペア決め・点数・アップロード）のサービス一式。 */
   readonly practice: PracticeRecordServices;
+  /** 下部画面の記憶（端末だけ。チームごと）。 */
+  readonly screenMemory: BottomScreenMemory;
 }
 
 /** 各操作（アクション）が使う部品。 */

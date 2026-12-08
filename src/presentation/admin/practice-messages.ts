@@ -43,12 +43,8 @@ const MATCHUP_TEXT: Readonly<Record<MatchupKind, string>> = {
 const GENDER_TEXT: Readonly<Record<Gender, string>> = { MALE: '男', FEMALE: '女', UNSET: '未設定' };
 /** 保存状態バーの文言。 */
 export const SAVE_TEXT = {
-  saved: '保存しました',
-  sending: '送信しています…',
-  loading: '読み込んでいます…',
   loadFailed: 'サーバーの状態を読み込めませんでした',
   awaitingLogin: 'ログインが必要です',
-  clearFailed: '記録を消せませんでした。もう一度お試しください',
 } as const;
 /** 未送信の件数の文言。 */
 export function messageOfPending(count: number): string {

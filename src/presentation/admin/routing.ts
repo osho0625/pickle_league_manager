@@ -1,16 +1,15 @@
 import type { DisplayMode } from '@/domain/team/display-mode';
 
-/** 運営ページの画面ID（A-LOGIN・A-MODE・5タブ・A-EVENTS）。 */
-export type AdminRoute = 'login' | 'mode' | 'progress' | 'edit' | 'import' | 'settings' | 'share' | 'events' | 'practice';
+/** 運営ページの画面ID（A-LOGIN・5タブ・A-EVENTS・練習）。 */
+export type AdminRoute = 'login' | 'progress' | 'edit' | 'import' | 'settings' | 'share' | 'events' | 'practice';
 
 /** 下部タブバーに並べる画面（表示順。交流戦モードの5タブ。練習は練習モードの専用画面）。 */
 export const ADMIN_TAB_ROUTES = ['progress', 'edit', 'import', 'settings', 'share'] as const;
 
-/** ログイン状態に入った経緯。FreshLogin＝ログイン直後、Restored＝再読み込み・再起動での復元（AdminSession.restore() 由来）。 */
-export type RouteEntry = 'FreshLogin' | 'Restored';
+/** 交流戦の下部画面（5タブのどれか）。 */
+export type MatchScreenRoute = (typeof ADMIN_TAB_ROUTES)[number];
 
 const ROUTE_OF_HASH: Readonly<Record<string, AdminRoute>> = {
-  '#/mode': 'mode',
   '#/progress': 'progress',
   '#/edit': 'edit',
   '#/import': 'import',
@@ -20,25 +19,42 @@ const ROUTE_OF_HASH: Readonly<Record<string, AdminRoute>> = {
   '#/practice': 'practice',
 };
 
+/** ハッシュ文字列（`#/…`）を作る。`login` は `#/login`、それ以外は `#/<画面ID>`。 */
+export function hashOfRoute(route: AdminRoute): string {
+  return route === 'login' ? '#/login' : `#/${route}`;
+}
+
+/** ハッシュが既知の画面（5タブ・events・practice）を指しているか。反対側の画面を指すハッシュの書き換え判定に使う。 */
+export function isKnownAdminHash(hash: string): boolean {
+  return Object.hasOwn(ROUTE_OF_HASH, hash);
+}
+
 /**
- * URLのハッシュと認証状態から、表示する画面を決める（gui-design.md F7・F17）。
- * 練習（`#/practice`）も含め、未認証は常にログイン画面（AC-035）。認証済みで空・不明・`#/login` は進行画面。
+ * URLのハッシュ・認証状態・表示モードから、表示する画面を決める（gui-design.md F7・F17）。
+ * 規則（上から順に最初に合うもの）:
+ * 1. 未認証は常に `login`。
+ * 2. モードが未確定（unselected）は、既知のハッシュならその画面、なければ `progress`（描画には使われない）。
+ * 3. 練習モードは常に `practice`（`#/events` を含む他のハッシュは練習へ寄せる）。
+ * 4. 交流戦モードは 5タブまたは `#/events` ならその画面。`#/practice`・空・不明（旧 `#/mode`・`#/login` を含む）は `matchScreen`。
  * @param hash `location.hash` の値（例: `#/edit`）
- * ログイン直後（FreshLogin）の空・不明なハッシュは常にモード選択（#/mode）。復元（Restored）の空・不明なハッシュは前回のモードの画面（練習→練習、交流戦→進行、未選択→モード選択）。
  * @param isLoggedIn 認証済みか
- * @param entry ログイン状態に入った経緯（既定は復元）
- * @param mode 現在の表示モード（既定は交流戦）
+ * @param mode 現在の表示モード
+ * @param matchScreen 交流戦で記憶した下部画面（既定は進行）
  * @returns 画面ID
  */
-export function parseAdminHash(hash: string, isLoggedIn: boolean, entry: RouteEntry = 'Restored', mode: DisplayMode = 'match'): AdminRoute {
+export function parseAdminHash(hash: string, isLoggedIn: boolean, mode: DisplayMode, matchScreen: MatchScreenRoute = 'progress'): AdminRoute {
   if (!isLoggedIn) {
     return 'login';
   }
-  if (Object.hasOwn(ROUTE_OF_HASH, hash)) {
-    return ROUTE_OF_HASH[hash] as AdminRoute;
+  const known: AdminRoute | null = isKnownAdminHash(hash) ? (ROUTE_OF_HASH[hash] as AdminRoute) : null;
+  if (mode === 'unselected') {
+    return known ?? 'progress';
   }
-  if (entry === 'FreshLogin' || mode === 'unselected') {
-    return 'mode';
+  if (mode === 'practice') {
+    return 'practice';
   }
-  return mode === 'practice' ? 'practice' : 'progress';
+  if (known !== null && known !== 'practice') {
+    return known;
+  }
+  return matchScreen;
 }

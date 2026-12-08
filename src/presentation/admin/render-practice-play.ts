@@ -64,7 +64,7 @@ export function renderPlay(input: PlayRenderInput): HTMLElement {
   const lastIndex = rounds.length - 1;
   const cards = rounds
     .map((round, index) =>
-      renderRoundCard({ round, roster: record.roster, isLatest: index === lastIndex, swapMode: ui.swapMode, swapFirst: ui.swapFirst, onScore: input.onScore, reducedMotion: input.reducedMotion }),
+      renderRoundCard({ round, roster: record.roster, formerNames: record.formerNames, isLatest: index === lastIndex, swapMode: ui.swapMode, swapFirst: ui.swapFirst, onScore: input.onScore, reducedMotion: input.reducedMotion }),
     )
     .reverse();
   const parts: HTMLElement[] = [h('div', { class: 'practice-start' }, [renderCourtCount(participantCount, ui), ...renderStart(participantCount, ui)])];

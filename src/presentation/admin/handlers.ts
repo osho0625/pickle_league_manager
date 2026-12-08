@@ -2,12 +2,14 @@ import { createLogger } from '@/shared/logger';
 import { changeDialogText, login } from '@/presentation/admin/handler-actions';
 import { confirmDialog, dispatchAction } from '@/presentation/admin/handler-dispatch';
 import { analyzeImport, changeSettingsField, submitSettings, syncSettingsDraft } from '@/presentation/admin/handler-forms';
-import { closeClearConfirm, handlePracticeInput, submitPracticeForm } from '@/presentation/admin/handler-practice';
+import { handlePracticeInput, stopStandingsRefresh, submitPracticeForm, syncStandingsRefresh } from '@/presentation/admin/handler-practice';
 import { importCsv } from '@/presentation/admin/handler-practice-roster';
 import { closeDialog, openDialog, type ActionContext, type AdminServices } from '@/presentation/admin/handler-support';
+import { retryModeSync } from '@/presentation/admin/handler-tabs';
 import { describeLogin } from '@/presentation/admin/login-state';
 import { LOGIN_SUBMIT_ID } from '@/presentation/admin/render-login';
-import { ADMIN_TAB_ROUTES, parseAdminHash, type AdminRoute } from '@/presentation/admin/routing';
+import { rememberedMatchScreen, rememberedPracticeView, rememberScreens } from '@/presentation/admin/screen-memory';
+import { ADMIN_TAB_ROUTES, hashOfRoute, isKnownAdminHash, parseAdminHash, type AdminRoute } from '@/presentation/admin/routing';
 import { isSettingsDirty, type SettingsFormValues } from '@/presentation/admin/settings-form';
 import type { AdminNotice, AdminUiState } from '@/presentation/admin/ui-state';
 
@@ -34,6 +36,8 @@ const ERROR_NOTICE_MS = 10_000;
 /** 押している途中の描き直しを待たせる上限（離したことを検知できなかったときに画面が止まらないようにする）。 */
 const PRESS_GUARD_MS = 1_000;
 const DEFAULT_TAB_HASH = '#/progress';
+/** 保存待ちのモードを再送する間隔（tick の回数。tick は1秒ごと。AC-076）。 */
+const MODE_RETRY_TICKS = 15;
 /** 練習の入力欄・フォームの data-input・data-form の接頭辞。 */
 const PRACTICE_PREFIX = 'practice-';
 const SETTINGS_FIELDS: ReadonlySet<string> = new Set<keyof SettingsFormValues>([
@@ -66,7 +70,17 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
   let pressing = false;
   let redrawAfterPress = false;
   let pressGuardTimer: ReturnType<typeof setTimeout> | null = null;
-  const currentRoute = (): AdminRoute => parseAdminHash(location.hash, services.session.model().state === 'LoggedIn', 'Restored', services.mode.current());
+  /** 練習の下部画面を記憶から復元済みのチーム（未ログイン・未復元は null）。 */
+  let restoredFor: string | null = null;
+  let tickCount = 0;
+  const teamIdOrNull = (): string | null => services.session.current()?.teamId.value ?? null;
+  const currentRoute = (): AdminRoute =>
+    parseAdminHash(
+      location.hash,
+      services.session.model().state === 'LoggedIn',
+      services.mode.current(),
+      rememberedMatchScreen(services.screenMemory, teamIdOrNull()),
+    );
 
   /**
    * 画面全体を描き直す。ボタンを押している間（押してから離して click が起きるまで）は、描き直しを待たせる。
@@ -80,7 +94,22 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
     }
     redrawAfterPress = false;
     try {
+      const teamId = teamIdOrNull();
+      if (teamId === null) {
+        restoredFor = null;
+        ui.practice.view = 'play';
+      } else if (restoredFor !== teamId) {
+        ui.practice.view = rememberedPracticeView(services.screenMemory, teamId);
+        restoredFor = teamId;
+      }
       const route = currentRoute();
+      const mode = services.mode.current();
+      if (mode !== 'unselected' && isKnownAdminHash(location.hash) && location.hash !== hashOfRoute(route)) {
+        // 反対側の画面を指すハッシュは、履歴を増やさずに今の画面へ書き換える（AC-012）。
+        history.replaceState(null, '', hashOfRoute(route));
+      }
+      rememberScreens(services.screenMemory, teamId, mode, route, ui.practice.view);
+      syncStandingsRefresh(actionContext, route);
       if ((ADMIN_TAB_ROUTES as readonly string[]).includes(route)) {
         lastTabHash = `#/${route}`;
       }
@@ -260,7 +289,7 @@ edraw が true のときに行う。 */
   const onCancel = (event: Event): void => {
     if (event.target instanceof HTMLDialogElement) {
       event.preventDefault();
-      run(() => (ui.practice.clearConfirmOpen ? closeClearConfirm(actionContext) : closeDialog(actionContext)));
+      run(() => closeDialog(actionContext));
     }
   };
 
@@ -296,6 +325,14 @@ edraw が true のときに行う。 */
       refresh();
     }
     hadPending = pending;
+    tickCount += 1;
+    if (tickCount % MODE_RETRY_TICKS === 0) {
+      run(() => retryModeSync(actionContext));
+    }
+  };
+  /** 通信が戻ったとき、保存待ちのモードを再送する（AC-076）。 */
+  const onOnline = (): void => {
+    run(() => retryModeSync(actionContext));
   };
   root.addEventListener('pointerdown', onPressStart, true);
   root.addEventListener('mousedown', onPressStart, true);
@@ -310,6 +347,7 @@ edraw が true のときに行う。 */
   root.addEventListener('change', onChange);
   root.addEventListener('cancel', onCancel, true);
   window.addEventListener('hashchange', onHashChange);
+  window.addEventListener('online', onOnline);
   const unsubscribeSession = services.session.subscribe(() => refresh());
   const unsubscribeWorkspace = services.workspace.subscribe(() => refresh());
   const unsubscribePractice = services.practice.workspace.subscribe(() => refresh());
@@ -321,6 +359,7 @@ edraw が true のときに行う。 */
     unsubscribeWorkspace();
     unsubscribePractice();
     clearInterval(tickTimer);
+    stopStandingsRefresh();
     if (noticeTimer !== null) {
       clearTimeout(noticeTimer);
     }
@@ -337,5 +376,6 @@ edraw が true のときに行う。 */
     root.removeEventListener('change', onChange);
     root.removeEventListener('cancel', onCancel, true);
     window.removeEventListener('hashchange', onHashChange);
+    window.removeEventListener('online', onOnline);
   };
 }

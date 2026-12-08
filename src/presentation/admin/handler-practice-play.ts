@@ -111,12 +111,3 @@ export function commitScore(workspace: PracticeRecordWorkspace, matchId: string,
     return next.ok ? { ok: true, value: { record: next.value, operation: { kind: 'setResult', matchId } } } : next;
   });
 }
-/** 試合の結果を消す（両方のドラムロールは 0 の未操作に戻る。AC-105）。 */
-export function clearResult(ctx: ActionContext, matchId: string): void {
-  const result = ctx.services.practice.workspace.apply((record) => {
-    const next = record.clearResult(matchId);
-    return next.ok ? { ok: true, value: { record: next.value, operation: { kind: 'clearResult', matchId } } } : next;
-  });
-  ctx.ui.practice.roundError = result.ok ? null : result.error;
-  ctx.rerender();
-}

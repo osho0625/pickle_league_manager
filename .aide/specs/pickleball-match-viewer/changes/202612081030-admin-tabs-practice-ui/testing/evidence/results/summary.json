@@ -1,0 +1,74 @@
+{
+  "startedAt": "2026-12-08T07:58:13.822Z",
+  "finishedAt": "2026-12-08T08:07:17.076Z",
+  "runs": [
+    {
+      "script": "admin-top-tabs.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-bottom-nav.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-play-v2.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-roster-v2.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "regression-and-hygiene.mjs",
+      "exitCode": 0
+    }
+  ],
+  "plans": [
+    {
+      "planId": "test-admin-top-tabs-test-plan",
+      "file": "test-admin-top-tabs-test-plan.json",
+      "total": 14,
+      "ok": 14,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-practice-bottom-nav-test-plan",
+      "file": "test-practice-bottom-nav-test-plan.json",
+      "total": 6,
+      "ok": 6,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-practice-play-v2-test-plan",
+      "file": "test-practice-play-v2-test-plan.json",
+      "total": 12,
+      "ok": 12,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-practice-roster-v2-test-plan",
+      "file": "test-practice-roster-v2-test-plan.json",
+      "total": 13,
+      "ok": 12,
+      "ng": 0,
+      "notRun": 1
+    },
+    {
+      "planId": "test-regression-and-hygiene-test-plan",
+      "file": "test-regression-and-hygiene-test-plan.json",
+      "total": 15,
+      "ok": 14,
+      "ng": 0,
+      "notRun": 1
+    }
+  ],
+  "totals": {
+    "total": 60,
+    "ok": 58,
+    "ng": 0,
+    "notRun": 2
+  }
+}

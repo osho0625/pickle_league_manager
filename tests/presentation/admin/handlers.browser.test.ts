@@ -1,5 +1,13 @@
-﻿import { afterEach, describe, expect, it } from 'vitest';
+﻿import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { ModeService } from '@/application/admin/mode-service';
+import type { GatewayResult } from '@/application/admin/ports/admin-command-gateway';
+import type { AdminToken } from '@/application/admin/ports/admin-login';
+import type { DisplayMode } from '@/domain/team/display-mode';
+import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payload-serializer';
+import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
+import { SupabaseAdminCommandGateway } from '@/infrastructure/admin/supabase-admin-command-gateway';
+import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { MemberId } from '@/domain/practice/member-id';
 import { PracticeRecord } from '@/domain/practice/practice-record';
 import { bindAdminHandlers, type Unbind } from '@/presentation/admin/handlers';
@@ -8,7 +16,9 @@ import type { AdminUiState } from '@/presentation/admin/ui-state';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { parseAdminHash } from '@/presentation/admin/routing';
 import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
+import { UNREACHABLE_TIMEOUT_MS } from '../../support/admin-unreachable';
 import { createPracticeHandlerKit, type PracticeHandlerKit } from '../../support/practice-handler-kit';
+import { waitUntil } from '../../support/wait-until';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-browser-dom';
 
@@ -28,24 +38,40 @@ interface Mounted {
   readonly ui: AdminUiState;
   readonly unbind: Unbind;
 }
+/** 起動時の指定。 */
+interface MountOptions {
+  readonly loggedIn: boolean;
+  /** 起動時の画面のモード（既定は交流戦）。 */
+  readonly mode?: DisplayMode;
+  /** 起動前に端末へ記憶させておく下部画面。 */
+  readonly memory?: { readonly tab: 'match' | 'practice'; readonly screen: string };
+  /** モードの保存先を制御できるサービスに差し替える。 */
+  readonly modeService?: ModeService;
+}
+/** 記憶の試験で使うチームID（試験キットのログイン状態のチーム）。 */
+const KIT_TEAM_ID = 'service-kit';
 
 /** 本番の `main.ts` と同じ形で、実サービス（接続できないホスト向け）・実の描画・実のハンドラをつないで起動する。 */
-function mount(options: { loggedIn: boolean }): Mounted {
+function mount(options: MountOptions): Mounted {
   window.location.hash = '';
   const kit = createPracticeHandlerKit('test/handlers', { loggedIn: options.loggedIn });
   const root = mountAdminRoot();
-  // 再読み込み（復元）のときは前回のモードの画面を開く。ここでは交流戦のモードとして起動する。
-  kit.services.mode.restore('match');
+  const services = options.modeService === undefined ? kit.practiceCtx.services : { ...kit.practiceCtx.services, mode: options.modeService };
+  if (options.memory !== undefined) {
+    services.screenMemory.save(KIT_TEAM_ID, options.memory.tab, options.memory.screen);
+  }
+  // 再読み込み（復元）のときは前回のモードの画面を開く。既定は交流戦のモードとして起動する。
+  services.mode.restore(options.mode ?? 'match');
   const unbind = bindAdminHandlers({
     root,
-    services: kit.practiceCtx.services,
+    services,
     ui: kit.ui,
     render: (route) =>
       renderAdminApp(root, {
         session: kit.services.session.model(),
         workspace: kit.services.workspace.model(),
         route,
-        mode: kit.services.mode.current(),
+        mode: services.mode.current(),
         now: new Date(),
         pending: kit.services.undo.pending(new Date()),
         ui: kit.ui,
@@ -156,7 +182,7 @@ describe('bindAdminHandlers: ログイン後の画面移動', () => {
     window.location.hash = '#/nonsense';
     await tick();
     expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toBe('▶進行');
-    expect(parseAdminHash(window.location.hash, true)).toBe('progress');
+    expect(parseAdminHash(window.location.hash, true, 'match')).toBe('progress');
   });
 
   it('bindAdminHandlers_backButtonOnEvents_returnsToLastTab', async () => {
@@ -337,12 +363,12 @@ function participatingRecord(count: number): PracticeRecord {
 }
 /** ログイン済みで、練習の画面（指定の切り替え）を開いた状態で起動する。 */
 async function mountPractice(view: 'play' | 'roster' | 'settings' | 'standings', record: PracticeRecord = PracticeRecord.empty()): Promise<Mounted> {
-  const mounted = mount({ loggedIn: true });
+  const mounted = mount({ loggedIn: true, mode: 'practice' });
   mounted.kit.server.state = { record, standings: [] };
   await mounted.kit.practice.workspace.start();
   mounted.ui.practice.view = view;
   window.location.hash = '#/practice';
-  await waitFor(() => mounted.root.querySelector('.practice') !== null);
+  await waitFor(() => mounted.root.querySelector(`#practice-tab-${view}[aria-selected="true"]`) !== null && mounted.root.querySelector('#practice-panel') !== null);
   return mounted;
 }
 describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
@@ -352,13 +378,13 @@ describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     expect(root.querySelector('form[data-form="login"]')).not.toBeNull();
     expect(root.querySelector('.practice')).toBeNull();
-    expect(parseAdminHash('#/practice', false)).toBe('login');
+    expect(parseAdminHash('#/practice', false, 'practice')).toBe('login');
   });
-  it('bindAdminHandlers_practiceHashLoggedIn_rendersPracticeWithoutMatchTabBar', async () => {
+  it('bindAdminHandlers_practiceHashLoggedIn_rendersPracticeWithPracticeTabBar', async () => {
     const { root } = await mountPractice('play');
     expect(root.querySelector('.practice')).not.toBeNull();
-    expect(root.querySelector('nav.tabbar')).toBeNull();
-    expect(root.querySelector('#practice-save-status')).not.toBeNull();
+    expect(pick(root, 'nav.tabbar').getAttribute('aria-label')).toBe('練習メニュー');
+    expect(root.querySelector('#practice-panel')).not.toBeNull();
   });
   it('bindAdminHandlers_typingMemberName_updatesUiWithoutRerenderingTheField', async () => {
     const { root, ui } = await mountPractice('roster');
@@ -415,17 +441,6 @@ describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
     expect(ui.practice.importSummary).toEqual({ added: 2, skipped: 0 });
     expect(kit.practice.workspace.model().record.roster.members).toHaveLength(2);
   });
-  it('bindAdminHandlers_escapeOnClearConfirm_closesItWithoutClearing_AC130', async () => {
-    const { root, kit, ui } = await mountPractice('play');
-    ui.practice.clearConfirmOpen = true;
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-    await waitFor(() => root.querySelector('dialog#practice-clear-dialog') !== null);
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => !ui.practice.clearConfirmOpen);
-    expect(ui.practice.clearConfirmOpen).toBe(false);
-    expect(ui.dialog).toBeNull();
-    expect(kit.calls.length).toBe(0);
-  });
   it('bindAdminHandlers_unknownFormAndUnknownInput_areIgnored', async () => {
     const { root, ui } = await mountPractice('roster');
     const before = JSON.stringify(ui.practice);
@@ -455,5 +470,182 @@ describe('bindAdminHandlers: 練習の入力・フォーム・購読', () => {
     await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
     expect(ui.pinInput).toBe('abcdefgh');
     expect(ui.practice.memberNameInput).toBe('');
+  });
+});
+const OK: GatewayResult<void> = { ok: true, value: undefined };
+const COMMUNICATION: GatewayResult<void> = { ok: false, code: 'COMMUNICATION' };
+
+/** `setMode` の呼び出しを記録し、結果を順に設定できる本物のゲートウェイ実装（`setMode` 以外は接続できないホストへ向かう）。 */
+class RecordingModeGateway extends SupabaseAdminCommandGateway {
+  readonly calls: Array<'practice' | 'match'> = [];
+  private readonly results: GatewayResult<void>[] = [];
+  plan(result: GatewayResult<void>): void {
+    this.results.push(result);
+  }
+  override setMode(_token: AdminToken, mode: 'practice' | 'match'): Promise<GatewayResult<void>> {
+    this.calls.push(mode);
+    return Promise.resolve(this.results.shift() ?? OK);
+  }
+}
+
+/** モードの保存先を記録するサービスで起動する。 */
+function mountWithRecordingMode(options: { mode: DisplayMode; memory?: MountOptions['memory'] }): Mounted & { readonly gateway: RecordingModeGateway; readonly modeService: ModeService } {
+  const probe = createPracticeHandlerKit('test/handlers-mode', { loggedIn: true });
+  const gateway = new RecordingModeGateway(
+    probe.kit.client,
+    new AdminRpcPayloadSerializer(),
+    new AdminRpcResultMapper(),
+    new SupabaseErrorTranslator(),
+    probe.kit.logger,
+    { requestTimeoutMs: UNREACHABLE_TIMEOUT_MS },
+  );
+  const modeService = new ModeService(gateway, probe.kit.executor, probe.kit.logger);
+  const mounted = mount({ loggedIn: true, mode: options.mode, memory: options.memory, modeService });
+  return { ...mounted, gateway, modeService };
+}
+
+describe('bindAdminHandlers: 上部タブ・記憶・ハッシュの書き換え（D-034）', () => {
+  it('bindAdminHandlers_hashPointingToOtherSide_isRewrittenWithoutAddingHistory_AC012', async () => {
+    const { kit } = mount({ loggedIn: true, mode: 'practice' });
+    window.location.hash = '#/progress';
+    const lengthAfterNavigation = window.history.length;
+    await waitFor(() => window.location.hash === '#/practice');
+    expect(window.location.hash).toBe('#/practice');
+    expect(window.history.length).toBe(lengthAfterNavigation);
+    expect(kit.services.mode.current()).toBe('practice');
+  });
+  it('bindAdminHandlers_practiceHashInMatchMode_isRewrittenToRememberedMatchScreen_AC012', async () => {
+    mount({ loggedIn: true, mode: 'match', memory: { tab: 'match', screen: 'share' } });
+    window.location.hash = '#/practice';
+    await waitFor(() => window.location.hash === '#/share');
+    expect(window.location.hash).toBe('#/share');
+  });
+  it('bindAdminHandlers_unknownHashInMatchMode_isNotRewritten', async () => {
+    const { root } = mount({ loggedIn: true, mode: 'match' });
+    window.location.hash = '#/nonsense';
+    await tick(100);
+    expect(window.location.hash).toBe('#/nonsense');
+    expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toBe('▶進行');
+  });
+  it('bindAdminHandlers_hashOfUnselectedMode_isNotRewritten', async () => {
+    mount({ loggedIn: true, mode: 'unselected' });
+    window.location.hash = '#/edit';
+    await tick(100);
+    expect(window.location.hash).toBe('#/edit');
+  });
+  it('bindAdminHandlers_loginWithRememberedMatchScreen_opensThatScreen_AC012', async () => {
+    const { root } = mount({ loggedIn: true, mode: 'match', memory: { tab: 'match', screen: 'settings' } });
+    await waitFor(() => root.querySelector('nav.tabbar a[aria-selected="true"]')?.textContent === '⚙設定');
+    expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toBe('⚙設定');
+  });
+  it('bindAdminHandlers_emptyHashWithRememberedMatchScreen_opensThatScreenAndKeepsHashEmpty_AC012', async () => {
+    const { root } = mount({ loggedIn: true, mode: 'match', memory: { tab: 'match', screen: 'share' } });
+    await waitFor(() => root.querySelector('#public-url') !== null);
+    expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toContain('共有');
+    // 空のハッシュは書き換えない（delta-design D-T5。対象は既知のハッシュだけ）。
+    expect(window.location.hash).toBe('');
+  });
+  it('bindAdminHandlers_loginWithRememberedPracticeView_opensThatView_AC013', async () => {
+    const { root, ui } = mount({ loggedIn: true, mode: 'practice', memory: { tab: 'practice', screen: 'roster' } });
+    await waitFor(() => ui.practice.view === 'roster');
+    expect(ui.practice.view).toBe('roster');
+    await waitFor(() => root.querySelector('nav.tabbar [aria-selected="true"]')?.textContent?.includes('名簿') === true);
+    expect(pick(root, 'nav.tabbar [aria-selected="true"]').textContent).toContain('名簿');
+  });
+  it('bindAdminHandlers_tamperedMemory_fallsBackToDefaultScreens', async () => {
+    const { ui } = mount({ loggedIn: true, mode: 'practice', memory: { tab: 'practice', screen: '<script>' } });
+    await tick(100);
+    expect(ui.practice.view).toBe('play');
+  });
+  it('bindAdminHandlers_changingScreens_rememberedPerTab_AC011', async () => {
+    const { kit, root } = mount({ loggedIn: true, mode: 'match' });
+    window.location.hash = '#/share';
+    await waitFor(() => kit.services.screenMemory.load(KIT_TEAM_ID, 'match') === 'share');
+    expect(kit.services.screenMemory.load(KIT_TEAM_ID, 'match')).toBe('share');
+    expect(kit.services.screenMemory.load(KIT_TEAM_ID, 'practice')).toBeNull();
+    expect(root.querySelector('nav.tabbar')).not.toBeNull();
+  });
+  it('bindAdminHandlers_practiceViewButton_remembersViewAndDoesNotSaveMode_AC009', async () => {
+    const { kit, root, ui, gateway } = mountWithRecordingMode({ mode: 'practice' });
+    await waitFor(() => root.querySelector('nav.tabbar') !== null);
+    pick<HTMLElement>(root, '#practice-tab-roster').click();
+    await waitFor(() => kit.services.screenMemory.load(KIT_TEAM_ID, 'practice') === 'roster');
+    expect(ui.practice.view).toBe('roster');
+    expect(gateway.calls).toEqual([]);
+  });
+  it('bindAdminHandlers_hashMoveInMatchMode_doesNotSaveMode_AC009', async () => {
+    const { gateway } = mountWithRecordingMode({ mode: 'match' });
+    window.location.hash = '#/share';
+    await tick(100);
+    expect(gateway.calls).toEqual([]);
+  });
+  it('bindAdminHandlers_topTabButton_switchesModeAndSavesOnce_AC003', async () => {
+    const { root, gateway, modeService } = mountWithRecordingMode({ mode: 'match' });
+    await waitFor(() => root.querySelector('[data-action="switch-tab"][data-mode="practice"]') !== null);
+    pick<HTMLElement>(root, '[data-action="switch-tab"][data-mode="practice"]').click();
+    await waitFor(() => gateway.calls.length === 1);
+    expect(modeService.current()).toBe('practice');
+    expect(gateway.calls).toEqual(['practice']);
+    await waitFor(() => window.location.hash === '#/practice');
+    expect(window.location.hash).toBe('#/practice');
+  });
+  it('bindAdminHandlers_onlineEvent_resendsUnsyncedMode_AC076', async () => {
+    const { gateway, modeService } = mountWithRecordingMode({ mode: 'match' });
+    gateway.plan(COMMUNICATION);
+    await modeService.select('practice');
+    expect(modeService.hasUnsynced()).toBe(true);
+    window.dispatchEvent(new Event('online'));
+    await waitUntil(() => !modeService.hasUnsynced(), 'online で保存待ちが再送される');
+    expect(gateway.calls).toEqual(['practice', 'practice']);
+  });
+  it('bindAdminHandlers_every15Ticks_resendsUnsyncedMode_AC076', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { gateway, modeService } = mountWithRecordingMode({ mode: 'match' });
+      gateway.plan(COMMUNICATION);
+      await modeService.select('practice');
+      expect(modeService.hasUnsynced()).toBe(true);
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(gateway.calls).toEqual(['practice']);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await waitUntil(() => !modeService.hasUnsynced(), '15秒で保存待ちが再送される');
+      expect(gateway.calls).toEqual(['practice', 'practice']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('bindAdminHandlers_afterUnbind_onlineEventNoLongerResends', async () => {
+    const { gateway, modeService, unbind } = mountWithRecordingMode({ mode: 'match' });
+    gateway.plan(COMMUNICATION);
+    await modeService.select('practice');
+    unbind();
+    window.dispatchEvent(new Event('online'));
+    await tick(100);
+    expect(gateway.calls).toEqual(['practice']);
+  });
+  it('bindAdminHandlers_afterUnbind_standingsRefreshStops', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { kit, unbind } = await mountPractice('standings');
+      const refresh = vi.spyOn(kit.practice.workspace, 'refreshProgress');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refresh).toHaveBeenCalled();
+      unbind();
+      refresh.mockClear();
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(refresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('bindAdminHandlers_escapeOnDialog_closesDialogOnly', async () => {
+    const { ui, root } = mount({ loggedIn: true, mode: 'match' });
+    window.location.hash = '#/events';
+    await waitFor(() => root.querySelector('[data-action="new-event"]') !== null);
+    pick<HTMLElement>(root, '[data-action="new-event"]').click();
+    await waitFor(() => ui.dialog !== null);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => ui.dialog === null);
+    expect(ui.dialog).toBeNull();
   });
 });
