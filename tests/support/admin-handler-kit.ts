@@ -8,11 +8,17 @@ import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
 import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resolver';
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
+import { BOTTOM_SCREEN_STORAGE_KEY, LocalStorageBottomScreenMemory } from '@/infrastructure/admin/local-storage-bottom-screen-memory';
 import { DEFAULT_MAX_IMPORT_BYTES, loadSheetJsModule, SheetJsMatchTableFileParser } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
 import type { ActionContext, AdminServices } from '@/presentation/admin/handler-support';
 import { createAdminUiState, type AdminNotice, type AdminUiState } from '@/presentation/admin/ui-state';
 import { createServiceKit, type ServiceKit } from './admin-service-kit';
 import { createPracticeServicesKit, type PracticeServicesKit } from './practice-services-kit';
+
+/** 下部画面の記憶（端末の localStorage の1キー）を消す。各試験の前後で呼び、試験どうしが記憶を持ち越さないようにする。 */
+export function clearBottomScreenMemory(): void {
+  window.localStorage.removeItem(BOTTOM_SCREEN_STORAGE_KEY);
+}
 
 /** 操作ハンドラの試験で使う、実のサービス一式（接続できないホストを向く。Supabase には接続しない）。 */
 export interface HandlerKit {
@@ -33,6 +39,7 @@ export interface HandlerKit {
 /**
  * 操作（アクション）の試験用に、実サービスと記録付きの描画・通知・遷移を持つ部品を作る。
  * @param moduleName ロガーのモジュール名
+ * 下部画面の記憶は実ブラウザの localStorage を使う。作成時に記憶を消して、前の試験の値を持ち込まない（試験の後始末は `clearBottomScreenMemory`）。
  * @param options `snapshot`: 編集対象のスナップショット。`now`: 現在時刻。`loggedIn`: トークンを保持したログイン状態にするか
  */
 export function createHandlerKit(
@@ -48,6 +55,7 @@ export function createHandlerKit(
     { maxBytes: DEFAULT_MAX_IMPORT_BYTES },
     kit.logger,
   );
+  clearBottomScreenMemory();
   const practiceKit = createPracticeServicesKit(kit.logger);
   const services: AdminServices = {
     session: kit.session,
@@ -59,6 +67,7 @@ export function createHandlerKit(
     eventAdmin: new EventAdminService(kit.repository, kit.gateway, kit.executor, kit.logger),
     practice: practiceKit.practice,
     mode: new ModeService(kit.gateway, kit.executor, kit.logger),
+    screenMemory: new LocalStorageBottomScreenMemory(window.localStorage, kit.logger),
   };
   const ui = createAdminUiState();
   const notices: (AdminNotice | null)[] = [];

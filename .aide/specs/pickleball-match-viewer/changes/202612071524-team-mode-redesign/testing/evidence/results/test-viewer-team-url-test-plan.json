@@ -1,0 +1,299 @@
+{
+  "planId": "test-viewer-team-url-test-plan",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "VU-01",
+      "title": "?team=付きURLでそのチームの内容が出る",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "スマホ幅（390x844・タッチ）のブラウザ上で実施。実機スマホは未実施",
+      "observed": [
+        "確認: チームの公開内容（練習）が表示される（状態: Practice）",
+        "確認: エラー表示は出ない",
+        "確認: ヘッダーのチーム表示名「証跡 vu01」",
+        "画面(VU-01-1.png): ?team= 付きで開いた公開ページ"
+      ],
+      "shots": [
+        "shots/VU-01-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:17:59.172Z",
+      "finishedAt": "2026-12-07T18:18:00.799Z"
+    },
+    {
+      "id": "VU-02",
+      "title": "QRを読み取ると同じ表示になる",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "未実施",
+      "reason": "スマホのカメラでQRを読み取る操作は自動化できない（QR が指す URL の表示は VU-12・VU-13 で確認）",
+      "scope": null,
+      "observed": [],
+      "shots": [],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:00.799Z",
+      "finishedAt": "2026-12-07T18:18:00.799Z"
+    },
+    {
+      "id": "VU-03",
+      "title": "表示したチームが端末に記憶される",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: チームの内容が表示された（状態: Practice）",
+        "確認: ローカルストレージ pickle.viewer.team.v1 にチームIDが保存されている（値: ev-vu03-2a2e18）",
+        "画面(VU-03-1.png): 表示後"
+      ],
+      "shots": [
+        "shots/VU-03-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:00.799Z",
+      "finishedAt": "2026-12-07T18:18:02.323Z"
+    },
+    {
+      "id": "VU-04",
+      "title": "?team=なしでも記憶したチームが表示される",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "保存領域だけを引き継いだ新しいブラウザ文脈で実施（ブラウザを閉じて開き直した状態の再現）。実機スマホは未実施",
+      "observed": [
+        "確認: ?team= 付きで開いて記憶した",
+        "確認: ?team= なしでエラーにならず練習の内容が出る（状態: Practice）",
+        "確認: 記憶したチームの表示名「証跡 vu04」",
+        "画面(VU-04-1.png): 開き直し後（?team= なし）"
+      ],
+      "shots": [
+        "shots/VU-04-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:02.323Z",
+      "finishedAt": "2026-12-07T18:18:04.464Z"
+    },
+    {
+      "id": "VU-05",
+      "title": "?team=なし・記憶なしではエラー（チーム一覧なし）",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 見出し「チームが指定されていません」",
+        "確認: 説明「運営から案内されたリンクまたは QR から開いてください」",
+        "確認: 交流戦・練習の内容は表示されない",
+        "確認: 案内は role=alert のエラー表示",
+        "確認: チームの一覧・選ぶための入力・ボタン・リンクがない（パドル以外の操作要素 0 件）",
+        "確認: パドルのアイコンが表示される",
+        "画面(VU-05-1.png): チームが指定されていません"
+      ],
+      "shots": [
+        "shots/VU-05-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:04.465Z",
+      "finishedAt": "2026-12-07T18:18:04.613Z"
+    },
+    {
+      "id": "VU-06",
+      "title": "配布済みの古いQR（?team=なし）はエラーになる",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "実機でQRを読み取る操作は未実施。QRが指すURL（?team= なしの公開ページのルート）を記憶のないブラウザ文脈で開いて確認",
+      "observed": [
+        "確認: 見出し「チームが指定されていません」",
+        "確認: 説明「運営から案内されたリンクまたは QR から開いてください」",
+        "確認: 交流戦・練習の内容は表示されない",
+        "確認: 古いURL（?team= なし・ルート）で見出し「チームが指定されていません」",
+        "画面(VU-06-1.png): 古いQRのURL"
+      ],
+      "shots": [
+        "shots/VU-06-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:04.613Z",
+      "finishedAt": "2026-12-07T18:18:04.763Z"
+    },
+    {
+      "id": "VU-07",
+      "title": "存在しないチームIDはエラーになる",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 見出し「チームが見つかりません」",
+        "確認: 説明「リンクが正しいか、運営にご確認ください」",
+        "確認: 交流戦・練習の内容は表示されない",
+        "確認: 存在しないチームIDは記憶されない",
+        "画面(VU-07-1.png): チームが見つかりません"
+      ],
+      "shots": [
+        "shots/VU-07-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:04.763Z",
+      "finishedAt": "2026-12-07T18:18:05.412Z"
+    },
+    {
+      "id": "VU-08",
+      "title": "存在しないチームIDを開いても記憶は変わらない",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: チームAを開いて記憶した",
+        "確認: 見出し「チームが見つかりません」",
+        "確認: 説明「リンクが正しいか、運営にご確認ください」",
+        "確認: 交流戦・練習の内容は表示されない",
+        "確認: ?team= なしではチームAの内容が表示される（状態: Practice）",
+        "確認: 記憶はチームAのIDのまま",
+        "画面(VU-08-1.png): ?team= なしで開き直し"
+      ],
+      "shots": [
+        "shots/VU-08-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:05.412Z",
+      "finishedAt": "2026-12-07T18:18:07.955Z"
+    },
+    {
+      "id": "VU-09",
+      "title": "別チームの?team=で記憶が更新される",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: チームAを開いて記憶した",
+        "確認: ?team=チームB でチームBの内容が表示される（「証跡 vu09b」）",
+        "確認: ?team= なしでもチームB（Aではない）が表示される（「証跡 vu09b」）",
+        "確認: 記憶がチームBのIDに更新されている",
+        "画面(VU-09-1.png): ?team= なし（チームB）"
+      ],
+      "shots": [
+        "shots/VU-09-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:07.955Z",
+      "finishedAt": "2026-12-07T18:18:11.398Z"
+    },
+    {
+      "id": "VU-10",
+      "title": "チームが変わると選んでいた自分の名前が消える",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: チームAの公開ページを開いた",
+        "確認: チームAで名前「山田太郎」を選び、端末に保存された（保存チームID一致: true）",
+        "画面(VU-10-1.png): チームAで名前を選んだ状態",
+        "確認: チームBの公開ページに切り替わった",
+        "確認: 名前未選択の状態で表示される（ボタン「名前を選ぶ」）",
+        "確認: チームAの名前が引き継がれていない（強調表示なし）",
+        "画面(VU-10-2.png): チームBの画面"
+      ],
+      "shots": [
+        "shots/VU-10-1.png",
+        "shots/VU-10-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:11.399Z",
+      "finishedAt": "2026-12-07T18:18:14.897Z"
+    },
+    {
+      "id": "VU-11",
+      "title": "記憶していたチームが削除されていたらエラー＋記憶消去",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 削除用のチームDを開いて記憶した",
+        "確認: 記憶にチームDのIDがある",
+        "開発者ページ（開発者PIN入力）でチームDを削除した",
+        "確認: 見出し「チームが見つかりません」",
+        "確認: 説明「リンクが正しいか、運営にご確認ください」",
+        "確認: 交流戦・練習の内容は表示されない",
+        "確認: 1回目: 見出し「チームが見つかりません」",
+        "画面(VU-11-1.png): 削除後の1回目",
+        "確認: 2回目: VU-05 と同じ見出し「チームが指定されていません」",
+        "確認: 記憶が消えている",
+        "画面(VU-11-2.png): 削除後の2回目"
+      ],
+      "shots": [
+        "shots/VU-11-1.png",
+        "shots/VU-11-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:14.897Z",
+      "finishedAt": "2026-12-07T18:18:17.087Z"
+    },
+    {
+      "id": "VU-12",
+      "title": "共有画面のURLにチームIDが含まれる",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: ev-vu12a-97d11c でログインできた",
+        "確認: 交流戦を選んだ",
+        "確認: チームAの共有URLに ?team=チームAのID が含まれる（http://127.0.0.1:4173/pickle_league_manager/?team=ev-vu12a-97d11c）",
+        "確認: 共有画面にQRコードの描画領域がある",
+        "画面(VU-12-1.png): チームAの共有画面",
+        "確認: ev-vu12b-32892f でログインできた",
+        "確認: 交流戦を選んだ",
+        "確認: チームBの共有URLは ?team=チームBのID に変わる（http://127.0.0.1:4173/pickle_league_manager/?team=ev-vu12b-32892f）",
+        "画面(VU-12-2.png): チームBの共有画面"
+      ],
+      "shots": [
+        "shots/VU-12-1.png",
+        "shots/VU-12-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:17.087Z",
+      "finishedAt": "2026-12-07T18:18:21.812Z"
+    },
+    {
+      "id": "VU-13",
+      "title": "共有画面のQR・URLでそのチームの公開ページが開く",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": "URLを開く部分のみ実施（URLは共有画面の表示値をそのまま使用）。QRのカメラ読み取りは未実施（実機スマホが必要）。クリップボードのコピー操作は未確認",
+      "observed": [
+        "確認: 運営ログインできた",
+        "確認: 共有画面のURLにチームIDが含まれる",
+        "確認: 共有画面のURLを記憶なしの別端末で開くとチームの交流戦の内容が表示される（状態: Match）",
+        "画面(VU-13-1.png): 共有URLで開いた公開ページ"
+      ],
+      "shots": [
+        "shots/VU-13-1.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-07T18:18:21.812Z",
+      "finishedAt": "2026-12-07T18:18:25.566Z"
+    }
+  ]
+}

@@ -7,8 +7,9 @@
 
 ## 設計方針
 
-- 責務: 運営ユースケース UC-011〜039 のうち運営操作の手順（認証状態・取込・枠編集・ラウンド切替・イベント管理・Undo・他端末変更の反映）。
-- 書き込みはすべて `AdminCommandGateway`（PIN付きRPC）経由の1操作=1RPC（原子的。UC-032・035）。読み取りは `EventRepository`・`MatchTableRepository`（ドメインのポート）。
+- 責務: 運営ユースケース UC-011〜039 のうち運営操作の手順（認証状態・取込・枠編集・ラウンド切替・イベント管理・Undo・他端末変更の反映）と、チーム対応（変更WF 202612071524-team-mode-redesign）で加わったモード選択（`ModeService`）・練習の記録の自動保存と同期（`PracticeRecordWorkspace`・`PracticeSyncService` ほか。末尾の「練習（チーム対応後）」章）。
+- 認可はトークン方式（チーム対応で PIN 方式から置換）: 運営はチームIDと運営PINでログインし、サーバーが発行した `AdminToken` を端末に保存して以降の操作に付ける。PIN は保存しない。チームの範囲はトークンからサーバーが決める（コマンドの引数に `TeamId` は加えない。読み取りのリポジトリには `TeamId` を渡す）。認可の差し替え点は `AdminSession`・`AuthorizedCommandExecutor`・`AdminCommandGateway`・`AdminTokenStore` の4か所に集約し、サービス・Undo は署名の追従だけにとどめた（OCP。O-1）。
+- 書き込みはすべて `AdminCommandGateway`（トークン付きRPC）経由の1操作=1RPC（原子的。UC-032・035）。読み取りは `EventRepository`・`MatchTableRepository`（ドメインのポート。先頭引数に `TeamId`）。
 - 入力検証の二重防御（UC-033）: 画面入力はまずドメインの値オブジェクトで検証（保存前に拒否）し、同じルールをRPC側でも検証する。
 - 同時編集は後勝ち（phase5申し送り4・UC-034 AF-1）。楽観ロック（期待値付き更新）は導入しない（確定事項。AI判断として、競合はエラーコード `SLOT_NOT_OPEN`/`NOT_REST_PLAYER` による検出に限る）。
 - 設計時の考慮事項:
@@ -24,56 +25,76 @@
 
 | クラス／インターフェース | 責務（1文） | 依存（コンストラクタ引数） |
 |---|---|---|
-| `AdminSession` | 認証状態（LoggedOut/Verifying/LoggedIn/Locked）とPINの保持・破棄を管理する | `gateway: AdminCommandGateway`、`pinStore: AdminPinStore`、`logger` |
-| `AuthorizedCommandExecutor` | 保持PINを付けてRPCを呼び、結果を `AdminOperationError` へ分類し、PIN無効・ロックをセッションへ反映する | `session: AdminSession`、`logger` |
-| `AdminWorkspace` | 編集対象イベントのスナップショットとイベント一覧を保持し、他端末の変更を検知して再取得する | `eventRepository`、`notifier: EventChangeNotifier`、`logger`、`config?: {pollIntervalMs}` |
+| `AdminSession` | 認証状態（LoggedOut/Verifying/LoggedIn/Locked）とログイン（チームID＋PIN→トークン）の保持・破棄を管理する | `gateway: AdminCommandGateway`、`tokenStore: AdminTokenStore`、`logger` |
+| `AuthorizedCommandExecutor` | 保持トークンを付けてRPCを呼び、結果を `AdminOperationError` へ分類し、トークン無効をセッションへ反映する | `session: AdminSession`、`logger`、`now?: () => Date` |
+| `ModeService`（`mode-service.ts`。新規） | 運営が選ぶモード（練習／交流戦）と共通ヘッダーのチーム表示名を保持し、モードの選択・サーバーからの復元を行う | `gateway: AdminCommandGateway`、`executor: AuthorizedCommandExecutor`、`logger` |
+| `AdminWorkspace` | 編集対象イベントのスナップショットとイベント一覧をチームの範囲で保持し、他端末の変更を検知して再取得する | `eventRepository`、`notifier: EventChangeNotifier`、`logger`、`config?: {pollIntervalMs}`、`now` |
 | `MatchTableImportService` | ファイル解析→検証→保存の取込手順と、上書き前の試合表・名簿・欠席者の保持（Undo） | `parser: MatchTableFileParser`、`validator: MatchTableImportValidator`、`eventRepository`（旧 `matchTableRepository` を置換）、`gateway`、`executor`、`undo: UndoRegistry`、`logger` |
 | `MatchTableEditService` | 枠の名前変更（範囲選択・名簿・欠席・取り消し付き。保存前の判断 `planRename`）・OPEN化（起点以降の同名の枠へ伝播）・休憩者割当（UC-020〜022） | `gateway`、`executor`、`undo`、`logger` |
 | `RoundSwitchService` | 現在ラウンドの前後切替・直接切替（UC-017・018） | `gateway`、`executor`、`undo`、`logger` |
-| `EventAdminService` | イベント作成・現在イベント選択・設定保存・一覧・過去イベント閲覧（UC-023〜027。名簿保存は変更WF 202612021415で削除） | `eventRepository`、`gateway`、`executor`、`logger` |
+| `EventAdminService` | イベント作成・現在イベント選択・設定保存・一覧・過去イベント閲覧（UC-023〜027。名簿保存は変更WF 202612021415で削除。一覧・閲覧は `team` を受ける） | `eventRepository`、`gateway`、`executor`、`logger` |
 | `UndoRegistry` | 直前の取り消し可能な操作を1件だけ保持し、期限内なら実行する（UC-016・019・020） | なし |
 | `UndoableOperation`（インターフェース） | 取り消し可能な操作（Command） | 実装: `RestoreRoundOperation`、`RestoreOpenSlotsOperation`、`RestoreRenameOperation`（変更WF 202612042124）、`RestoreMatchTableOperation` |
-| `AdminCommandGateway`・`AdminPinStore`・`MatchTableFileParser`（ポート） | 後述 | 実装はインフラ層（`SupabaseAdminCommandGateway`・`SessionStorageAdminPinStore`・`SheetJsMatchTableFileParser`） |
+| `AdminCommandGateway`・`AdminTokenStore`・`MatchTableFileParser`（ポート） | 後述 | 実装はインフラ層（`SupabaseAdminCommandGateway`・`LocalStorageAdminTokenStore`・`SheetJsMatchTableFileParser`）。`AdminToken`・`AdminLogin`・`AdminTokenStore` は `application/admin/ports/`（`admin-login.ts`・`admin-token-store.ts`）に置く（`infrastructure/admin` が import できるのは `application/admin/ports/` だけのため） |
+| 練習のポート・サービス（新規） | 末尾「練習（チーム対応後）」章 | `PracticeCommandGateway`・`PracticeQueueStore`・`PracticeStateReader`・`PracticeStateCache`・`ConnectivityMonitor`（ポート）、`PracticeRecordWorkspace`・`PracticeSyncService`・`PracticeRecordRoundService`・`PracticeRecordRosterImportService`（サービス） |
 
 ## 共通の型・例外
 
-- `AdminOperationError`（`Error` 継承）: `kind: 'NotLoggedIn' \| 'PinRejected' \| 'Locked' \| 'Validation' \| 'Conflict' \| 'Communication' \| 'ServiceUnavailable' \| 'Unexpected'`、`issues?: ValidationIssue[]`（Validation時）、`code?: GatewayErrorCode`、`conflict?: { name: string; rounds: number[] }`（名前変更の拒否〔`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`〕のとき。変更WF 202612042124）、`retryAfterSeconds?: number`（Locked）、`remainingAttempts?: number`、`serviceSuspected: boolean`（通信系の連続失敗が3回以上。UC-032 AF-2「停止の疑い」）。画面は `kind` から日本語メッセージを決める（system-requirements.md 6.4: 内部コード・スタックは見せない）。
-- `GatewayResult<T>` = `{ ok: true; value: T } \| { ok: false; code: GatewayErrorCode; remainingAttempts?: number; retryAfterSeconds?: number; issues?: ValidationIssue[] }`。
-- `GatewayErrorCode`: `PIN_INVALID`・`LOCKED`・`PIN_NOT_SET`・`VALIDATION`・`NOT_FOUND`・`SLOT_NOT_OPEN`・`NOT_REST_PLAYER`・`COURT_IN_USE`・`ROUND_OUT_OF_RANGE`・`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL`（末尾の3つは変更WF 202612042124 で追加。`GatewayFailure.conflict?: { name, rounds }` を `NAME_*` のときに持つ）・`COMMUNICATION`・`TIMEOUT`・`SERVICE_UNAVAILABLE`・`UNEXPECTED`（RPCの戻りコードとの対応は infra-interface-design.md 1.3）。
-- 分類（`AuthorizedCommandExecutor`）: `PIN_INVALID`→`PinRejected`、`LOCKED`→`Locked`、`PIN_NOT_SET`→`ServiceUnavailable`（運営向け「PINが設定されていません」）、`VALIDATION`→`Validation`、`NOT_FOUND`・`SLOT_NOT_OPEN`・`NOT_REST_PLAYER`・`COURT_IN_USE`・`ROUND_OUT_OF_RANGE`・`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL`→`Conflict`（`conflict` は `AdminOperationError` へ渡す）、`COMMUNICATION`・`TIMEOUT`→`Communication`、`SERVICE_UNAVAILABLE`→`ServiceUnavailable`、`UNEXPECTED`→`Unexpected`。
-- PINの取り扱い規則（UR-022）: PINは `AdminSession`・`AdminPinStore`・ゲートウェイ引数にのみ現れる。ログ・例外メッセージ・`AdminOperationError` に含めない。
+- `AdminOperationError`（`Error` 継承）: `kind: 'NotLoggedIn' \| 'TokenRejected' \| 'PinRejected' \| 'Locked' \| 'Validation' \| 'Conflict' \| 'Communication' \| 'ServiceUnavailable' \| 'Unexpected'`（`TokenRejected` はチーム対応で追加。運営操作でトークンが無効だったとき。`PinRejected`・`Locked` はログイン画面専用。`TeamNotFound` は開発者側の `DevOperationError` のみ）、`issues?: ValidationIssue[]`（Validation時）、`code?: GatewayErrorCode`、`conflict?: { name: string; rounds: number[] }`（名前変更の拒否〔`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`〕のとき。変更WF 202612042124）、`retryAfterSeconds?: number`（Locked）、`serviceSuspected: boolean`（通信系の連続失敗が3回以上。UC-032 AF-2「停止の疑い」）。画面は `kind` から日本語メッセージを決める（system-requirements.md 6.4: 内部コード・スタックは見せない）。
+- `GatewayResult<T>` = `{ ok: true; value: T } \| { ok: false; code: GatewayErrorCode; retryAfterSeconds?: number; issues?: ValidationIssue[] }`（残り回数 `remainingAttempts` は持たない。チーム対応で廃止。M-4）。
+- `GatewayErrorCode`（17種。チーム対応で `TOKEN_INVALID` を追加）: `PIN_INVALID`・`LOCKED`・`PIN_NOT_SET`・`TOKEN_INVALID`・`VALIDATION`・`NOT_FOUND`・`SLOT_NOT_OPEN`・`NOT_REST_PLAYER`・`COURT_IN_USE`・`ROUND_OUT_OF_RANGE`・`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL`（末尾の3つは変更WF 202612042124 で追加。`GatewayFailure.conflict?: { name, rounds }` を `NAME_*` のときに持つ）・`COMMUNICATION`・`TIMEOUT`・`SERVICE_UNAVAILABLE`・`UNEXPECTED`（RPCの戻りコードとの対応は infra-interface-design.md 1.3）。
+- 分類（`AuthorizedCommandExecutor`）: `TOKEN_INVALID`→`TokenRejected`（`session.onTokenRejected()`）、`VALIDATION`→`Validation`。`PIN_INVALID`→`PinRejected`・`LOCKED`→`Locked`・`PIN_NOT_SET`→`ServiceUnavailable` の分類は**ログインの経路（`AdminSession.login`）にだけ残る**（運営操作のRPCはこれらを返さない）。そのほか: `NOT_FOUND`（チームを越えた参照も `NOT_FOUND`）・`SLOT_NOT_OPEN`・`NOT_REST_PLAYER`・`COURT_IN_USE`・`ROUND_OUT_OF_RANGE`・`NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL`→`Conflict`（`conflict` は `AdminOperationError` へ渡す）、`COMMUNICATION`・`TIMEOUT`→`Communication`、`SERVICE_UNAVAILABLE`→`ServiceUnavailable`、`UNEXPECTED`→`Unexpected`。
+- 秘密の取り扱い規則（UR-022）: 運営PINは `AdminSession.login` の引数・ゲートウェイ `login` の引数にのみ現れ、**どこにも保存しない**（端末に保存するのは `AdminToken` とチームID）。トークン・PINはログ・例外メッセージ・`AdminOperationError` に含めない（`redactSecrets` の対象）。
 
 ## `AdminSession`
 
-- 役割: 入力＝PIN文字列・RPCの検証結果・時刻。出力＝認証状態（購読者へ通知）。責務外: 通信の具体（ゲートウェイ）、保存の具体（`AdminPinStore`）、画面遷移（プレゼンテーション層が状態を見てA-LOGINへ遷移）。
-- 状態 `AuthState = 'LoggedOut' \| 'Verifying' \| 'LoggedIn' \| 'Locked'`。`AdminSessionModel`: `state`、`lockedUntil: Date \| null`、`remainingAttempts: number \| null`（直近の失敗時）、`notice: 'PinRejected' \| null`（UC-031のメッセージ表示用。ログイン成功でクリア）。
-- PINの形式（クライアント検証。AI判断）: 8〜64文字、制御文字を含まない（推奨は英数字。gui-design.md 2.7の「8文字未満は無効化」と一致）。サーバー側でも同じ範囲で検証する。
+- 役割: 入力＝チームID・PIN文字列・RPCの結果・時刻。出力＝認証状態（購読者へ通知）。責務外: 通信の具体（ゲートウェイ）、保存の具体（`AdminTokenStore`）、画面遷移（プレゼンテーション層が状態を見てA-LOGINへ遷移）。
+- コンストラクタ `(gateway: AdminCommandGateway, tokenStore: AdminTokenStore, logger)`。
+- 状態 `AuthState = 'LoggedOut' \| 'Verifying' \| 'LoggedIn' \| 'Locked'`。`AdminSessionModel`: `state`、`lockedUntil: Date \| null`、`notice: 'TokenRejected' \| null`（UC-031のメッセージ表示用。ログイン成功でクリア）。**ログイン失敗の残り回数 `remainingAttempts` は持たない**（チーム対応で廃止。M-4。ログイン失敗の文言は「チームIDまたはPINが正しくありません」だけで、ロック時の秒数表示だけ残す）。
+- 型: `AdminToken`（ブランド付き string。`ports/admin-login.ts`）、`AdminLogin = { token: AdminToken; teamId: TeamId }`。`LoginOutcome = LoginSuccess{login, displayName, mode} \| {kind:'InvalidFormat'} \| {kind:'Rejected'} \| {kind:'Locked', until} \| {kind:'CommunicationError'}`（`Rejected` は残り回数を持たない）。
+- PINの形式（クライアント検証。AI判断）: 8〜64文字、制御文字を含まない（`isValidPinFormat`。`pin-format.ts`。ログイン画面と開発者ページの運営PIN入力で共用）。サーバー側でも同じ範囲で検証する。チームIDは `TeamId.tryCreate` で形式検証し、不正はサーバーへ送らず `InvalidFormat`。
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `restore` | `()` | `void` | ページ起動時。`pinStore.load()` にPINがあれば `LoggedIn`（仮。次のRPCで検証される）、なければ `LoggedOut`。再読込・同一タブ内の復帰用（UC-035） | なし | なし |
-| `login` | `(pin: string, now: Date)` | `Promise<LoginOutcome>` | 形式検証→`Verifying`→`gateway.verifyPin(pin)`。成功→`pinStore.save(pin)`・`LoggedIn`。`PIN_INVALID`→`LoggedOut`＋`remainingAttempts`。`LOCKED`→`Locked`（`lockedUntil = now + retryAfterSeconds`）。通信系→`LoggedOut`。`LoginOutcome = {kind:'Success'} \| {kind:'InvalidFormat'} \| {kind:'Rejected', remainingAttempts} \| {kind:'Locked', until} \| {kind:'CommunicationError'}` | `pinStore` 保存、INFO/WARNINGログ（PIN非出力） | なし（結果で返す） |
-| `logout` | `()` | `void` | `pinStore.clear()`・`LoggedOut`（UC-013。サーバーにセッションは無い） | 破棄 | なし |
-| `requirePin` | `()` | `string` | `LoggedIn` のあいだメモリ上に保持しているPINを返す（`AuthorizedCommandExecutor` 専用。`pinStore.save` が失敗しても、そのタブ内では操作を続けられる。`restore` はストアのみが頼り） | なし | `AdminOperationError(NotLoggedIn)` |
-| `onPinRejected` | `()` | `void` | RPCがPIN無効を返したとき。PINを破棄し `LoggedOut`＋`notice='PinRejected'`（UC-031） | 破棄 | なし |
-| `onLocked` | `(until: Date)` | `void` | RPCがロックを返したとき `Locked` へ（PINは破棄） | 破棄 | なし |
+| `restore` | `()` | `void` | ページ起動時。`tokenStore.load()` にトークンがあれば `LoggedIn`（仮。次のRPCが `TOKEN_INVALID` なら `onTokenRejected`）、なければ `LoggedOut`（AC-025）。起動順は `LegacyStorageCleaner.clean()` → `restore()`（D-T06） | なし | なし |
+| `login` | `(teamId: string, pin: string, now: Date)` | `Promise<LoginOutcome>` | チームID・PIN の形式検証（不正は `InvalidFormat`）→`Verifying`→`gateway.login(teamId, pin)`。成功→**別チームのトークンが端末にあれば先に `gateway.logout(旧トークン)` をベストエフォートで呼び（失敗は無視）**、`tokenStore.save({token, teamId})`・`LoggedIn`。`PIN_INVALID`→`Rejected`（チームの存在・不在で同じ形。残り回数なし）。`LOCKED`→`Locked`（`lockedUntil = now + retryAfterSeconds`。ロックはサーバーがチームごとに数える。AC-112）。通信系→`LoggedOut`＋`CommunicationError`。ロック中・`Verifying` 中の二重 `login` は新しいRPCを出さない（フェーズ5 設計同期 #1） | `tokenStore` 保存、INFO/WARNINGログ（PIN・トークン非出力） | なし（結果で返す） |
+| `logout` | `()` | `Promise<void>` | `gateway.logout(token)` をベストエフォートで呼び（サーバー側のトークン失効）、`tokenStore.clear()` は**必ず**実行して `LoggedOut`（UC-013・AC-027。DS-23: 非同期）。後始末（`UndoRegistry.clear()`・`AdminWorkspace.stop()`・同期の停止）は `session-lifecycle.ts`（presentation）が購読して束ねる | トークン破棄 | なし |
+| `requireToken` | `()` | `AdminToken` | `LoggedIn` のあいだトークンを返す（`AuthorizedCommandExecutor` 専用）。`LoggedIn` でなければ `NotLoggedIn`。旧 `requirePin` を置換 | なし | `AdminOperationError(NotLoggedIn)` |
+| `current` | `()` | `AdminLogin \| null` | ログイン中のトークンとチームID（`LoggedIn` でなければ null）。ワークスペースの開始・読み取りのチーム指定に使う | なし | なし |
+| `onTokenRejected` | `()` | `void` | RPCが `TOKEN_INVALID` を返したとき。`tokenStore.clear()`・`LoggedOut`＋`notice='TokenRejected'`（UC-031・AC-029）。旧 `onPinRejected` を置換。未送信キューは保持する（AC-041） | 破棄 | なし |
+| `onLocked` | `(until: Date)` | `void` | RPCがロックを返したとき `Locked` へ（トークンは破棄）。ログイン経路で使う | 破棄 | なし |
 | `tick` | `(now: Date)` | `void` | `Locked` で `now >= lockedUntil` なら `LoggedOut`（A-LOGINのカウントダウンが1秒ごとに呼ぶ。UC-012 AF-2） | 状態変更 | なし |
 | `remainingLockSeconds` | `(now: Date)` | `number` | ロック残り秒（切り上げ。ロックでなければ0） | なし | なし |
 | `subscribe` / `model` | `(listener)` / `()` | `Unsubscribe` / `AdminSessionModel` | 購読／現在値 | なし | なし |
 
-- 状態遷移: `LoggedOut`→(login)→`Verifying`→{成功:`LoggedIn`／失敗:`LoggedOut`／ロック:`Locked`}、`Locked`→(60秒経過 tick)→`LoggedOut`、`LoggedIn`→(logout／`onPinRejected`／`onLocked`)→`LoggedOut`／`Locked`。`Verifying` 中の二重 `login` は無視する。
-- テスト観点: 実RPC（試験用Supabase）で、正しいPIN・誤PIN（残り回数）・5回連続失敗のロック・ロック中の正しいPINの拒否・60秒後の復帰を確認する。時刻は引数で渡すので、遷移の判定は時計に依存しない。
+- 状態遷移: `LoggedOut`→(login)→`Verifying`→{成功:`LoggedIn`／失敗:`LoggedOut`／ロック:`Locked`}、`Locked`→(60秒経過 tick)→`LoggedOut`、`LoggedIn`→(logout／`onTokenRejected`／`onLocked`)→`LoggedOut`／`Locked`。`Verifying` 中の二重 `login` は無視する。
+- 有効期限: トークンに期限はない（ログアウト・運営PIN再設定・チーム削除で失効。AC-025・029）。
+- テスト観点: 実RPC（試験用Supabase）で、正しいチームID＋PIN・誤PIN（チーム不在と同形の失敗）・5回連続失敗のロック（チームごと）・ロック中の正しいPINの拒否・60秒後の復帰・別チームのログインで旧トークンが破棄されること・`restore` 後の `TOKEN_INVALID` を確認する。時刻は引数で渡すので、遷移の判定は時計に依存しない。
 
 ## `AuthorizedCommandExecutor`
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `run` | `<T>(operation: (pin: string) => Promise<GatewayResult<T>>)` | `Promise<T>` | `session.requirePin()` でPINを取得して `operation` を実行。`ok` なら値を返す。`ok:false` は上記の分類で `AdminOperationError` を送出し、`PinRejected` は `session.onPinRejected()`、`Locked` は `session.onLocked()` を呼んでから送出。通信系の連続失敗回数を数え（成功でリセット）3回以上で `serviceSuspected=true`。`operation` が例外を投げた場合は `Unexpected` に包む | セッション状態の更新、ERRORログ（コードのみ） | `AdminOperationError` |
+| `run` | `<T>(operation: (token: AdminToken) => Promise<GatewayResult<T>>)` | `Promise<T>` | `session.requireToken()` でトークンを取得して `operation` を実行。`ok` なら値を返す。`ok:false` は上記の分類で `AdminOperationError` を送出し、`TokenRejected` は `session.onTokenRejected()`（トークン破棄・ログイン画面へ戻す）を呼んでから送出。通信系の連続失敗回数を数え（成功でリセット）3回以上で `serviceSuspected=true`。`operation` が例外を投げた場合は `Unexpected` に包む。コンストラクタ `(session, logger, now = () => new Date())` | セッション状態の更新、ERRORログ（コードのみ） | `AdminOperationError` |
 
+## `ModeService`（新規。`mode-service.ts`）
+
+- 役割: 運営が選ぶモード（`DisplayMode`: `practice`・`match`・`unselected`）と、共通ヘッダーのチーム表示名を保持する（DS-113）。`SelectableMode = 'practice' \| 'match'`。
+- 責務外: 公開ページの表示（サーバーの `app_state.mode` を公開側が読む）、画面遷移。
+
+| メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
+|---|---|---|---|---|---|
+| `select` | `(mode: SelectableMode)` | `Promise<ModeOutcome>` | `executor.run(token => gateway.setMode(token, mode))`。成功でモードを更新（公開ページも切り替わる。AC-021・123）。失敗は `ModeOutcome` の失敗種別で返す | RPC | なし（結果で返す） |
+| `current` | `()` | `DisplayMode` | 現在のモード | なし | なし |
+| `teamName` | `()` | `string` | 共通ヘッダーに出すチーム表示名（ログイン時は `LoginSuccess.displayName`、復元時は `get_team` から） | なし | なし |
+| `restore` | `(mode: DisplayMode, displayName = '')` | `void` | ログイン成功・ログアウト時にモード・表示名を設定する（ログアウト時は `unselected`） | 状態更新 | なし |
+| `restoreFromServer` | `(reader: TeamReader, teamId: TeamId)` | `Promise<boolean>` | 再読み込み時に公開の `get_team`（`TeamReader.find`）からモード・表示名を取り直す（AC-125・DS-99）。表示名が変わっていれば再描画のため true。取得中にログアウト・再ログイン・チーム切替が起きたら（restore ごとに進む世代番号が変わる）モードも表示名も代入しない（DS-123） | 読み取り | なし |
+
+- 変更理由: モード選択（REQ-C-006）。`AdminWorkspace` にモードを持たせず、サービスに分けた（実装での判断。DS-113）。表示名の置き場所を新クラスにせず `ModeService` にした最小解釈。開発者が表示名を変えたときの運営ページへの反映は、次回の復元・再ログイン時（DS-114）。
 ## `AdminWorkspace`
 
 - 役割: 入力＝編集対象イベントの指定・`EventChangeNotifier` の通知・操作完了通知。出力＝`WorkspaceModel`（購読者へ通知）。責務外: 書き込み（各サービス）、表示。
-- `WorkspaceModel`: `status: 'Idle' \| 'Loading' \| 'Ready' \| 'Error'`、`targetEventId: EventId \| null`、`snapshot: EventSnapshot \| null`、`summaries: EventSummary[]`、`currentEventId: EventId \| null`、`lastFetchedAt: Date \| null`、`connection: ConnectionState`、`error: 'Communication' \| 'NoEvent' \| null`。
+- `WorkspaceModel`: `status: 'Idle' \| 'Loading' \| 'Ready' \| 'Error'`、`targetEventId: EventId \| null`、`snapshot: EventSnapshot \| null`、`summaries: EventSummary[]`、`currentEventId: EventId \| null`、`lastFetchedAt: Date \| null`、`connection: ConnectionState`、`error: 'Communication' \| 'NoEvent' \| null`、`teamId: TeamId \| null`（チーム対応で追加。取得・購読はこのチームの範囲）、`mode: DisplayMode`（チーム対応で追加。`get_team` の再取得で更新）。
 - 他端末の変更の扱い（phase7申し送り「A-EDIT編集中の他端末変更受信時の挙動」の決定・AI判断）:
   1. 変更通知（revision変化）を受けたら、`snapshot` を常に最新へ更新する（裏の表示は更新される。UC-034）。
   2. **開いているダイアログ（名前操作・名前変更・休憩者割当・各確認）は閉じず、入力途中の内容も書き換えない**（ダイアログは開いた時点の値を自分で保持する）。A-SETTINGSの未保存入力も保持し、`snapshot.event.revision` が入力開始時から変わっていれば「他の運営者が設定を変更しました。保存すると上書きされます」を表示する（後勝ち）。
@@ -84,7 +105,8 @@
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `start` / `stop` | `()` | `void` | `notifier.start` を購読／解除し、初回に現在イベントを読み込む | 購読、タイマー | なし |
+| `start` | `(team: TeamId)` | `void` | チームを指定して開始（O-8: チームIDは開始時の引数で渡し、コンストラクタに固定しない。別チームへ再ログインしたら `stop()`→`start(team)` で同じインスタンスを再利用する）。`notifier.start(team, listener)` を購読し、初回にそのチームの現在イベントを読み込む（`eventRepository.loadCurrent(team)`・`loadById(team, id)`・`listSummaries(team)`）。`ChangeSignal.ModeChanged` を受けたら `get_team` の再取得でモードを更新する（`admin-workspace-fetch.ts` の純粋関数） | 購読、タイマー | なし |
+| `stop` | `()` | `void` | 購読を解除する（ログアウト・トークン無効・別チームのログイン時。`session-lifecycle.ts` が呼ぶ） | 解除 | なし |
 | `openEvent` | `(id: EventId \| null)` | `Promise<void>` | 編集対象を切替えて読込（nullは現在イベント） | 読み取り | なし（`error` として状態に表す） |
 | `reload` | `()` | `Promise<void>` | 対象イベントとイベント一覧を再取得 | 読み取り | なし |
 | `subscribe` / `model` | | | 購読／現在値 | なし | なし |
@@ -97,7 +119,7 @@
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
 | `analyze` | `(file: ImportFileInput, snapshot: EventSnapshot)` | `Promise<ImportPreview>` | `parser.parse`。解析失敗なら `report.errors` に解析の指摘のみを持つプレビュー（`canCommit=false`）。成功なら `validator.validate(event.id, rows, event.settings)`（名簿は渡さない。変更WF 202612021415）。`snapshot.matchTable` があれば `mode='Overwrite'`・`existing` に現行のラウンド数と `matchTableUpdatedAt`（UC-016のバナー・DLG-1用）。`report.summary.rosterCount` が「出場者◯名」の表示になり、`ROSTER_TOO_LARGE` があれば `canCommit=false` | なし（保存しない。UC-030: 中止してもサーバーは無変更） | なし（解析不能も `report` で表す） |
-| `commit` | `(preview: ImportPreview, confirmedOverwrite: boolean)` | `Promise<ImportCommitResult>` | `canCommit` でなければ拒否。`mode==='Overwrite'` で `confirmedOverwrite` がfalseなら拒否（UR-016の確認をアプリケーション層でも強制）。**commit の直前に `eventRepository.loadById(table.eventId)` で snapshot を再取得**し（失敗は `fromDataAccessError`、snapshot が null なら `Conflict`(NOT_FOUND)）、そこから「上書き前の試合表（`snapshot.matchTable`）」と「上書き前の名簿・欠席者（`snapshot.event.roster`）」を同じ時点の値として保持する。→ `executor.run(gateway.importMatchTable(pin, eventId, table, null))`（名簿は DB が試合表から作る）。成功後、上書き前の試合表があれば `RestoreMatchTableOperation(…, previous, previousRoster)` を `undo.register`（10秒） | RPC（試合表の置換と名簿の再作成・原子的）、INFO/WARNINGログ（出場者数は件数のみ。「名簿外の名前の件数」のログは名簿照合の廃止により削除） | `AdminOperationError`（Validation=サーバー側検証拒否、PinRejected 等）、`Error`（`canCommit=false` や未確認上書き。プログラミング誤りとして区別） |
+| `commit` | `(preview: ImportPreview, confirmedOverwrite: boolean)` | `Promise<ImportCommitResult>` | `canCommit` でなければ拒否。`mode==='Overwrite'` で `confirmedOverwrite` がfalseなら拒否（UR-016の確認をアプリケーション層でも強制）。**commit の直前に `eventRepository.loadById(team, table.eventId)` で snapshot を再取得**し（`team` は先頭引数。呼び出し元は `session.current()?.teamId`。DS-65。チームを越えた `eventId` は取得で null になり、下の「snapshot が null なら `Conflict`(NOT_FOUND)」が働く）（失敗は `fromDataAccessError`、snapshot が null なら `Conflict`(NOT_FOUND)）、そこから「上書き前の試合表（`snapshot.matchTable`）」と「上書き前の名簿・欠席者（`snapshot.event.roster`）」を同じ時点の値として保持する。→ `executor.run(token => gateway.importMatchTable(token, eventId, table, null))`（名簿は DB が試合表から作る）。成功後、上書き前の試合表があれば `RestoreMatchTableOperation(…, previous, previousRoster)` を `undo.register`（10秒） | RPC（試合表の置換と名簿の再作成・原子的）、INFO/WARNINGログ（出場者数は件数のみ。「名簿外の名前の件数」のログは名簿照合の廃止により削除） | `AdminOperationError`（Validation=サーバー側検証拒否、PinRejected 等）、`Error`（`canCommit=false` や未確認上書き。プログラミング誤りとして区別） |
 
 - 取込上書きのUndo（phase7申し送り3。変更WF 202612021415で名簿・欠席者も対象に拡張）: クライアントが上書き前の試合表と名簿・欠席者を保持し、同じ取込RPC（`p_roster` 指定）で復元する。取込RPCは置換で冪等（infra-interface-design.md）。サーバーに履歴は持たない（UR-032）。**戻す名簿・欠席者は、プレビュー時点ではなく commit 直前に再取得した最新の値**（プレビュー後に他の端末の OPEN 化・取込が入っても古い名簿へ戻さない。「名簿を変える運営操作は取込以外に無い」という前提は、OPEN 化が欠席者の記録を変えるため撤回）。復元時に現在ラウンドが復元後のラウンド数を超える場合はRPCが未開始へ戻す（`currentRoundReset`）。初回取込（`mode='New'`）にはUndoを付けない（戻す先がない）。
 - テスト観点: 実際のExcel保存CSV（UTF-8・Shift_JIS）とxlsxを入力に、実パーサー・実検証で `analyze` を検証。`commit` は試験用Supabaseの実RPCで、置換・Undo復元・未確認上書きの拒否を検証。
@@ -108,7 +130,7 @@
 |---|---|---|---|---|---|
 | `renameSlot` | `(snapshot: EventSnapshot, ref: SlotRef, rawName: string, scope: RenameScope = 'SLOT', onUndoSkipped?: (skippedCount: number) => void)` | `Promise<EditOutcome>` | `PlayerName.parse`（不正は `Validation`）→ `RenamePlan.of(table, roster, ref, name, scope)`（枠なしは `Conflict`）→ 変更なし（`isNoChange`）なら RPC を出さず何もしない → 拒否（`rejection`）があれば RPC を出さず `AdminOperationError('Conflict', {code, conflict})` を送出 → `gateway.renameMember`（枠・名簿・欠席を1トランザクションで）→ 変えた枠が0件なら他端末が先に変更したとして変更なし → 旧名があれば `RestoreRenameOperation`（5秒）を登録 → 名簿外の名前、同一ラウンド内の同名重複は `warnings`（`'NOT_IN_ROSTER'`・`'DUPLICATE_IN_ROUND'`。入れる名前が欠席者なら `'ABSENT_PLAYER'`。下の `EditOutcome`）で返す（保存は成功。UC-022 AF-1・AF-3）。変更WF 202612042124 で範囲・名簿・欠席・取り消しを追加（引数は末尾追加で後方互換） | RPC、INFOログ（範囲・件数・名簿追加の有無。名前・PINは出さない） | `AdminOperationError` |
 | `planRename` | `(snapshot: EventSnapshot, ref: SlotRef, rawName: string)` | `RenameDecision` | 保存の前に範囲の選択（DLG-9）が要るかを決める（RPC を出さない）。新しい名前＝旧名なら `unchanged`、旧名の枠が全体で1つ、または起点が OPEN なら `direct`（起点が OPEN は DS-8: 入力を捨てないため）、旧名の枠が2つ以上なら `choose`（`originalName`・`newName`・`fromRoundCount`・`allCount`）。`RenameDecision = {kind:'unchanged'} \| {kind:'direct'} \| {kind:'choose'; ...}` | なし | `AdminOperationError`（名前が不正は `Validation`、枠なしは `Conflict`） |
-| `openSlot` | `(snapshot, ref, onUndoSkipped?: (skippedCount: number) => void)` | `Promise<EditOutcome>` | `OpenPropagationPlan.of(table, ref)` が変更なし（起点がすでに OPEN）なら何もしない（冪等）。それ以外は `gateway.openSlotFromRound(pin, eventId, ref)` を呼び、成功時の `OpenFromRoundOutcome`（実際に OPEN になった枠と変更前の欠席記録）で `RestoreOpenSlotsOperation`（5秒。`onUndoSkipped` を渡す）を登録する。`outcome.name` が null（他の端末が先に OPEN にしていた）なら変更なし。戻り値の `openedSlotCount` は実際に OPEN になった枠数 | RPC | `AdminOperationError` |
+| `openSlot` | `(snapshot, ref, onUndoSkipped?: (skippedCount: number) => void)` | `Promise<EditOutcome>` | `OpenPropagationPlan.of(table, ref)` が変更なし（起点がすでに OPEN）なら何もしない（冪等）。それ以外は `gateway.openSlotFromRound(token, eventId, ref)`（実行器が `token` を付与）を呼び、成功時の `OpenFromRoundOutcome`（実際に OPEN になった枠と変更前の欠席記録）で `RestoreOpenSlotsOperation`（5秒。`onUndoSkipped` を渡す）を登録する。`outcome.name` が null（他の端末が先に OPEN にしていた）なら変更なし。戻り値の `openedSlotCount` は実際に OPEN になった枠数 | RPC | `AdminOperationError` |
 | `assignRestPlayer` | `(snapshot, ref, name: PlayerName)` | `Promise<EditOutcome>` | `table.assignRestPlayer(ref, name, roster)` で検証（OPEN枠か・休憩者か）→`gateway.assignRestPlayer`。競合（他端末が先に埋めた）は `Conflict` | RPC | `AdminOperationError` |
 | `restPlayersOf` | `(snapshot, round: RoundNumber)` | `PlayerName[]` | DLG-6の候補（`table.restPlayersOf`。休憩者0名なら空配列） | なし | なし |
 
@@ -127,12 +149,12 @@
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `createEvent` | `(eventId: EventId, rawName: string)` | `Promise<EventId>` | `EventName.parse`→`gateway.createEvent(pin, eventId, name)`。`eventId` は「新規イベント名入力ダイアログ（DLG-7）を開いたとき」にプレゼンテーション層が採番し、再試行でも同じ値を渡す（冪等）。作成しただけでは参加者の表示は変わらない（UC-025） | RPC | `AdminOperationError` |
+| `createEvent` | `(eventId: EventId, rawName: string)` | `Promise<EventId>` | `EventName.parse`→`gateway.createEvent(token, eventId, name)`（チームはトークンからサーバーが決める）。`eventId` は「新規イベント名入力ダイアログ（DLG-7）を開いたとき」にプレゼンテーション層が採番し、再試行でも同じ値を渡す（冪等）。作成しただけでは参加者の表示は変わらない（UC-025） | RPC | `AdminOperationError` |
 | `setCurrentEvent` | `(id: EventId)` | `Promise<void>` | `gateway.setCurrentEvent`（確認はプレゼンテーション層のDLG-3） | RPC | 同上 |
 | `saveSettings` | `(snapshot, draft: SettingsDraft)` | `Promise<void>` | `SettingsDraft = {eventName, team1Name, team2Name, startTime, matchMinutes, courtCount}`（すべて文字列）。各値オブジェクトで検証し、全ての問題を `issues` にまとめて `Validation` で返す（欄ごとの表示。UC-033）。`event.changeSettings(settings, table?.highestUsedCourt())` で使用中コート超過を検出→欄 `courtCount` の問題へ変換。通過したら `gateway.updateEventSettings` | RPC | 同上 |
 | `previewSchedule` | `(draft: {startTime: string; matchMinutes: string}, roundCount: number)` | `{ times: string[] } \| { issues: ValidationIssue[] }` | A-SETTINGSの時刻プレビュー（`RoundSchedule.timesFor(max(roundCount, 3))`）。純粋で保存しない | なし | なし |
-| `listEvents` | `()` | `Promise<EventSummary[]>` | `eventRepository.listSummaries`（A-EVENTS） | 読み取り | `DataAccessError`→`AdminOperationError(Communication)` |
-| `loadForReview` | `(id: EventId)` | `Promise<EventSnapshot \| null>` | 過去イベントの読み取り専用表示（UC-027。表示場所の決定: **運営ページ内のA-EVENTSからの読み取り専用表示**。閲覧ページには出さない。理由: UC-027の主アクターは運営者で、閲覧ページに運営向け機能を置かない方針と整合。AI判断。表示は `RoundOverviewBuilder` の結果を運営ページ内の読み取り専用の表示（全ラウンドの組み合わせ）で描画。閲覧ページの V-ALL は変更WF 202612041255 で廃止されたため「V-ALLと同形式」の参照を改めた。表示は変えない） | 読み取り | 同上 |
+| `listEvents` | `(team: TeamId)` | `Promise<EventSummary[]>` | `eventRepository.listSummaries(team)`（A-EVENTS） | 読み取り | `DataAccessError`→`AdminOperationError(Communication)` |
+| `loadForReview` | `(team: TeamId, id: EventId)` | `Promise<EventSnapshot \| null>` | 過去イベントの読み取り専用表示（`eventRepository.loadById(team, id)`。UC-027。表示場所の決定: **運営ページ内のA-EVENTSからの読み取り専用表示**。閲覧ページには出さない。理由: UC-027の主アクターは運営者で、閲覧ページに運営向け機能を置かない方針と整合。AI判断。表示は `RoundOverviewBuilder` の結果を運営ページ内の読み取り専用の表示（全ラウンドの組み合わせ）で描画。閲覧ページの V-ALL は変更WF 202612041255 で廃止されたため「V-ALLと同形式」の参照を改めた。表示は変えない） | 読み取り | 同上 |
 
 ## `UndoRegistry` と Undo操作
 
@@ -148,10 +170,10 @@
 
 | 操作クラス | 保持する情報 | `undo()` の処理 |
 |---|---|---|
-| `RestoreRoundOperation` | `eventId`、切替前の `CurrentRound` | `executor.run(gateway.setCurrentRound(pin, eventId, previous))` |
+| `RestoreRoundOperation` | `eventId`、切替前の `CurrentRound` | `executor.run(token => gateway.setCurrentRound(token, eventId, previous))` |
 | `RestoreOpenSlotsOperation`（変更WF 202612021415で `RestoreSlotNameOperation` を置換） | `eventId`、元の `PlayerName`、OPEN になった `SlotRef[]`、変更前の欠席開始ラウンド（なければ null）、`onSkipped?` | `executor.run(gateway.restoreOpenSlots(…))`。まだ OPEN の枠だけ戻す。`RPC` が成功すれば `skippedCount > 0` でも例外にしない（`onSkipped(skippedCount)` を1回呼ぶ。件数は画面の文言に出さず INFO ログに件数のみ）。`undoLast` は成功として操作を破棄する（再試行させない）。RPC 自体の失敗は既存どおり操作を保持して例外を伝える。通知は `onSkipped` で `AdminUiState.undoSkipped` を立て、`undoLast` が「元に戻しました」と合わせた1件の通知を出す（通知欄は1件だけのため）。ラベル「枠のOPEN化」・5000ms |
 | `RestoreRenameOperation`（変更WF 202612042124） | `eventId`、`RestoreRenameRequest`（旧名・新しい名前・変更した枠・範囲・変更前の欠席開始ラウンド・名簿へ追加したか・名簿から外した位置）、`onSkipped?` | `executor.run(gateway.restoreRenameMember(…))`。新しい名前の枠だけ旧名へ戻し、名簿への追加・除外・欠席の記録も戻す。RPC が成功すれば、`skippedCount > 0` または `rosterRestored === false` でも例外にせず `onSkipped(skippedCount)` を1回呼ぶ（`RestoreOpenSlotsOperation` と同じ。通知は `AdminUiState.undoSkipped` を立てる）。RPC 自体の失敗は操作を保持して例外を伝える。ラベル「名前の変更」・5000ms |
-| `RestoreMatchTableOperation` | `eventId`、上書き前の `MatchTable` と `Roster`（名簿・欠席者） | `executor.run(gateway.importMatchTable(pin, eventId, previous, previousRoster))` |
+| `RestoreMatchTableOperation` | `eventId`、上書き前の `MatchTable` と `Roster`（名簿・欠席者） | `executor.run(token => gateway.importMatchTable(token, eventId, previous, previousRoster))` |
 
 - テスト観点: 期限内/期限切れ/置換/失敗後の再試行を、`now` を引数で渡して時間に依存せず検証。`undo()` は試験用Supabaseの実RPCで検証。
 
@@ -159,19 +181,21 @@
 
 | ポート | メソッド | 契約 |
 |---|---|---|
-| `AdminCommandGateway` | `verifyPin(pin): Promise<GatewayResult<void>>` | PINを検証（ロック・失敗回数の更新を含む） |
-| | `createEvent(pin, eventId: EventId, name: EventName): Promise<GatewayResult<void>>` | イベント作成。`eventId` はクライアントが作成操作ごとに採番して渡す（通信断後の再試行で二重作成にならないよう、RPCは同じIDなら作成済みとして成功を返す。冪等） |
-| | `setCurrentEvent(pin, eventId): Promise<GatewayResult<void>>` | 現在イベントの選択 |
-| | `updateEventSettings(pin, event: Event): Promise<GatewayResult<void>>` | `event` の名前・チーム名・設定を保存（検証済みの値を渡す） |
-| | `setCurrentRound(pin, eventId, round: CurrentRound): Promise<GatewayResult<void>>` | 現在ラウンドの設定（0=未開始） |
-| | `importMatchTable(pin, eventId, table: MatchTable, roster: Roster \| null): Promise<GatewayResult<ImportMatchTableOutcome>>` | 試合表の置換と名簿の再作成（同一トランザクション・冪等）。`roster` が null なら試合表から作る（変更WF 202612021415。旧 `replaceMatchTable` を置換）。`ImportMatchTableOutcome { roundCount, currentRoundReset, rosterCount }` |
-| | `renameSlot(pin, eventId, ref: SlotRef, name: PlayerName)` / `assignRestPlayer(pin, eventId, ref, name)`: `Promise<GatewayResult<void>>` | 枠の操作（`openSlot` を削除。変更WF 202612021415） |
-| | `openSlotFromRound(pin, eventId, ref): Promise<GatewayResult<OpenFromRoundOutcome>>` | 起点の枠の名前を、そのラウンド以降のすべての同名の枠で OPEN にし、欠席者を記録する。起点がすでに OPEN なら変更なしで成功（`slots` は空）。`OpenFromRoundOutcome { name: PlayerName \| null, slots: SlotRef[], previousAbsentFromRound: RoundNumber \| null }` |
-| | `restoreOpenSlots(pin, eventId, name, slots, previousAbsentFromRound): Promise<GatewayResult<RestoreOpenSlotsOutcome>>` | OPEN 伝播の取り消し（伝播した枠を元の名前へ戻し、欠席者の記録を元の値へ戻す）。`RestoreOpenSlotsOutcome { restoredCount, skippedCount }` |
-| | `renameMember(pin, eventId, ref, name, scope: RenameScope): Promise<GatewayResult<RenameMemberOutcome>>` | 範囲を指定した名前の変更（枠・名簿・欠席の記録を1トランザクションで。変更WF 202612042124）。`RenameMemberOutcome { name: PlayerName \| null（旧名。変更なし・起点が OPEN は null）, newName, scope, slots: SlotRef[], previousAbsentFromRound, rosterAdded, rosterRemovedIndex: number \| null, absenceRecorded }`。拒否は失敗の `NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL`。既存の `renameSlot` は残す（旧RPC互換） |
-| | `restoreRenameMember(pin, eventId, request: RestoreRenameRequest): Promise<GatewayResult<RestoreRenameOutcome>>` | 名前変更の取り消し（枠・名簿・欠席の記録を戻す。別の名前に変わった枠は戻さず件数に数える）。`RestoreRenameOutcome { restoredCount, skippedCount, rosterRestored }` |
-| | （共通契約） | 例外を送出せず、通信失敗も `ok:false`（`COMMUNICATION`/`TIMEOUT`/`SERVICE_UNAVAILABLE`）で返す。PINはログに出さない |
-| `AdminPinStore` | `load(): string \| null` / `save(pin: string): boolean` / `clear(): void` | タブ内のみの保持（タブを閉じると破棄）。例外を送出しない |
+| `AdminCommandGateway`（13操作。チーム対応で `verifyPin` を `login` に置換、`logout`・`setMode` を追加、`renameSlot` を削除。第1引数はすべて `token: AdminToken`） | `login(teamId: string, pin: string): Promise<GatewayResult<LoginResult>>` | チームIDとPINでログイン（ロック・失敗回数の更新はサーバーがチームごとに行う）。`LoginResult = { token; teamId; displayName; mode: DisplayMode }`。応答は残り回数を持たない（RPC `team_login`） |
+| | `logout(token): Promise<GatewayResult<void>>` | トークンを失効する（RPC `team_logout`）。ベストエフォートで呼ぶ |
+| | `setMode(token, mode: 'practice' \| 'match'): Promise<GatewayResult<void>>` | 公開ページ・運営のモードを切り替える（RPC `admin_set_mode`。AC-021・123） |
+| | `createEvent(token, eventId: EventId, name: EventName): Promise<GatewayResult<void>>` | イベント作成。`eventId` はクライアントが作成操作ごとに採番して渡す（通信断後の再試行で二重作成にならないよう、RPCは同じIDなら作成済みとして成功を返す。冪等） |
+| | `setCurrentEvent(token, eventId): Promise<GatewayResult<void>>` | 現在イベントの選択 |
+| | `updateEventSettings(token, event: Event): Promise<GatewayResult<void>>` | `event` の名前・チーム名・設定を保存（検証済みの値を渡す） |
+| | `setCurrentRound(token, eventId, round: CurrentRound): Promise<GatewayResult<void>>` | 現在ラウンドの設定（0=未開始） |
+| | `importMatchTable(token, eventId, table: MatchTable, roster: Roster \| null): Promise<GatewayResult<ImportMatchTableOutcome>>` | 試合表の置換と名簿の再作成（同一トランザクション・冪等）。`roster` が null なら試合表から作る（変更WF 202612021415。旧 `replaceMatchTable` を置換）。`ImportMatchTableOutcome { roundCount, currentRoundReset, rosterCount }` |
+| | `assignRestPlayer(token, eventId, ref, name)`: `Promise<GatewayResult<void>>` | 休憩者の割当（`openSlot` は変更WF 202612021415 で、`renameSlot`〔`admin_rename_slot`〕はチーム対応で削除。名前変更は `renameMember` に一本化。ドメインの `MatchTable.renameSlot` は別物で変更なし） |
+| | `openSlotFromRound(token, eventId, ref): Promise<GatewayResult<OpenFromRoundOutcome>>` | 起点の枠の名前を、そのラウンド以降のすべての同名の枠で OPEN にし、欠席者を記録する。起点がすでに OPEN なら変更なしで成功（`slots` は空）。`OpenFromRoundOutcome { name: PlayerName \| null, slots: SlotRef[], previousAbsentFromRound: RoundNumber \| null }` |
+| | `restoreOpenSlots(token, eventId, name, slots, previousAbsentFromRound): Promise<GatewayResult<RestoreOpenSlotsOutcome>>` | OPEN 伝播の取り消し（伝播した枠を元の名前へ戻し、欠席者の記録を元の値へ戻す）。`RestoreOpenSlotsOutcome { restoredCount, skippedCount }` |
+| | `renameMember(token, eventId, ref, name, scope: RenameScope): Promise<GatewayResult<RenameMemberOutcome>>` | 範囲を指定した名前の変更（枠・名簿・欠席の記録を1トランザクションで。変更WF 202612042124）。`RenameMemberOutcome { name: PlayerName \| null（旧名。変更なし・起点が OPEN は null）, newName, scope, slots: SlotRef[], previousAbsentFromRound, rosterAdded, rosterRemovedIndex: number \| null, absenceRecorded }`。拒否は失敗の `NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL`。旧 `renameSlot` はチーム対応で削除 |
+| | `restoreRenameMember(token, eventId, request: RestoreRenameRequest): Promise<GatewayResult<RestoreRenameOutcome>>` | 名前変更の取り消し（枠・名簿・欠席の記録を戻す。別の名前に変わった枠は戻さず件数に数える）。`RestoreRenameOutcome { restoredCount, skippedCount, rosterRestored }` |
+| | （共通契約） | 例外を送出せず、通信失敗も `ok:false`（`COMMUNICATION`/`TIMEOUT`/`SERVICE_UNAVAILABLE`）で返す。トークン・PINはログに出さない。`TOKEN_INVALID` は `ok:false` の `code` で返す |
+| `AdminTokenStore`（`ports/admin-token-store.ts`。旧 `AdminPinStore` を置換） | `load(): AdminLogin \| null` / `save(login: AdminLogin): boolean` / `clear(): void` | トークンとチームIDを端末に保持（再読み込み・再起動後も有効。PIN は保存しない）。例外を送出しない |
 | `MatchTableFileParser` | `parse(input: ImportFileInput): Promise<ParseOutcome>` | `ParseOutcome = { ok: true; rows: RawMatchRow[]; detectedEncoding: 'UTF-8' \| 'Shift_JIS' \| 'xlsx' } \| { ok: false; issues: ImportIssue[] }`。内容の検証は行わず、列の欠落・文字コード・形式の問題のみ報告。例外を送出しない |
 
 ## 依存関係とレイヤー規則
@@ -183,13 +207,17 @@
 
 | 基準 | 結果 |
 |---|---|
-| S | 認証／PIN付き実行／編集対象の同期／取込／枠編集／ラウンド切替／イベント管理／Undoを別クラスに分離。いずれも単一アクター（運営者）で、各クラスの変更理由は1つ |
+| S | 認証／トークン付き実行／モード／編集対象の同期／取込／枠編集／ラウンド切替／イベント管理／Undoを別クラスに分離。いずれも単一アクター（運営者）で、各クラスの変更理由は1つ |
 | O | Undo対象・取込形式・Gatewayの操作は実装クラスの追加で拡張。既存クラスの条件分岐追加を要しない |
 | L | ポートの契約（例外を出さず結果で返す）を明記。`UndoableOperation` 実装は同じ契約（`undo` 失敗は例外で通知・状態保持） |
 | I | ゲートウェイは利用単位のメソッドに分離（フラグで切り替えない）。サービスは必要なポートのみ受け取る |
 | D | すべてコンストラクタ注入。上位はポートに依存 |
 | テスタビリティ | 判断・検証・分類（`AuthorizedCommandExecutor` の分類・`UndoRegistry`・`AdminSession` の遷移）は外部アクセスから分離。外部アクセスを伴う部分は試験用Supabaseの実RPCで試験（ダミー不使用） |
 | ユビキタス言語 | ubiquitous-language.md の `MatchTableImportService.importMatchTable`→本書では `analyze`/`commit` に分割（辞書を更新）。その他のメソッド名（`login`・`logout`・`undoLast`・`setCurrentEvent`）は一致 |
+
+## 実装WFでの設計同期の履歴（以下の各節）
+
+> チーム対応（変更WF 202612071524-team-mode-redesign）の注記: 以下の「実装WFでの設計同期」各節は、当時の実装の記録（履歴）である。PIN 方式の記述（`AdminPinStore`・`requirePin`・`onPinRejected`・`verifyPin`・`pinStore`・`remainingAttempts`・PIN 無効の分類・`renameSlot` のゲートウェイ操作）は、チーム対応でトークン方式（`AdminTokenStore`・`requireToken`・`onTokenRejected`・`login`）に置換済みである。現行の仕様は本書の上の各表と、末尾の「練習（チーム対応後）」章を正とする。
 
 ## 実装WFでの設計同期（フェーズ5: 運営基盤。2026-12-02）
 
@@ -235,106 +263,93 @@
 
 ---
 
-## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+## 練習（チーム対応後。変更WF 202612071524-team-mode-redesign で作り替え）
 
-> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-application.md 1・2章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+> 変更WF 202612051511-practice-pairing で追加した「練習会」中心の設計（`PracticeSession`・端末内の複数練習会・PIN 付きアップロード）は、チーム対応で全面的に置き換えた。廃止したもの: `PracticeSessionStore`（ポート）・`PracticeUploadGateway`（ポート）・`PracticeRemoteService`・旧 `PracticeWorkspace`（`startNew`・`open`・`importRemote`・`hasLocal`・`update`・`localSessions`・`restoreIssue`・`storageAvailable`）・旧 `PracticeRoundService`・旧 `PracticeRosterImportService`・旧 `PracticeServices`。練習の記録はチームごとに1つの連続した記録（`PracticeRecord`）で、変更は小さな RPC と端末の未送信キューで**自動保存**する（アップロード操作はない。AC-036〜043）。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/`（delta-object-design.md 2.3・delta-design-practice-v2.md 2章）に履歴として残す。
+>
+> **クラス名について（DS-69）**: 差分設計は `PracticeWorkspace` ほかの名前を維持するとしたが、新旧共存期間に導入した名前のまま実装が完成した。実際の名前は `PracticeRecordWorkspace`・`PracticeRecordRoundService`・`PracticeRecordRosterImportService`・`PracticeRecordServices`（旧クラスの削除後も改名していない）。本書は**実装の名前**で書く。
 
-### 1. 運営: ポート（`application/admin/ports/`）
+### 1. ポート（`application/admin/ports/`。ポートが使う型も同じ `ports/` に置く。M-2）
 
-#### `practice-session-store.ts` — `PracticeSessionStore`（端末内の保存の契約。同期的。例外を送出しない）
-```
-type StoreFailureReason = 'UNAVAILABLE' | 'QUOTA' | 'FAILED';        // 保存領域なし／容量超過／その他
-type StoreSaveOutcome = { readonly ok: true } | { readonly ok: false; readonly reason: StoreFailureReason };
-type StoreLoadOutcome = { readonly ok: true; readonly session: PracticeSession } | { readonly ok: false; readonly reason: 'NOT_FOUND' | 'CORRUPT' | 'UNAVAILABLE' };
-type StoreListOutcome = { readonly ok: true; readonly entries: readonly PracticeSessionSummary[] } | { readonly ok: false; readonly reason: 'UNAVAILABLE' };
-interface PracticeSessionStore {
-  list(): StoreListOutcome;                                       // 端末内の練習会の一覧（日付の新しい順。更新時刻の新しい順で補う）
-  load(id: PracticeSessionId): StoreLoadOutcome;                  // 本体を読んで復元する。壊れていれば CORRUPT
-  save(session: PracticeSession, savedAt: Date): StoreSaveOutcome; // 本体と一覧を書き、最後に開いた練習会にする。1つの練習会の本体全体を毎回書く（AC-099）
-  markOpened(id: PracticeSessionId): StoreSaveOutcome;           // 最後に開いた練習会だけを更新する
-  lastOpenedId(): PracticeSessionId | null;                       // 最後に開いた練習会。なければ null
-}
-```
-- 変更理由: ローカルストレージへの保存を契約にして、アプリケーション層が `localStorage` に触れないようにする（層の依存方向）。失敗を値で返し、画面が「保存できなかった」を示せる（AC-098）。
+| ポート／型 | 内容 |
+|---|---|
+| `PracticeChange`（`practice-change.ts`） | 端末の未送信キューの1件。`{ id: string; rpc: PracticeRpcName; args: Readonly<Record<string, unknown>>; targetKey: string; queuedAt: string }`。`PracticeRpcName = 'upsertMember' \| 'importMembers' \| 'deleteMember' \| 'setParticipation' \| 'setMatchups' \| 'setMemberSettings' \| 'setAllParticipation' \| 'saveRound' \| 'setResult' \| 'clearResult'`。`targetKey`（畳み込みの単位）は `member:<id>`・`memberDelete:<id>`（削除。`upsertMember` と別にして順序を保つ。DS-43）・`participation:<id>`・`participation:all`・`result:<matchId>`・`round:<date>:<no>`・`matchups`・`import:<uuid>`（畳み込まない）。`setResult`・`clearResult`・`saveRound` の `args` は `roundKey`（`<playDate>:<round_no>`）を持ち、serializer が RPC 送信前に除く（DS-42）。`memberArgs` は `position`（名簿の位置）を持ち、`saveRound` の試合の `p1a〜p2b` は MemberId ではなく名前（DS-57） |
+| `SyncState`（`sync-state.ts`） | 保存状態の判別共用体（DS-44）: `Saved` / `Sending` / `Pending{count}` / `Rejected{rejected: RejectedChange[]}` / `AwaitingLogin{count}`。`RejectedChange = { changeId; rpc; reason: 'Validation' \| 'Conflict' \| 'Unexpected' }` |
+| `PracticeCommandGateway`（`practice-command-gateway.ts`） | `upsertMember`・`importMembers`・`deleteMember`・`setParticipation`・`setMatchups`・`setMemberSettings`・`setAllParticipation`（バッチ RPC 1回。m-1）・`saveRound`・`setResult`・`clearResult`（各 `(token: AdminToken, args: PracticeChange['args']) => Promise<GatewayResult<void>>`。引数の整形は serializer が行う。DS-40）、`clearAll(token)`。失敗は `GatewayResult`（`TOKEN_INVALID`・`VALIDATION`・`NOT_FOUND`・`COMMUNICATION`・`TIMEOUT`・`SERVICE_UNAVAILABLE` ほか。`DUPLICATE`・`RESULT_OUT_OF_RANGE` は結果マッパーが `VALIDATION` に写す。DS-41）。例外を送出しない |
+| `PracticeQueueStore`（`practice-queue-store.ts`） | `load(teamId): readonly PracticeChange[]`・`save(teamId, queue): boolean`・`clear(teamId): void`。未送信キューの端末内保存（実装キー `pickle.admin.practiceQueue.v1.<teamId>`）。例外を送出しない。容量超過は `false`（`Rejected` で知らせる） |
+| `PracticeStateReader`（`practice-state-reader.ts`） | `read(token): Promise<GatewayResult<PracticeState>>`（RPC `practice_get_state`。DS-55: インフラ層は `AdminOperationError` を import できないため `GatewayResult` で返し、呼び出し側が `executor.run` で包む）。`PracticeState = { record: PracticeRecord; standings: readonly PlayerStanding[]; fromCache?: true }`（`standings` は全期間のサーバー集計で `draws` を含む。`fromCache` は端末の写しから作った結果のとき付く） |
+| `PracticeStateCache`（`practice-state-cache.ts`） | `practice_get_state` の戻りの端末内の写し（`pickle.admin.practiceState.v1.<チームID>`）。`load(teamId)`・`save(teamId, envelope)`・`clear(teamId)`。全メソッドは例外を送出しない。通信できないまま開き直したときの土台にする（AC-040。DS-118）。`PracticeStateCacheBinding = { store; teamId: () => string \| null }`（読み取り口が使う結び付き） |
+| `ConnectivityMonitor`（`connectivity-monitor.ts`） | `start(onOnline: () => void): void`・`stop(): void`（ブラウザの `online` イベント） |
+| `AdminLogin`・`AdminToken`・`AdminTokenStore` | 2.1・ポート表を参照 |
+| `RosterCsvReader`（`roster-csv-reader.ts`。維持） | `read(bytes: ArrayBuffer): { ok: true; text } \| { ok: false; reason: 'TOO_LARGE' \| 'UNREADABLE' }`。既存の文字コード判定（`ImportTextDecoder`）をポート越しに再利用する（変更なし） |
 
-#### `practice-upload-gateway.ts` — `PracticeUploadGateway`（PIN付きのアップロード・削除。既存の `AdminCommandGateway` とは別）
-```
-type PracticeUploadErrorCode = 'PIN_INVALID' | 'LOCKED' | 'PIN_NOT_SET' | 'VALIDATION' | 'LIMIT_EXCEEDED' | 'COMMUNICATION' | 'TIMEOUT' | 'SERVICE_UNAVAILABLE' | 'UNEXPECTED';
-interface PracticeUploadFailure { readonly ok: false; readonly code: PracticeUploadErrorCode; readonly remainingAttempts?: number; readonly retryAfterSeconds?: number }
-type PracticeUploadResult<T> = { readonly ok: true; readonly value: T } | PracticeUploadFailure;
-interface PracticeUploadGateway {
-  upload(pin: string, session: PracticeSession): Promise<PracticeUploadResult<{ readonly created: boolean }>>;   // 同じ練習会IDは上書き（冪等）
-  remove(pin: string, id: PracticeSessionId): Promise<PracticeUploadResult<{ readonly deleted: boolean }>>;      // すでに無くても成功（deleted=false）
-}
-```
-- 変更理由: `AdminCommandGateway` の失敗コード（`GatewayErrorCode`）に `LIMIT_EXCEEDED` を足すと、それを網羅する既存の分岐（`AdminRpcResultMapper`・`messageOfOperationError`）が壊れる。練習用に別のポートを作り、既存の12操作を変更しない（approach.md 8）。例外を送出しない。PIN を保持・ログ出力しない。
+### 2. `application/admin/practice/`
 
-#### `roster-csv-reader.ts` — `RosterCsvReader`
-```
-type RosterCsvReadOutcome = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: 'TOO_LARGE' | 'UNREADABLE' };
-interface RosterCsvReader { read(bytes: ArrayBuffer): RosterCsvReadOutcome }   // バイト列を文字列にする（UTF-8 → Shift_JIS）。例外を送出しない
-```
-- 変更理由: プレゼンテーション層はインフラ層（`ImportTextDecoder`）を直接 import できない（ESLint）。ポートを介して既存の文字コード判定を再利用する（approach.md 11）。
+#### `PracticeRecordWorkspace`（`practice-record-workspace.ts`。練習の記録の作業場）
 
-### 2. 運営: `application/admin/practice/`
+- 役割: 運営画面が操作するメモリ上の `PracticeRecord`（名簿・対戦設定・**今日（JST）のラウンドだけ**）と、サーバー集計の通算成績を保持し、操作を未送信キューへ渡す。
+- コンストラクタ `(reader: PracticeStateReader, executor: AuthorizedCommandExecutor, sync: PracticeSyncService, deps: PracticeRecordWorkspaceDeps, logger)`。`PracticeRecordWorkspaceDeps = { today(): PlayDate; now(): Date; newId(): string }`。`today` は常に日本時間（`PlayDate.fromInstant(now)`。端末の時刻帯によらない。T-147・DS-127）、`newId` は `crypto.randomUUID()` で試合 ID の採番はこれだけを使う（DS-68・DS-70）。
+- `PracticeRecordWorkspaceModel`（`practice-record-workspace-model.ts`）: `record: PracticeRecord`・`syncState: SyncState`・`loadStatus: 'Idle' \| 'Loading' \| 'Ready' \| 'Failed'`・`progress: PracticeProgress`。
 
-#### 共通の型（`practice-workspace-model.ts`）
-```
-type PracticeSaveStatus = 'Saved' | 'Unsaved' | 'Failed';          // 保存済み／まだ保存していない／保存できなかった
-interface PracticeWorkspaceModel {
-  readonly session: PracticeSession | null;                       // 開いている練習会（起動前は null）
-  readonly localSessions: readonly PracticeSessionSummary[];      // 端末内の練習会の一覧
-  readonly saveStatus: PracticeSaveStatus;
-  readonly saveFailure: StoreFailureReason | null;                // saveStatus が Failed のとき
-  readonly storageAvailable: boolean;                             // 端末内の保存領域が使えるか（使えないときは常に警告を出す）
-  readonly restoreIssue: 'CORRUPT' | null;                        // 最後に開いた練習会が壊れていて開けなかった
-}
-type PracticeOpResult = { readonly ok: true } | { readonly ok: false; readonly error: PracticeError };
-```
+| メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
+|---|---|---|---|---|---|
+| `model` / `subscribe` | `()` / `(listener)` | `PracticeRecordWorkspaceModel` / 解除関数 | 現在値／購読 | なし | なし |
+| `today` / `newId` | `()` | `PlayDate` / `string` | ラウンドサービスが日付・試合 ID の採番に使う（DS-70） | なし | なし |
+| `start` | `()` | `Promise<void>` | 読み込みの前に record・成績を空に戻す（チーム切替で前チームの記録を残さない。DS-126）。`practice_get_state` を `executor.run` で読み、**サーバー状態に未送信キュー（`sync.pendingChanges()`）を先頭から順に重ねて** record を作る（`replayChanges`。重ねられない・変化のない変更は飛ばして件数に数える。TP-022/023）。読み取り中に送信が確定してキューから消えた変更（拒否されたものを除く）も、結果の先頭に重ねる（T-148・DS-130）。通信不可（`COMMUNICATION`/`TIMEOUT`/`SERVICE_UNAVAILABLE`）のときは端末の写しを使い同様に重ねる（初回表示だけ）。写しもなければ `loadStatus='Failed'`（キューがあれば空の record に重ねて表示）。読み取りの採用順は開始順の通し番号 `readSeq` で揃え、後から始めた読み取りが記録を採用済みなら古い `start` は上書きしない（DS-129・132）。重ね直しがあり `Saved` なら完了後に `refreshProgress(true)` を1回起動する（DS-131） | `practice_get_state` の呼び出し | なし（`loadStatus` で表す） |
+| `reload` | `()` | `Promise<void>` | サーバーの状態の読み直し（保存できなかった変更の「読み込み直す」。全消去の後処理 DS-86）。未送信のキューが残っていれば先に送ってから読む | 読み取り | なし |
+| `apply` | `(compute: (record: PracticeRecord) => PracticeResult<PracticeComputed>)` | `PracticeApplyResult` | `compute` の中でドメイン操作（`PracticeRecord` のメソッド）を実行して次状態と `operation: PracticeOperation \| null` を返す。成功すれば**メモリの record を更新して購読者へ通知**し、`createPracticeChanges(operation, 次状態, deps)` で `PracticeChange[]` を作って `sync.enqueue` へ渡す。`operation` が `null` のときは記録の更新のみでキューへ積まない（取り込みで追加0件）。ドメインの失敗は `{ ok: false; error: PracticeError }`（DS-67。差分設計の `apply(op)` から変更） | キューへの追加 | なし |
+| `refreshProgress` | `(syncRecord = false)` | `Promise<void>` | 全期間の成績（`practice_get_state`）を取り直す。成績タブを開いたとき・キューが空になったとき（`Saved` への遷移時）・成績タブ表示中の30秒ごとに呼ぶ（M-6）。`syncRecord=true` のときは record もサーバーの状態に合わせる。**写し（`fromCache`）由来の結果は採用しない**（巻き戻り防止。DS-121）。読み取り開始時から版（`apply`・`start`・`refreshProgress` ごとに進む）が進んでいたら結果を採用しない（読み取り中の入力を守る。DS-120）。取得に失敗しても手元の表示は変えない | 読み取り | なし |
+| `dispose` | `()` | `void` | 購読・タイマーの解除 | 解除 | なし |
 
-#### `PracticeWorkspace`（`practice-workspace.ts`。練習会の作業場）
-- `constructor(store: PracticeSessionStore, deps: { readonly newSessionId: () => string; readonly today: () => string; readonly now: () => Date }, logger: Logger)`
-- `model(): PracticeWorkspaceModel`、`subscribe(listener: (model: PracticeWorkspaceModel) => void): () => void`（購読の解除関数を返す）。
-- `start(): void`: 端末内の一覧を読み、最後に開いた練習会を復元する（AC-047）。復元できない（なし・壊れている・保存領域なし）ときは新しい練習会を作って開く。壊れていたときは `restoreIssue='CORRUPT'`。保存領域が使えないときは `storageAvailable=false`。
-- `startNew(options: { readonly carryRoster: boolean }): PracticeOpResult`: 新しい練習会（ID は `newSessionId()`、日付は `today()`、名前は既定）を作って開く。それまで開いていた練習会は変えず端末に残る（AC-111）。`carryRoster` が真なら、直前に開いていた練習会の `active` の名簿（名前・性別）を引き継ぐ（`PracticeSession.carryRosterTo`）。
-- `open(id: PracticeSessionId): PracticeOpResult`: 端末内の練習会を読み込んで開く（AC-110）。読めなければ失敗（`MEMBER_NOT_FOUND` ではなく、画面向けの `PracticeError` を使わず `ok:false` に `restoreIssue` を設定して通知する。`PracticeErrorCode` に `SESSION_NOT_FOUND` を追加する）。
-- `importRemote(session: PracticeSession): PracticeOpResult`: アップロード済みの練習会を開く。同じ ID が端末にあれば**上書き**する（呼び出し側が確認済みであること。AC-102）。
-- `hasLocal(id: PracticeSessionId): boolean`: 端末内の一覧に同じ ID があるか（上書き確認の判定。AC-102）。
-- `update(change: (session: PracticeSession) => PracticeResult<PracticeSession>): PracticeOpResult`: 開いている練習会を更新し、**1操作ごとに端末へ保存する**（`store.save(session, now())`）。`change` が失敗を返したら何も変えずに失敗を返す。保存に失敗したら、メモリ上の更新は残し（画面の操作は続けられる）、`saveStatus='Failed'`・`saveFailure` を設定して購読者へ通知する（AC-098）。保存に成功したら `Saved`。練習会がなければ `SESSION_NOT_FOUND`。
-- 不変条件: 開いている練習会は常に `model().session`。更新は必ず `update` を通る（保存し忘れを防ぐ）。1操作の中で `save` は1回。
-- 変更理由: 新規。ローカル保存（REQ-C-011）・複数管理（REQ-C-017）の単一の窓口。
+- 世代と版: workspace は `start` 世代（チーム切替で変わる）と版を持つ。await 後に世代が変わっていたら結果を捨てる（DS-120・123）。
+- 変更理由: REQ-C-007（自動保存）・REQ-C-008（練習会の廃止）。旧 `update`（練習会1件を端末へ保存）→ `apply`（メモリ更新＋キュー投入）。
 
-#### `PracticeRoundService`（`practice-round-service.ts`）
-- `constructor(workspace: PracticeWorkspace, planner: PairingPlanner)`
-- `createNextRound(): PracticeOpResult`: 開いている練習会から `PairingContextBuilder.forNextRound` で入力を作り、`planner.plan` の結果を `appendRound` で加えて保存する（`workspace.update` 経由）。参加者が4人未満なら `NOT_ENOUGH_PARTICIPANTS`（AC-078。ラウンドは作らない）。最初のラウンド（「試合を始める」）と2つ目以降（「次のラウンド」）で同じ操作（AC-012・015）。
-- `redoLatest(): PracticeOpResult`: `forRedo` で入力を作り、`planner.redo` の結果で `replaceLatestRound` する（AC-036・092）。ラウンドがなければ `NO_ROUND`。
-- 変更理由: ペア決め（ドメインサービス）と集約の更新・保存をつなぐ。`PracticeSession` が `PairingPlanner` を import しない構成を保つ（approach.md 12）。
+#### `PracticeOperation` と `practice-change-factory.ts`（`PracticeChange` を作る唯一の場所。O-7）
 
-#### `PracticeRosterImportService`（`practice-roster-import-service.ts`）
-- `constructor(workspace: PracticeWorkspace, reader: RosterCsvReader, parser: RosterCsvParser)`
-- `importCsv(bytes: ArrayBuffer): PracticeImportOutcome`。`PracticeImportOutcome = { ok: true; added: number; skipped: number } | { ok: false; reason: 'TOO_LARGE' | 'UNREADABLE' | 'NO_SESSION' }`。
-  - `reader.read(bytes)` → 失敗はそのまま返す。成功なら `parser.parse(text)` → `entries` を `session.addMembers`（同名・長さ・上限で追加できない人を数える）で名簿に加え、`skipped = parser の skippedLines 件数 + addMembers が飛ばした件数`（AC-073）。名簿への追加を1回の `workspace.update` で保存する（`update` に渡す関数の中で `addMembers` の件数を取り出して返す）。取込全体がエラーで止まることはない。追加件数が0でも成功（`added=0`）。
-- 手動の追加は `workspace.update(s => s.addMember(...))`（画面ハンドラから直接）。
+- `PracticeOperation`: `{kind: 'upsertMember', id} \| {kind: 'importMembers', ids} \| {kind: 'deleteMember', id} \| {kind: 'setParticipation', id} \| {kind: 'setAllParticipation', participating} \| {kind: 'setMemberSetting', ids} \| {kind: 'setMatchups'} \| {kind: 'saveRound', round} \| {kind: 'setResult', matchId} \| {kind: 'clearResult', matchId}`（対象だけを指す型。ドメイン操作の結果は持たない。DS-67）。
+- `createPracticeChanges(op: PracticeOperation, after: PracticeRecord, deps: { newId(): string; now(): Date }): PracticeChange[]`: 操作と**操作後の状態**から `PracticeChange` を組み立てる純粋関数。ドメイン（`PracticeRecord` など）は `PracticeChange` を知らない。ハンドラ・サービスも `PracticeChange` を組み立てない。
+- `setAllParticipation` は、状態が変わる人がいれば**1件**の `PracticeChange` を作る（バッチ RPC 1回。いなければ何も返さない。AC-144・m-1）。
 
-#### `PracticeRemoteService`（`practice-remote-service.ts`。アップロード・読み込み・削除）
-- `constructor(repository: PracticeSessionRepository, gateway: PracticeUploadGateway, workspace: PracticeWorkspace, logger: Logger)`
-- 型: `PracticeRemoteFailure = { readonly kind: 'PinRejected'; readonly remainingAttempts: number \| null } \| { readonly kind: 'Locked'; readonly retryAfterSeconds: number } \| { readonly kind: 'PinNotSet' } \| { readonly kind: 'Rejected' } \| { readonly kind: 'LimitExceeded' } \| { readonly kind: 'Communication' } \| { readonly kind: 'Unexpected' }`。
-- `listRemote(): Promise<{ ok: true; sessions: readonly PracticeSessionSummary[] } \| { ok: false; failure: PracticeRemoteFailure }>`: アップロード済みの一覧（PINなし。AC-053）。
-- `loadRemote(id: PracticeSessionId, confirmedOverwrite: boolean): Promise<LoadRemoteOutcome>`: `hasLocal(id)` かつ `confirmedOverwrite=false` なら `{ ok: false; needsConfirm: true }`（AC-102。何も読まない）。そうでなければ `repository.loadSession(id)` で読み、`workspace.importRemote` で開く（AC-054・101）。サーバーに無ければ `{ ok:false; notFound:true }`。通信失敗は `failure`。
-- `upload(pin: string): Promise<UploadOutcome>`: 開いている練習会を `gateway.upload(pin, session)` で送る（AC-049〜051）。成功なら `{ ok: true; created }`。失敗は `PracticeRemoteFailure`（`PIN_INVALID`→`PinRejected`、`LOCKED`→`Locked`、`PIN_NOT_SET`→`PinNotSet`、`VALIDATION`→`Rejected`、`LIMIT_EXCEEDED`→`LimitExceeded`、通信系→`Communication`、その他→`Unexpected`）。**失敗しても端末の内容は変えない**（AC-052）。**PIN はこのメソッドの引数としてだけ使い、フィールドに保持せず、ログに出さない**。
-- `remove(pin: string, id: PracticeSessionId): Promise<RemoveOutcome>`: `gateway.remove(pin, id)`（AC-055）。端末内の写しは残す（approach.md 5）。
-- 変更理由: PIN を毎回受け取って捨てる（approach.md 8）。`AdminSession`・`AuthorizedCommandExecutor`（PIN 拒否でセッションのPINを破棄してログイン画面へ戻す）を使わない。失敗ロックは DB 側（`private.check_pin`）で共有される（AC-100）。
-- テスト観点: PIN をログ・フィールドに残さない（ロガーの記録に PIN の文字列が含まれない）、失敗コードの対応、失敗でも端末の内容が不変、上書き確認、`LOCKED` の秒数の受け渡し。
+#### `PracticeSyncService`（`practice-sync-service.ts`。未送信キューと自動送信）
 
-### 実装時の補足（変更WF 202612051511 の design-sync-log.md より。実装の最終形）
+- 役割: 練習の変更（`PracticeChange`）を**端末の未送信キューに追加し、先頭から1件ずつ自動送信**する。成功した分をキューから外す。保存状態 `SyncState` を購読者へ通知する（保存状態バー。AC-038〜041）。
+- コンストラクタ: ゲートウェイ（`PracticeCommandGateway`）・`PracticeQueueStore`・`AuthorizedCommandExecutor`・`ConnectivityMonitor`・`Scheduler`（`(fn, delayMs) => 取消関数`。再送タイマーを注入。DS-45）・ロガー。再送の間隔 `RETRY_DELAYS_MS = [5000, 10000, 20000, 40000, 60000]`（`online` イベントでも即時再送。I-8）。
+- 畳み込みの規則（O-3）: `upsertMember`（`member:<id>`）は、同じ `targetKey` の未送信があれば**元の位置のまま引数だけ置き換える**（作成が後続の `participation`・`settings` より先に届くように）。それ以外の `targetKey` は、同じ `targetKey` の古い未送信を取り除き、新しい変更を**末尾に追加する**。ただし**送信中の項目**は置き換えも取り除きもしない（結果とキューの整合を保つ）。`participation:all` を積むときはそれ以前の `participation:<id>` を取り除く。`saveRound` が同じラウンドを置き換えるときは、そのラウンドの試合に対する未送信の `setResult`・`clearResult` を同時に除く（置き換え後は試合 ID が変わり、残すと `NOT_FOUND` でキューが詰まるため。M-5）。
+- 失敗の扱い: 通信失敗・タイムアウト・サービス停止は `Pending(n)` で再送待ち。`TOKEN_INVALID` はキューを**保持**して `AwaitingLogin`（再ログイン後に `restore`/`resume` で再開。AC-041）。**結果系（`setResult`・`clearResult`）の `NOT_FOUND` は冪等に成功扱いで捨てる**。`VALIDATION` など恒久的な拒否は、その変更を先頭から外して `Rejected` の一覧に積み、後続の送信は続ける（キューを止めない。M-5）。キューが空で `Rejected` が無ければ `Saved`、空で `Rejected` があれば `Rejected` のまま。
 
-> 差分設計の記述と実装の最終形が異なる箇所は、本表の「対応（実装）」が正である。全件は program-design-index.md の「実装時の設計補足一覧」と changes/202612051511-practice-pairing/design-sync-log.md にある。（DS-12 の原本は消失しており、復元版の推定を含む。PENDING-009）
+| メソッド | 処理概要 |
+|---|---|
+| `enqueue(changes)` | 畳み込んで `PracticeQueueStore` に保存してから送信を開始 |
+| `syncState()` / `subscribe(listener)` | 現在の `SyncState`／購読 |
+| `pendingChanges()` / `rejected()` | 未送信の変更の一覧（`PracticeRecordWorkspace.start` が重ね合わせに使う）／恒久拒否された変更の一覧 |
+| `restore(teamId)` | 起動時・再ログイン時にキューを読み、`awaitingLogin`・`retryCount` を戻して送信を再開（AC-040・041。DS-122）。チームが変わる restore では**世代を進め**、`rejectedList`・`inFlightId` を空にし、再送タイマーを止める。古い送信（pump）は世代を持ち、await 後に世代が変わっていたら状態を触らず終了する（成功・拒否で終えた変更だけ元チームのキーの保存済みキューから外す。DS-123） |
+| `resume()` | 再送の即時実行（保存状態バーの「再送する」。DS-87） |
+| `discardRejected()` | `Rejected` の一覧を破棄する（保存状態バーの「破棄」） |
+| `clearAll()` | 練習の記録の全消去。**キューを経由せず直接送る**（確認後の即時実行。O-5）。成功後に `workspace.reload()` する（DS-86） |
+| `flush()` / `idle()` | キューの送信完了を待つ（試験・`reload` が使う） |
+| `dispose()` | タイマー・接続監視の停止（ログアウト・チーム切替時） |
 
-| ID | 日付 | 対象タスク | 種別 | 食い違いの内容 | 対応（実装） | 反映（設計書） |
-|---|---|---|---|---|---|---|
-| DS-7 | 2026-12-05 | D-046・D-051 | 設計の不足（試験用の実クラスの機能） | 設計は `InMemoryPracticeSessionStore` に `failNext`（QUOTA・UNAVAILABLE）を、`InMemoryPracticeSessionRepository` に「呼び出し回数の記録・失敗の注入」を決めているが、後続の試験（D-047 の「壊れていれば restoreIssue」、保存領域なし、D-055 の「古い応答で上書きしない」）に必要な操作が足りない | ストアに `setUnavailable(boolean)`・`corrupt(id)`、`failNext` の理由に `FAILED` を追加。リポジトリに `put`・`delete`・`failNext(method, error)`・`holdNext(method)`（応答を保留して順序を試験で決める）を追加。いずれも `tests/support/` 内の実クラスの機能で、本番コードに影響しない | delta-design-infrastructure.md 4章に追記（未反映の場合は Step12 で反映） |
-| DS-8 | 2026-12-05 | D-035・D-047・D-072・D-093・D-094 | 設計の不足・矛盾（シグネチャ・補助型） | (a) `PairingSearch` の「評価回数の記録」の公開の形が未定。(b) `PracticeWorkspace` のコンストラクタの `deps` の型名が未定。(c) `renderPracticeList(sessions)` は日付の表示に現在時刻が必要（DS-1 で `formatPracticeDate` が `now` を受けるようになった）。(d) `renderStandings(input)` の `input` の形が未定。(e) 成績表の見出し・「8名・3ラウンド」・得失点差の符号付き表示の置き場所が未定 | (a) `PairingSearch.evaluationCount`（直前の探索で評価した配置の数を返す getter）を追加。(b) `PracticeWorkspaceDeps`（`newSessionId`・`today`・`now`）を `practice-workspace.ts` に定義。(c) `renderPracticeList(sessions, now)` にした。(d) `renderStandings(input: { rows: readonly PlayerStanding[] })`（呼び出し側が `PracticeStandings.of(session.scoredRecords()).rows` を渡す）。(e) `practice-view-text.ts` に `STANDINGS_COLUMNS`・`formatSessionCounts`・`formatPointDiff` を追加（運営ページはページ間 import 禁止のためファイル内に同じ見出しを持つ） | delta-design-pairing-planner.md 5章・delta-design-application.md 2章・delta-design-presentation-viewer.md 1章・delta-design-presentation-admin.md 2章に追記（Step12 で反映） |
-| DS-10 | 2026-12-05 | D-049・D-052・D-056・D-059・D-095 | 設計の不足・矛盾（シグネチャ・補助型） | (a) `PracticeSessionMapper` は「純粋」とされるが、「範囲外の記録行を捨てた件数をログに出す」ためロガーが要る。(b) `renderPracticeDetail(detail)` は日付の表示に現在時刻が要る（DS-1・DS-8 と同じ理由）。(c) `PracticeRemoteService` の戻り値の型名（設計は `LoadRemoteOutcome`・`UploadOutcome`・`RemoveOutcome` の名前だけ）と、`PracticeRosterImportService` の `PracticeImportOutcome` の形。(d) 日別の画面の文言・ラウンド見出し・コート表示の置き場所。(e) 同じフォルダ内の import は別名 `@/` ではなく `./` で書く（ESLint の規則。初回に違反を検出し修正） | (a) `new PracticeSessionMapper(logger)`。(b) `renderPracticeDetail(detail, now)`。(c) `ListRemoteOutcome`・`LoadRemoteOutcome`・`UploadOutcome`・`RemoveOutcome`（`needsConfirm`・`notFound`・`failure` を区別）、`PracticeImportOutcome`（`ok:true` で added/skipped、`ok:false` で TOO_LARGE/UNREADABLE/NO_SESSION）。(d) `practice-view-text.ts` に `loading`・`notFound`・`rest`・`noRounds`・`dayStandings`・`unrecorded`・`versus`、`formatRoundTitle`・`formatCourtLabel` を追加 | delta-design-application.md 2章・delta-design-infrastructure.md 2章・delta-design-presentation-viewer.md 1章に追記（Step12 で反映） |
-| DS-13 | 2026-12-05 | D-075・D-076・D-077・D-078・D-079 | 設計の不足（操作関数の引数・補助の挙動・試験の部品） | (a) 操作ハンドラの試験は、D-105（運営の試験キットへの practice の追加・Wave 16）より前に、実の練習サービスを載せた `ActionContext` を要する。(b) 操作関数の引数の型（`id`・`kind`）が未定。画面の属性の改ざんを無視する責務の置き場所が未定（D-078 の試験観点は `data-kind` の改ざん）。(c) 「同じ人をもう一度押す」ときの挙動が未定（設定を開く・固定ペア・入れ替えの1人目）。(d) PIN が空のまま確定したとき、送信前の扱いが未定。削除に成功したあとの一覧の扱いが未定。(e) 練習の画面の切り替えの要素 ID・ログイン状態の持ち方が未定 | (a) `tests/support/practice-handler-kit.ts`（`createPracticeHandlerKit`）を新設。`createHandlerKit` に実の `PracticeWorkspace`・`PracticeRoundService`・`PracticeRosterImportService`・`PracticeRemoteService` と、`InMemoryPracticeSessionStore`・`InMemoryPracticeSessionRepository`・`RecordingPracticeUploadGateway`・`SeededPairingRandom` を載せる。名簿の CSV の読み取りは D-061（Wave 14）が未実装のため、キット内に `ImportTextDecoder` を使う実装（UTF-8 → Shift_JIS・1MB 上限）を持つ。D-105 では `admin-handler-kit.ts` に practice を足し、このキットを共通の部品へ寄せる。(b) 人の ID は `MemberId`・`PracticeSessionId` で受け（文字列からの変換と不正値の無視は D-080 の振り分けが行う）、種類（`kind`）は文字列で受けて定数の一覧に含まれるものだけを処理する（含まれなければ何も変えず再描画もしない）。点数ボタンは設計どおり要素を受けて検査する。(c) `openMemberSettings` は選択中の人をもう一度選ぶと閉じる。`setFixedPartner` は現在の固定相手と同じ人を指定すると解除（`null` も解除）。`pickSwap` は1人目と同じ人をもう一度押すと1人目を取り消す。(d) PIN が空のアップロード・削除は送信せず「運営PINを入力してください」をダイアログ内に出す。削除に成功したらダイアログを閉じて一覧を読み直す。(e) 切り替えは `id="practice-tab-{view}"`・本文は `id="practice-panel"`（`role="tabpanel"`）。`renderPractice` は `data-logged-in` を持つ（表示の違いはヘッダー側）。名簿の取込欄の `data-input` は `practice-roster-file` | delta-design-presentation-admin.md 2・3章・delta-design-tests.md に追記（Step12 で反映） |
-| DS-17 | 2026-12-06 | D-105 | 設計の不足（試験用部品の置き場所） | D-105 は `admin-handler-kit.ts` に practice を足すとだけ決めている（DS-13 は「共通の部品へ寄せる」）。練習の組み立て（`PracticeWorkspace`・各サービス・試験用の実クラス・名簿の CSV の読み取り）を `admin-handler-kit.ts` に直書きすると、同じ組み立てが `practice-handler-kit.ts` と重複する | 組み立てを新設の `tests/support/practice-services-kit.ts`（`createPracticeServicesKit(logger)`）に一本化した。`createHandlerKit` はこれを `AdminServices.practice` に載せ、`HandlerKit.practiceKit` で保存先・読み取り先・アップロード先の実クラスを公開する。`practice-handler-kit.ts` の `createPracticeHandlerKit` はそれを返す薄い関数にした（`practiceCtx` は `ctx` と同じもの）。既存の試験の呼び出しは不変 | delta-design-tests.md 1.5 に追記（Step12 で反映） |
+- 未送信キューの扱い（AC-040・041。DS-125）: **明示ログアウト後も未送信キューは端末に残す**（同じチームで再ログインすると送られる）。ログアウト時に未送信があれば確認ダイアログ（DLG-10）で知らせる（画面側）。
 
+#### `practice-change-replayer.ts`（`replayChanges`。復元時の重ね合わせ）
+
+- `replayChanges(base: PracticeRecord, changes: readonly PracticeChange[]): { record: PracticeRecord; skipped: number }`: サーバー状態（または端末の写し）から作った record に、未送信の変更を先頭から順に適用して「いまの端末の見え方」を復元する純粋関数。重ねられない変更・変化のない変更は飛ばして `skipped` に数える（DS-119）。適用できないときは例外にしない。
+
+#### サービス
+
+| クラス | 内容 |
+|---|---|
+| `PracticeRecordRoundService`（`practice-record-round-service.ts`） | コンストラクタ `(workspace, planner: PairingPlanner)`。`createNextRound(courtCount: number): PracticeApplyResult`: `RecordPairingContextBuilder.forNextRound(record, today, courtCount)`（**参加者だけ**・今日のラウンド。DS-36）→`planner.plan`→`record.appendRound(plan, today, courtCount, matchIds)`（試合 ID は `workspace.newId()` で採番して渡す。DS-37）を `workspace.apply` で呼び、`saveRound` の `PracticeChange` を作る。参加者が4人未満は `NOT_ENOUGH_PARTICIPANTS`。`redoLatest(courtCount)`: `forRedo`→`replaceLatestRound`→`saveRound`（結果は `None` に戻る）。入れ替え（`swapInLatestRound`）・結果入力（`recordResult`・`clearResult`）・トグル（`setParticipation`・`setAllParticipation`）・設定（`setMemberSetting`・`setMatchups`）はハンドラが `workspace.apply` を直接呼ぶ（現行の `update(s => s.…)` と同じ形） |
+| `PracticeRecordRosterImportService`（`practice-record-roster-import-service.ts`） | コンストラクタ `(workspace, reader: RosterCsvReader, parser: RosterCsvParser)`。`importCsv(bytes): PracticeRecordImportOutcome`（`{ok: true; added; skipped} \| {ok: false; reason: 'TOO_LARGE' \| 'UNREADABLE'}`。`NO_SESSION` はない。DS-71）。`RosterCsvReader`・`RosterCsvParser` の結果を `importMembers` の変更に変換する。新しい人は不参加（AC-135）。すでにいる人（完全一致）は変えず `skipped` に数える。追加0件でもキューへ積まない（`operation=null`） |
+| `PracticeRecordServices`（`practice-record-services.ts`） | 組み立て: `{ workspace, rounds, rosterImport, sync }`。`progress` は持たず `workspace.model().progress` を使う（DS-72） |
+| `PracticeProgress`（`practice-progress.ts`） | 画面に渡す読み取り専用モデル `{ record: PracticeRecord; standings: readonly PlayerStanding[]; fromServer: boolean }`。`buildProgress(record, serverStandings)`: 全期間の通算成績はサーバー集計（`draws` を含む）。サーバー集計がない間は手元の今日の記録から計算する |
+
+- 日付またぎ・同時保存（m-8）: `PracticeRecord` は今日（JST）のラウンドだけを持つ。日付が変わったら前日の結果は表示も修正もできない。ペア決めの履歴は深夜0時で新しい日にリセットされる。同じラウンドを2台が同時に保存したときは後勝ち（入力済みの結果も置き換わる。AC-128）。
+- テスト観点（同期）: `participation:<id>` と `participation:all` を交互に積む並び、`upsertMember` 以外の同じ `targetKey` が末尾に移る、送信中の項目と同じ `targetKey` を積んでも送信中の項目は残る、「追加→参加→改名」の並び、ラウンド置き換えで結果系が同時に除かれる、結果系 `NOT_FOUND` が捨てられる、`VALIDATION` が先頭から外れて後続が進む、破棄と再読み込みで `Rejected` が解消する、`TOKEN_INVALID` で `AwaitingLogin` になり `restore` で再開する、チーム切替で古い送信が新チームの状態を触らない。復元（`start`）: キューの重ね合わせ・通信不可の写し・読み取り中に確定した変更の重ね直し・採用順。
+
+### 3. 認証状態の変化に応じた後始末（プレゼンテーション層にある部品。本層の部品を束ねる）
+
+> 配置は `src/presentation/admin/`（object-design は presentation を持たないため、ここに要点を記す）。
+
+- `session-lifecycle.ts`（`createSessionLifecycle(deps): AdminSessionListener`）: `AdminSession` の状態変化を購読して後始末を束ねる。`LoggedIn` 以外（ログアウト・トークン無効・ロック）→ `UndoRegistry.clear()`・`ModeService.restore('unselected')`・（ログイン中だったとき）`AdminWorkspace.stop()`・`PracticeSyncService.dispose()`。`LoggedIn` でチームが新しくなった → （別チームから切り替わったときは）`UndoRegistry.clear()`、`AdminWorkspace.start(team)`・`PracticeSyncService.restore(teamId)`・`PracticeRecordWorkspace.start()`・`onTeamLoggedIn`（最後のチームの記録・モードの復元などの画面側の後処理）（AC-027・114・136。D-T06）。
+- `device-copy-policy.ts`（`deviceCopyToClear(context, model): string \| null`・`applyDeviceCopyPolicy(cache, context, model)`）: 端末の写し（`PracticeStateCache`）を消すべきチームを決める純粋関数。**明示的なログアウト**（`LoggedIn`→`LoggedOut` でトークン無効の通知なし）と**別チームへのログイン**で前チームの写しを消す（共有端末に名簿の名前・成績を残さない）。トークン無効・ロック・同じチームへの再ログインでは消さない。最後にログインしたチーム `lastTeamId` はメモリだけで保持する（ページ再読み込みで失われる点は既知の残課題。PENDING-046。DS-124）。

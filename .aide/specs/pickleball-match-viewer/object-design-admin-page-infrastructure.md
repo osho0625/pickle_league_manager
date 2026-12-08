@@ -1,25 +1,29 @@
 # インフラ層オブジェクト設計（運営固有）: admin-page
 
 > 本書は設計WFフェーズ8の内側処理3（object-designer-prompt.md, mode: phase8_infrastructure, 対象成果物: admin-page）の手順をオーケストレータが代行して作成した。判断はAIが安全側で行い「AI判断」と明記する。
-> 配置先（確定はphase10）: `src/infrastructure/admin/`。依存先: アプリケーション層のポート（object-design-admin-page-application.md）、ドメイン層、共通インフラ層（`SupabaseErrorTranslator`）。
+> 配置先（確定はphase10）: `src/infrastructure/admin/`（変更WF 202612071524-team-mode-redesign でトークン認可・練習のサーバー保存・端末の未送信キュー/写しの実装を反映）。依存先: アプリケーション層のポート（object-design-admin-page-application.md）、ドメイン層、共通インフラ層（`SupabaseErrorTranslator`）。
 > 準拠するプラットフォーム規定構成: Vite（TypeScript, vanilla-ts）、`admin/index.html` エントリ。**SheetJS は運営ページでのみ動的 import する**（閲覧ページのバンドルへ混入させない。dev-environment.md 5章: `vendor/sheetjs/xlsx.mini.min.js`）。
 
 ## 設計方針
 
-- 責務: PIN付きRPCの呼び出し、sessionStorageでのPIN保持、SheetJSによるCSV/xlsx解析（Shift_JIS再読込を含む）。supabase-js・SheetJS・Web Storageに直接触れるのはこの層だけ。
-- 接続と変換の分離: 接続を伴うクラス（`SupabaseAdminCommandGateway`・`SheetJsMatchTableFileParser` のSheetJS呼び出し部分・`SessionStorageAdminPinStore`）と、純粋な変換・判定のクラス（`AdminRpcPayloadSerializer`・`AdminRpcResultMapper`・`ImportTextDecoder`・`ImportHeaderResolver`）を分ける。変換・判定は外部サービスなしで単体試験できる。
-- エラー: supabase-jsのエラーはユーザー向けの分類（PIN無効・ロック中・通信エラー）に変換してアプリケーション層へ返す（system-requirements.md 6.4）。ゲートウェイは例外を送出せず `GatewayResult` で返す（ポート契約）。
-- PIN: ログ・例外メッセージ・エラーの `cause` に含めない（UR-022）。`redactSecrets` を通したメッセージのみをログに出す。
+- 責務: トークン付きRPCの呼び出し（運営操作・練習）、localStorageでのトークン・未送信キュー・練習の写しの保持、旧キーの削除、SheetJSによるCSV/xlsx解析（Shift_JIS再読込を含む）。supabase-js・SheetJS・Web Storageに直接触れるのはこの層だけ。
+- 接続と変換の分離: 接続を伴うクラス（`SupabaseAdminCommandGateway`・`SupabasePracticeCommandGateway`・`SupabasePracticeStateReader`・`SheetJsMatchTableFileParser` のSheetJS呼び出し部分・`LocalStorage*`）と、純粋な変換・判定のクラス（`AdminRpcPayloadSerializer`・`AdminRpcResultMapper`・`PracticeRpcSerializer`・`PracticeRpcResultMapper`・`practice-state-mapper`・`ImportTextDecoder`・`ImportHeaderResolver`）を分ける。変換・判定は外部サービスなしで単体試験できる。
+- エラー: supabase-jsのエラーはユーザー向けの分類（トークン無効・PIN無効・ロック中・通信エラー）に変換してアプリケーション層へ返す（system-requirements.md 6.4）。ゲートウェイは例外を送出せず `GatewayResult` で返す（ポート契約）。
+- PIN・トークン: ログ・例外メッセージ・エラーの `cause` に含めない（UR-022）。`redactSecrets` を通したメッセージのみをログに出す。
 - 設計時の考慮事項: (1)仕様拡張: 取込形式の追加は `MatchTableFileParser` の実装追加で対応。操作の追加は RPC＋ゲートウェイメソッドの追加。(2)GoF: ファイル解析は Adapter（SheetJSの出力を共通の行配列へ正規化）／Strategy（差し替え可能なパーサー）。
 
 ## クラス一覧
 
 | クラス | 責務（1文） | 実装するポート／種別 | 依存（コンストラクタ引数） |
 |---|---|---|---|
-| `SupabaseAdminCommandGateway` | PIN付きRPCを呼び出し、結果を `GatewayResult` で返す | `AdminCommandGateway` | `client: SupabaseClient`、`serializer`、`resultMapper`、`translator: SupabaseErrorTranslator`、`logger`、`options: {requestTimeoutMs: number}` |
+| `SupabaseAdminCommandGateway` | トークン付きRPC（ログイン・ログアウト・モード・交流戦の運営操作）を呼び出し、結果を `GatewayResult` で返す | `AdminCommandGateway` | `client: SupabaseClient`、`serializer`、`resultMapper`、`translator: SupabaseErrorTranslator`、`logger`、`options: {requestTimeoutMs: number}` |
 | `AdminRpcPayloadSerializer` | ドメインオブジェクトをRPC引数のJSONへ変換する（純粋） | 変換 | なし |
 | `AdminRpcResultMapper` | RPCの戻り（jsonb）を `GatewayResult` に変換・検証する（純粋） | 変換 | なし |
-| `SessionStorageAdminPinStore` | PINをタブ内のsessionStorageにのみ保持する | `AdminPinStore` | `storage: Storage \| null`、`logger` |
+| `LocalStorageAdminTokenStore`（`local-storage-admin-token-store.ts`） | ログインの鍵（トークン）とチームIDを localStorage に保持する（PIN は保存しない） | `AdminTokenStore` | `storage: Storage \| null`、`logger` |
+| `LegacyStorageCleaner`（`legacy-storage-cleaner.ts`。運営版） | 起動時に旧データ（sessionStorage の旧PIN・localStorage の旧練習会）を読まずに削除する | なし（`main` が `AdminSession.restore()` より前に1回呼ぶ） | `local: Storage \| null`、`session: Storage \| null`、`logger` |
+| `SupabasePracticeCommandGateway`・`PracticeRpcTransport`・`PracticeRpcSerializer`・`PracticeRpcResultMapper` | 練習の書き込みRPC（11本）をトークン付きで呼び出し、結果を `GatewayResult` で返す | `PracticeCommandGateway` | 下記「練習」章 |
+| `SupabasePracticeStateReader`・`practice-state-mapper` | 運営の練習の状態（名簿・今日のラウンド・全期間の成績）を読み、`PracticeState` へ変換する | `PracticeStateReader` | 下記「練習」章 |
+| `LocalStoragePracticeQueueStore`・`LocalStoragePracticeStateCache`・`BrowserConnectivityMonitor` | 未送信キュー・練習の状態の写し・オンライン検知 | `PracticeQueueStore`・`PracticeStateCache`・`ConnectivityMonitor` | 下記「練習」章 |
 | `SheetJsMatchTableFileParser` | CSV/xlsxを共通の行配列へ解析する | `MatchTableFileParser` | `loadSheetJs: () => Promise<SheetJsModule>`（動的import）、`decoder: ImportTextDecoder`、`headerResolver: ImportHeaderResolver`、`options: {maxBytes: number}`、`logger` |
 | `ImportTextDecoder` | CSVのバイト列をUTF-8、だめならShift_JISで文字列化する（純粋） | 変換 | なし（`TextDecoder` は標準API） |
 | `ImportHeaderResolver` | ヘッダー行から必須4列の位置を決める（純粋） | 変換 | なし |
@@ -27,23 +31,24 @@
 ## `SupabaseAdminCommandGateway`
 
 - 役割: `AdminCommandGateway` の具象。各メソッドは `client.rpc('<関数名>', <引数>)` を1回呼ぶ。RPCの引数・戻り値・エラーコードの契約は infra-interface-design.md 1章に定義する。
-- 呼び出し規約: すべてのRPCは先頭引数に `p_pin` を取る。サービス層から渡された `pin` を引数に入れる以外にPINを扱わない。タイムアウトは `AbortSignal.timeout(requestTimeoutMs)`（既定15000ms。bcrypt検証を含むため読み取りより長く設定。AI判断）。
-- メソッドとRPCの対応（全12メソッド。変更WF 202612021415で3メソッドを入れ替え、変更WF 202612042124で2メソッド〔`renameMember`・`restoreRenameMember`〕を追加。引数・戻りの詳細は infra-interface-design.md 1.2）。DB には `admin_*` の RPC が15種ある（旧3種〔`admin_replace_roster`・`admin_replace_match_table`・`admin_open_slot`〕は旧フロント互換のため DB に残るが、新しいフロントのゲートウェイは呼ばない。`admin_rename_slot` は残るがフロントの通常の名前変更は新RPC `admin_rename_member` を呼ぶ）。ゲートウェイのメソッドは12、呼ぶ RPC は12種:
+- 呼び出し規約: ログイン（`team_login`）以外のRPCは先頭引数に `p_token` を取る（`admin_*`・`team_logout`。引数名に禁止語〔`admin_pin`・`dev_pin` など〕を含めない。D-T13）。サービス層から渡された `token` を引数に入れる以外にトークンを扱わない。`team_login` は `p_team_id`・`p_pin` を取り、PINはこの1か所だけで扱う。タイムアウトは `AbortSignal.timeout(requestTimeoutMs)`（既定15000ms。bcrypt検証を含むため読み取りより長く設定。AI判断）。
+- メソッドとRPCの対応（全13メソッド。変更WF 202612071524-team-mode-redesign で `verifyPin` を `login` に置換、`logout`・`setMode` を追加、`renameSlot` を削除し、全メソッドの第1引数を `token` にした。引数・戻りの詳細は infra-interface-design.md）。サーバーの旧RPC（`admin_verify_pin`・`admin_replace_roster`・`admin_replace_match_table`・`admin_open_slot`・`admin_rename_slot` ほか）はチーム対応で DB からも削除した（後方互換なし）。ゲートウェイのメソッドは13、呼ぶ RPC は13種:
 
 | メソッド | 呼び出すRPC | 渡す引数（ドメイン→JSON） | 結果の変換 |
 |---|---|---|---|
-| `verifyPin(pin)` | `admin_verify_pin` | `p_pin` | `ok` |
-| `createEvent(pin, eventId, name)` | `admin_create_event` | `p_event_id`、`p_name` | `ok` |
-| `setCurrentEvent(pin, eventId)` | `admin_set_current_event` | `p_event_id` | `ok` |
-| `updateEventSettings(pin, event)` | `admin_update_event_settings` | `p_event_id`、`p_name`、`p_team1_name`、`p_team2_name`、`p_start_time`（`HH:MM`）、`p_match_minutes`、`p_court_count` | `ok` |
-| `setCurrentRound(pin, eventId, round)` | `admin_set_current_round` | `p_event_id`、`p_round`（0=未開始） | `ok` |
-| `importMatchTable(pin, eventId, table, roster)` | `admin_import_match_table` | `p_event_id`、`p_matches`（`serializer.matches(table)`）、`p_roster`（`roster === null` なら**引数のキーを送らない**〔省略。DB の既定値 NULL が使われる〕、指定があれば `serializer.roster(roster)` ＝ `{ members, absent: [{ name, from_round }] }``） | `{ roundCount, currentRoundReset, rosterCount }` |
-| `renameSlot(pin, eventId, ref, name)` | `admin_rename_slot` | `p_event_id`、`p_round`、`p_court`、`p_position`、`p_name` | `ok` |
-| `openSlotFromRound(pin, eventId, ref)` | `admin_open_slot_from_round` | `p_event_id`、`p_round`、`p_court`、`p_position` | `{ name, slots, previousAbsentFromRound }` |
-| `restoreOpenSlots(pin, eventId, name, slots, previousAbsentFromRound)` | `admin_restore_open_slots` | `p_event_id`、`p_name`、`p_slots`（`[{ round, court, position }]`）、`p_previous_absent_from_round`（整数または null）` | `{ restoredCount, skippedCount }` |
-| `assignRestPlayer(pin, eventId, ref, name)` | `admin_assign_rest_player` | 同上＋`p_name` | `ok` |
-| `renameMember(pin, eventId, ref, name, scope)` | `admin_rename_member` | `p_event_id`、`p_round`、`p_court`、`p_position`、`p_name`、`p_scope`（`SLOT`・`FROM_ROUND`・`ALL`） | `{ name, newName, scope, slots, previousAbsentFromRound, rosterAdded, rosterRemovedIndex, absenceRecorded }`（`name` は旧名。変更なし・起点が OPEN は null。形式不正は `UNEXPECTED`） |
-| `restoreRenameMember(pin, eventId, request)` | `admin_restore_rename_member` | `p_event_id`、`p_old_name`、`p_new_name`、`p_slots`（`[{ round, court, position }]`）、`p_scope`、`p_previous_absent_from_round`（整数または null）、`p_roster_added`、`p_roster_removed_index`（整数または null） | `{ restoredCount, skippedCount, rosterRestored }` |
+| `login(teamId, pin)` | `team_login` | `p_team_id`、`p_pin` | `{ token, teamId, displayName, mode }`（`pickLogin`。ゲートウェイファイル内の非公開関数）。失敗は `PIN_INVALID`（残り回数なし）・`LOCKED`・`VALIDATION` |
+| `logout(token)` | `team_logout` | `p_token` | `ok` |
+| `setMode(token, mode)` | `admin_set_mode` | `p_token`、`p_mode`（`practice`・`match`） | `ok` |
+| `createEvent(token, eventId, name)` | `admin_create_event` | `p_event_id`、`p_name` | `ok` |
+| `setCurrentEvent(token, eventId)` | `admin_set_current_event` | `p_event_id` | `ok` |
+| `updateEventSettings(token, event)` | `admin_update_event_settings` | `p_event_id`、`p_name`、`p_team1_name`、`p_team2_name`、`p_start_time`（`HH:MM`）、`p_match_minutes`、`p_court_count` | `ok` |
+| `setCurrentRound(token, eventId, round)` | `admin_set_current_round` | `p_event_id`、`p_round`（0=未開始） | `ok` |
+| `importMatchTable(token, eventId, table, roster)` | `admin_import_match_table` | `p_event_id`、`p_matches`（`serializer.matches(table)`）、`p_roster`（`roster === null` なら**引数のキーを送らない**〔省略。DB の既定値 NULL が使われる〕、指定があれば `serializer.roster(roster)` ＝ `{ members, absent: [{ name, from_round }] }``） | `{ roundCount, currentRoundReset, rosterCount }` |
+| `openSlotFromRound(token, eventId, ref)` | `admin_open_slot_from_round` | `p_event_id`、`p_round`、`p_court`、`p_position` | `{ name, slots, previousAbsentFromRound }` |
+| `restoreOpenSlots(token, eventId, name, slots, previousAbsentFromRound)` | `admin_restore_open_slots` | `p_event_id`、`p_name`、`p_slots`（`[{ round, court, position }]`）、`p_previous_absent_from_round`（整数または null）` | `{ restoredCount, skippedCount }` |
+| `assignRestPlayer(token, eventId, ref, name)` | `admin_assign_rest_player` | 同上＋`p_name` | `ok` |
+| `renameMember(token, eventId, ref, name, scope)` | `admin_rename_member` | `p_event_id`、`p_round`、`p_court`、`p_position`、`p_name`、`p_scope`（`SLOT`・`FROM_ROUND`・`ALL`） | `{ name, newName, scope, slots, previousAbsentFromRound, rosterAdded, rosterRemovedIndex, absenceRecorded }`（`name` は旧名。変更なし・起点が OPEN は null。形式不正は `UNEXPECTED`） |
+| `restoreRenameMember(token, eventId, request)` | `admin_restore_rename_member` | `p_event_id`、`p_old_name`、`p_new_name`、`p_slots`（`[{ round, court, position }]`）、`p_scope`、`p_previous_absent_from_round`（整数または null）、`p_roster_added`、`p_roster_removed_index`（整数または null） | `{ restoredCount, skippedCount, rosterRestored }` |
 
 - 処理の共通手順: (1)引数を `serializer` で変換→(2)`client.rpc(...)` 実行→(3)`error` あり（HTTP/通信）なら `translator.translate` の `DataAccessError.kind` を `COMMUNICATION`（Communication）・`TIMEOUT`（Timeout）・`SERVICE_UNAVAILABLE`（ServiceUnavailable）・`UNEXPECTED`（その他）の `GatewayResult` に変換→(4)`error` なしなら `resultMapper.toResult(data)`。想定外の例外も捕捉して `UNEXPECTED`。
 - 書き込み結果が不明になる場合（タイムアウト・通信断）: 書き込みが実行済みかどうか分からない。呼び出し側（プレゼンテーション層）は、通信系エラーのあと必ず `AdminWorkspace.reload()` で最新を再取得してから再操作させる。各RPCは同じ操作の再送で結果が変わらない（冪等）ように設計する（infra-interface-design.md 1.1）。
@@ -60,23 +65,26 @@
 
 ## `AdminRpcResultMapper`（純粋）
 
-- `toResult<T>(data: unknown, pick: (data) => T): GatewayResult<T>`: RPCの戻りjsonbが `{ok: true, ...}` なら `pick` で値を取り出して `ok:true`。`{ok: false, code, remaining_attempts?, retry_after_seconds?, issues?, name?, rounds?}` なら `ok:false` に変換（`code` が `GatewayErrorCode` に無ければ `UNEXPECTED`。既知コードは16種。変更WF 202612042124 で `NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL` を追加し、`name`（文字列）・`rounds`（整数の配列）は前2者のときだけ読んで `conflict` に入れる。形が違えば付けない）。`data` の形が想定外なら `UNEXPECTED`。値・例外にPINを含めない。
+- `toResult<T>(data: unknown, pick: (data) => T): GatewayResult<T>`: RPCの戻りjsonbが `{ok: true, ...}` なら `pick` で値を取り出して `ok:true`。`{ok: false, code, retry_after_seconds?, issues?, name?, rounds?}` なら `ok:false` に変換（`code` が `GatewayErrorCode` に無ければ `UNEXPECTED`。既知コードは17種〔チーム対応で `TOKEN_INVALID` を追加。`remaining_attempts` は読まない〕。変更WF 202612042124 で `NAME_ALREADY_IN_ROUND`・`NAME_ABSENT_IN_ROUND`・`ROSTER_FULL` を追加し、`name`（文字列）・`rounds`（整数の配列）は前2者のときだけ読んで `conflict` に入れる。形が違えば付けない）。`data` の形が想定外なら `UNEXPECTED`。値・例外にPINを含めない。
 
-## `SessionStorageAdminPinStore`
+## `LocalStorageAdminTokenStore`（旧 `SessionStorageAdminPinStore` を置換）
 
-- 役割: PINをタブ内のみ（`sessionStorage`）に保持する。タブを閉じると破棄される。`localStorage` は使わない（端末に残さないため。UR-022・UC-013）。
-- 設定値: キー名 `pickle.admin.pin.v1`。
-- パブリックメソッド:
+- 役割: ログインの鍵（トークン）とチームIDを端末の `localStorage` に保持する。**PIN は保存しない**（AC-024）。再読み込み・端末の再起動後もログイン状態を保つ（AC-025）。ログアウト・運営PIN再設定・チーム削除（サーバー側の失効）で使えなくなる。旧方式（タブを閉じると破棄する sessionStorage）は廃止した。
+- 設定値: キー名 `pickle.admin.session.v1`（`ADMIN_SESSION_STORAGE_KEY`）。値は `{token, teamId}` の JSON。
+- パブリックメソッド（`AdminTokenStore`）:
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `load` | `()` | `string \| null` | `storage` がnullまたは未保存ならnull | なし | なし（捕捉してnull。WARNING） |
-| `save` | `(pin: string)` | `boolean` | 保存。成功でtrue、保存領域が使えない場合はfalse（下記注のとおり `AdminSession` はメモリにも保持するため、失敗してもログイン状態は維持される） | sessionStorage書込 | なし |
-| `clear` | `()` | `void` | 削除 | 削除 | なし |
+| `load` | `()` | `AdminLogin \| null` | `storage` がnullまたは未保存ならnull。壊れた JSON・型不一致・`TeamId.tryCreate` を通らないチームIDは破棄してnull（ログアウト扱い） | なし | なし（捕捉してnull。WARNING） |
+| `save` | `(login: AdminLogin)` | `boolean` | 保存。成功でtrue、保存領域が使えない場合はfalse（`AdminSession` は `LoggedIn` のあいだメモリにも保持するため、失敗してもそのタブ内ではログイン状態は維持される。再読み込みでは再ログインが必要） | localStorage書込 | なし |
+| `clear` | `()` | `void` | 削除（ログアウト・トークン無効時） | 削除 | なし |
 
-- 注（AI判断・`AdminSession` との整合）: `save` が失敗（プライベートモード等）した場合に備え、`AdminSession` は `LoggedIn` のあいだメモリ上にもPINを保持する設計とする（`requirePin` はメモリ値を返す）。`restore`（再読込）はストアのみが頼りなので、保存失敗時はリロードで再ログインが必要になる。object-design-admin-page-application.md の `AdminSession` はこの前提で実装する。
-- sessionStorageのXSSリスク: 同一オリジンのスクリプトにはPINが読める。本アプリは第三者スクリプトを読み込まず、動的文字列は `textContent` のみで描画する（function-spec-admin-page.md）ことで緩和する。リスクは「PINが盗まれてもRPC側のロックと運営PIN変更（SQL Editor）で回復できる」ことを許容する（企画書R1・R2の受容範囲。AI判断）。
+- トークンの取り扱い: ログに出さない（`redactSecrets` の対象）。同一オリジンのスクリプトには読めるため、本アプリは第三者スクリプトを読み込まず、動的文字列は `textContent` のみで描画する（function-spec-admin-page.md）ことで緩和する。盗まれても、サーバー側で運営PINの再設定（開発者ページ）かログアウトにより全トークンを失効して回復できる（企画書R1・R2の受容範囲。AI判断）。
 
+## `LegacyStorageCleaner`（運営版。新規）
+
+- 役割: チーム対応前の端末内データを読まずに削除する（AC-134）。sessionStorage の旧PIN `pickle.admin.pin.v1` と、localStorage の `pickle.practice.` 接頭辞のキー（旧練習会の一覧・本体）を削除する。閲覧版（`src/infrastructure/viewer/legacy-storage-cleaner.ts`）とは別ファイル（閲覧バンドルに運営のコードを入れない）。
+- コンストラクタ `(local: Storage \| null, session: Storage \| null, logger)`。`clean(): void`: 例外を送出しない（保存領域が使えなくても何もしない）。`main` が `AdminSession.restore()` より前に1回呼ぶ（D-T06。DS-24・DS-30: 旧練習の配線が残る間の暫定の順序は削除タスク後に直した）。
 ## `SheetJsMatchTableFileParser`
 
 - 役割: CSV・xlsxを、`RawMatchRow[]` へ正規化する。内容の妥当性（ラウンドの値・名前など）は検証しない（ドメインの `MatchTableImportValidator` の責務）。
@@ -101,12 +109,12 @@
 
 | カテゴリ | 内容 |
 |---|---|
-| 外部ライブラリ使用方法 | SheetJS Community Edition 0.20.3（`vendor/sheetjs/xlsx.mini.min.js` を動的import）。使用API: `read`・`utils.sheet_to_json`。supabase-js v2: `rpc`・`abortSignal`。Web標準: `TextDecoder`・`sessionStorage` |
-| API呼び出し手順 | RPC（`/rest/v1/rpc/<関数名>`、公開キーで実行、先頭引数にPIN）。戻りはjsonb |
+| 外部ライブラリ使用方法 | SheetJS Community Edition 0.20.3（`vendor/sheetjs/xlsx.mini.min.js` を動的import）。使用API: `read`・`utils.sheet_to_json`。supabase-js v2: `rpc`・`abortSignal`。Web標準: `TextDecoder`・`localStorage`・`online` イベント |
+| API呼び出し手順 | RPC（`/rest/v1/rpc/<関数名>`、公開キーで実行、先頭引数にトークン `p_token`。ログインだけ `p_team_id`・`p_pin`）。戻りはjsonb |
 | データ変換ルール | 取込: ファイル→行配列（本層）→`RawMatchRow[]`→検証（ドメイン）。保存: `MatchTable`→`serializer.matches`→RPC |
 | エラーハンドリング方針 | ゲートウェイは例外を出さず `GatewayResult`。通信系は結果不明として再取得を促す。パーサーは `ParseOutcome` の issues で返す |
 | リトライ・タイムアウト | ゲートウェイ内ではリトライしない（書き込みの再送は利用者の再操作＝冪等なRPC）。タイムアウト15秒 |
-| 技術調査結果 | SheetJS: npm版0.18.5は古く既知の問題があるためCDN配布の0.20.3をvendor化、ライセンスApache-2.0（LICENSE同梱）、miniは約273KB、CSV・xlsxを同一ライブラリで読める。Shift_JIS CSVは公式資料で確認できず、`TextDecoder('shift_jis')` による再読込を実装し実ファイルで検証する（実装WF）。PIN保護は pgcrypto の `crypt`・失敗ロックを用いたRPC方式（tech-investigation/admin-pin-protection.md） |
+| 技術調査結果 | SheetJS: npm版0.18.5は古く既知の問題があるためCDN配布の0.20.3をvendor化、ライセンスApache-2.0（LICENSE同梱）、miniは約273KB、CSV・xlsxを同一ライブラリで読める。Shift_JIS CSVは公式資料で確認できず、`TextDecoder('shift_jis')` による再読込を実装し実ファイルで検証する（実装WF）。PIN保護は pgcrypto の `crypt`・チームごとの失敗ロックを用いたRPC方式（ログイン後はトークン認可。トークンはサーバーが SHA-256 のハッシュだけを保持し、有効期限なし）（tech-investigation/admin-pin-protection.md） |
 | 参考ドキュメント（URL） | https://docs.sheetjs.com/docs/getting-started/installation/frameworks 、 https://github.com/SheetJS/sheetjs 、 https://supabase.com/docs/guides/database/functions 、 https://www.postgresql.org/docs/current/pgcrypto.html （企画WF tech-investigation で参照済み） |
 | 未確認事項 | `xlsx.mini.min.js` の `read` がCSV文字列（`type:'string'`）を扱えること、`TextDecoder('shift_jis')` のブラウザ対応（iOS Safari含む）は実装WFで確認する |
 
@@ -119,13 +127,17 @@
 
 | 基準 | 結果 |
 |---|---|
-| S | 呼び出し（Gateway）／変換（Serializer・ResultMapper）／保持（PinStore）／解析（Parser）／文字コード（Decoder）／ヘッダー（Resolver）に分離 |
+| S | 呼び出し（Gateway）／変換（Serializer・ResultMapper）／保持（TokenStore・QueueStore・StateCache）／解析（Parser）／文字コード（Decoder）／ヘッダー（Resolver）に分離 |
 | O | 取込形式・RPCの追加は実装クラス／メソッドの追加で対応 |
 | L | ポート契約（例外を出さず結果で返す）を守る |
 | I | `AdminCommandGateway` は操作単位のメソッド。パーサーは1メソッド |
 | D | 上位はポートに依存、具象は `main` で注入。SheetJSは `loadSheetJs` 経由で注入し、ライブラリの型を外へ出さない |
-| テスタビリティ | 変換・判定は純粋でモック不要。ゲートウェイは試験用Supabaseの実RPC（許可・拒否の両方）、パーサーは実SheetJS・実Excel保存CSV（Shift_JIS）・実xlsxで試験。sessionStorageは実ブラウザ。ダミー不使用 |
+| テスタビリティ | 変換・判定は純粋でモック不要。ゲートウェイは試験用Supabaseの実RPC（許可・拒否の両方）、パーサーは実SheetJS・実Excel保存CSV（Shift_JIS）・実xlsxで試験。localStorage は実ブラウザ。ダミー不使用 |
 | 外部連携の記載 | 技術調査結果・参考ドキュメントURL（4件）を記載 |
+
+## 実装WFでの設計同期の履歴（以下の各節）
+
+> チーム対応（変更WF 202612071524-team-mode-redesign）の注記: 以下の「実装WFでの設計同期」各節は、当時の実装の記録（履歴）である。SessionStorageAdminPinStore・AdminPinStore・PIN 付きの p_pin 呼び出し・enameSlot・erifyPin・練習会の端末内保存・PIN 付きアップロードの記述は、チーム対応で置換・削除済みである。現行の仕様は本書の上の各表と、末尾の「練習（チーム対応後）」章を正とする。
 
 ## 実装WFでの設計同期（フェーズ5: 運営基盤。2026-12-02）
 
@@ -164,54 +176,42 @@
 
 ---
 
-## 練習機能の追加（変更WF 202612051511-practice-pairing。Step12 で差分設計から反映）
+## 練習（チーム対応後。変更WF 202612071524-team-mode-redesign で作り替え）
 
-> 本章は変更WF 202612051511-practice-pairing の差分設計（delta-design-infrastructure.md 3〜5章）を、実装の最終形（design-sync-log.md の DS-1〜DS-27 の補足を含む）に合わせて反映したものである。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612051511-practice-pairing/` に履歴として残す。
+> 変更WF 202612051511-practice-pairing で追加した端末内の複数練習会の保存（`LocalStoragePracticeSessionStore`・`practice-store-index.ts`）・PIN 付きのアップロード・削除（`SupabasePracticeUploadGateway`・`PracticeUploadResultMapper`）・それらの試験用の実クラス（`InMemoryPracticeSessionStore`・`RecordingPracticeUploadGateway`・`InMemoryPracticeSessionRepository`）は廃止した。練習の記録はサーバーが持つ行単位のテーブルで、端末には**未送信キュー**と**状態の写し**だけを持つ。差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612071524-team-mode-redesign/`（delta-object-design.md 4章・delta-design-practice-v2.md 3章）に履歴として残す。
 
-### 3. 運営のインフラ（`src/infrastructure/admin/`）
+### 1. 練習の書き込み・読み取り（`src/infrastructure/admin/`）
 
-#### `LocalStoragePracticeSessionStore`（`local-storage-practice-session-store.ts`）— `PracticeSessionStore` の localStorage 実装
-- `constructor(storage: Storage | null, logger: Logger)`（取得時に例外が出る環境では呼び出し側が null を渡す。`LocalStorageNameStore` と同じ）。
-- キー（版数つき。既存の `pickle.viewer.*`・`pickle.admin.*` と衝突しない接頭辞。approach.md 5）:
-  - 一覧と最後に開いた練習会: `pickle.practice.index.v1`＝`{ "schemaVersion": 1, "lastOpenedId": "<uuid>"|null, "entries": [{ "id", "name", "date", "memberCount", "roundCount", "scoredMatchCount", "savedAt": "<ISO>"|null }] }`
-  - 練習会の本体: `pickle.practice.session.<練習会ID>.v1`＝`PracticeSessionJson.toText` の文字列（アップロードと同じ形式）
-- `list()`: 一覧を読み、日付の新しい順（同じ日は `savedAt` の新しい順）で返す。一覧が壊れている（JSON として読めない・形が違う）ときは、空の一覧として扱いログに警告を出す（本体は消さない）。保存領域がないときは `UNAVAILABLE`。
-- `load(id)`: 本体を読み `PracticeSessionJson.parseText` で復元。キーがなければ `NOT_FOUND`、読めなければ `CORRUPT`。
-- `save(session, savedAt)`: ①本体を `setItem` ②**保存の時点の一覧を読み直して**、該当項目だけを置き換え（なければ追加）、`lastOpenedId` を更新して `setItem`（読み取りと書き込みの間に他のタブが加えた項目を消さないため。複数タブの同時使用。AC-099）。例外は種別に分類する: `QuotaExceededError`（名前・コード22・1014）は `QUOTA`、保存領域なしは `UNAVAILABLE`、その他は `FAILED`。どれも例外を送出せず値で返す。**毎回、その練習会の本体全体を書く**（最後に保存した内容が残る。AC-099。他タブ・他端末の変更の検知・統合はしない）。
-- `markOpened(id)`・`lastOpenedId()`: 一覧の `lastOpenedId` を更新・読み取り。
-- 容量: 1練習会は数十KB（名簿100名＋ラウンド20程度で約50KB）。複数の練習会を残せる（AC-110）が、超えたときは `QUOTA` を返して画面に知らせる（AC-098）。端末内の練習会を消す専用の操作は設けない（YAGNI。必要ならブラウザのサイトデータの削除で消える）。
-- 試験: 実ブラウザ（実際の `localStorage`・容量超過は `tests/support/storage-quota.ts` の既存の方法）。
+| クラス | 責務 | 主な契約 |
+|---|---|---|
+| `PracticeRpcTransport`（`practice-rpc-transport.ts`。DS-56） | 練習のRPCの共通の送信口。RPC 1回呼び・タイムアウト（書き込み15秒）・通信失敗の `GatewayResult` 化。通信・HTTPの失敗は `SupabaseErrorTranslator` の種別を `COMMUNICATION`／`TIMEOUT`／`SERVICE_UNAVAILABLE`／`UNEXPECTED` に変換 | `constructor(client, mapper: PracticeRpcResultMapper, translator, logger, { requestTimeoutMs })`。`invoke(fn, params): Promise<GatewayResult<RpcEnvelope>>`。トークン・本文をログに出さない |
+| `PracticeRpcSerializer`（`practice-rpc-serializer.ts`。純粋） | `PracticeChange`（`rpc`・`args`）をRPC名と引数へ変換。引数名は `p_token`・`p_member_id` ほか。禁止語（`admin_pin` など）を引数名に含めない。名簿の人の `position`（DS-57）、試合の `p1a〜p2b` は名前、`roundKey` は送信前に除く（DS-42） | `serialize(rpc: PracticeRpcName, token: string, args): { fn: string; params }` |
+| `PracticeRpcResultMapper`（`practice-rpc-result-mapper.ts`。純粋） | 応答の形を `GatewayResult` へ変換。既存の `AdminRpcResultMapper` に委譲し、`toVoid`・`toEnvelope`（成功の本体を返す）を持つ。`DUPLICATE`・`RESULT_OUT_OF_RANGE` は `VALIDATION` に写す（DS-41） | `constructor(base: AdminRpcResultMapper)` |
+| `SupabasePracticeCommandGateway`（`supabase-practice-command-gateway.ts`） | `PracticeCommandGateway` の実装。書き込みRPC 11本（`practice_upsert_member`・`practice_import_members`・`practice_delete_member`・`practice_set_participation`・`practice_set_matchups`・`practice_set_member_settings`・`practice_set_all_participation`・`practice_save_round`・`practice_set_result`・`practice_clear_result`・`practice_clear_all`）を呼ぶ。`roundKey` を除いてから serializer へ渡す。例外を送出しない | `constructor(transport, serializer)`。`clearAll(token)` は `practice_clear_all(p_token)` を直接呼ぶ |
+| `SupabasePracticeStateReader`（`supabase-practice-state-reader.ts`。R5） | `PracticeStateReader` の実装。`practice_get_state(p_token)` を読み、`mapPracticeState` で `PracticeState` へ変換する。成功のたびに `PracticeStateCache` へ写しを保存する。**COMMUNICATION／TIMEOUT／SERVICE_UNAVAILABLE のときだけ**写しを返し（`fromCache: true`）、`TOKEN_INVALID` などでは使わない。呼び出し前にチームIDを取得し、完了時点でチームが変わっていたら（成功・失敗とも）写しを返さず `UNEXPECTED` を返す。保存直前にも現在のチームを確認する（DS-123） | `constructor(transport, logger, cache?: PracticeStateCacheBinding)`。`read(token): Promise<GatewayResult<PracticeState>>` |
+| `practice-state-mapper.ts`（`mapPracticeState(envelope): PracticeState`。純粋） | `practice_get_state` の JSON を `PracticeRecord`（名簿・対戦設定・今日のラウンド）＋全期間 `standings`（`draws` を含む）へ変換する。性別 `M/F/U`→`Gender`、`allowed_pair_kinds`（`MM`・`FF`・`MX`）、試合の4名の名前↔`MemberId`（名簿との突き合わせ。名簿にいない名前は ID なしで扱う）、点数 `score1`・`score2`→`MatchResult`（範囲外は未入力扱い）。今日の試合・休みの名前は名簿の現在の名前で来る（改名はサーバーが同じトランザクションで更新する。M-4）。閲覧用の `src/infrastructure/supabase/practice-row-mapper.ts`（行単位の関数だけ。閲覧バンドルに運営のコードを入れない）と同じ変換を自前で持つ（DS-89） | 例外を送出しない契約はポート側（`read`）で包む。JSON の形が想定外なら失敗として扱う |
 
-#### `SupabasePracticeUploadGateway`（`supabase-practice-upload-gateway.ts`）— `PracticeUploadGateway` の実装
-- `constructor(client: SupabaseClient, mapper: PracticeUploadResultMapper, translator: SupabaseErrorTranslator, logger: Logger, options: { requestTimeoutMs: number })`
-- `upload(pin, session)`: `client.rpc('admin_upload_practice_session', { p_pin: pin, p_session_id: session.id.value, p_payload: PracticeSessionJson.toJson(session) })` を、タイムアウト（15秒。既存の書き込みと同じ）つきで実行。応答は `mapper.toUploadResult(data)`。通信・HTTP の失敗は `translator.translate` の種別から `COMMUNICATION`／`TIMEOUT`／`SERVICE_UNAVAILABLE`／`UNEXPECTED` に変換する（`SupabaseAdminCommandGateway` の `CODE_OF_KIND` と同じ対応）。例外を送出しない。**PIN・本文をログに出さない**。
-- `remove(pin, id)`: `client.rpc('admin_delete_practice_session', { p_pin: pin, p_session_id: id.value })`。同様。
+- 閲覧用の読み取り（`SupabasePracticeViewReader`・`SupabaseTeamReader`）は共通インフラ層（object-design-shared-logic-infrastructure.md）。
 
-#### `PracticeUploadResultMapper`（`practice-upload-result-mapper.ts`。純粋）
-- `toUploadResult(data: unknown): PracticeUploadResult<{ created: boolean }>`、`toRemoveResult(data: unknown): PracticeUploadResult<{ deleted: boolean }>`。応答の形（`{ ok: true, created: boolean }`・`{ ok: true, deleted: boolean }`・`{ ok: false, code, remaining_attempts?, retry_after_seconds? }`）を読み、既知のコード以外・形の不正は `UNEXPECTED`。既知のコードは `PIN_INVALID`・`LOCKED`・`PIN_NOT_SET`・`VALIDATION`・`LIMIT_EXCEEDED`。
-- 変更理由: `AdminRpcResultMapper` は `GatewayErrorCode` を網羅する `Record` で作られており、新しいコードを足すと既存の型検査・分岐が壊れる。別のマッパーを作り、既存を変更しない。
+### 2. 端末内の保存（`src/infrastructure/admin/`）
+
+| クラス | 責務 | 契約 |
+|---|---|---|
+| `LocalStoragePracticeQueueStore`（`local-storage-practice-queue-store.ts`） | 未送信キューの端末内保存。キー `pickle.admin.practiceQueue.v1.<teamId>`（チームごと）。壊れた内容は破棄して空 | `PracticeQueueStore`（`load`・`save`・`clear`）。容量超過は `save` が false を返し、同期サービスが「保存できません」を `Rejected` で伝える。例外を送出しない |
+| `LocalStoragePracticeStateCache`（`local-storage-practice-state-cache.ts`） | `practice_get_state` の戻りの写し。キー `pickle.admin.practiceState.v1.<teamId>`。名簿の名前・成績が端末に残る（DS-118）。ログアウト・別チームのログインで前チームの写しを消す（`device-copy-policy`。DS-124） | `PracticeStateCache`（`load`・`save`・`clear`）。全メソッドが例外を送出しない |
+| `BrowserConnectivityMonitor`（`browser-connectivity-monitor.ts`） | ブラウザの `online` イベントを通知する | `ConnectivityMonitor`（`start(onOnline)`・`stop()`）。`constructor(target: Pick<EventTarget, 'addEventListener' \| 'removeEventListener'>)` |
+
+- 端末に保存するのは、トークン・チームID・未送信キュー・状態の写しだけ。旧データ（`pickle.practice.*`・`pickle.admin.pin.v1`）は `LegacyStorageCleaner` が削除する。保存の失敗（容量超過・保存領域なし）は値で返し、画面は「保存状態バー」で示す（AC-038〜041）。
+
+### 3. 維持するクラス（変更なし。練習の名簿取込・ペア決めが使う）
 
 #### `TextDecoderRosterCsvReader`（`text-decoder-roster-csv-reader.ts`）— `RosterCsvReader` の実装
 - `constructor(decoder: ImportTextDecoder, options: { maxBytes: number })`（`maxBytes` の既定は 1MB＝1,048,576）。
-- `read(bytes)`: `bytes.byteLength` が上限を超えたら `TOO_LARGE`。`decoder.decode(bytes)` が null（UTF-8 でも Shift_JIS でも読めない、または環境が Shift_JIS 非対応）なら `UNREADABLE`。成功なら `{ ok: true, text }`（UTF-8 の BOM は `TextDecoder` が除く）。AC-071（UTF-8 と Shift_JIS で同じ名簿）。
+- `read(bytes)`: `bytes.byteLength` が上限を超えたら `TOO_LARGE`。`decoder.decode(bytes)` が null（UTF-8 でも Shift_JIS でも読めない、または環境が Shift_JIS 非対応）なら `UNREADABLE`。成功なら `{ ok: true, text }`（UTF-8 の BOM は `TextDecoder` が除く）。AC-065（UTF-8 と Shift_JIS で同じ名簿）。
 - 試験: 実ブラウザで、実際のバイト列（UTF-8 と Shift_JIS で保存した同じ内容）を読む（既存の `ImportTextDecoder` の試験と同じ方法）。
 
 #### `MathPairingRandom`（`math-pairing-random.ts`）— `PairingRandom` の実装
 - `nextInt(maxExclusive: number): number`: `Math.floor(Math.random() * maxExclusive)`。`maxExclusive` が1以上の整数でなければ `RangeError`。ドメイン層の外（インフラ）に置く（ESLint のドメインの `Math.random` 禁止）。試験では `tests/support/seeded-pairing-random.ts` の `SeededPairingRandom`（同じ種から同じ列を返す実クラス。線形合同法）を使う。
 
 ### 4. テスト用の実クラス（`tests/support/`）
-- `SeededPairingRandom`（種つきの `PairingRandom`）、`InMemoryPracticeSessionStore`（`PracticeSessionStore` の実装。メモリ上の `Map` に保存し、失敗を注入できる `failNext(reason)` を持つ。ダミーでなく実際に保存・復元する）、`RecordingPracticeUploadGateway`（`PracticeUploadGateway` の実装。呼ばれた引数を記録し、固定の応答を返す。ネットワークは使わない）、`InMemoryPracticeSessionRepository`（`PracticeSessionRepository` の実装。メモリ上の練習会と記録を返す）。これらは「接続できない相手」ではなく、振る舞いを持つ実クラスである（layered-architecture.md「テスト用ダミー実装の設計方針」と同じ流儀。実サービスとの確認は統合試験）。
-
-### 5. 実装時の補足（変更WF Step10。design-sync-log.md の DS-7）
-- `InMemoryPracticeSessionStore` は `failNext` の理由に `QUOTA`・`UNAVAILABLE`・`FAILED` を受け、`setUnavailable(boolean)`（保存領域なし）と `corrupt(id)`（保存済みの本体を壊す）を持つ。
-- `InMemoryPracticeSessionRepository` は `put`・`delete`、呼び出し回数 `callCounts`、`failNext(method, error)`、`holdNext(method)`（次の1回の応答を解除関数を呼ぶまで保留。応答の順序を試験で決める）を持つ。通算の元データは練習会の点数入りの試合から作る。
-
-### 実装時の補足（変更WF 202612051511 の design-sync-log.md より。実装の最終形）
-
-> 差分設計の記述と実装の最終形が異なる箇所は、本表の「対応（実装）」が正である。全件は program-design-index.md の「実装時の設計補足一覧」と changes/202612051511-practice-pairing/design-sync-log.md にある。（DS-12 の原本は消失しており、復元版の推定を含む。PENDING-009）
-
-| ID | 日付 | 対象タスク | 種別 | 食い違いの内容 | 対応（実装） | 反映（設計書） |
-|---|---|---|---|---|---|---|
-| DS-7 | 2026-12-05 | D-046・D-051 | 設計の不足（試験用の実クラスの機能） | 設計は `InMemoryPracticeSessionStore` に `failNext`（QUOTA・UNAVAILABLE）を、`InMemoryPracticeSessionRepository` に「呼び出し回数の記録・失敗の注入」を決めているが、後続の試験（D-047 の「壊れていれば restoreIssue」、保存領域なし、D-055 の「古い応答で上書きしない」）に必要な操作が足りない | ストアに `setUnavailable(boolean)`・`corrupt(id)`、`failNext` の理由に `FAILED` を追加。リポジトリに `put`・`delete`・`failNext(method, error)`・`holdNext(method)`（応答を保留して順序を試験で決める）を追加。いずれも `tests/support/` 内の実クラスの機能で、本番コードに影響しない | delta-design-infrastructure.md 4章に追記（未反映の場合は Step12 で反映） |
-| DS-14 | 2026-12-05 | D-058・D-080・D-076 | 設計の不足・ファイル分割 | (a) `local-storage-practice-session-store.ts` が229行になり「1ファイル200行以下」の目安を超えた。(b) 描画（D-070）が出す `practice-member-edit-cancel`（修正の取消）の処理が D-076 の関数一覧にない。(c) `dispatchPracticeAction` の戻り値（未知の `practice-*` を true にするか）、チェック欄・ファイル欄の入力の値の渡し方、名前・日付の入力欄を空にして保存したときの扱いが未定。入力が空文字のままだと「まだ触っていない」と区別できず、「空にして保存」の拒否（AC-108）に届かない | (a) 一覧の保存形式（検査・直列化・要約との変換）を `src/infrastructure/admin/practice-store-index.ts`（新規・約110行・同じフォルダ内の分割で依存方向に影響しない）へ分けた。(b) `handler-practice-roster.ts` に `cancelEditMember(ctx)` を追加（D-076 の補足。試験1件を追加）。(c) `dispatchPracticeAction` は `practice-` で始まる操作を（未知のものも）扱ったとして true を返し、既存の振り分けへ進ませない。`practice-carry-roster` の値は `'true'`／`'false'`（D-086 が `String(checked)` を渡す）、`practice-roster-file`（ファイル欄）は D-086 が `importCsv(ctx, file)` へ渡す。名前・日付の入力欄が空になったときは空白1つを入れて「空にした」ことを表し、確定時に REQUIRED／INVALID_FORMAT で拒否する（空文字は「触っていない」＝今の値のまま）。人の ID の属性は安全な整数だけ受け付ける | delta-design-presentation-admin.md 3章・delta-program-structure.md に追記（Step12 で反映） |
-
+- `SeededPairingRandom`（種つきの `PairingRandom`）。練習の統合試験は、使い捨てのローカル Supabase に対して実RPCを呼ぶ（専用チームを `globalSetup` が作る。DS-92・DS-107・DS-111）。`InMemoryPracticeSessionStore`・`RecordingPracticeUploadGateway`・`InMemoryPracticeSessionRepository` は廃止した。

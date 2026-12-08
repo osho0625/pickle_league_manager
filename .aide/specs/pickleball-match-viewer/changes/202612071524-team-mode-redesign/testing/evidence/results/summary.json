@@ -1,0 +1,134 @@
+{
+  "startedAt": "2026-12-07T18:04:34.078Z",
+  "finishedAt": "2026-12-07T18:18:25.669Z",
+  "runs": [
+    {
+      "script": "data-migration.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "dev-page.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "exchange-match.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "mode-select.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-play.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-roster.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-setup.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-viewer.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "team-login.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "viewer-team-url.mjs",
+      "exitCode": 0
+    }
+  ],
+  "plans": [
+    {
+      "planId": "test-data-migration-test-plan",
+      "file": "test-data-migration-test-plan.json",
+      "total": 11,
+      "ok": 11,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-dev-page-test-plan",
+      "file": "test-dev-page-test-plan.json",
+      "total": 20,
+      "ok": 20,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-exchange-match-test-plan",
+      "file": "test-exchange-match-test-plan.json",
+      "total": 7,
+      "ok": 6,
+      "ng": 0,
+      "notRun": 1
+    },
+    {
+      "planId": "test-mode-select-test-plan",
+      "file": "test-mode-select-test-plan.json",
+      "total": 10,
+      "ok": 10,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-practice-play-test-plan",
+      "file": "test-practice-play-test-plan.json",
+      "total": 37,
+      "ok": 37,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-practice-roster-test-plan",
+      "file": "test-practice-roster-test-plan.json",
+      "total": 13,
+      "ok": 11,
+      "ng": 0,
+      "notRun": 2
+    },
+    {
+      "planId": "test-practice-setup-test-plan",
+      "file": "test-practice-setup-test-plan.json",
+      "total": 8,
+      "ok": 8,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-practice-viewer-test-plan",
+      "file": "test-practice-viewer-test-plan.json",
+      "total": 11,
+      "ok": 11,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-team-login-test-plan",
+      "file": "test-team-login-test-plan.json",
+      "total": 15,
+      "ok": 14,
+      "ng": 0,
+      "notRun": 1
+    },
+    {
+      "planId": "test-viewer-team-url-test-plan",
+      "file": "test-viewer-team-url-test-plan.json",
+      "total": 13,
+      "ok": 12,
+      "ng": 0,
+      "notRun": 1
+    }
+  ],
+  "totals": {
+    "total": 145,
+    "ok": 140,
+    "ng": 0,
+    "notRun": 5
+  }
+}

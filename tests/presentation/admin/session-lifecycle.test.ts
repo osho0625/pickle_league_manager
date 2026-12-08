@@ -48,7 +48,7 @@ describe('createSessionLifecycle', () => {
     const listener = createSessionLifecycle({
       currentTeam: () => team,
       undo: { clear: () => void log.push('undo.clear') },
-      mode: { restore: () => void log.push('mode.restore') },
+      mode: { reset: () => void log.push('mode.reset') },
       workspace: { start: (t) => void log.push(`workspace.start:${t.value}`), stop: () => void log.push('workspace.stop') },
       practiceSync: { dispose: () => void log.push('sync.dispose'), restore: (id) => void log.push(`sync.restore:${id}`) },
       practiceWorkspace: {
@@ -84,13 +84,14 @@ describe('createSessionLifecycle', () => {
     s.loginAs('team-a');
     s.log.length = 0;
     s.emit(LOGGED_OUT);
-    expect(s.log).toEqual(['undo.clear', 'mode.restore', 'workspace.stop', 'sync.dispose', 'cache.clear:team-a']);
+    expect(s.log).toEqual(['undo.clear', 'mode.reset', 'workspace.stop', 'sync.dispose', 'cache.clear:team-a']);
   });
-  it('トークン無効では購読を止めるが写しは消さない', () => {
+  it('トークン無効では mode.reset を呼び、購読を止めるが写しは消さない（下部画面の記憶にも触れない）', () => {
     const s = setup();
     s.loginAs('team-a');
     s.log.length = 0;
     s.emit(TOKEN_REJECTED);
+    expect(s.log).toContain('mode.reset');
     expect(s.log).toContain('sync.dispose');
     expect(cacheClears(s.log)).toEqual([]);
   });

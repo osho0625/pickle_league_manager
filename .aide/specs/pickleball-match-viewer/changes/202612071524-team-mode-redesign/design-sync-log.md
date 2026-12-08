@@ -516,4 +516,40 @@
 - 取り込み元: s10-t144-record・s10-t146-record・fix1・fix2 の各記録と、設計準拠・コード品質レビュー3回目（PASS）。レビュー3回目の Low 指摘4件は PENDING-043〜046 に登録した（A→B→A の二重送信、古い送信の TOKEN_INVALID／LOCKED の反映、Locked／Verifying 中の UNEXPECTED、再読み込み後の前チームの写し残り）
 - 起因: Step11 動作確認の NG 切り分け（s11-tri-play: TP-022/023/024、s11-tri-dme: DP-13、s11-tri-msp: MS-03）。設計の漏れ（AC-088・AC-033・AC-040/041 の画面への反映）として設計へ戻した
 - 分類: 中程度（複数クラス。presentation・application・infrastructure にまたがる）。ユーザーの差し戻し指示のもと、差分設計書を実装に合わせて更新した
-
+## DS-127（2026-12-08。s10。T-147。Step11 動作確認 NG の差し戻し）
+- 設計: 運営の練習の「今日」を端末の日付で求めるのか JST で求めるのかが未記載（実装は端末の日付 `formatLocalDate`）
+- 実装: 練習の「今日」は端末の時刻帯によらず日本時間。`main.ts` の `deps.today` と `render-admin-app.ts` の `today` 既定値を `PlayDate.fromInstant(now)`（`Asia/Tokyo`）に変えた。新しい関数は作らず、既存の domain の `PlayDate.fromInstant` を使う。起因: 回帰 NG の切り分け（s11-tri-regress）。端末が UTC のとき JST の 0〜9 時に、作ったラウンドが Saved 後の再取得（サーバーの今日＝JST）で画面から消えていた
+- 対応: delta-design-practice-v2.md 2.2.1「練習の『今日』は日本時間」、delta-system-requirements.md S-7 に反映
+## DS-128（2026-12-08。s10。T-147。Step11 動作確認 NG の差し戻し）
+- 設計: `formatLocalDate`（端末の日付）の使用箇所の記述が未整理
+- 実装: `formatLocalDate` は src 内の使用者が無くなった（練習の2箇所のみだった）。`src/shared/format-date.ts` と `tests/shared/format-date.test.ts`、および `PlayDate` の試験（端末の日付との差の比較）のために残置する。デッドコードの削除は設計レビュー・コードレビューの Low 指摘で、本タスクでは行わない
+- 対応: delta-design-practice-v2.md 2.2.1 に残置理由を記載
+## DS-129（2026-12-08。s10。T-148。Step11 動作確認 NG の差し戻し）
+- 設計: `start()` の読み取り結果と `refreshProgress` の結果の採用順が未定義（遅れて戻った `start()` が先に採用された記録を上書きする）
+- 実装: 読み取りの採用順を開始順の通し番号 `readSeq`（`start`・`refreshProgress` 共通）で揃え、採用済みの最大番号 `recordSeq`・`standingsSeq` を記録と成績で別に持つ。後から始めた読み取りが記録を採用済みなら、古い `start()` は記録・成績を上書きせず `loadStatus: Ready` だけを出す。`refreshProgress(true)` も古い結果で記録を採用しない。世代・版の判定は従来どおり先に行う。起因: TP-023/024 の間欠 NG（s11-tri-ev4）
+- 対応: delta-design-practice-v2.md 2.2.1「読み取りの採用順」、「Saved 後の再取得と版番号（DS-120）」に追記
+## DS-130（2026-12-08。s10。T-148。Step11 動作確認 NG の差し戻し）
+- 設計: 復元時の重ね合わせは「読み取り後の `pendingChanges()`」だけを重ねる。読み取り中に送信が確定してキューから消えた変更は重ならず、結果が 0 に戻る
+- 実装: `start()` は読み取りの開始時にキューを控え（`queuedAtStart`）、読み取り中に確定して（拒否されず）キューから消えた変更も、結果の先頭に重ねる。通信不可（TP-022）・チーム切替の隔離は変更なし。再読み取りは採らない（通信が増え、通信不可で結果が割れるため）
+- 対応: delta-design-practice-v2.md 2.2.1「読み取り中に確定した変更の重ね直し」に反映
+## DS-131（2026-12-08。s10。T-148 fix1。設計レビュー F-1）
+- 設計: 重ね直した結果が、別端末が後から変えたサーバーの最終状態と食い違うと、再取得が版条件で採用されず収束しない
+- 実装: 重ね直しが1件以上あり `start()` の完了時に `Saved` なら、`start()` 完了後に `refreshProgress(true)` を1回起動する。版は完了後の値で捕捉されるので採用できる。追加の通信は競合しうる場合の1回だけ。「再読み取りは採らない」の例外
+- 対応: delta-design-practice-v2.md 2.2.1 に反映
+## DS-132（2026-12-08。s10。T-148 fix1。コードレビューの Low）
+- 設計: `start()` の読み取り失敗（`Failed`）側の採用順が未定義
+- 実装: `start()` の catch にも `seq < recordSeq` の判定を置き、後から始めた読み取りが記録を採用済みなら、空の記録＋重ねで上書きせず `loadStatus: Ready` だけを出す
+- 対応: delta-design-practice-v2.md 2.2.1 に反映
+## DS-133（2026-12-08。s10。T-148 fix1。設計レビュー F-2）
+- 設計: 「キューから消え、拒否でもない」を送信確定とみなす判定の限界が未記載
+- 実装: 畳み込みで除かれた変更・`clearAll` で消えた変更・読み取り中に破棄した拒否変更も先頭に重なりうる。後続の変更による上書き、`replayChanges` の「変化なし」・適用不能の読み飛ばしで吸収されるので実害は想定しない。送信成功 ID の記録は行わない。`changesToOverlay` の KDoc に明記し、戻り値を `{ changes, sentCount }` に変えた
+- 対応: delta-design-practice-v2.md 2.2.1 に限界を記載。再レビューの Low-2（`Loading` 中に入力した変更が消える既存の窓）は PENDING-049
+## DS-134（2026-12-08。s10。試験方針）
+- 設計: browser 試験（`handlers.browser.test.ts`）の入力方法の方針が未記載。`userEvent.type` は1文字ごとに Playwright との往復が入り、全体実行（61ファイル並列）で typingPin が 13.4 秒に達し、15 秒の上限を超えて間欠失敗した（s10-flaky-typingpin）。製品の遅延ではなく試験側の問題
+- 実装: 試験方針として、PIN などの長い入力は `userEvent.type` ではなく `userEvent.fill`（入力イベントは発火する）で入れる。押下の確認は DOM の `.click()` でよい。変更は `tests/presentation/admin/handlers.browser.test.ts` の typingPin・toggleButton・enterWithValid… のみ（src は未変更）。変更後の全体実行は 1429/1429 パス、typingPin 5.4／6.5 秒、toggleButton 2.1／2.6 秒。`vitest.config.ts` のタイムアウト・並列数は変更しない。残リスク（`backButtonOnEvents` 6.6〜7.5 秒、`boot_withConfig` 〜5.8 秒）は PENDING-050
+- 対応: 設計書の変更なし（試験方針として記録）。delta-design-tests.md への追記は不要と判断
+## 補足（DS-127〜134。s10 差し戻し分の続き）
+- 取り込み元: s10-t147-record・s10-t147-design-review・code-review、s10-t148-record・fix1-record・design-review・code-review・review2（再レビュー。設計・コードとも PASS）、s10-flaky-typingpin、s11-tri-regress・s11-tri-ev4
+- 起因: Step11 回帰試験（証跡の実行）の NG の切り分け。T-147 は端末とサーバーの日付のずれ（practice-setup・practice-roster・practice-viewer の NG）、T-148 は TP-023/024 の間欠 NG。設計の漏れとして設計へ戻した
+- 分類: T-147 は軽微〜中程度（presentation 2ファイルと試験。設計の定義の追加）、T-148 は軽微（application 1クラス内の方式の追加。ただし読み取りの採用順は設計の規則の追加）。ユーザーの差し戻し指示のもと、差分設計書を実装に合わせて更新した
+- T-147 の設計レビュー・コードレビューは1回目に「試験ファイルの日本語が `?` に文字化け」（Medium）で FAIL とし、書き直して2回目で PASS。T-148 の設計レビューは1回目に F-1（Medium）で FAIL とし、fix1 の後の再レビュー（review2）で PASS

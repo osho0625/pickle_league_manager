@@ -24,9 +24,6 @@ export interface RoundCardInput {
 }
 const PAIR_SEPARATOR = '・';
 const VS_TEXT = 'vs';
-const RECORDED_TEXT = '結果あり';
-const NO_RESULT_TEXT = '結果なし';
-const DRAW_TEXT = '引き分け';
 const SWAP_HINT_FIRST = '入れ替える1人目を選んでください';
 const SWAP_HINT_SECOND = '2人目を選んでください';
 /** ペアの読み上げ名（例: 「山口・田中」）。 */
@@ -51,53 +48,46 @@ function renderName(input: RoundCardInput, id: MemberId): HTMLElement {
     },
   });
 }
-/** ペア（2人の名前）。 */
+/** ペア（2人の名前。縦に2行。区切りの文字は出さない）。 */
 function renderPair(input: RoundCardInput, pair: readonly MemberId[]): HTMLElement {
-  const names = pair.flatMap((id, index) => (index === 0 ? [renderName(input, id)] : [h('span', { text: PAIR_SEPARATOR }), renderName(input, id)]));
-  return h('div', { class: 'practice-pair' }, names);
+  return h('div', { class: 'practice-pair' }, pair.map((id) => renderName(input, id)));
 }
-/** 1ペア分: 名前とドラムロール。 */
-function renderSide(input: RoundCardInput, match: PracticeMatch, side: 'A' | 'B'): HTMLElement {
+/** 1ペア分の名前（ペアの読み上げ名つき）。 */
+function renderPairBlock(input: RoundCardInput, match: PracticeMatch, side: 'A' | 'B'): HTMLElement {
   const pair = side === 'A' ? match.pairA : match.pairB;
-  const value = side === 'A' ? match.result.a : match.result.b;
-  const parts: HTMLElement[] = [renderPair(input, pair)];
+  return h('div', { class: 'practice-side', attrs: { 'aria-label': pairLabel(input.roster, pair), 'data-side': side } }, [renderPair(input, pair)]);
+}
+/** 1ペア分のドラムロール。試合の ID が無いときは null。 */
+function renderDrum(input: RoundCardInput, match: PracticeMatch, side: 'A' | 'B'): HTMLElement | null {
   const matchId = match.id;
-  if (matchId !== null) {
-    const roll = createDrumRoll({
-      label: `ペア${side}の得点`,
-      value,
-      reducedMotion: input.reducedMotion,
-      onCommit: (committed) => input.onScore(matchId, side, committed),
-    });
-    roll.element.dataset['side'] = side;
-    parts.push(roll.element);
+  if (matchId === null) {
+    return null;
   }
-  return h('div', { class: 'practice-side', attrs: { 'aria-label': pairLabel(input.roster, pair), 'data-side': side } }, parts);
+  const roll = createDrumRoll({
+    label: `ペア${side}の得点`,
+    value: side === 'A' ? match.result.a : match.result.b,
+    reducedMotion: input.reducedMotion,
+    onCommit: (committed) => input.onScore(matchId, side, committed),
+  });
+  roll.element.dataset['side'] = side;
+  return roll.element;
 }
-/** 試合の状態の文字（結果なし・結果あり・引き分け）。 */
-function matchStatusText(match: PracticeMatch): string {
-  if (!match.result.isScored()) {
-    return NO_RESULT_TEXT;
-  }
-  return match.result.winner() === 'DRAW' ? `${RECORDED_TEXT}・${DRAW_TEXT}` : RECORDED_TEXT;
+/** 空でない部品だけを並べる。 */
+function present(items: readonly (HTMLElement | null)[]): HTMLElement[] {
+  return items.filter((item): item is HTMLElement => item !== null);
 }
-/** 1コート分のカード。 */
+/** 1コート分のカード。結果入力は「名前A [ドラム] vs [ドラム] 名前B」の1行。 */
 function renderMatch(input: RoundCardInput, match: PracticeMatch): HTMLElement {
-  const head = [h('span', { class: 'court-badge', text: String(match.courtNumber) }), h('span', { class: 'badge', text: matchStatusText(match) })];
-  if (match.result.isScored() && match.id !== null) {
-    head.push(
-      h('button', {
-        class: 'btn secondary',
-        text: '結果を消す',
-        attrs: { type: 'button', id: `practice-clear-result-${match.id}`, 'data-action': 'practice-clear-result', 'data-match': match.id },
-      }),
-    );
-  }
-  return h('div', { class: 'card practice-match court-card', attrs: { 'data-match-court': String(match.courtNumber) } }, [
-    h('div', { class: 'practice-match-head' }, head),
-    renderSide(input, match, 'A'),
+  const row = present([
+    renderPairBlock(input, match, 'A'),
+    renderDrum(input, match, 'A'),
     h('p', { class: 'practice-vs', text: VS_TEXT }),
-    renderSide(input, match, 'B'),
+    renderDrum(input, match, 'B'),
+    renderPairBlock(input, match, 'B'),
+  ]);
+  return h('div', { class: 'card practice-match court-card', attrs: { 'data-match-court': String(match.courtNumber) } }, [
+    h('div', { class: 'practice-match-head' }, [h('span', { class: 'court-badge', text: String(match.courtNumber) })]),
+    h('div', { class: 'practice-score-row' }, row),
   ]);
 }
 /** 休みの人。いなければ null。 */

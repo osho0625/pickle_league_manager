@@ -93,7 +93,7 @@ export function cancelEditMember(ctx: ActionContext): void {
   clearEditing(ctx);
   ctx.rerender();
 }
-/** 名簿から1人外す（確認なし。作成済みのラウンドの表示には残る。AC-076）。 */
+/** 名簿から1人外す（確認なし。作成済みのラウンドの表示には残る。AC-076）。外した人の⚙のパネルが開いていれば閉じる。 */
 export function removeMember(ctx: ActionContext, id: MemberId): void {
   const practice = ctx.ui.practice;
   const result = ctx.services.practice.workspace.apply((record) => {
@@ -103,6 +103,10 @@ export function removeMember(ctx: ActionContext, id: MemberId): void {
   if (result.ok) {
     if (practice.editingMemberId === id.value) {
       clearEditing(ctx);
+    }
+    if (practice.settingsMemberId === id.value) {
+      practice.settingsMemberId = null;
+      practice.settingsError = null;
     }
     practice.rosterError = null;
   } else {
@@ -121,15 +125,6 @@ export function toggleParticipation(ctx: ActionContext, id: MemberId): void {
     return next.ok ? { ok: true, value: { record: next.value, operation: { kind: 'setParticipation', id } } } : next;
   });
   ctx.ui.practice.rosterError = result.ok ? null : result.error;
-  ctx.rerender();
-}
-/** 全員の参加状態を1回の操作で変える（バッチ RPC 1回）。 */
-export function setAllParticipation(ctx: ActionContext, participating: boolean): void {
-  ctx.services.practice.workspace.apply((record) => ({
-    ok: true,
-    value: { record: record.setAllParticipation(participating), operation: { kind: 'setAllParticipation', participating } },
-  }));
-  ctx.ui.practice.rosterError = null;
   ctx.rerender();
 }
 /** 性別ボタンの選択を画面の状態に入れる（追加フォームか修正中の行）。 */

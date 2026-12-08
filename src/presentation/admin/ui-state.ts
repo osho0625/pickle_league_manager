@@ -1,3 +1,4 @@
+import type { SelectableMode } from '@/application/admin/mode-service';
 import type { ImportPreview } from '@/application/admin/match-table-import-service';
 import type { ValidationIssue } from '@/domain/common/validation-issue';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
@@ -32,7 +33,8 @@ export type DialogContext =
   | { readonly kind: 'slot'; readonly ref: SlotRef }
   | { readonly kind: 'rename-scope'; readonly ref: SlotRef; readonly newName: string }
   | { readonly kind: 'create-event'; readonly eventId: string }
-  | { readonly kind: 'unsaved'; readonly destination: string }
+  /** `mode` があるときは、確定で移動せず上部タブの切り替え（そのモード）を行う。 */
+  | { readonly kind: 'unsaved'; readonly destination: string; readonly mode?: SelectableMode }
   | { readonly kind: 'logout-pending' };
 
 /** 運営ページの画面の状態。描画の入力になり、ハンドラが更新する。 */
@@ -44,10 +46,6 @@ export interface AdminUiState {
   loginCommunicationError: boolean;
   /** 直前のログインがチームID・PINの不一致で拒否されたか。 */
   loginRejected: boolean;
-  /** モードの切り替えを保存中か（A-MODE のボタンを無効にする）。 */
-  modeSaving: boolean;
-  /** 直前のモード切り替えの失敗メッセージ。なければ null。 */
-  modeError: string | null;
   editRound: number | null;
   busy: boolean;
   busyRef: SlotRef | null;
@@ -80,8 +78,6 @@ export function createAdminUiState(): AdminUiState {
     showPin: false,
     loginCommunicationError: false,
     loginRejected: false,
-    modeSaving: false,
-    modeError: null,
     editRound: null,
     busy: false,
     busyRef: null,
