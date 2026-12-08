@@ -77,6 +77,17 @@ describe('confirmDialog', () => {
     expect(hashes).toEqual(['#/edit']);
   });
 
+  it('confirmDialog_dlg8WithMode_discardsDraftAndCallsSwitchTab_AC003', async () => {
+    const { ctx, ui, hashes, services } = createHandlerKit('test/dispatch', { snapshot: buildSnapshot() });
+    services.mode.restore('match', 'kpc');
+    ui.settings = newSettingsState(buildSnapshot());
+    openDialog(ctx, { kind: 'DLG-8' }, { kind: 'unsaved', destination: '#/practice', mode: 'practice' }, '');
+    await confirmDialog(ctx);
+    expect(ui.settings).toBeNull();
+    expect(ui.dialog).toBeNull();
+    expect(services.mode.current()).toBe('practice');
+    expect(hashes).toEqual(['#/practice']);
+  });
   it('confirmDialog_dlg8WithoutContext_doesNotMove', async () => {
     const { ctx, ui, hashes } = createHandlerKit('test/dispatch');
     ui.dialog = { kind: 'DLG-8' };
@@ -109,6 +120,28 @@ describe('dispatchAction', () => {
     expect(renders.count).toBe(2);
   });
 
+  it.each(['practice', 'match'] as const)('dispatchAction_switchTab_%s_passesModeToSwitchTab', (mode) => {
+    const { ctx, services, hashes } = createHandlerKit('test/dispatch');
+    services.mode.restore(mode === 'practice' ? 'match' : 'practice', 'kpc');
+    dispatchAction(ctx, elementOf({ action: 'switch-tab', mode }), () => undefined);
+    expect(services.mode.current()).toBe(mode);
+    expect(hashes).toHaveLength(1);
+  });
+  it('dispatchAction_switchTabWithInvalidMode_isIgnored', () => {
+    const { ctx, services, hashes } = createHandlerKit('test/dispatch');
+    services.mode.restore('match', 'kpc');
+    dispatchAction(ctx, elementOf({ action: 'switch-tab', mode: 'admin' }), () => undefined);
+    expect(services.mode.current()).toBe('match');
+    expect(hashes).toEqual([]);
+  });
+  it('dispatchAction_selectMode_isIgnoredBecauseModeSelectScreenIsRemoved', () => {
+    const { ctx, services, renders, hashes } = createHandlerKit('test/dispatch');
+    services.mode.restore('match', 'kpc');
+    dispatchAction(ctx, elementOf({ action: 'select-mode', mode: 'practice' }), () => undefined);
+    expect(services.mode.current()).toBe('match');
+    expect(renders.count).toBe(0);
+    expect(hashes).toEqual([]);
+  });
   it('dispatchAction_back_callsGoBackOnly', () => {
     const { ctx, renders } = createHandlerKit('test/dispatch');
     let backs = 0;

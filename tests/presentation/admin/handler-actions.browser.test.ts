@@ -1,8 +1,19 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { AdminSession } from '@/application/admin/admin-session';
+import { AuthorizedCommandExecutor } from '@/application/admin/authorized-command-executor';
+import { ModeService } from '@/application/admin/mode-service';
+import type { GatewayResult, LoginResult } from '@/application/admin/ports/admin-command-gateway';
+import type { AdminToken } from '@/application/admin/ports/admin-login';
 import { RestoreRoundOperation } from '@/application/admin/undo/restore-round-operation';
 import { MemberId } from '@/domain/practice/member-id';
 import { PracticeRecord } from '@/domain/practice/practice-record';
 import { CurrentRound } from '@/domain/schedule/current-round';
+import type { DisplayMode } from '@/domain/team/display-mode';
+import { TeamId } from '@/domain/team/team-id';
+import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payload-serializer';
+import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
+import { SupabaseAdminCommandGateway } from '@/infrastructure/admin/supabase-admin-command-gateway';
+import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import {
   askJumpRound,
   askMakeCurrent,
@@ -28,16 +39,17 @@ import {
   stepRound,
   undoLast,
 } from '@/presentation/admin/handler-actions';
-import { confirmDialog } from '@/presentation/admin/handler-dispatch';
+import * as handlerActions from '@/presentation/admin/handler-actions';
 import { closeDialog, openDialog } from '@/presentation/admin/handler-support';
 import { renderDialog } from '@/presentation/admin/render-dialog';
 import { renderShare } from '@/presentation/admin/render-share';
-import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
+import { ADMIN_SESSION_STORAGE_KEY, LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { Roster } from '@/domain/event/roster';
 import { buildRoster, buildSnapshot, EVENT_ID, ref, SAMPLE_ROSTER_NAMES } from '../../support/domain-builders';
 import { createHandlerKit } from '../../support/admin-handler-kit';
 import { disposeServiceKits } from '../../support/admin-service-kit';
 import { cleanupAdminDom, mountAdminRoot } from '../../support/admin-browser-dom';
+import { UNREACHABLE_TIMEOUT_MS } from '../../support/admin-unreachable';
 
 afterEach(async () => {
   cleanupAdminDom();
@@ -110,6 +122,148 @@ describe('login', () => {
   });
 });
 
+const LOGIN_PIN = 'valid-pin-12345';
+const LOGIN_TEAM = 'bay-team';
+const LOGIN_OK: GatewayResult<void> = { ok: true, value: undefined };
+const LOGIN_COMMUNICATION: GatewayResult<void> = { ok: false, code: 'COMMUNICATION' };
+
+/** `login`・`logout`・`setMode` だけを制御できる、本物のゲートウェイ実装（それ以外は接続できないホストへ向かう。成功系の実RPCは integration 試験で確かめる）。 */
+class LoginGateway extends SupabaseAdminCommandGateway {
+  readonly modeCalls: Array<'practice' | 'match'> = [];
+  serverMode: DisplayMode = 'unselected';
+  loginRejected = false;
+  saveResult: GatewayResult<void> = LOGIN_OK;
+
+  override async login(teamId: string): Promise<GatewayResult<LoginResult>> {
+    if (this.loginRejected) {
+      return { ok: false, code: 'PIN_INVALID' };
+    }
+    return { ok: true, value: { token: 'login-fixture-token' as AdminToken, teamId: TeamId.create(teamId), displayName: '湾岸チーム', mode: this.serverMode } };
+  }
+
+  override async logout(): Promise<GatewayResult<void>> {
+    return LOGIN_OK;
+  }
+
+  override async setMode(_token: AdminToken, mode: 'practice' | 'match'): Promise<GatewayResult<void>> {
+    this.modeCalls.push(mode);
+    return this.saveResult;
+  }
+}
+
+/** 未ログインの操作部品に、成功を返せるログインゲートウェイの実セッション・実 ModeService を差し込む。 */
+function loginKit(serverMode: DisplayMode): ReturnType<typeof createHandlerKit> & { readonly gateway: LoginGateway } {
+  const base = createHandlerKit('test/actions-login', { loggedIn: false });
+  const gateway = new LoginGateway(
+    base.kit.client,
+    new AdminRpcPayloadSerializer(),
+    new AdminRpcResultMapper(),
+    new SupabaseErrorTranslator(),
+    base.kit.logger,
+    { requestTimeoutMs: UNREACHABLE_TIMEOUT_MS },
+  );
+  gateway.serverMode = serverMode;
+  const session = new AdminSession(gateway, new LocalStorageAdminTokenStore(window.localStorage, base.kit.logger), base.kit.logger);
+  const mode = new ModeService(gateway, new AuthorizedCommandExecutor(session, base.kit.logger, base.ctx.now), base.kit.logger);
+  const services = { ...base.services, session, mode };
+  base.ui.teamIdInput = LOGIN_TEAM;
+  base.ui.pinInput = LOGIN_PIN;
+  return { ...base, services, ctx: { ...base.ctx, services }, gateway };
+}
+
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+
+describe('login（成功時の移動先。AC-005・016・018）', () => {
+  it('login_serverModeUnselected_selectsPracticeAtOnceAndOpensPracticeWithoutModeScreen', async () => {
+    const { ctx, services, hashes, gateway } = loginKit('unselected');
+    await login(ctx);
+    expect(services.mode.current()).toBe('practice');
+    expect(hashes).toEqual(['#/practice']);
+    await services.mode.flush();
+    expect(gateway.modeCalls).toEqual(['practice']);
+    expect(services.mode.hasUnsynced()).toBe(false);
+    expect(hashes).not.toContain('#/mode');
+  });
+
+  it('login_serverModeUnselected_clearsPinAndKeepsNoErrorNotice', async () => {
+    const { ctx, ui, notices } = loginKit('unselected');
+    await login(ctx);
+    await settle();
+    expect([ui.pinInput, ui.showPin, ui.loginRejected, ui.loginCommunicationError]).toEqual(['', false, false, false]);
+    expect(notices).toEqual([]);
+  });
+
+  it('login_serverModeMatch_opensRememberedMatchScreenAndDoesNotSave', async () => {
+    const { ctx, services, hashes, gateway } = loginKit('match');
+    services.screenMemory.save(LOGIN_TEAM, 'match', 'edit');
+    await login(ctx);
+    await settle();
+    expect(services.mode.current()).toBe('match');
+    expect(hashes).toEqual(['#/edit']);
+    expect(gateway.modeCalls).toEqual([]);
+  });
+
+  it('login_serverModeMatchWithoutMemory_opensProgress', async () => {
+    const { ctx, hashes, gateway } = loginKit('match');
+    await login(ctx);
+    expect(hashes).toEqual(['#/progress']);
+    expect(gateway.modeCalls).toEqual([]);
+  });
+
+  it('login_serverModePractice_opensPracticeAndDoesNotSave', async () => {
+    const { ctx, services, hashes, gateway } = loginKit('practice');
+    await login(ctx);
+    await settle();
+    expect(services.mode.current()).toBe('practice');
+    expect(hashes).toEqual(['#/practice']);
+    expect(gateway.modeCalls).toEqual([]);
+  });
+
+  it('login_firstLoginWhenSaveFails_stillOpensPracticeAndNotifiesUnsynced_AC076', async () => {
+    const { ctx, services, hashes, notices, gateway } = loginKit('unselected');
+    gateway.saveResult = LOGIN_COMMUNICATION;
+    await login(ctx);
+    await settle();
+    expect(services.mode.current()).toBe('practice');
+    expect(services.mode.hasUnsynced()).toBe(true);
+    expect(hashes).toEqual(['#/practice']);
+    expect(notices).toEqual([{ text: '通信できないため、参加者の画面への切り替えは通信が戻ってから反映されます', kind: 'info' }]);
+  });
+
+  it('login_rejected_selectsNothingAndDoesNotNavigate', async () => {
+    const { ctx, ui, services, hashes, gateway } = loginKit('unselected');
+    gateway.loginRejected = true;
+    await login(ctx);
+    expect(ui.loginRejected).toBe(true);
+    expect(services.mode.current()).toBe('unselected');
+    expect(hashes).toEqual([]);
+    expect(gateway.modeCalls).toEqual([]);
+  });
+
+  it('handlerActions_noLongerExportsSelectMode', () => {
+    expect('selectMode' in handlerActions).toBe(false);
+  });
+});
+
+describe('performLogout（モードの初期化。AC-013）', () => {
+  it('logout_afterLogin_resetsModeDropsUnsyncedAndKeepsBottomScreenMemory', async () => {
+    const { ctx, ui, services, hashes, gateway } = loginKit('unselected');
+    gateway.saveResult = LOGIN_COMMUNICATION;
+    await login(ctx);
+    services.screenMemory.save(LOGIN_TEAM, 'practice', 'roster');
+    expect(services.mode.hasUnsynced()).toBe(true);
+    logout(ctx);
+    expect(services.mode.current()).toBe('unselected');
+    expect(services.mode.hasUnsynced()).toBe(false);
+    expect(services.mode.teamName()).toBe('');
+    expect(services.screenMemory.load(LOGIN_TEAM, 'practice')).toBe('roster');
+    expect(hashes[hashes.length - 1]).toBe('#/progress');
+    expect(ui).not.toHaveProperty('modeSaving');
+    expect(ui).not.toHaveProperty('modeError');
+    expect(ui.practice).not.toHaveProperty('clearConfirmOpen');
+  });
+});
+
 describe('logout', () => {
   it('logout_clearsTokenStoreStateAndUiAndNavigatesToProgress', () => {
     const { ctx, ui, services, hashes, kit } = createHandlerKit('test/actions');
@@ -128,17 +282,15 @@ describe('logout', () => {
     expect(hashes).toEqual(['#/progress']);
   });
 
-  it('logout_withClearConfirmOpen_closesConfirmButKeepsPracticeRecord', async () => {
-    const { ctx, ui, practiceKit } = createHandlerKit('test/actions');
+  it('logout_keepsPracticeRecordOnTheDevice', async () => {
+    const { ctx, practiceKit } = createHandlerKit('test/actions');
     const added = PracticeRecord.empty().addMember('端末の人', 'UNSET', MemberId.of('00000000-0000-4000-9000-000000000001'));
     if (!added.ok) {
       throw new Error('setup');
     }
     practiceKit.server.state = { record: added.value, standings: [] };
     await practiceKit.practice.workspace.start();
-    ui.practice.clearConfirmOpen = true;
     logout(ctx);
-    expect(ui.practice.clearConfirmOpen).toBe(false);
     expect(practiceKit.practice.workspace.model().record.roster.members[0]?.name.value).toBe('端末の人');
   });
 
@@ -158,6 +310,8 @@ describe('logout', () => {
     const { ctx, ui, services, practiceKit } = createHandlerKit('test/actions');
     practiceKit.pending.push({ id: 'p1', rpc: 'setResult', args: {}, targetKey: 'result:x', queuedAt: '' });
     logout(ctx);
+    // handler-dispatch は D-033 で switch-tab へ更新される。それまで読み込みに失敗しても他の試験を巻き込まないよう、この試験の中で読み込む。
+    const { confirmDialog } = await import('@/presentation/admin/handler-dispatch');
     await confirmDialog(ctx);
     expect(services.session.model().state).toBe('LoggedOut');
     expect(ui.dialog).toBeNull();
@@ -173,11 +327,10 @@ describe('logout', () => {
     expect(services.session.model().state).toBe('LoggedIn');
   });
 
-  it('logout_withoutClearConfirm_leavesPracticeUiAsItWas', () => {
+  it('logout_leavesPracticeUiAsItWas', () => {
     const { ctx, ui } = createHandlerKit('test/actions');
     ui.practice.view = 'roster';
     logout(ctx);
-    expect(ui.practice.clearConfirmOpen).toBe(false);
     expect(ui.practice.view).toBe('roster');
   });
 });

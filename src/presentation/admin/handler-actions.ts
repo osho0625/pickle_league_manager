@@ -20,6 +20,7 @@ import { focusKeyOf } from '@/presentation/admin/focus-memory';
 import { ABSENT_TEXT } from '@/presentation/admin/handler-rename';
 import { messageOfIssue, messageOfOperationError } from '@/presentation/admin/messages';
 import { stopStandingsRefresh } from '@/presentation/admin/handler-practice';
+import { entryHash, reportModeOutcome } from '@/presentation/admin/handler-tabs';
 import { DIALOG_ERROR_ID, DIALOG_INPUT_ID, DIALOG_WARNING_ID } from '@/presentation/admin/render-dialog';
 
 const logger = createLogger('presentation/admin-actions');
@@ -37,10 +38,14 @@ export async function login(ctx: ActionContext): Promise<void> {
   if (outcome.kind === 'Success') {
     ui.pinInput = '';
     ui.showPin = false;
-    ui.modeError = null;
     services.mode.restore(outcome.mode, outcome.displayName);
-    // ログイン成功の直後は常にモード選択（AC-031）。
-    ctx.navigate('#/mode');
+    // ログイン応答のモードが未選択なら初回なので練習を自動選択する（画面のモードは同期で切り替わり、保存の結果は通知で知らせる。AC-016）。
+    void services.mode.selectInitial().then((result) => {
+      if (result !== null) {
+        reportModeOutcome(ctx, result);
+      }
+    });
+    ctx.navigate(entryHash(ctx));
   }
   if (outcome.kind === 'CommunicationError') {
     ui.loginCommunicationError = true;
@@ -48,25 +53,6 @@ export async function login(ctx: ActionContext): Promise<void> {
   if (outcome.kind === 'Rejected') {
     ui.loginRejected = true;
   }
-  ctx.rerender();
-}
-
-/** モード選択（A-MODE のボタン）。成功したら選んだモードの画面へ、失敗したらボタンの下に文言を出す（AC-032・AC-125）。 */
-export async function selectMode(ctx: ActionContext, rawMode: string | undefined): Promise<void> {
-  const { ui, services } = ctx;
-  if ((rawMode !== 'practice' && rawMode !== 'match') || ui.modeSaving) {
-    return;
-  }
-  ui.modeSaving = true;
-  ui.modeError = null;
-  ctx.rerender();
-  const outcome = await services.mode.select(rawMode);
-  ui.modeSaving = false;
-  if (outcome.ok) {
-    ctx.navigate(outcome.mode === 'practice' ? '#/practice' : '#/progress');
-    return;
-  }
-  ui.modeError = messageOfOperationError(outcome.error).message;
   ctx.rerender();
 }
 
@@ -88,9 +74,7 @@ export function performLogout(ctx: ActionContext): void {
   const { ui, services } = ctx;
   void services.session.logout();
   services.undo.clear();
-  services.mode.restore('unselected');
-  ui.modeSaving = false;
-  ui.modeError = null;
+  services.mode.reset();
   ui.pinInput = '';
   ui.showPin = false;
   ui.importPreview = null;
@@ -99,7 +83,6 @@ export function performLogout(ctx: ActionContext): void {
   ui.reviewing = null;
   ui.dialog = null;
   ui.dialogContext = null;
-  ctx.ui.practice.clearConfirmOpen = false;
   stopStandingsRefresh();
   ui.notice = null;
   ctx.navigate('#/progress');

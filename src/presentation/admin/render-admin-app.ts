@@ -18,14 +18,13 @@ import { renderEdit } from '@/presentation/admin/render-edit';
 import { renderEvents } from '@/presentation/admin/render-events';
 import { renderImport } from '@/presentation/admin/render-import';
 import { renderLogin } from '@/presentation/admin/render-login';
-import { renderModeSelect } from '@/presentation/admin/render-mode-select';
 import { renderPractice } from '@/presentation/admin/render-practice';
-import { renderPracticeClearConfirm } from '@/presentation/admin/render-practice-clear-confirm';
 import type { ScoreCommit } from '@/presentation/admin/render-practice-round';
 import { renderProgress } from '@/presentation/admin/render-progress';
 import { renderSettings } from '@/presentation/admin/render-settings';
 import { QR_CANVAS_ID, QR_ERROR_SELECTOR, renderShare } from '@/presentation/admin/render-share';
-import { ADMIN_TAB_ROUTES, type AdminRoute } from '@/presentation/admin/routing';
+import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderTopTabs } from '@/presentation/admin/render-tab-bars';
+import type { AdminRoute } from '@/presentation/admin/routing';
 import type { AdminNotice, AdminUiState } from '@/presentation/admin/ui-state';
 
 /** `renderAdminApp` に渡す、描画に必要な部品と画面の状態。 */
@@ -33,8 +32,10 @@ export interface AdminRenderContext {
   readonly session: AdminSessionModel;
   readonly workspace: WorkspaceModel;
   readonly route: AdminRoute;
-  /** 現在の表示モード（A-MODE の「選択中」表示用）。省略時は未選択。 */
+  /** 現在の表示モード（上部タブの選択）。省略時は未確定。 */
   readonly mode?: DisplayMode;
+  /** サーバーのモードを取得できなかったか（未確定のとき、読み込み中ではなく案内を出す）。 */
+  readonly modeLoadFailed?: boolean;
   /** ログイン中のチームの表示名（共通ヘッダーに出す。AC-088）。省略・空のときは出さない。 */
   readonly teamName?: string;
   readonly now: Date;
@@ -54,13 +55,6 @@ export interface AdminRenderContext {
 
 const logger = createLogger('presentation/admin-render-app');
 const overviewBuilder = new RoundOverviewBuilder();
-const TAB_LABELS: Readonly<Record<(typeof ADMIN_TAB_ROUTES)[number], { icon: string; text: string }>> = {
-  progress: { icon: '▶', text: '進行' },
-  edit: { icon: '✎', text: '編集' },
-  import: { icon: '⇪', text: '取込' },
-  settings: { icon: '⚙', text: '設定' },
-  share: { icon: '▣', text: '共有' },
-};
 const MILLISECONDS_PER_SECOND = 1000;
 
 function headerStatusText(snapshot: EventSnapshot | null): string {
@@ -73,12 +67,9 @@ function headerStatusText(snapshot: EventSnapshot | null): string {
   return `現在ラウンド: ${roundText} ・ ${updated}`;
 }
 
-/**
- * 交流戦のイベント管理への入口を出すか。練習モードの画面と、練習が選択中のモード選択画面（A-MODE）では出さない（AC-033）。
- * 交流戦・未選択のときは出す。
- */
+/** 交流戦のイベント管理への入口を出すか。交流戦タブが選択中のときだけ（AC-006）。 */
 function showEventEntry(ctx: AdminRenderContext): boolean {
-  return ctx.route !== 'practice' && !(ctx.route === 'mode' && ctx.mode === 'practice');
+  return ctx.mode === 'match';
 }
 
 function header(ctx: AdminRenderContext): HTMLElement {
@@ -92,21 +83,11 @@ function header(ctx: AdminRenderContext): HTMLElement {
     ...(teamName === '' ? [] : [h('div', { class: 'team-name', text: teamName })]),
     h('div', { class: 'row' }, [
       ...eventButton,
-      h('a', { class: 'btn secondary header-button', text: 'モード切替', attrs: { href: '#/mode' } }),
       h('button', { class: 'btn secondary header-button', text: 'ログアウト', attrs: { type: 'button', 'data-action': 'logout' } }),
     ]),
     h('div', { class: 'status-row', text: headerStatusText(snapshot), attrs: { role: 'status' } }),
+    renderTopTabs(ctx.mode ?? 'unselected'),
   ]);
-}
-
-function tabBar(route: AdminRoute): HTMLElement {
-  const tabs = ADMIN_TAB_ROUTES.map((target) =>
-    h('a', { class: target === route ? 'on' : '', attrs: { role: 'tab', href: `#/${target}`, 'aria-selected': String(target === route) } }, [
-      h('b', { text: TAB_LABELS[target].icon, attrs: { 'aria-hidden': 'true' } }),
-      document.createTextNode(TAB_LABELS[target].text),
-    ]),
-  );
-  return h('nav', { class: 'tabbar', attrs: { role: 'tablist', 'aria-label': '運営メニュー' } }, tabs);
 }
 
 /**
@@ -221,22 +202,30 @@ function loginScreen(ctx: AdminRenderContext): HTMLElement[] {
   return [renderLogin({ description, teamIdInput: ctx.ui.teamIdInput, pinInput: ctx.ui.pinInput, showPin: ctx.ui.showPin, verifying: ctx.session.state === 'Verifying' })];
 }
 
+function isModeUnresolved(ctx: AdminRenderContext): boolean {
+  return ctx.mode === undefined || ctx.mode === 'unselected';
+}
+/** モードが決まるまでの本文。取得に失敗していれば案内、そうでなければ読み込み中（A-MODE は出さない。AC-004）。 */
+function modeUnresolvedScreen(ctx: AdminRenderContext): HTMLElement {
+  return ctx.modeLoadFailed === true
+    ? messageScreen('現在の表示を確認できませんでした。上のタブから「練習」か「交流戦」を選んでください', 'none')
+    : loadingScreen();
+}
 function appScreen(ctx: AdminRenderContext): HTMLElement[] {
   const toast = renderUndoToast(ctx.pending);
-  if (ctx.route === 'mode') {
-    const modeBody = renderModeSelect({ current: ctx.mode ?? 'unselected', saving: ctx.ui.modeSaving, errorMessage: ctx.ui.modeError });
-    return [header(ctx), noticeElement(ctx.ui.notice), modeBody, ...(toast === null ? [] : [toast])];
+  const toastElements = toast === null ? [] : [toast];
+  if (isModeUnresolved(ctx)) {
+    return [header(ctx), noticeElement(ctx.ui.notice), modeUnresolvedScreen(ctx), ...toastElements];
   }
-  return [header(ctx), noticeElement(ctx.ui.notice), body(ctx), ...(toast === null ? [] : [toast]), tabBar(ctx.route)];
+  return [header(ctx), noticeElement(ctx.ui.notice), body(ctx), ...toastElements, renderBottomTabBar(MATCH_TAB_ITEMS, ctx.route, '運営メニュー')];
 }
-
 /**
- * 練習の画面（練習モード）。ヘッダーとトーストを付け、交流戦のタブバーは付けない（ログイン必須。AC-035）。
+ * 練習の画面（練習モード）。ヘッダー・トースト・練習の下部タブバーを付ける（ログイン必須。AC-035）。
  */
 function practiceScreen(ctx: AdminRenderContext): HTMLElement[] {
   const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? PlayDate.fromInstant(ctx.now).value, onScore: ctx.practiceActions?.onScore ?? (() => undefined), reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches })]);
   const toast = renderUndoToast(ctx.pending);
-  return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast])];
+  return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast]), renderBottomTabBar(PRACTICE_TAB_ITEMS, ctx.ui.practice.view, '練習メニュー')];
 }
 function drawQrIfShown(root: HTMLElement, ctx: AdminRenderContext): void {
   const canvas = root.querySelector<HTMLCanvasElement>(`#${QR_CANVAS_ID}`);
@@ -265,17 +254,13 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
   const scrollY = window.scrollY;
   try {
     const loggedIn = ctx.session.state === 'LoggedIn' && ctx.route !== 'login';
-    const isPractice = loggedIn && ctx.route === 'practice';
+    const isPractice = loggedIn && ctx.route === 'practice' && !isModeUnresolved(ctx);
     if (isPractice) {
       root.replaceChildren(...practiceScreen(ctx));
     } else {
       root.replaceChildren(...(loggedIn ? appScreen(ctx) : loginScreen(ctx)));
     }
-    if (isPractice && ctx.ui.practice.clearConfirmOpen) {
-      const dialog = renderPracticeClearConfirm({ busy: ctx.ui.practice.clearBusy });
-      root.append(dialog);
-      dialog.showModal();
-    } else if (loggedIn && ctx.ui.dialog !== null && (!isPractice || ctx.ui.dialog.kind === 'DLG-10')) {
+    if (loggedIn && ctx.ui.dialog !== null && (!isPractice || ctx.ui.dialog.kind === 'DLG-10')) {
       const dialog = renderDialog(ctx.ui.dialog);
       root.append(dialog);
       dialog.showModal();
@@ -290,7 +275,7 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
     );
     return;
   }
-  restoreFocus(root, previous, ctx.ui.returnFocusKey, ctx.ui.dialog !== null || ctx.ui.practice.clearConfirmOpen);
+  restoreFocus(root, previous, ctx.ui.returnFocusKey, ctx.ui.dialog !== null);
   window.scrollTo(0, scrollY);
 }
 

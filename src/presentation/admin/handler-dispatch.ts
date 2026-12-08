@@ -14,7 +14,6 @@ import {
   openSlotDialog,
   pickCandidate,
   renameSlot,
-  selectMode,
   reviewEvent,
   saveQrImage,
   selectEditRound,
@@ -26,6 +25,7 @@ import { commitImport, downloadTemplate, startCommitImport } from '@/presentatio
 import { dispatchPracticeAction } from '@/presentation/admin/handler-practice';
 import { chooseRenameScope } from '@/presentation/admin/handler-rename';
 import { closeDialog, type ActionContext } from '@/presentation/admin/handler-support';
+import { switchTab } from '@/presentation/admin/handler-tabs';
 
 /**
  * ダイアログの確定ボタン（または入力ダイアログの Enter）を、開いているダイアログの種別に応じた操作へ振り分ける。
@@ -60,7 +60,12 @@ export async function confirmDialog(ctx: ActionContext): Promise<void> {
       if (dialogContext?.kind === 'unsaved') {
         ctx.ui.settings = null;
         closeDialog(ctx);
-        ctx.navigate(dialogContext.destination);
+        if (dialogContext.mode !== undefined) {
+          // 上部タブ切替の確認（破棄して切り替える）。ハッシュ移動ではなくタブ切替を呼び直す。
+          switchTab(ctx, dialogContext.mode);
+        } else {
+          ctx.navigate(dialogContext.destination);
+        }
       }
       return;
     case 'DLG-10':
@@ -85,8 +90,8 @@ function dispatchSessionAndEditAction(ctx: ActionContext, element: HTMLElement, 
     case 'logout':
       logout(ctx);
       return true;
-    case 'select-mode':
-      void selectMode(ctx, element.dataset['mode']);
+    case 'switch-tab':
+      switchTab(ctx, element.dataset['mode']);
       return true;
     case 'reload':
       void ctx.services.workspace.reload();

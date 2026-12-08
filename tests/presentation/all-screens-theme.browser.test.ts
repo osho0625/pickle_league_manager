@@ -28,6 +28,7 @@ import type { DialogProps } from '@/presentation/admin/render-dialog';
 import { renderAdminApp, renderAdminConfigError, type AdminRenderContext } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { settingsValuesOf } from '@/presentation/admin/settings-form';
+import type { DisplayMode } from '@/domain/team/display-mode';
 import type { AdminRoute } from '@/presentation/admin/routing';
 import { createAdminUiState, type AdminUiState } from '@/presentation/admin/ui-state';
 import { renderApp, renderConfigError, type RenderDeps } from '@/presentation/viewer/render-app';
@@ -46,7 +47,7 @@ const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 /**
  * 全画面の白テーマと「今ここ」の不在を、実ブラウザで確かめる（D-066。DB 接続なし）。
  * CSS（base・viewer・admin）は実際のファイルを読み込む。閲覧（V-HOME・V-ROUND・V-PICK・V-STATE）と
- * 運営（A-LOGIN〜A-EVENTS・ダイアログ DLG-1〜9・トースト）を描き、文字（隠した文字を含む）と全要素の属性に「今ここ」が無いこと、
+ * 運営（A-LOGIN〜A-EVENTS・上部タブ・交流戦と練習の下部タブバー・ダイアログ DLG-1〜9・トースト）を描き、文字（隠した文字を含む）と全要素の属性に「今ここ」が無いこと、
  * 暗い配色が残っていないことを走査する。閲覧の V-ROUND・ラウンドカードは、基準・別のラウンド（固定表示）・端のラウンドも描いて走査する。
  */
 
@@ -309,6 +310,7 @@ function adminContext(overrides: Partial<AdminRenderContext> = {}): AdminRenderC
     session: LOGGED_IN,
     workspace: workspaceOf(),
     route: 'progress',
+    mode: 'match',
     now: NOW,
     pending: null,
     ui: createAdminUiState(),
@@ -335,7 +337,29 @@ describe('運営ページの全画面', () => {
   });
 
   it.each(ROUTES)('adminRoute_%s_hasNoPhraseAndIsWhite', (route) => {
-    drawAdmin({ route, ui: route === 'settings' ? settingsUi() : createAdminUiState() });
+    const root = drawAdmin({ route, mode: route === 'practice' ? 'practice' : 'match', ui: route === 'settings' ? settingsUi() : createAdminUiState() });
+    expect(root.querySelector('.top-tabs .top-tab[aria-selected="true"]')).not.toBeNull();
+    if (route !== 'events') {
+      expect(root.querySelector('.tabbar')).not.toBeNull();
+    }
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it.each<[string, DisplayMode, number]>([
+    ['練習', 'practice', 1],
+    ['交流戦', 'match', 1],
+    ['未選択', 'unselected', 0],
+  ])('adminTopTabs_mode_%s_showsBothTabsAndHasNoPhraseAndIsWhite', (_label, mode, selectedCount) => {
+    const root = drawAdmin({ mode });
+    expect(root.querySelectorAll('.top-tabs .top-tab')).toHaveLength(2);
+    expect(root.querySelectorAll('.top-tabs .top-tab[aria-selected="true"]')).toHaveLength(selectedCount);
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('adminMatchTabbar_fiveItemsWithSelectedOne_hasNoPhraseAndIsWhite', () => {
+    const root = drawAdmin({ route: 'share' });
+    expect(root.querySelectorAll('.tabbar a')).toHaveLength(5);
+    expect(root.querySelectorAll('.tabbar a.on')).toHaveLength(1);
     expectWhiteThemeWithoutPhrase();
   });
 
@@ -462,54 +486,59 @@ describe('練習の画面の全画面（運営）', () => {
   it.each(PRACTICE_VIEWS)('adminPractice_%s_withResults_hasNoPhraseAndIsWhite', async (view) => {
     const ui = createAdminUiState();
     ui.practice.view = view;
-    const root = drawAdmin({ route: 'practice', session: LOGGED_IN, practice: await practiceModel(true), ui });
+    const root = drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice: await practiceModel(true), ui });
     expect(root.querySelector('.practice')).not.toBeNull();
-    expect(root.querySelector('#practice-save-status')).not.toBeNull();
+    expect(root.querySelector('#practice-save-status')).toBeNull();
+    expect(root.querySelector('.top-tabs .top-tab[aria-selected="true"]')).not.toBeNull();
+    expect(root.querySelectorAll('.tabbar button')).toHaveLength(PRACTICE_VIEWS.length);
+    expect(root.querySelector(`.tabbar button.on[data-view="${view}"]`)).not.toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 
   it.each(PRACTICE_VIEWS)('adminPractice_%s_noMatchesYet_hasNoPhraseAndIsWhite', async (view) => {
     const ui = createAdminUiState();
     ui.practice.view = view;
-    drawAdmin({ route: 'practice', session: LOGGED_IN, practice: await practiceModel(false), ui });
+    drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice: await practiceModel(false), ui });
     expectWhiteThemeWithoutPhrase();
   });
 
   it('adminPractice_beforeLoading_showsSkeletonAndIsWhite', () => {
     const kit = createPracticeServicesKit(createLogger('test/all-screens-theme-practice', { level: 'ERROR' }));
-    const root = drawAdmin({ route: 'practice', session: LOGGED_IN, practice: kit.practice.workspace.model() });
+    const root = drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice: kit.practice.workspace.model() });
     expect(root.querySelector('.practice-skeleton')).not.toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 
-  it.each<[string, SyncState, PracticeRecordWorkspaceModel['loadStatus'], string]>([
-    ['Saved', { kind: 'Saved' }, 'Ready', 'status'],
-    ['Sending', { kind: 'Sending' }, 'Ready', 'status'],
+  it.each<[string, SyncState, PracticeRecordWorkspaceModel['loadStatus'], string | null]>([
+    ['Saved（バーは出さない）', { kind: 'Saved' }, 'Ready', null],
+    ['Sending（バーは出さない）', { kind: 'Sending' }, 'Ready', null],
     ['Pending', { kind: 'Pending', count: 3 }, 'Ready', 'status'],
     ['AwaitingLogin', { kind: 'AwaitingLogin', count: 2 }, 'Ready', 'status'],
     ['Rejected', { kind: 'Rejected', rejected: [{ changeId: 'c1', rpc: 'practice_set_result', reason: 'Validation' }] }, 'Ready', 'alert'],
     ['LoadFailed', { kind: 'Saved' }, 'Failed', 'alert'],
   ])('adminPracticeSaveStatus_%s_hasNoPhraseAndIsWhite', async (_label, syncState, loadStatus, role) => {
     const base = await practiceModel(true);
-    const root = drawAdmin({ route: 'practice', session: LOGGED_IN, practice: { ...base, syncState, loadStatus } });
+    const root = drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice: { ...base, syncState, loadStatus } });
     const bar = root.querySelector('#practice-save-status');
     if (loadStatus === 'Ready') {
-      expect(bar?.getAttribute('role')).toBe(role);
+      expect(bar?.getAttribute('role') ?? null).toBe(role);
     }
     expectWhiteThemeWithoutPhrase();
   });
 
-  it('adminPracticeClearConfirm_open_isShownModalAndIsWhite', async () => {
+  it('adminPracticeRosterMemberSettingsPanel_open_hasNoPhraseAndIsWhite', async () => {
     const ui = createAdminUiState();
-    ui.practice.view = 'standings';
-    ui.practice.clearConfirmOpen = true;
-    const root = drawAdmin({ route: 'practice', session: LOGGED_IN, practice: await practiceModel(true), ui });
-    expect(root.querySelector('dialog[open]')).not.toBeNull();
+    ui.practice.view = 'roster';
+    const practice = await practiceModel(true);
+    ui.practice.settingsMemberId = practice.record.roster.members[0]?.id.value ?? null;
+    const root = drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice, ui });
+    expect(root.querySelector('.icon-btn[aria-expanded="true"]')).not.toBeNull();
+    expect(root.querySelector('.toggle')).not.toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 
   it('adminPractice_loggedOut_showsLoginAndIsWhite', async () => {
-    drawAdmin({ route: 'practice', session: LOGGED_OUT, practice: await practiceModel(false) });
+    drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_OUT, practice: await practiceModel(false) });
     expectWhiteThemeWithoutPhrase();
   });
 });

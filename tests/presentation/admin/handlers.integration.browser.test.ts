@@ -26,6 +26,9 @@ import { ref } from '../../support/domain-builders';
 import { sleep, waitUntil } from '../../support/wait-until';
 import { TeamId } from '@/domain/team/team-id';
 import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
+import { BOTTOM_SCREEN_STORAGE_KEY, LocalStorageBottomScreenMemory } from '@/infrastructure/admin/local-storage-bottom-screen-memory';
+import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
+import { SupabaseTeamReader } from '@/infrastructure/supabase/supabase-team-reader';
 /** 現在イベント・版数を使う試験なので、他のファイルと共有しない専用チームを使う。 */
 const TEAM = TeamId.create(INTEGRATION_DEDICATED_TEAMS.adminUi);
 
@@ -70,6 +73,7 @@ function mountAdmin(): Mounted {
     eventAdmin: new EventAdminService(stack.repository, stack.gateway, stack.executor, stack.logger),
     practice: createPracticeServicesKit(stack.logger).practice,
     mode: new ModeService(stack.gateway, stack.executor, stack.logger),
+    screenMemory: new LocalStorageBottomScreenMemory(window.localStorage, stack.logger),
   };
   const ui = createAdminUiState();
   const root = mountAdminRoot();
@@ -84,6 +88,7 @@ function mountAdmin(): Mounted {
           workspace: workspace.model(),
           route,
           mode: services.mode.current(),
+          modeLoadFailed: services.mode.loadFailed(),
           teamName: services.mode.teamName(),
           now: new Date(),
           pending: undo.pending(new Date()),
@@ -104,11 +109,20 @@ async function login(mounted: Mounted): Promise<void> {
   await userEvent.type(pick(mounted.root, '#team-id-input'), TEAM.value);
   await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
   await userEvent.keyboard('{Enter}');
-  // ログイン直後は常にモード選択（AC-031）。交流戦を選んで進行の画面へ進む。
-  await waitUntil(() => mounted.root.querySelector('button[data-mode="match"]') !== null, 'モード選択の表示', WAIT_MS);
-  await userEvent.click(pick(mounted.root, 'button[data-mode="match"]'));
-  await waitUntil(() => mounted.root.querySelector('nav.tabbar') !== null, 'ログイン完了', WAIT_MS);
+  // ログイン直後はモード選択でなく、上部タブのある画面になる（AC-005）。交流戦のタブに切り替えて進行の画面へ進む。
+  await waitUntil(() => mounted.root.querySelector('.top-tab') !== null, 'ログイン後のタブの表示', WAIT_MS);
+  await selectMatchTab(mounted);
+  await waitUntil(() => mounted.root.querySelector('nav.tabbar a[href="#/progress"]') !== null, 'ログイン完了', WAIT_MS);
   await waitUntil(() => mounted.services.workspace.model().snapshot !== null, 'スナップショットの取得', WAIT_MS);
+}
+const MATCH_TAB = '.top-tab[data-mode="match"]';
+/** 上部タブの「交流戦」を選んだ状態にし、サーバーへのモードの保存が済むまで待つ。 */
+async function selectMatchTab(mounted: Mounted): Promise<void> {
+  if (pick(mounted.root, MATCH_TAB).getAttribute('aria-selected') !== 'true') {
+    await userEvent.click(pick(mounted.root, MATCH_TAB));
+  }
+  await waitUntil(() => pick(mounted.root, MATCH_TAB).getAttribute('aria-selected') === 'true', '交流戦タブの選択', WAIT_MS);
+  await waitUntil(() => !mounted.services.mode.hasUnsynced(), 'モードの保存', WAIT_MS);
 }
 
 const click = (root: HTMLElement, selector: string): Promise<void> => userEvent.click(pick(root, selector));
@@ -130,6 +144,7 @@ afterEach(async () => {
   cleanupAdminDom();
   // 保存済みのトークンが残ると、次の試験の mountAdmin() が復元してログイン済みで始まり、ログイン欄が出ない
   window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+  window.localStorage.removeItem(BOTTOM_SCREEN_STORAGE_KEY);
   await context.client.removeAllChannels();
 });
 
@@ -152,6 +167,36 @@ describe('運営ページ（実Supabase）: ログイン', () => {
     await login(mounted);
     expect(window.localStorage.getItem('pickle.admin.session.v1')).not.toBeNull();
     expect(mounted.root.innerHTML).not.toContain(environment.adminPin);
+  });
+  it('login_success_showsTopTabsInsteadOfModeSelect', async () => {
+    const mounted = mountAdmin();
+    await userEvent.type(pick(mounted.root, '#team-id-input'), TEAM.value);
+    await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
+    await userEvent.keyboard('{Enter}');
+    await waitUntil(() => mounted.root.querySelector('.top-tab') !== null, 'ログイン後のタブの表示', WAIT_MS);
+    expect(mounted.root.querySelectorAll('.top-tab')).toHaveLength(2);
+    expect(mounted.root.querySelector('[data-action="select-mode"]')).toBeNull();
+    expect(mounted.root.querySelector('.mode-select')).toBeNull();
+    expect(mounted.root.querySelector('nav.tabbar')).not.toBeNull();
+  });
+  it('reload_restoresServerModeAndRememberedMatchScreen', async () => {
+    const first = mountAdmin();
+    await login(first);
+    await goto(first.root, '#/share', '#public-url');
+    await waitUntil(() => first.services.screenMemory.load(TEAM.value, 'match') === 'share', '共有の画面の記憶', WAIT_MS);
+    for (const unbind of unbinders.splice(0)) {
+      unbind();
+    }
+    cleanupAdminDom();
+    // 再読み込み相当: 保存済みのトークンでログイン状態を復元し、サーバーのモードを取得し直して開く（main.ts の onTeamLoggedIn と同じ流れ）。
+    const reloaded = mountAdmin();
+    await waitUntil(() => reloaded.services.session.model().state === 'LoggedIn', 'ログイン状態の復元', WAIT_MS);
+    const reader = new SupabaseTeamReader(context.client, new SupabaseErrorTranslator(), { requestTimeoutMs: WAIT_MS });
+    expect(await reloaded.services.mode.restoreFromServer(reader, TEAM)).toBe('Restored');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitUntil(() => reloaded.root.querySelector('#public-url') !== null, '記憶した共有の画面の表示', WAIT_MS);
+    expect(pick(reloaded.root, MATCH_TAB).getAttribute('aria-selected')).toBe('true');
+    expect(window.location.hash).toBe('#/share');
   });
 });
 

@@ -24,6 +24,7 @@ import { ImportHeaderResolver } from '@/infrastructure/admin/import-header-resol
 import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
 import { LegacyStorageCleaner } from '@/infrastructure/admin/legacy-storage-cleaner';
 import { LocalStorageAdminTokenStore } from '@/infrastructure/admin/local-storage-admin-token-store';
+import { LocalStorageBottomScreenMemory } from '@/infrastructure/admin/local-storage-bottom-screen-memory';
 import { BrowserConnectivityMonitor } from '@/infrastructure/admin/browser-connectivity-monitor';
 import { LocalStoragePracticeStateCache } from '@/infrastructure/admin/local-storage-practice-state-cache';
 import { LocalStoragePracticeQueueStore } from '@/infrastructure/admin/local-storage-practice-queue-store';
@@ -181,6 +182,7 @@ function main(): void {
       importService: new MatchTableImportService(parser, new MatchTableImportValidator(), eventRepository, gateway, executor, undo, logger),
       editService: new MatchTableEditService(gateway, executor, undo, logger),
       roundSwitch: new RoundSwitchService(gateway, executor, undo, logger),
+      screenMemory: new LocalStorageBottomScreenMemory(resolveLocalStorage(), logger),
     };
     const ui = createAdminUiState();
     ui.teamIdInput = readLastTeamId(resolveLocalStorage());
@@ -198,6 +200,7 @@ function main(): void {
           workspace: workspace.model(),
           route,
           mode: mode.current(),
+          modeLoadFailed: mode.loadFailed(),
           teamName: mode.teamName(),
           now: new Date(),
           pending: undo.pending(new Date()),
@@ -226,10 +229,17 @@ function main(): void {
         cache: practiceStateCache,
         onTeamLoggedIn: (team) => {
           writeLastTeamId(resolveLocalStorage(), team.value);
-          // 再読み込みでは、サーバーの現在のモードを取得して前回のモードの画面を開く（AC-125）。
+          // 再読み込みでは、サーバーの現在のモードを取得して前回のモードのタブと下部画面を開く（AC-012・AC-125）。
+          // 取得に失敗したときは自動選択しない（タブの選択を案内する）。サーバーが未選択と確認できたときだけ「練習」を選ぶ（AC-016）。
           const nameBefore = mode.teamName();
-          void mode.restoreFromServer(teamReader, team).then((restored) => {
-            if ((restored || mode.teamName() !== nameBefore) && session.current()?.teamId.value === team.value) {
+          void mode.restoreFromServer(teamReader, team).then((result) => {
+            if (session.current()?.teamId.value !== team.value) {
+              return;
+            }
+            if (result === 'ConfirmedUnselected') {
+              void mode.selectInitial();
+            }
+            if (result !== 'Unchanged' || mode.teamName() !== nameBefore) {
               window.dispatchEvent(new HashChangeEvent('hashchange'));
             }
           });

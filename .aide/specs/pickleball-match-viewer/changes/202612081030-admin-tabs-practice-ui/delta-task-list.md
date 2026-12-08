@@ -712,6 +712,7 @@ graph TD
 - テスト観点:
   - .practice-tabs の参照を .top-tab・.icon-btn・.toggle__track／thumb・.tabbar button に差し替え
   - 文字 4.5:1 以上・操作部品の境界と状態記号 3:1 以上（UR-033。AC-036・074）
+  - 補足（タスク記述の補足であり設計変更ではない）: contrast.test.ts の ['admin', '.tabbar a.on'] は、admin.css が .tabbar a.on, .tabbar button.on の複合セレクターになったため、複合セレクターを探す形に更新する（design-sync 候補）
 
 ### タスク D-041: all-screens-theme の更新（全画面の白テーマ）
 - 種別: 既存変更
