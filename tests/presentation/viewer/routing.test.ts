@@ -23,12 +23,10 @@ describe('parseHash（交流戦）', () => {
 });
 
 describe('parseHash（練習）', () => {
-  it('parseHash_withTotalHash_returnsTotal', () => {
-    expect(parseHash('#/total', 'practice')).toBe('total');
-  });
   it.each([
     ['空文字', ''],
     ['今日', '#/today'],
+    ['通算成績（一時停止中）', '#/total'],
     ['交流戦のハッシュ（モードに合わない）', '#/round'],
     ['未知', '#/x'],
     ['末尾スラッシュ付き', '#/total/'],

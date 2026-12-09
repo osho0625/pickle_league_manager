@@ -3,7 +3,6 @@ import { h } from '@/presentation/admin/dom';
 import type { PracticeUiState } from '@/presentation/admin/practice-ui-state';
 import { renderPlay } from '@/presentation/admin/render-practice-play';
 import { renderRoster } from '@/presentation/admin/render-practice-roster';
-import type { ScoreCommit } from '@/presentation/admin/render-practice-round';
 import { renderSettings } from '@/presentation/admin/render-practice-settings';
 import { renderStandings } from '@/presentation/admin/render-practice-standings';
 import { renderSaveStatus } from '@/presentation/admin/render-save-status';
@@ -13,10 +12,6 @@ export interface PracticeRenderInput {
   readonly ui: PracticeUiState;
   /** 今日（JST。`YYYY-MM-DD`）。 */
   readonly today: string;
-  /** ドラムロールの確定（結果の保存）。 */
-  readonly onScore: ScoreCommit;
-  /** 動きを減らす設定。 */
-  readonly reducedMotion: boolean;
 }
 const SKELETON_TEXT = '練習の記録を読み込んでいます…';
 const STANDINGS_NOTE = '結果が入っている試合だけを数えています。並びは勝数・得失点差・名前の順です。';
@@ -33,9 +28,9 @@ function renderBody(input: PracticeRenderInput): HTMLElement {
   const { record } = model;
   switch (ui.view) {
     case 'roster':
-      return renderRoster({ roster: record.roster, settings: record.settings, ui });
+      return renderRoster({ roster: record.roster, ui });
     case 'play':
-      return renderPlay({ record, today: input.today, ui, onScore: input.onScore, reducedMotion: input.reducedMotion });
+      return renderPlay({ record, today: input.today, ui });
     case 'settings':
       return renderSettings({ rules: record.matchups });
     case 'standings':

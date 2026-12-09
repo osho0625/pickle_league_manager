@@ -100,7 +100,7 @@ function bodyOf(snapshot: EventSnapshot, selected: PlayerName | null, deps: Rend
 function practiceScreen(model: SyncModel, view: PracticeView, deps: RenderDeps): HTMLElement[] {
   const practice = deps.practice.build(view, deps.selection.current());
   const banner = model.status === 'Stale' ? [renderStaleBanner(model.lastFetchedAt)] : [];
-  const main = renderPracticeMain(practice, deps.route);
+  const main = renderPracticeMain(practice);
   if (banner.length > 0) {
     main.prepend(...banner);
   }

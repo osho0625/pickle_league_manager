@@ -1,14 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import iconButtonSource from '@/presentation/admin/icon-button.ts?raw';
 import { renderIconButton, type IconKind } from '@/presentation/admin/icon-button';
+import { cleanupAdminDom, mountAdminRoot, sizeOf } from '../../support/admin-browser-dom';
 
-const KINDS: readonly IconKind[] = ['gear', 'pencil', 'trash'];
+const KINDS: readonly IconKind[] = ['gear', 'pencil', 'trash', 'logout'];
 
-function build(icon: IconKind, extra: { expanded?: boolean } = {}): HTMLElement {
+function build(icon: IconKind, extra: { expanded?: boolean; haspopup?: 'dialog' } = {}): HTMLElement {
   return renderIconButton({ icon, label: `${icon}の操作`, id: `btn-${icon}`, action: 'test-action', data: { 'data-member': '7' }, ...extra });
 }
 
 describe('renderIconButton', () => {
+  afterEach(() => {
+    cleanupAdminDom();
+  });
+
   it.each(KINDS)('renderIconButton_%s_hasAriaLabelAndNoVisibleText', (icon) => {
     const button = build(icon);
     expect(button.tagName).toBe('BUTTON');
@@ -47,6 +52,38 @@ describe('renderIconButton', () => {
 
   it('renderIconButton_expandedOmitted_hasNoAriaExpanded', () => {
     expect(build('pencil').hasAttribute('aria-expanded')).toBe(false);
+  });
+
+  it('renderIconButton_logout_is48by48WithAriaHiddenSvgAndNoVisibleText_AC047', () => {
+    const root = mountAdminRoot();
+    const button = build('logout');
+    root.append(button);
+    expect(sizeOf(button)).toEqual({ width: 48, height: 48 });
+    expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent).toBe('');
+  });
+
+  it('renderIconButton_logout_drawsDoorAndArrow', () => {
+    const shapes = Array.from(build('logout').querySelectorAll('svg > *'));
+    expect(shapes.map((s) => s.tagName.toLowerCase())).toEqual(['path', 'path', 'line']);
+    expect(shapes[0]?.getAttribute('d')).toBe('M9 4H5v16h4');
+    expect(shapes[1]?.getAttribute('d')).toBe('M16 8l4 4-4 4');
+  });
+
+  it('renderIconButton_haspopupDialog_setsAriaHaspopupDialog', () => {
+    expect(build('gear', { haspopup: 'dialog' }).getAttribute('aria-haspopup')).toBe('dialog');
+  });
+
+  it('renderIconButton_haspopupOmitted_hasNoAriaHaspopup', () => {
+    for (const icon of KINDS) {
+      expect(build(icon).hasAttribute('aria-haspopup')).toBe(false);
+    }
+  });
+
+  it.each([true, false])('renderIconButton_haspopupWithExpanded_%s_keepsBothAttributes', (expanded) => {
+    const button = build('pencil', { haspopup: 'dialog', expanded });
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.getAttribute('aria-expanded')).toBe(String(expanded));
   });
 
   it('renderIconButton_labelWithMarkup_isTextNotHtml', () => {

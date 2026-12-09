@@ -67,6 +67,8 @@
   left: 0;
   z-index: 5;
   display: flex;
+  max-width: 720px;
+  margin: 0 auto;
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 2px solid var(--line);
   background: var(--surface);
@@ -741,7 +743,15 @@ table.pv td {
   font-weight: 700;
 }
 .practice-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin: 0 0 12px;
+}
+.practice-add-form .field-label,
+.practice-add-form .btn,
+.practice-add-form p.err {
+  margin: 0;
 }
 .practice-import {
   margin: 12px 0;
@@ -867,8 +877,10 @@ table.practice-standings {
   font-size: 0.9375rem;
 }
 table.practice-standings caption {
-  padding: 0;
-  line-height: 0;
+  padding: 0 0 8px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: left;
 }
 table.practice-standings th,
 table.practice-standings td {
@@ -955,7 +967,7 @@ table.practice-standings .practice-number {
 .save-status .btn { min-height: 44px; }
 .save-status.error { border-color: var(--err); background: var(--err-surface); color: var(--err); font-weight: 700; }
 .gender-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.gender-buttons .chip { min-height: 44px; min-width: 64px; }
+.gender-buttons .chip { min-height: 48px; min-width: 64px; }
 .gender-buttons .chip.selected { border-color: var(--accent); background: var(--accent-surface); font-weight: 700; }
 .toggle {
   display: inline-flex;

@@ -88,12 +88,66 @@ describe('dispatchPracticeAction（D-026）', () => {
     expect(dispatchPracticeAction(kit.practiceCtx, button({ action: 'other-action' }))).toBe(false);
   });
 
-  it('settingsOpen_usesDataMember_AC037', async () => {
+  it('settingsOpen_usesDataMember_isNotAToggle_AC037', async () => {
     const { kit } = await kitWithMembers();
     dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-settings-open', member: uuid(2) }));
     expect(kit.ui.practice.settingsMemberId).toBe(uuid(2));
     dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-settings-open', member: uuid(2) }));
+    expect(kit.ui.practice.settingsMemberId).toBe(uuid(2));
+  });
+
+  it('modalClose_settingsOpen_closesAndRerenders_AC013', async () => {
+    const { kit } = await kitWithMembers();
+    dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-settings-open', member: uuid(2) }));
+    const before = kit.renders.count;
+    expect(dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-modal-close' }))).toBe(true);
     expect(kit.ui.practice.settingsMemberId).toBeNull();
+    expect(kit.renders.count).toBe(before + 1);
+  });
+
+  it('modalClose_editOpen_discardsInput_AC015', async () => {
+    const { kit } = await kitWithMembers();
+    dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-member-edit-start', member: uuid(1) }));
+    expect(kit.ui.practice.editingMemberId).toBe(uuid(1));
+    dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-modal-close' }));
+    expect(kit.ui.practice.editingMemberId).toBeNull();
+  });
+
+  it('modalClose_nothingOpen_doesNothing', async () => {
+    const { kit } = await kitWithMembers();
+    const before = kit.renders.count;
+    expect(dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-modal-close' }))).toBe(true);
+    expect(kit.renders.count).toBe(before);
+  });
+
+  it.each(['practice-redo', 'practice-swap-start', 'practice-swap-cancel', 'practice-member-edit-cancel'])(
+    'removedAction_%s_isIgnoredWithoutChange_AC030_AC031',
+    async (action) => {
+      const { kit } = await kitWithMembers();
+      kit.ui.practice.swapFirst = uuid(1);
+      kit.ui.practice.editingMemberId = uuid(2);
+      const renders = kit.renders.count;
+      expect(dispatchPracticeAction(kit.practiceCtx, button({ action }))).toBe(true);
+      expect(kit.ui.practice.swapFirst).toBe(uuid(1));
+      expect(kit.ui.practice.editingMemberId).toBe(uuid(2));
+      expect(kit.renders.count).toBe(renders);
+      expect(kit.enqueued).toEqual([]);
+    },
+  );
+
+  it('practiceView_standings_isIgnored_AC018', async () => {
+    const { kit } = await kitWithMembers();
+    const before = kit.renders.count;
+    dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-view', view: 'standings' }));
+    expect(kit.ui.practice.view).toBe('play');
+    expect(kit.renders.count).toBe(before);
+  });
+
+  it('practiceView_switching_clearsSwapSelection_AC040', async () => {
+    const { kit } = await kitWithMembers();
+    kit.ui.practice.swapFirst = uuid(1);
+    dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-view', view: 'roster' }));
+    expect(kit.ui.practice.swapFirst).toBeNull();
   });
 
   it('settingsOpen_dataOtherOnly_isIgnored_AC037', async () => {

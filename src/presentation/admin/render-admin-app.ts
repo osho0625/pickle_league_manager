@@ -7,10 +7,10 @@ import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import type { DisplayMode } from '@/domain/team/display-mode';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { RoundNumber } from '@/domain/schedule/round-number';
-import { formatClock } from '@/shared/format-clock';
 import { PlayDate } from '@/domain/practice/play-date';
 import { createLogger } from '@/shared/logger';
 import { h } from '@/presentation/admin/dom';
+import { renderIconButton } from '@/presentation/admin/icon-button';
 import { describeLogin } from '@/presentation/admin/login-state';
 import { captureFocus, restoreFocus } from '@/presentation/admin/focus-memory';
 import { renderDialog } from '@/presentation/admin/render-dialog';
@@ -19,11 +19,10 @@ import { renderEvents } from '@/presentation/admin/render-events';
 import { renderImport } from '@/presentation/admin/render-import';
 import { renderLogin } from '@/presentation/admin/render-login';
 import { renderPractice } from '@/presentation/admin/render-practice';
-import type { ScoreCommit } from '@/presentation/admin/render-practice-round';
 import { renderProgress } from '@/presentation/admin/render-progress';
 import { renderSettings } from '@/presentation/admin/render-settings';
 import { QR_CANVAS_ID, QR_ERROR_SELECTOR, renderShare } from '@/presentation/admin/render-share';
-import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderTopTabs } from '@/presentation/admin/render-tab-bars';
+import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderModeToggle } from '@/presentation/admin/render-tab-bars';
 import type { AdminRoute } from '@/presentation/admin/routing';
 import type { AdminNotice, AdminUiState } from '@/presentation/admin/ui-state';
 
@@ -43,8 +42,8 @@ export interface AdminRenderContext {
   readonly ui: AdminUiState;
   /** 練習会の作業場の現在値（練習の画面）。 */
   readonly practice: PracticeRecordWorkspaceModel;
-  /** 練習の画面が使う今日（JST。YYYY-MM-DD）とドラムロール確定の保存。省略時は今日をローカル日付、保存なし。 */
-  readonly practiceActions?: { readonly today: string; readonly onScore: ScoreCommit };
+  /** 練習の画面が使う今日（JST。YYYY-MM-DD）。省略時は今日をローカル日付。 */
+  readonly practiceActions?: { readonly today: string };
   /** 閲覧ページの固定URL（A-SHARE）。 */
   readonly publicUrl: string;
   /** 時刻プレビューの計算（`EventAdminService.previewSchedule`）。 */
@@ -57,36 +56,18 @@ const logger = createLogger('presentation/admin-render-app');
 const overviewBuilder = new RoundOverviewBuilder();
 const MILLISECONDS_PER_SECOND = 1000;
 
-function headerStatusText(snapshot: EventSnapshot | null): string {
-  if (snapshot === null) {
-    return '現在ラウンド: --';
-  }
-  const round = snapshot.event.currentRound;
-  const roundText = round.isNotStarted() ? '未開始' : `R${round.toInt()} ${snapshot.schedule().startTimeOf(RoundNumber.of(round.toInt())).format()}`;
-  const updated = snapshot.event.matchTableUpdatedAt === null ? '試合表なし' : `試合表更新 ${formatClock(snapshot.event.matchTableUpdatedAt)}`;
-  return `現在ラウンド: ${roundText} ・ ${updated}`;
-}
-
-/** 交流戦のイベント管理への入口を出すか。交流戦タブが選択中のときだけ（AC-006）。 */
-function showEventEntry(ctx: AdminRenderContext): boolean {
-  return ctx.mode === 'match';
-}
-
+/**
+ * 共通ヘッダー。チーム名・練習/交流戦の切替・ログアウトのアイコンの3部品だけを、この順に並べる（AC-043）。
+ * チーム名は長いと CSS で1行に省略するため、全文を `title` と `aria-label` に持たせる。空のときは要素を作らない（AC-044）。
+ */
 function header(ctx: AdminRenderContext): HTMLElement {
-  const snapshot = ctx.workspace.snapshot;
-  const eventName = snapshot === null ? 'イベント未選択' : snapshot.event.name.value;
   const teamName = ctx.teamName ?? '';
-  const eventButton = !showEventEntry(ctx)
-    ? []
-    : [h('a', { class: 'event-button', text: `${eventName} ▼`, attrs: { href: '#/events', 'aria-label': `イベント管理（現在: ${eventName}）` } })];
+  const logout = renderIconButton({ icon: 'logout', label: 'ログアウト', id: 'admin-logout', action: 'logout', data: {} });
+  logout.classList.add('header-logout');
   return h('header', { class: 'admin-header' }, [
-    ...(teamName === '' ? [] : [h('div', { class: 'team-name', text: teamName })]),
-    h('div', { class: 'row' }, [
-      ...eventButton,
-      h('button', { class: 'btn secondary header-button', text: 'ログアウト', attrs: { type: 'button', 'data-action': 'logout' } }),
-    ]),
-    h('div', { class: 'status-row', text: headerStatusText(snapshot), attrs: { role: 'status' } }),
-    renderTopTabs(ctx.mode ?? 'unselected'),
+    ...(teamName === '' ? [] : [h('div', { class: 'team-name', text: teamName, attrs: { title: teamName, 'aria-label': teamName } })]),
+    renderModeToggle(ctx.mode ?? 'unselected'),
+    logout,
   ]);
 }
 
@@ -116,15 +97,10 @@ function noticeElement(notice: AdminNotice | null): HTMLElement {
   return element;
 }
 
-type MessageAction = 'events' | 'reload' | 'none';
+type MessageAction = 'reload' | 'none';
 
 function messageScreen(text: string, action: MessageAction): HTMLElement {
-  const actionElement =
-    action === 'events'
-      ? [h('a', { class: 'btn secondary link-button', text: 'イベント管理へ', attrs: { href: '#/events' } })]
-      : action === 'reload'
-        ? [h('button', { class: 'btn secondary', text: '再読み込み', attrs: { type: 'button', 'data-action': 'reload' } })]
-        : [];
+  const actionElement = action === 'reload' ? [h('button', { class: 'btn secondary', text: '再読み込み', attrs: { type: 'button', 'data-action': 'reload' } })] : [];
   return h('main', { class: 'admin-main' }, [h('section', { class: 'card' }, [h('p', { class: 'warn', text, attrs: { role: 'status' } }), ...actionElement])]);
 }
 
@@ -186,7 +162,7 @@ function body(ctx: AdminRenderContext): HTMLElement {
     return main;
   }
   if (status === 'Error' && error === 'NoEvent') {
-    return messageScreen('現在のイベントがありません。イベント管理から新規作成してください', showEventEntry(ctx) ? 'events' : 'none');
+    return messageScreen('現在のイベントがありません', 'none');
   }
   if (status === 'Error') {
     return messageScreen('試合表を取得できませんでした。通信を確認して再読み込みしてください', 'reload');
@@ -223,7 +199,7 @@ function appScreen(ctx: AdminRenderContext): HTMLElement[] {
  * 練習の画面（練習モード）。ヘッダー・トースト・練習の下部タブバーを付ける（ログイン必須。AC-035）。
  */
 function practiceScreen(ctx: AdminRenderContext): HTMLElement[] {
-  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? PlayDate.fromInstant(ctx.now).value, onScore: ctx.practiceActions?.onScore ?? (() => undefined), reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches })]);
+  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? PlayDate.fromInstant(ctx.now).value })]);
   const toast = renderUndoToast(ctx.pending);
   return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast]), renderBottomTabBar(PRACTICE_TAB_ITEMS, ctx.ui.practice.view, '練習メニュー')];
 }

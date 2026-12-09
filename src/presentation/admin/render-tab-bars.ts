@@ -15,7 +15,7 @@ export type BottomTabItem =
       readonly domId?: string;
       readonly controls?: string;
     };
-const TOP_TAB_MODES = [
+const MODE_TOGGLE_OPTIONS = [
   { mode: 'practice', text: '練習' },
   { mode: 'match', text: '交流戦' },
 ] as const;
@@ -39,7 +39,7 @@ export const MATCH_TAB_ITEMS: readonly BottomTabItem[] = ADMIN_TAB_ROUTES.map((r
   kind: 'link' as const,
   href: `#/${route}`,
 }));
-/** 練習の4項目（試合・名簿・対戦設定・成績）。並びは `PRACTICE_VIEWS` に従う。 */
+/** 練習の3項目（試合・名簿・対戦設定）。並びは `PRACTICE_VIEWS` に従う。 */
 export const PRACTICE_TAB_ITEMS: readonly BottomTabItem[] = PRACTICE_VIEWS.map((view) => ({
   id: view,
   ...PRACTICE_TAB_LABELS[view],
@@ -50,19 +50,19 @@ export const PRACTICE_TAB_ITEMS: readonly BottomTabItem[] = PRACTICE_VIEWS.map((
   controls: 'practice-panel',
 }));
 /**
- * 上部タブ（練習・交流戦）を作る。`mode` が `unselected` のときはどちらも未選択。
- * 選択中は `aria-selected="true"` と `.on`（チェック記号は CSS で付ける）。押下は `data-action="switch-tab"`。
+ * ヘッダー内の切替（練習・交流戦）を作る。`mode` が `unselected` のときはどちらも未押下（`aria-pressed="false"`）。
+ * 押下は `data-action="switch-tab"`・`data-mode`（処理は `switchTab`）。
  * @param mode 現在の表示モード
  */
-export function renderTopTabs(mode: DisplayMode): HTMLElement {
-  const tabs = TOP_TAB_MODES.map((tab) =>
+export function renderModeToggle(mode: DisplayMode): HTMLElement {
+  const options = MODE_TOGGLE_OPTIONS.map((option) =>
     h('button', {
-      class: tab.mode === mode ? 'top-tab on' : 'top-tab',
-      text: tab.text,
-      attrs: { type: 'button', role: 'tab', 'aria-selected': String(tab.mode === mode), 'data-action': 'switch-tab', 'data-mode': tab.mode },
+      class: 'mode-toggle-option',
+      text: option.text,
+      attrs: { type: 'button', 'aria-pressed': String(option.mode === mode), 'data-action': 'switch-tab', 'data-mode': option.mode },
     }),
   );
-  return h('nav', { class: 'top-tabs', attrs: { role: 'tablist', 'aria-label': '表示の切替' } }, tabs);
+  return h('div', { class: 'mode-toggle', attrs: { role: 'group', 'aria-label': '表示の切替' } }, options);
 }
 function renderBottomTab(item: BottomTabItem, selected: boolean): HTMLElement {
   const inner = [h('b', { text: item.icon, attrs: { 'aria-hidden': 'true' } }), document.createTextNode(item.text)];

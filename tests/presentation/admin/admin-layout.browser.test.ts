@@ -1,17 +1,23 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
 import { MemberId } from '@/domain/practice/member-id';
+import { MatchupRules } from '@/domain/practice/matchup-rules';
 import { MemberSettingsBook } from '@/domain/practice/member-settings';
 import { PracticeMatch } from '@/domain/practice/practice-match';
 import { PracticeMember } from '@/domain/practice/practice-member';
 import { PracticeMemberName } from '@/domain/practice/practice-member-name';
+import { PracticeRecord } from '@/domain/practice/practice-record';
 import { PracticeRound } from '@/domain/practice/practice-round';
 import { PracticeRoster } from '@/domain/practice/practice-roster';
 import { createDrumRoll } from '@/presentation/admin/drum-roll';
 import { renderRoundCard } from '@/presentation/admin/render-practice-round';
 import { renderParticipationToggle } from '@/presentation/admin/participation-toggle';
 import { createPracticeUiState } from '@/presentation/admin/practice-ui-state';
+import { renderPlay } from '@/presentation/admin/render-practice-play';
 import { renderRoster } from '@/presentation/admin/render-practice-roster';
-import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderTopTabs } from '@/presentation/admin/render-tab-bars';
+import { renderSettings } from '@/presentation/admin/render-practice-settings';
+import { renderStandings } from '@/presentation/admin/render-practice-standings';
+import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar } from '@/presentation/admin/render-tab-bars';
 import { cleanupAdminDom, mountAdminRoot, noHorizontalOverflow, pick, sizeOf } from '../../support/admin-browser-dom';
 
 afterEach(() => {
@@ -41,41 +47,6 @@ function mountBottomBar(width: number, items: typeof MATCH_TAB_ITEMS, currentId:
   root.append(bar);
   return bar;
 }
-
-describe('上部タブ（S-1・AC-002）', () => {
-  it.each([360, 320])('topTabs_width%ipx_eachTabAtLeast48pxHighAndSplitEvenlyWithoutOverflow', (width) => {
-    const root = mountAdminRoot(width);
-    root.append(renderTopTabs('practice'));
-    const nav = pick(root, 'nav.top-tabs');
-    const tabs = [...nav.querySelectorAll<HTMLElement>('.top-tab')];
-    expect(tabs).toHaveLength(2);
-    for (const tab of tabs) {
-      expect(sizeOf(tab).height).toBeGreaterThanOrEqual(48);
-    }
-    const [first, second] = tabs.map((tab) => sizeOf(tab).width);
-    expect(Math.abs((first ?? 0) - (second ?? 1))).toBeLessThanOrEqual(1);
-    expect(noHorizontalOverflow(nav)).toBe(true);
-    expect(noHorizontalOverflow(root)).toBe(true);
-  });
-
-  it('topTabs_320px_selectedTabWithCheckMarkFitsInsideItsBox', () => {
-    const root = mountAdminRoot(320);
-    root.append(renderTopTabs('match'));
-    const tabs = [...root.querySelectorAll<HTMLElement>('.top-tab')];
-    for (const tab of tabs) {
-      expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
-    }
-  });
-
-  it('topTabs_selected_hasCheckMarkAndReversedSurfaceOnlyOnSelected', () => {
-    const root = mountAdminRoot();
-    root.append(renderTopTabs('practice'));
-    const [practice, match] = [...root.querySelectorAll<HTMLElement>('.top-tab')];
-    expect(getComputedStyle(practice as HTMLElement, '::before').content).toContain('✓');
-    expect(getComputedStyle(match as HTMLElement, '::before').content).not.toContain('✓');
-    expect(getComputedStyle(practice as HTMLElement).backgroundColor).not.toBe(getComputedStyle(match as HTMLElement).backgroundColor);
-  });
-});
 
 describe('下部タブバー（S-2・AC-021・022）', () => {
   it.each([
@@ -114,12 +85,12 @@ describe('下部タブバー（S-2・AC-021・022）', () => {
     const practiceHeight = sizeOf(pick(practiceBar, ':not(.on)')).height;
     expect(Math.abs(matchHeight - practiceHeight)).toBeLessThanOrEqual(1);
   });
-  it('bottomTabBar_practice320px_fourItemsDoNotWrapOrScrollHorizontally', () => {
+  it('bottomTabBar_practice320px_threeItemsDoNotWrapOrScrollHorizontally', () => {
     const bar = mountBottomBar(320, PRACTICE_TAB_ITEMS, 'settings');
     const tabs = [...bar.children] as HTMLElement[];
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(3);
     for (const tab of tabs) {
-      expect(sizeOf(tab).width).toBeCloseTo(80, 0);
+      expect(sizeOf(tab).width).toBeCloseTo(320 / 3, 0);
       expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
     }
     const label = pick(bar, '#practice-tab-settings');
@@ -373,5 +344,164 @@ describe('結果入力の1行（S-5・AC-050〜052）', () => {
     expect(sizeOf(inRow).height).toBe(sizeOf(standalone.element).height);
     expect(getComputedStyle(inRow).minWidth).toBe('56px');
     expect(sizeOf(inRow).width).toBeGreaterThanOrEqual(56);
+  });
+});
+
+/** 画面（ビューポート）の幅を `width` にする。固定配置・最大幅の測定に使う。 */
+async function setViewport(width: number): Promise<void> {
+  await page.viewport(width, 800);
+}
+afterEach(async () => {
+  await page.viewport(414, 896);
+});
+/** 2つの矩形が重なっているか（接しているだけは重なりでない）。 */
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right - 0.01 && b.left < a.right - 0.01 && a.top < b.bottom - 0.01 && b.top < a.bottom - 0.01;
+}
+/** 列の幅（`.app` の最大 720px と画面の幅の小さい方）。 */
+function columnWidth(viewportWidth: number): number {
+  return Math.min(viewportWidth, 720);
+}
+/** 2つの矩形の境界の間（縦か横のどちらかで離れている距離。重なっていれば負）。 */
+function gapBetween(a: DOMRect, b: DOMRect): number {
+  const vertical = Math.max(a.top - b.bottom, b.top - a.bottom);
+  const horizontal = Math.max(a.left - b.right, b.left - a.right);
+  return Math.max(vertical, horizontal);
+}
+
+describe('追加フォームの部品の間隔（C-1・AC-001・002）', () => {
+  it.each([1024, 360, 320])('addForm_viewport%ipx_partsDoNotOverlapAndGapsAreAtLeast8pxAndSizesAtLeast48px', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const root = mountAdminRoot(columnWidth(viewportWidth));
+    root.append(renderRoster({ roster: PracticeRoster.restore([]), ui: createPracticeUiState() }));
+    const form = pick(root, 'form.practice-add-form');
+    const chips = [...form.querySelectorAll<HTMLElement>('.gender-buttons .chip')];
+    expect(chips).toHaveLength(3);
+    const parts = [pick(form, 'input#practice-member-name'), ...chips, pick(form, '#practice-member-add')];
+    const rects = parts.map((part) => part.getBoundingClientRect());
+    for (const rect of rects) {
+      expect(rect.height).toBeGreaterThanOrEqual(48);
+      expect(rect.width).toBeGreaterThan(0);
+    }
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        expect(overlaps(rects[i] as DOMRect, rects[j] as DOMRect)).toBe(false);
+        expect(gapBetween(rects[i] as DOMRect, rects[j] as DOMRect)).toBeGreaterThanOrEqual(8 - 0.01);
+      }
+    }
+    expect(noHorizontalOverflow(form)).toBe(true);
+  });
+
+  it('addForm_withErrorMessage_errorIsAtLeast8pxBelowTheAddButton', () => {
+    const root = mountAdminRoot(360);
+    const ui = createPracticeUiState();
+    ui.rosterError = { kind: 'NameEmpty' } as unknown as typeof ui.rosterError;
+    root.append(renderRoster({ roster: PracticeRoster.restore([]), ui }));
+    const submit = pick(root, '#practice-member-add').getBoundingClientRect();
+    const error = pick(root, 'form.practice-add-form p.err').getBoundingClientRect();
+    expect(error.top - submit.bottom).toBeGreaterThanOrEqual(8 - 0.01);
+  });
+
+  it('adminCss_genderChip_isAtLeast48pxHigh', () => {
+    const root = mountAdminRoot(360);
+    root.append(renderRoster({ roster: PracticeRoster.restore([]), ui: createPracticeUiState() }));
+    expect(getComputedStyle(pick(root, '.gender-buttons .chip')).minHeight).toBe('48px');
+  });
+});
+
+describe('下部タブバーの幅と位置（C-2・AC-003・005）', () => {
+  it.each([1024, 360, 320])('tabBar_viewport%ipx_practiceThreeItemsLieInsideTheColumnInOrderAndAreTappable', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const root = mountAdminRoot(columnWidth(viewportWidth));
+    const bar = renderBottomTabBar(PRACTICE_TAB_ITEMS, 'play', '練習メニュー');
+    root.append(bar);
+    const column = root.getBoundingClientRect();
+    const barRect = bar.getBoundingClientRect();
+    expect(barRect.left).toBeGreaterThanOrEqual(column.left - 0.5);
+    expect(barRect.right).toBeLessThanOrEqual(column.right + 0.5);
+    expect(barRect.width).toBeLessThanOrEqual(720 + 0.5);
+    const tabs = [...bar.children] as HTMLElement[];
+    expect(tabs).toHaveLength(3);
+    let previousRight = barRect.left - 0.5;
+    for (const tab of tabs) {
+      const rect = tab.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(previousRight);
+      previousRight = rect.right - 0.5;
+      expect(rect.left).toBeGreaterThanOrEqual(column.left - 0.5);
+      expect(rect.right).toBeLessThanOrEqual(column.right + 0.5);
+      expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      expect(hit !== null && (hit === tab || tab.contains(hit))).toBe(true);
+    }
+  });
+
+  it('tabBar_viewport1024px_isCenteredLikeTheColumnAt720px', async () => {
+    await setViewport(1024);
+    const root = mountAdminRoot(720);
+    const bar = renderBottomTabBar(MATCH_TAB_ITEMS, 'progress', '運営メニュー');
+    root.append(bar);
+    const barRect = bar.getBoundingClientRect();
+    const column = root.getBoundingClientRect();
+    expect(barRect.width).toBeCloseTo(720, 0);
+    expect(barRect.left).toBeCloseTo(column.left, 0);
+  });
+
+  it('tabBar_endOfContent_canBeScrolledAboveTheBar_AC005', async () => {
+    await setViewport(360);
+    const root = mountAdminRoot(360);
+    const filler = document.createElement('div');
+    filler.style.height = '2000px';
+    const last = document.createElement('p');
+    last.textContent = '末尾';
+    root.append(filler, last, renderBottomTabBar(PRACTICE_TAB_ITEMS, 'play', '練習メニュー'));
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const barTop = pick(root, 'nav.tabbar').getBoundingClientRect().top;
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(barTop);
+  });
+});
+
+describe('見出しの重なり（C-3・AC-004）', () => {
+  const RECORD_ID = '33333333-3333-4333-8333-333333333333';
+  function recordWithOneMember(): PracticeRecord {
+    const added = PracticeRecord.empty().addMember('あさひ', 'FEMALE', MemberId.of(RECORD_ID));
+    if (!added.ok) {
+      throw new Error('setup');
+    }
+    return added.value.setAllParticipation(true);
+  }
+  /** 見出し（h2・h3・`.card-title`・`.field-label`）の下端が、直下の兄弟要素の上端以下であること。 */
+  function expectHeadingsDoNotOverlapNext(root: HTMLElement): void {
+    const headings = [...root.querySelectorAll<HTMLElement>('h2, h3, .card-title, .field-label')];
+    expect(headings.length).toBeGreaterThan(0);
+    for (const heading of headings) {
+      const next = heading.nextElementSibling;
+      if (next !== null) {
+        expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(next.getBoundingClientRect().top + 0.5);
+      }
+    }
+  }
+  it.each([360, 320])('headings_width%ipx_playScreen_doNotOverlapTheNextPart', (width) => {
+    const root = mountAdminRoot(width);
+    root.append(renderPlay({ record: recordWithOneMember(), today: '2026-12-08', ui: createPracticeUiState() }));
+    expectHeadingsDoNotOverlapNext(root);
+  });
+  it.each([360, 320])('headings_width%ipx_rosterScreen_doNotOverlapTheNextPart', (width) => {
+    const root = mountAdminRoot(width);
+    root.append(renderRoster({ roster: recordWithOneMember().roster, ui: createPracticeUiState() }));
+    expectHeadingsDoNotOverlapNext(root);
+  });
+  it.each([360, 320])('headings_width%ipx_settingsScreen_doNotOverlapTheNextPart', (width) => {
+    const root = mountAdminRoot(width);
+    root.append(renderSettings({ rules: MatchupRules.allAllowed() }));
+    expectHeadingsDoNotOverlapNext(root);
+  });
+  it.each([360, 320])('standingsCaption_width%ipx_hasHeightAndDoesNotOverlapTheFirstRow', (width) => {
+    const root = mountAdminRoot(width);
+    root.append(renderStandings({ rows: [{ name: 'あさひ', wins: 1, losses: 0, draws: 0, pointsFor: 11, pointsAgainst: 5, pointDiff: 6 }] }));
+    const caption = pick(root, 'table.practice-standings caption').getBoundingClientRect();
+    const firstRow = pick(root, 'table.practice-standings thead tr').getBoundingClientRect();
+    expect(caption.height).toBeGreaterThan(0);
+    expect(caption.bottom).toBeLessThanOrEqual(firstRow.top + 0.5);
+    expect(getComputedStyle(pick(root, 'table.practice-standings caption')).lineHeight).not.toBe('0px');
   });
 });

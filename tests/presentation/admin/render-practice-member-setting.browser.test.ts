@@ -19,10 +19,11 @@ function build(setting: MemberSetting = DEFAULT, error: { code: 'SELF_REFERENCE'
   return renderMemberSetting({ member: A, setting, others, error });
 }
 describe('renderMemberSetting', () => {
-  it('renderMemberSetting_default_showsHeadingAndThreePairKindSwitchesAllAllowed_AC038', () => {
+  it('renderMemberSetting_default_hasNoHeadingAndThreePairKindSwitchesAllAllowed_AC009_AC038', () => {
     const panel = build();
     expect(panel.className).toBe('practice-member-setting');
-    expect(panel.querySelector('h3')?.textContent).toBe('あさひさんの設定');
+    expect(panel.querySelector('h3')).toBeNull();
+    expect(panel.textContent).not.toContain('さんの設定');
     for (const kind of PAIR_KINDS) {
       const sw = panel.querySelector(`#practice-pairkind-${ID_A}-${kind}`);
       expect(sw?.getAttribute('data-action')).toBe('practice-pair-kind');
@@ -78,13 +79,19 @@ describe('renderMemberSetting', () => {
     expect(panel.textContent).not.toContain('相手は不参加');
     expect(panel.querySelector('[role="status"]')).toBeNull();
   });
-  it('renderMemberSetting_error_showsAlertRightAfterHeading_AC040', () => {
+  it('renderMemberSetting_error_showsAlertAtTop_AC015_AC040', () => {
     const panel = build(DEFAULT, { code: 'SELF_REFERENCE' });
     const alert = panel.querySelector('#practice-settings-error');
     expect(alert?.getAttribute('role')).toBe('alert');
     expect(alert?.textContent).toBe('同じ人どうしには設定できません');
-    expect(panel.children[1]).toBe(alert);
+    expect(panel.children[0]).toBe(alert);
   });
+  it('renderMemberSetting_keepsNoteAndSectionHeadings_AC009', () => {
+    const panel = build();
+    expect(panel.querySelector('p.sub')?.textContent).toBe('指定は相手側にも同じ扱いで効きます。');
+    expect([...panel.querySelectorAll('h4')].map((el) => el.textContent)).toEqual(['ペアの種類', 'この人とはペアにしない', 'この人とは対戦させない', 'この人とは必ずペアにする']);
+  });
+
   it('renderMemberSetting_noError_hasNoAlert', () => {
     expect(build().querySelector('[role="alert"]')).toBeNull();
   });
