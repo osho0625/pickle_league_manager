@@ -161,7 +161,7 @@ try {
     await openAdmin(page);
     it.check(await isLoginScreen(page), '準備: ログイン画面が出ている');
     const wrong = await login(page, team.teamId, randomPin());
-    it.check(!wrong.ok && wrong.message === 'PINが確認できませんでした。再度入力してください' && (await isLoginScreen(page)), `手順1: 誤った PIN は「PINが確認できませんでした。再度入力してください」と表示され、ログインできない（実際: ${wrong.message}）`);
+    it.check(!wrong.ok && wrong.message === 'チームIDまたはPINが正しくありません' && (await isLoginScreen(page)), `手順1: 誤った PIN は「チームIDまたはPINが正しくありません」と表示され、ログインできない（実際: ${wrong.message}）`);
     await it.shot(page, '誤った PIN の拒否');
     const right = await login(page, team.teamId, team.operatorPin);
     await settle(page);

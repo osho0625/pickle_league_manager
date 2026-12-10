@@ -379,6 +379,10 @@ try {
     const s0 = await latestRoundSnapshot(page);
     const mine = s0.courts[0].left[0];
     await tapName(page, mine);
+    // 名前を選ぶと画面が描き直され、過去のラウンドの開閉は閉じた状態に戻る（CI の画面で確認）。閉じていたら開き直す。
+    if (!(await pastRounds(page))[0].open) {
+      await openPastRound(page, 1);
+    }
     await page.locator('details.practice-round.past .practice-name').nth(2).click();
     await sleep(400);
     const s1 = await latestRoundSnapshot(page);

@@ -66,6 +66,61 @@ describe('createPracticeChanges（名簿から削除した人がラウンドに�
     expect(change?.args['restNames']).toEqual(['選手5']);
   });
 });
+describe('createPracticeChanges（入れ替えの保存で結果を残す。AC-042・U-1・D-032）', () => {
+  const ids = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => MemberId.of(`${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-8${n.repeat(3)}-${n.repeat(12)}`));
+  const MATCH_IDS = ['22222222-2222-4222-8222-000000000001', '22222222-2222-4222-8222-000000000002'];
+  function scoredRound(): PracticeRecord {
+    let record = PracticeRecord.empty();
+    ids.forEach((id, index) => {
+      const added = record.addMember(`選手${String(index + 1)}`, 'MALE', id);
+      if (!added.ok) {
+        throw new Error('setup');
+      }
+      record = added.value.setAllParticipation(true);
+    });
+    const plan = {
+      matches: [
+        { pairA: [ids[0], ids[1]] as const, pairB: [ids[2], ids[3]] as const },
+        { pairA: [ids[4], ids[5]] as const, pairB: [ids[6], ids[7]] as const },
+      ],
+      resting: [ids[8]],
+    } as unknown as RoundPlan;
+    const appended = record.appendRound(plan, PlayDate.of('2026-12-07'), 1, MATCH_IDS);
+    if (!appended.ok) {
+      throw new Error('setup');
+    }
+    const first = appended.value.recordResult(MATCH_IDS[0] as string, 11, 7);
+    const second = first.ok ? first.value.recordResult(MATCH_IDS[1] as string, 9, 11) : first;
+    if (!second.ok) {
+      throw new Error('setup');
+    }
+    return second.value;
+  }
+  it('saveRound は、人が変わらない試合の点数をそのまま送り、人が変わった試合は null で送る', () => {
+    const swapped = scoredRound().swapInLatestRound(ids[0] as MemberId, ids[8] as MemberId);
+    if (!swapped.ok) {
+      throw new Error('setup');
+    }
+    const round = swapped.value.rounds[0] as PracticeRound;
+    const [change] = createPracticeChanges({ kind: 'saveRound', round }, swapped.value, deps);
+    expect(change?.args['matches']).toMatchObject([
+      { id: MATCH_IDS[0], score1: null, score2: null },
+      { id: MATCH_IDS[1], score1: 9, score2: 11 },
+    ]);
+  });
+  it('saveRound は、結果なしの試合を null で送る', () => {
+    const record = scoredRound().clearResult(MATCH_IDS[0] as string);
+    if (!record.ok) {
+      throw new Error('setup');
+    }
+    const round = record.value.rounds[0] as PracticeRound;
+    const [change] = createPracticeChanges({ kind: 'saveRound', round }, record.value, deps);
+    expect(change?.args['matches']).toMatchObject([
+      { id: MATCH_IDS[0], score1: null, score2: null },
+      { id: MATCH_IDS[1], score1: 9, score2: 11 },
+    ]);
+  });
+});
 describe('buildProgress', () => {
   it('サーバー集計が無ければ手元の成績', () => {
     const progress = buildProgress(recordWithA(), null);
