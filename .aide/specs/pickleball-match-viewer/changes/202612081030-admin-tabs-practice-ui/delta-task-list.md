@@ -181,8 +181,9 @@ graph TD
 | W7 | D-022, D-035, D-036, D-038 | 4 |
 | W8 | D-039 | 1 |
 | W9 | D-040, D-041, D-043 | 3 |
+| W10（Step11 差し戻し） | D-044, D-045, D-046 | 3 |
 
-ウェーブ数: 9。最大の並列数: 11（6件ずつに分けて実行）。
+ウェーブ数: 9（Step11 差し戻しの W10 を除く）。最大の並列数: 11（6件ずつに分けて実行）。
 
 ## タスク一覧
 
@@ -748,12 +749,45 @@ graph TD
   - 名簿→トグル→⚙→次の試合を組む→ドラムロールの流れを下部タブバー・アイコンで通す
   - 全員参加・全消去の操作を除く
 
+### タスク D-044: 名簿から削除した人の表示を例外にしない（Step11 動作確認 NG からの差し戻し）
+- 種別: 既存変更（差し戻し）
+- 起因: Step11 動作確認 PRR-11（名簿から削除した人がラウンドにいると「試合」が「画面を表示できませんでした」になる）。変更前（main）からある不具合で、回帰ではない
+- AC: 前回 WF の AC-076（作成済みのラウンドの表示に名前が残る）に対応。本 WF の AC に追加はない
+- 対象ファイル: src/presentation/admin/render-practice-round.ts
+- テストファイル: tests/presentation/admin/render-practice-round.browser.test.ts（2件追加）
+- 依存先: D-017
+- 設計参照: design-sync-log.md DS-4
+- テスト観点:
+  - 試合の出場者を名簿から削除しても描画でき、「（削除した人）」が出る（aria-label にも。UUID は出ない。入れ替えモードでも名前ボタンが出る）
+  - 休みの人を削除しても休み欄に「（削除した人）」が出る
+### タスク D-045: 名前の控えで削除した人の名前を表示する（Step11 動作確認 NG からの差し戻し）
+- 種別: 既存変更（差し戻し）
+- 起因: PRR-11 の切り分け。サーバーは削除した人の名前を試合・休みに持つが、クライアントが ID に引けず、読み込み・作り直し・成績・再送で例外になった
+- AC: 前回 WF の AC-076。本 WF の AC に追加はない
+- 対象ファイル: src/domain/practice/practice-record.ts・src/domain/practice/pairing-context.ts・src/application/admin/practice/practice-change-factory.ts・practice-change-replayer.ts・src/infrastructure/admin/practice-state-mapper.ts・src/presentation/admin/render-practice-round.ts・render-practice-play.ts（1つの不具合の修正のため例外的に複数ファイルを1タスクにまとめた）
+- テストファイル: tests/domain/practice/practice-record.test.ts（7件）・tests/infrastructure/admin/supabase-practice-state-reader.test.ts（1件）・tests/application/admin/practice/practice-change-factory.test.ts（1件）・practice-record-workspace.test.ts（2件）・practice-record-workspace-restore.test.ts（1件）・tests/presentation/admin/render-practice-round.browser.test.ts（1件）
+- 依存先: D-044
+- 設計参照: design-sync-log.md DS-1〜DS-3
+- テスト観点:
+  - 名前の控え（formerNames）の保持、未知の ID は例外なし、成績に UUID が出ない
+  - 名簿にいない名前を含む今日のラウンドを読める（合成 ID。同じ名前なら同じ ID）
+  - 削除した人がいるラウンドの作り直し・次のラウンド・再送（replay）が例外にならない
+### タスク D-046: 下部タブの高さをそろえる（Step11 動作確認 NG からの差し戻し）
+- 種別: 既存変更（差し戻し）
+- 起因: PBN-05（練習と交流戦の下部タブの高さが 1〜2px 違う。button は line-height が normal、a は本文の 1.5 を継承）
+- AC: AC-021
+- 対象ファイル: src/presentation/styles/admin.css（`.tabbar button` に `line-height: inherit`）
+- テストファイル: tests/presentation/admin/admin-layout.browser.test.ts（1件追加。練習と交流戦の下部タブの高さの差が 1px 以内）
+- 依存先: D-039
+- 設計参照: design-sync-log.md DS-5
+- テスト観点:
+  - 練習と交流戦の下部タブの 1 項目の高さの差が 1px 以内
 ## タスクサマリー
 - 新規追加タスク: 8件
-- 既存変更タスク: 32件
+- 既存変更タスク: 32件（Step11 差し戻しの D-044〜D-046 を除く）
 - GUI実装タスク: 3件
-- 合計: 43件（うち廃止のタスク 3件）
-- ウェーブ数: 9
+- 合計: 43件（うち廃止のタスク 3件）。Step11 差し戻しで D-044〜D-046 の3件を追加し、実施済みは計46件
+- ウェーブ数: 9（差し戻しの W10 を除く）
 
 ## 網羅性チェック結果
 - チェック回数: 2回（1回目: delta-program-structure.md P-1 の追加・廃止・変更の src ファイル一覧（39件）をスクリプト `.aide/tmp/check-task-coverage.mjs` でタスクの対象ファイルと照合→漏れ0（変更なしと確定した7ファイルを除く）、2回目: delta-design.md のインターフェース影響サマリ I-1〜I-13、分割ファイルの「変更 N」「新規 N-」、delta-design-tests-key.md T-2・T-3・T-4、REQ-C-001〜016 を目視で照合→追加漏れなし）。

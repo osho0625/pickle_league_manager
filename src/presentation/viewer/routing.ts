@@ -21,13 +21,13 @@ export function isRoundScreen(route: ViewerRoute): route is RoundScreen {
 
 /**
  * URLのハッシュと表示モードから、内部ビューを決める。ルートはモードに従属し、モードに合わないハッシュは既定のビューにする。
- * 交流戦の既定は `home`、練習の既定は `today`。
+ * 交流戦の既定は `home`、練習は常に `today`（通算成績は一時停止中のため `#/total` も今日の試合）。
  * @param hash `location.hash` の値（例: `#/round`）
  * @param family 表示モードの種類
  */
 export function parseHash(hash: string, family: ViewerFamily = 'match'): ViewerRoute {
   if (family === 'practice') {
-    return hash === TOTAL_HASH ? 'total' : 'today';
+    return 'today';
   }
   return ROUND_ROUTE_HASHES.includes(hash) ? 'round' : 'home';
 }

@@ -231,3 +231,34 @@ export function parseAdminHash(hash: string, isLoggedIn: boolean, mode: DisplayM
 | D | application 層は presentation の型（画面名）を知らず、文字列だけを受け渡す。presentation は具象ではなくポートに依存し、組み立ては main.ts だけ |
 | テスタビリティ | スタブ・ダミー実装を使わない。localStorage は実ブラウザ、モードの保存はテスト用の本物の実装クラス（設定可能なゲートウェイ）、描画は実 DOM で確認する。モードの保存の世代・並行は ModeService 単体で判断を外部アクセスから分離している |
 | 依存方向（eslint の import 規則） | presentation → application のポート、infrastructure → application のポート。domain の変更なし。循環なし（render-practice-controls.ts を共通部品にして render-practice-settings.ts と render-practice-roster.ts の相互参照を避ける） |
+
+## O-10. 設計同期の追補 （設計同期。Step11 動作確認 NG の差し戻し D-044〜D-046 と、ウェーブ実装中の設計との差。詳細は design-sync-log.md の DS 番号）
+
+### O-10-1. 名前の控え formerNames と displayNameOf（DS-1。D-045）
+- `src/domain/practice/practice-record.ts`: `formerNames`（MemberId.value → 名前）を追加。`restore` の引数は省略可。`removeMember` は、ラウンド（試合・休み）にいた人の名前を控えに入れる。
+- `displayNameOf(id)`: 名簿 → 控え → 定数 `REMOVED_MEMBER_NAME`（「（削除した人）」）の順で名前を返す。例外を投げない。`scoredRecords`（成績）と saveRound の名前は displayNameOf を使い、UUID の文字列は出さない。
+- 控えは端末キャッシュ（envelope）に追加保存しない。読み込み時に practice-state-mapper が再構成する。
+- 理由: サーバーの practice_matches（p1a〜p2b）・practice_rounds.rest_names は名前の控えだけを持ち ID を持たない（名簿から削除しても名前は残る）。クライアントにも同じ控えが必要で、nameOf（名簿にいない ID で例外）では画面が壊れた（PRR-11）。
+
+### O-10-2. 合成 ID（DS-2。D-045）
+- `src/infrastructure/admin/practice-state-mapper.ts`: 試合・休みの名前が名簿にいないとき、名前から決まる合成 ID を割り当てる。形式は uuid（8-4-4-4-12）で先頭 8 桁が `ffffffff`。FNV-1a の 2 本で名前から計算し、同じ名前なら毎回同じ ID。割り当てた ID と名前は formerNames に入れる。
+- 名簿に同名の人がいれば名簿の ID を優先する（再読み込み後は名簿優先）。合成 ID はサーバーに送らない（saveRound は名前だけを送る）。
+
+### O-10-3. 作り直しで削除した人を外す（DS-3。D-045）
+- `PracticeRecord.replaceLatestRound` は、削除した人（名簿にいない人）を参加者から外して作り直す。人数が 4 未満なら NOT_ENOUGH_PARTICIPANTS。
+- `pairing-context.ts` の `forRedo`: 名簿にいない人を参加者・newcomers から外す。直前の配置に削除した人がいるときは previous=null（直前配置を避ける・再現する対象にしない）。
+- `practice-change-replayer.ts`: saveRound の名前 → ID の引きに控えも使う（名簿が優先）。restore に formerNames を引き継ぐ。「入れ替え」は削除した人も ID を持つので、休みの人と入れ替えて試合から外せる（変更なし）。
+
+### O-10-4. ModeService.flush の未選択時の mode（DS-7）と打ち切り時の結果（DS-10）
+- `flush` が「保存待ちなし」で ok:true を返すときの mode は SelectableMode が必要なため、current が match 以外なら 'practice' を返す。未選択でも保存待ちが無いので、呼び出し元は mode を使わない（値に意味はない）。
+- 打ち切られた保存の結果は `AdminOperationError('Unexpected')` の ok:false。inflight・desired には触れない（再ログイン後の新しい select を壊さない）。
+
+### O-10-5. 下部画面の記憶（DS-11・DS-12）
+- 画面名は 1〜20 文字。空文字も不正（設計は上限だけを書いていた）。
+- `save` は、他チームの壊れた部分を sanitize し、形が正しい画面名だけ残す。壊れた JSON は `load` でログに警告（形式違いの種別のみ）を出し、削除しない。
+- 試験用に `clearBottomScreenMemory()` を export し、`createHandlerKit` の開始時にも呼ぶ（試験間の持ち越し防止）。
+
+### O-4-6 の追補: handler-tabs の通知と再押し（DS-6・DS-13）
+- `reportModeOutcome` は通知を `setTimeout(0)` で次のタスクへ遅らせて出す。hashchange（ui.notice=null）より後に通知するため。待つ間にログアウトしていたら出さない。通知文: Communication は info「通信できないため、参加者の画面への切り替えは通信が戻ってから反映されます」、それ以外（relogin 系を除く）は error で messageOfOperationError の文言。
+- 未保存設定の判定は `ctx.snapshot()`（ui.settings !== null かつ isSettingsDirty）。同じタブの再押しは、交流戦では location.hash が #/events のときだけ記憶した画面へ移り、練習は何もしない。entryHash は練習なら #/practice、それ以外は交流戦の記憶した画面（なければ #/progress）。
+- 内部補助 `present`（null 除去。render-practice-round.ts）を追加した（非公開。DS-15）。

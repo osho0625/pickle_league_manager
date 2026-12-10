@@ -48,7 +48,6 @@ import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
 import { SupabaseTeamReader } from '@/infrastructure/supabase/supabase-team-reader';
 import { ShareLinkBuilder } from '@/domain/team/share-link-builder';
-import { commitScore } from '@/presentation/admin/handler-practice-play';
 import { bindAdminHandlers } from '@/presentation/admin/handlers';
 import { renderAdminConfigError, renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
@@ -209,12 +208,7 @@ function main(): void {
           previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
           drawQr: renderQrCode,
           practice: practiceWorkspace.model(),
-          practiceActions: {
-            today: practiceWorkspace.today().value,
-            onScore: (matchId, side, value) => {
-              commitScore(practiceWorkspace, matchId, side, value);
-            },
-          },
+          practiceActions: { today: practiceWorkspace.today().value },
         }),
     });
     // 認証状態の変化の処理は session-lifecycle.ts（購読の破棄・写しの消去・チーム切替時の読み込み）。

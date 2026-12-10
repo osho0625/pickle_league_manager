@@ -44,14 +44,25 @@ export function toggleMatchup(ctx: ActionContext, kind: string): void {
   ctx.ui.practice.settingsError = null;
   ctx.rerender();
 }
-/** 人ごとの設定を開く。すでに開いている人をもう一度選ぶと閉じる。名簿にいない人は無視する。 */
+/** 人ごとの設定（⚙のモーダル）を開く。トグルしない。✐の状態は捨てる。名簿にいない人は無視する。 */
 export function openMemberSettings(ctx: ActionContext, id: MemberId): void {
   if (!hasMember(ctx, id)) {
     return;
   }
   const practice = ctx.ui.practice;
-  practice.settingsMemberId = practice.settingsMemberId === id.value ? null : id.value;
+  practice.settingsMemberId = id.value;
   practice.settingsError = null;
+  practice.editingMemberId = null;
+  practice.editNameInput = '';
+  practice.editGenderInput = 'UNSET';
+  practice.editError = null;
+  ctx.ui.returnFocusKey = `#practice-member-gear-${id.value}`;
+  ctx.rerender();
+}
+/** 人ごとの設定（⚙のモーダル）を閉じる。設定の内容は自動保存済みのため残る。 */
+export function closeMemberSettings(ctx: ActionContext): void {
+  ctx.ui.practice.settingsMemberId = null;
+  ctx.ui.practice.settingsError = null;
   ctx.rerender();
 }
 /** その人が組めるペアの種類の許可・禁止を切り替える。 */

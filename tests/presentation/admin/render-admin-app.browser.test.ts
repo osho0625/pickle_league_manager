@@ -109,23 +109,50 @@ describe('renderAdminApp: 認証', () => {
   });
 });
 
-describe('renderAdminApp: ヘッダー・ステータス行・タブバー', () => {
-  it('renderAdminApp_loggedIn_showsEventNameLinkLogoutAndStatusRow', () => {
-    const root = draw();
-    const link = pick<HTMLAnchorElement>(root, 'header a.event-button');
-    expect(link.textContent).toBe('交流戦 ▼');
-    expect(link.getAttribute('href')).toBe('#/events');
-    expect(pick(root, '[data-action="logout"]').textContent).toBe('ログアウト');
-    expect(pick(root, '.status-row').textContent).toBe('現在ラウンド: R2 19:33 ・ 試合表更新 19:05');
-    expect(pick(root, '.status-row').getAttribute('role')).toBe('status');
+describe('renderAdminApp: ヘッダー・タブバー', () => {
+  it('renderAdminApp_loggedIn_headerHasOnlyTeamNameToggleAndLogoutInThatOrder_AC043', () => {
+    const header = pick(draw({ teamName: 'ベイサイドPC' }), 'header.admin-header');
+    expect([...header.children].map((child) => child.className)).toEqual(['team-name', 'mode-toggle', 'icon-btn header-logout']);
   });
-
+  it.each([
+    ['progress', 'match'],
+    ['edit', 'match'],
+    ['practice', 'practice'],
+    ['events', 'match'],
+  ] as const)('renderAdminApp_route_%s_mode_%s_headerHasNoEventButtonStatusRowOrModeLabel_AC051_052', (route, mode) => {
+    const header = pick(draw({ route, mode, teamName: 'ベイサイドPC' }), 'header');
+    expect(header.querySelector('.event-button, .status-row, a[href="#/events"], .top-tabs')).toBeNull();
+    expect(header.textContent).not.toContain('運営');
+    expect(header.textContent).not.toContain('モード切替');
+    expect(header.textContent).not.toContain('現在ラウンド');
+    expect(header.querySelectorAll('button')).toHaveLength(3);
+  });
+  it('renderAdminApp_loading_headerStillHasThreeParts_AC043', () => {
+    const header = pick(draw({ workspace: workspaceOf({ snapshot: null, status: 'Loading' }), teamName: 'ベイサイドPC' }), 'header');
+    expect([...header.children].map((child) => child.className)).toEqual(['team-name', 'mode-toggle', 'icon-btn header-logout']);
+  });
+  it('renderAdminApp_logout_isIconButtonWithAriaLabelAndNoVisibleText_AC047', () => {
+    const logout = pick(draw(), 'header [data-action="logout"]');
+    expect(logout.getAttribute('aria-label')).toBe('ログアウト');
+    expect(logout.textContent).toBe('');
+    expect(logout.querySelector('svg')).not.toBeNull();
+    expect(logout.classList.contains('header-logout')).toBe(true);
+  });
   it('renderAdminApp_teamName_showsTeamDisplayNameInHeader_AC088', () => {
     const root = draw({ teamName: 'ベイサイドPC' });
     expect(pick(root, 'header .team-name').textContent).toBe('ベイサイドPC');
   });
+  it('renderAdminApp_teamName_hasTitleAndAriaLabelWithFullName_AC044', () => {
+    const name = 'あ'.repeat(30);
+    const element = pick(draw({ teamName: name }), 'header .team-name');
+    expect(element.getAttribute('title')).toBe(name);
+    expect(element.getAttribute('aria-label')).toBe(name);
+    expect(element.textContent).toBe(name);
+  });
   it.each([undefined, ''])('renderAdminApp_teamNameMissing_%s_showsNoTeamNameElement', (teamName) => {
-    expect(draw({ teamName }).querySelector('header .team-name')).toBeNull();
+    const header = pick(draw({ teamName }), 'header');
+    expect(header.querySelector('.team-name')).toBeNull();
+    expect([...header.children].map((child) => child.className)).toEqual(['mode-toggle', 'icon-btn header-logout']);
   });
   it('renderAdminApp_teamName_isShownInPracticeAndUnresolvedScreensToo', () => {
     expect(pick(draw({ route: 'practice', mode: 'practice', teamName: 'ベイサイドPC' }), 'header .team-name').textContent).toBe('ベイサイドPC');
@@ -133,21 +160,6 @@ describe('renderAdminApp: ヘッダー・ステータス行・タブバー', () 
   });
   it('renderAdminApp_longTeamName_doesNotOverflowAt320px', () => {
     expect(noHorizontalOverflow(draw({ teamName: 'あ'.repeat(20) }, 320))).toBe(true);
-  });
-  it('renderAdminApp_notStarted_showsNotStartedInStatusRow', () => {
-    const root = draw({ workspace: workspaceOf({ snapshot: buildSnapshot({ currentRound: 0 }) }) });
-    expect(pick(root, '.status-row').textContent).toContain('現在ラウンド: 未開始');
-  });
-
-  it('renderAdminApp_withoutMatchTable_saysNoTableInStatusRow', () => {
-    const root = draw({ workspace: workspaceOf({ snapshot: buildSnapshot({ specs: null }) }) });
-    expect(pick(root, '.status-row').textContent).toBe('現在ラウンド: 未開始 ・ 試合表なし');
-  });
-
-  it('renderAdminApp_noSnapshot_showsPlaceholderEventName', () => {
-    const root = draw({ workspace: workspaceOf({ snapshot: null, status: 'Loading' }) });
-    expect(pick(root, 'header a.event-button').textContent).toBe('イベント未選択 ▼');
-    expect(pick(root, '.status-row').textContent).toBe('現在ラウンド: --');
   });
 
   it.each([
@@ -298,12 +310,6 @@ describe('renderAdminApp: 取得状態', () => {
     const root = draw({ workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'Communication' }) });
     expect(root.textContent).toContain('試合表を取得できませんでした。通信を確認して再読み込みしてください');
     expect(pick(root, '[data-action="reload"]').textContent).toBe('再読み込み');
-  });
-
-  it('renderAdminApp_noEvent_guidesToEventManagement', () => {
-    const root = draw({ workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'NoEvent' }) });
-    expect(root.textContent).toContain('現在のイベントがありません。イベント管理から新規作成してください');
-    expect(pick<HTMLAnchorElement>(root, 'main a.link-button').getAttribute('href')).toBe('#/events');
   });
 
   it('renderAdminApp_communicationErrorWithSnapshot_keepsContentAndShowsStaleBanner', () => {
@@ -557,7 +563,7 @@ describe('renderAdminApp: レイアウト', () => {
   });
 });
 
-describe('renderAdminApp: 上部タブ・モード未確定（AC-001・004・006）', () => {
+describe('renderAdminApp: 切替・モード未確定（AC-001・004・006・045）', () => {
   const ROUTES_WITH_MODE = [
     ['progress', 'match'],
     ['edit', 'match'],
@@ -567,20 +573,20 @@ describe('renderAdminApp: 上部タブ・モード未確定（AC-001・004・006
     ['events', 'match'],
     ['practice', 'practice'],
   ] as const;
-  it.each(ROUTES_WITH_MODE)('renderAdminApp_route_%s_mode_%s_showsTopTabsInHeader_AC001', (route, mode) => {
+  it.each(ROUTES_WITH_MODE)('renderAdminApp_route_%s_mode_%s_showsModeToggleInHeader_AC001', (route, mode) => {
     const ui = route === 'settings' ? settingsUi() : createAdminUiState();
     const root = draw({ route, mode, ui });
-    const tabs = [...root.querySelectorAll<HTMLElement>('header nav.top-tabs [role="tab"]')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['練習', '交流戦']);
-    expect(tabs.map((tab) => tab.dataset['mode'])).toEqual(['practice', 'match']);
-    expect(tabs.every((tab) => tab.dataset['action'] === 'switch-tab')).toBe(true);
-    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual([String(mode === 'practice'), String(mode === 'match')]);
-    expect(pick(root, 'header').lastElementChild).toBe(pick(root, 'header nav.top-tabs'));
+    const options = [...root.querySelectorAll<HTMLElement>('header .mode-toggle button')];
+    expect(options.map((option) => option.textContent)).toEqual(['練習', '交流戦']);
+    expect(options.map((option) => option.dataset['mode'])).toEqual(['practice', 'match']);
+    expect(options.every((option) => option.dataset['action'] === 'switch-tab')).toBe(true);
+    expect(options.map((option) => option.getAttribute('aria-pressed'))).toEqual([String(mode === 'practice'), String(mode === 'match')]);
+    expect(pick(root, 'header').querySelector('.mode-toggle')?.getAttribute('aria-label')).toBe('表示の切替');
   });
-  it.each([undefined, 'unselected'] as const)('renderAdminApp_modeUnresolved_%s_selectsNeitherTopTab', (mode) => {
+  it.each([undefined, 'unselected'] as const)('renderAdminApp_modeUnresolved_%s_pressesNeitherToggleOption', (mode) => {
     const root = draw({ mode });
-    expect(root.querySelectorAll('nav.top-tabs [aria-selected="true"]')).toHaveLength(0);
-    expect(root.querySelectorAll('nav.top-tabs [role="tab"]')).toHaveLength(2);
+    expect(root.querySelectorAll('.mode-toggle [aria-pressed="true"]')).toHaveLength(0);
+    expect(root.querySelectorAll('.mode-toggle button')).toHaveLength(2);
   });
   it.each(ROUTES_WITH_MODE)('renderAdminApp_route_%s_hasNoModeSwitchLinkNorModeScreen_AC004', (route, mode) => {
     const root = draw({ route, mode, ui: route === 'settings' ? settingsUi() : createAdminUiState() });
@@ -600,7 +606,7 @@ describe('renderAdminApp: 上部タブ・モード未確定（AC-001・004・006
     expect(pick(root, 'main p.warn').textContent).toBe('現在の表示を確認できませんでした。上のタブから「練習」か「交流戦」を選んでください');
     expect(root.querySelector('.skeleton')).toBeNull();
     expect(root.querySelector('nav.tabbar')).toBeNull();
-    expect(root.querySelectorAll('nav.top-tabs [role="tab"]')).toHaveLength(2);
+    expect(root.querySelectorAll('.mode-toggle button')).toHaveLength(2);
   });
   it('renderAdminApp_modeResolvedWithLoadFailedFlag_ignoresFlag', () => {
     const root = draw({ mode: 'match', modeLoadFailed: true });
@@ -612,13 +618,17 @@ describe('renderAdminApp: 上部タブ・モード未確定（AC-001・004・006
     expect(root.querySelector('nav.tabbar')).toBeNull();
     expect(root.textContent).toContain('読み込み中…');
   });
-  it('renderAdminApp_matchMode_hasEventManagementEntry_AC006', () => {
-    expect(draw({ mode: 'match' }).querySelector('header a.event-button[href="#/events"]')).not.toBeNull();
-  });
-  it.each([undefined, 'unselected', 'practice'] as const)('renderAdminApp_mode_%s_hasNoEventManagementEntry_AC006', (mode) => {
+  it.each([undefined, 'unselected', 'practice', 'match'] as const)('renderAdminApp_mode_%s_hasNoEventManagementEntry_AC053', (mode) => {
     const root = draw({ mode });
     expect(root.querySelector('a.event-button')).toBeNull();
     expect(root.querySelector('header a[href="#/events"]')).toBeNull();
+    expect(root.querySelector('a[href="#/events"]')).toBeNull();
+  });
+  it('renderAdminApp_noEvent_showsMessageWithoutEventManagementLink_AC053', () => {
+    const root = draw({ workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'NoEvent' }) });
+    expect(pick(root, 'main p.warn').textContent).toBe('現在のイベントがありません');
+    expect(root.querySelector('main a')).toBeNull();
+    expect(root.querySelector('main button')).toBeNull();
   });
   it('renderAdminApp_noEventWithModeUnselected_showsNoEventsLink', () => {
     const root = draw({ mode: 'unselected', workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'NoEvent' }) });
@@ -626,10 +636,10 @@ describe('renderAdminApp: 上部タブ・モード未確定（AC-001・004・006
   });
 });
 describe('renderAdminApp: 練習（ログイン必須。AC-035）', () => {
-  it('renderAdminApp_practiceRouteLoggedIn_showsHeaderTopTabsAndPracticeScreen', () => {
+  it('renderAdminApp_practiceRouteLoggedIn_showsHeaderToggleAndPracticeScreen', () => {
     const root = draw({ route: 'practice', mode: 'practice' });
     expect(root.querySelector('header [data-action="logout"]')).not.toBeNull();
-    expect(root.querySelector('header nav.top-tabs')).not.toBeNull();
+    expect(root.querySelector('header .mode-toggle')).not.toBeNull();
     expect(root.querySelector('.practice')).not.toBeNull();
   });
   it('renderAdminApp_practiceRoute_hasNoEventManagementEntry_AC033', () => {
@@ -637,8 +647,8 @@ describe('renderAdminApp: 練習（ログイン必須。AC-035）', () => {
     expect(root.querySelector('a.event-button')).toBeNull();
     expect(root.querySelector('header a[href="#/events"]')).toBeNull();
   });
-  it.each(['progress', 'edit', 'events'] as const)('renderAdminApp_matchRoute_%s_keepsEventManagementEntry', (route) => {
-    expect(draw({ route, mode: 'match' }).querySelector('header a.event-button[href="#/events"]')).not.toBeNull();
+  it.each(['progress', 'edit', 'events'] as const)('renderAdminApp_matchRoute_%s_hasNoEventManagementEntry_AC053', (route) => {
+    expect(draw({ route, mode: 'match' }).querySelector('header a[href="#/events"]')).toBeNull();
   });
   it('renderAdminApp_practiceRoute_showsPracticeBottomTabBarSameLookAsMatch_AC021', () => {
     const root = draw({ route: 'practice', mode: 'practice' });
@@ -646,13 +656,13 @@ describe('renderAdminApp: 練習（ログイン必須。AC-035）', () => {
     expect(bar.getAttribute('role')).toBe('tablist');
     expect(bar.getAttribute('aria-label')).toBe('練習メニュー');
     const tabs = [...bar.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶試合', '☰名簿', '⇄対戦設定', '★成績']);
-    expect(tabs.map((tab) => tab.dataset['view'])).toEqual(['play', 'roster', 'settings', 'standings']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶試合', '☰名簿', '⇄対戦設定']);
+    expect(tabs.map((tab) => tab.dataset['view'])).toEqual(['play', 'roster', 'settings']);
     expect(tabs.every((tab) => tab.dataset['action'] === 'practice-view')).toBe(true);
     expect(getComputedStyle(bar).position).toBe('fixed');
     expect(pick(draw({ route: 'progress', mode: 'match' }), 'nav.tabbar').getAttribute('aria-label')).toBe('運営メニュー');
   });
-  it.each(['play', 'roster', 'settings', 'standings'] as const)('renderAdminApp_practiceView_%s_marksOnlyThatBottomTabSelected', (view) => {
+  it.each(['play', 'roster', 'settings'] as const)('renderAdminApp_practiceView_%s_marksOnlyThatBottomTabSelected', (view) => {
     const ui = createAdminUiState();
     ui.practice.view = view;
     const root = draw({ route: 'practice', mode: 'practice', ui });
@@ -702,5 +712,104 @@ describe('renderAdminApp: 練習（ログイン必須。AC-035）', () => {
     const root = draw({ route: 'progress', mode: 'match', ui });
     expect(root.querySelector('.practice')).toBeNull();
     expect(root.querySelectorAll('nav.tabbar a')).toHaveLength(5);
+  });
+});
+describe('renderAdminApp: 練習のモーダル（⚙・✐。AC-011〜014）', () => {
+  const MEMBER_ID = '00000000-0000-4000-9000-000000000001';
+  const GEAR = `#practice-member-gear-${MEMBER_ID}`;
+  const EDIT = `#practice-member-edit-${MEMBER_ID}`;
+  type Kind = 'settings' | 'edit' | null;
+  function modalUi(kind: Kind, returnFocusKey: string | null = null) {
+    const ui = createAdminUiState();
+    ui.practice.view = 'roster';
+    if (kind === 'settings') {
+      ui.practice.settingsMemberId = MEMBER_ID;
+    }
+    if (kind === 'edit') {
+      ui.practice.editingMemberId = MEMBER_ID;
+      ui.practice.editNameInput = '選手1';
+    }
+    ui.returnFocusKey = returnFocusKey;
+    return ui;
+  }
+  function practiceCtx(ui: ReturnType<typeof createAdminUiState>): AdminRenderContext {
+    return contextOf({ route: 'practice', mode: 'practice', ui });
+  }
+  it('renderAdminApp_modalClosed_hasNoPracticeModal', () => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi(null) });
+    expect(root.querySelector('dialog#practice-modal')).toBeNull();
+  });
+  it.each(['settings', 'edit'] as const)('renderAdminApp_modal_%s_isOpenedWithShowModal', (kind) => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi(kind) });
+    const dialog = pick<HTMLDialogElement>(root, 'dialog#practice-modal');
+    expect(dialog.open).toBe(true);
+    expect(dialog.dataset['modalKind']).toBe(kind);
+    expect(dialog.matches(':modal')).toBe(true);
+    expect(root.querySelectorAll('dialog')).toHaveLength(1);
+    expect(pick(dialog, '[data-action="practice-modal-close"]').id).toBe('practice-modal-close');
+  });
+  it('renderAdminApp_modalOnOtherRoutes_isNotDrawn', () => {
+    const root = draw({ route: 'progress', mode: 'match', ui: modalUi('settings') });
+    expect(root.querySelector('dialog#practice-modal')).toBeNull();
+  });
+  it('renderAdminApp_settingsModalOpened_focusMovesToFirstControlInsideModal', () => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi('settings', GEAR) });
+    const dialog = pick<HTMLDialogElement>(root, 'dialog#practice-modal');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(dialog.querySelector('button, input, select, [tabindex]'));
+  });
+  it('renderAdminApp_editModalOpened_focusMovesToNameInput', () => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi('edit', EDIT) });
+    expect((document.activeElement as HTMLElement).id).toBe('practice-edit-name');
+    expect(pick(root, 'dialog#practice-modal').contains(document.activeElement)).toBe(true);
+  });
+  it('renderAdminApp_modalOpen_backgroundControlsCannotTakeFocus', () => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi('settings') });
+    const background = pick<HTMLButtonElement>(root, GEAR);
+    background.focus();
+    expect(document.activeElement).not.toBe(background);
+  });
+  it.each([
+    ['settings', GEAR],
+    ['edit', EDIT],
+  ] as const)('renderAdminApp_modal_%s_closedReturnsFocusToOpenerOnlyOnce', (kind, openerSelector) => {
+    const root = mountAdminRoot();
+    const ui = modalUi(kind, openerSelector);
+    const ctx = practiceCtx(ui);
+    renderAdminApp(root, ctx);
+    expect(ui.returnFocusKey).toBe(openerSelector);
+    ui.practice.settingsMemberId = null;
+    ui.practice.editingMemberId = null;
+    renderAdminApp(root, ctx);
+    expect(root.querySelector('dialog#practice-modal')).toBeNull();
+    expect(document.activeElement).toBe(pick(root, openerSelector));
+    expect(ui.returnFocusKey).toBeNull();
+    (document.activeElement as HTMLElement).blur();
+    renderAdminApp(root, ctx);
+    expect(document.activeElement).toBe(document.body);
+  });
+  it('renderAdminApp_modalReRendered_keepsBodyScrollPosition_AC014', () => {
+    const style = document.createElement('style');
+    style.textContent = '#practice-modal .practice-modal-body { max-height: 80px; overflow-y: auto; }';
+    document.head.append(style);
+    try {
+      const root = mountAdminRoot();
+      const ctx = practiceCtx(modalUi('settings'));
+      renderAdminApp(root, ctx);
+      const body = pick(root, '.practice-modal-body');
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      body.scrollTop = 40;
+      expect(body.scrollTop).toBe(40);
+      renderAdminApp(root, ctx);
+      expect(pick(root, '.practice-modal-body').scrollTop).toBe(40);
+    } finally {
+      style.remove();
+    }
+  });
+  it('renderAdminApp_practiceActionsWithoutOnScore_stillDrawsPracticeScreen', () => {
+    const root = draw({ route: 'practice', mode: 'practice', practiceActions: { today: '2026-12-05' } });
+    expect(root.querySelector('.practice')).not.toBeNull();
+    expect(root.querySelector('nav.tabbar')).not.toBeNull();
+    expect(root.querySelector('header .mode-toggle')).not.toBeNull();
   });
 });

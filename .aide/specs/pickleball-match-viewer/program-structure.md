@@ -147,6 +147,7 @@ pickle_league_manager/
 │   │   │   ├── practice-state-mapper.ts           練習の状態の行→ドメインの変換
 │   │   │   ├── local-storage-practice-queue-store.ts  LocalStoragePracticeQueueStore（`pickle.admin.practiceQueue.v1.<チームID>`）
 │   │   │   ├── local-storage-practice-state-cache.ts  LocalStoragePracticeStateCache（`pickle.admin.practiceState.v1.<チームID>`）
+│   │   │   ├── local-storage-bottom-screen-memory.ts  LocalStorageBottomScreenMemory / BOTTOM_SCREEN_STORAGE_KEY（`pickle.admin.bottomScreen.v1`。チームごと・タブごとの下部画面名だけ。PIN・トークンは保存しない。変更WF 202612081030）
 │   │   │   ├── browser-connectivity-monitor.ts    BrowserConnectivityMonitor（online イベント）
 │   │   │   ├── text-decoder-roster-csv-reader.ts  math-pairing-random.ts   名簿 CSV の読み取り・ペア決めの乱数
 │   │   │   ├── sheetjs-match-table-file-parser.ts SheetJsMatchTableFileParser / SheetJsModule（最小の型）
@@ -176,7 +177,7 @@ pickle_league_manager/
 │   │   │   ├── pin-format.ts                    isValidPinFormat / PIN_MIN_LENGTH / PIN_MAX_LENGTH（運営PINの形式検査。ログイン・PIN再設定で共用）
 │   │   │   ├── admin-operation-error.ts         AdminOperationError（TokenRejected を含む）
 │   │   │   ├── authorized-command-executor.ts   AuthorizedCommandExecutor（トークン付与・TOKEN_INVALID の反映）
-│   │   │   ├── mode-service.ts                  ModeService（モード選択・サーバーからの復元・チーム表示名の保持）
+│   │   │   ├── mode-service.ts                  ModeService（上部タブのモード選択〔画面を先に切り替え、保存は並行・未保存は再試行〕・サーバーからの復元・チーム表示名の保持）
 │   │   │   ├── admin-workspace.ts               AdminWorkspace
 │   │   │   ├── admin-workspace-model.ts         WorkspaceModel / WorkspaceConfig / idleWorkspaceModel（型と初期値）
 │   │   │   ├── admin-workspace-fetch.ts         fetchWorkspaceData / modelChangeOf
@@ -209,6 +210,7 @@ pickle_league_manager/
 │   │   │       ├── practice-change.ts           PracticeChange
 │   │   │       ├── sync-state.ts                SyncState（判別共用体）
 │   │   │       ├── connectivity-monitor.ts      ConnectivityMonitor
+│   │   │       ├── bottom-screen-memory.ts      BottomScreenMemory / MemoryTab（下部画面の端末内の記憶。変更WF 202612081030）
 │   │   │       ├── roster-csv-reader.ts         RosterCsvReader
 │   │   │       └── match-table-file-parser.ts   MatchTableFileParser / ImportFileInput / ParseOutcome / DetectedEncoding
 │   │   └── dev/                       開発者ページのアプリケーション層（viewer・admin と相互に import しない）
@@ -237,11 +239,12 @@ pickle_league_manager/
 │       │   ├── routing.ts  messages.ts  login-state.ts（チームID入力つき）  settings-form.ts  template-csv.ts  share-url.ts  dom.ts
 │       │   ├── session-lifecycle.ts  device-copy-policy.ts   ログアウト・別チームログイン時の後始末（Undo・ワークスペース・同期の停止・端末の写しの削除）
 │       │   ├── render-admin-app.ts              fn renderAdminApp / renderUndoToast
-│       │   ├── render-login.ts  render-mode-select.ts  render-progress.ts  render-edit.ts  render-import.ts  render-settings.ts  render-share.ts  render-qr-code.ts  render-events.ts  render-dialog.ts   交流戦・共通の画面
-│       │   ├── render-practice.ts  render-practice-play.ts  render-practice-round.ts  render-practice-roster.ts  render-practice-settings.ts（「対戦設定」）  render-practice-standings.ts  render-practice-clear-confirm.ts  render-save-status.ts   練習の画面（保存状態バー・全消去の確認を含む）
+│       │   ├── render-login.ts  render-progress.ts  render-edit.ts  render-import.ts  render-settings.ts  render-share.ts  render-qr-code.ts  render-events.ts  render-dialog.ts   交流戦・共通の画面
+│       │   ├── render-practice.ts  render-practice-play.ts  render-practice-round.ts  render-practice-roster.ts  render-practice-settings.ts（「対戦設定」）  render-practice-standings.ts  render-practice-controls.ts（`renderSwitch`・`renderMemberButtons`）  render-practice-member-setting.ts（名簿の⚙の個人設定パネル）  render-save-status.ts   練習の画面（保存状態バー。全消去の確認は廃止）
+│       │   ├── render-tab-bars.ts（上部タブ・下部タブバーの共通描画）  icon-button.ts（歯車・鉛筆・ゴミ箱のインラインSVG）  screen-memory.ts（下部画面の記憶の橋渡し）   変更WF 202612081030 で新規
 │       │   ├── drum-roll.ts  drum-roll-model.ts  participation-toggle.ts  gender-buttons.ts   ドラムロール・参加トグル・性別ボタン
 │       │   ├── practice-ui-state.ts  practice-messages.ts  ui-state.ts  focus-memory.ts
-│       │   └── handlers.ts  handler-support.ts  handler-actions.ts  handler-forms.ts  handler-dispatch.ts  handler-rename.ts  handler-practice*.ts（practice・roster・play・settings）
+│       │   └── handlers.ts  handler-support.ts  handler-actions.ts  handler-forms.ts  handler-dispatch.ts  handler-rename.ts  handler-tabs.ts（上部タブ切替・モード保存の再試行）  handler-practice*.ts（practice・roster・play・settings）
 │       └── dev/                         開発者ページ（admin・viewer と相互に import しない）
 │           ├── main.ts                          fn main（コンポジションルート）
 │           ├── render-dev-app.ts  render-login.ts  render-teams.ts  render-dialogs.ts  render-qr-code.ts（開発者ページ専用。qrcode の動的 import）
@@ -428,6 +431,7 @@ pickle_league_manager/
 | `admin/supabase-admin-command-gateway.ts` | `SupabaseAdminCommandGateway` | トークン付きRPC（`login`・`logout`・`setMode` ＋交流戦10操作＝13操作）の呼び出しと結果変換。旧RPC 4種〔名簿置換・試合表置換・枠名変更・1枠のOPEN化〕は削除済みで呼ばない |
 | `admin/admin-rpc-payload-serializer.ts` | `AdminRpcPayloadSerializer` | ドメイン→RPC引数JSON（純粋） |
 | `admin/admin-rpc-result-mapper.ts` | `AdminRpcResultMapper` | RPC戻り→`GatewayResult`（純粋） |
+| `admin/local-storage-bottom-screen-memory.ts` | `LocalStorageBottomScreenMemory`・`BOTTOM_SCREEN_STORAGE_KEY` | 運営の下部画面（交流戦の4画面・練習の4画面）をチームごと・タブごとに localStorage `pickle.admin.bottomScreen.v1` へ保持。変わったときだけ書く。使えないときは何もしない。PIN・トークンは保存しない（変更WF 202612081030） |
 | `admin/local-storage-admin-token-store.ts` | `LocalStorageAdminTokenStore` | ログイン状態（`{token, teamId}`。PIN は保存しない）を localStorage `pickle.admin.session.v1` に保持（旧 `SessionStorageAdminPinStore` は廃止） |
 | `admin/legacy-storage-cleaner.ts` | `LegacyStorageCleaner` | 起動時に旧キー（`pickle.practice.*`・sessionStorage の旧 PIN）を削除（運営版。閲覧版は `viewer/legacy-storage-cleaner.ts`） |
 | `admin/supabase-practice-command-gateway.ts` ほか | `SupabasePracticeCommandGateway`・`PracticeRpcSerializer`・`PracticeRpcResultMapper`・`PracticeRpcTransport`・`PracticeStateMapper`・`SupabasePracticeStateReader`・`LocalStoragePracticeQueueStore`・`LocalStoragePracticeStateCache`・`BrowserConnectivityMonitor` | 練習の書き込み（W19〜W29）・状態の読み取り（R5）・端末の未送信キューと状態の写し・通信回復の検知 |
@@ -450,7 +454,8 @@ pickle_league_manager/
 | `viewer/ports/visibility-notifier.ts` | `VisibilityNotifier` | 画面復帰通知の契約 |
 | `viewer/ports/participant-name-store.ts` | `ParticipantNameStore` | 選択名の端末内保持の契約 |
 | `admin/admin-session.ts` | `AdminSession` | 認証状態・トークン・チームIDの保持・破棄（`login(teamId, pin)`・`async logout()`。別チームログイン時は旧トークンを破棄） |
-| `admin/mode-service.ts` | `ModeService` | モード（練習／交流戦）の選択とサーバーからの復元（`get_team`）・チーム表示名の保持 |
+| `admin/mode-service.ts` | `ModeService` | モード（練習／交流戦）の選択（`select` は画面のモードを先に更新し保存は並行。失敗は保存待ちとして残し `flush` で再試行）・サーバーからの復元（`restoreFromServer` は `RestoreResult`）・初回の自動選択（`selectInitial`）・ログアウト時の初期化（`reset`）・チーム表示名の保持 |
+| `admin/ports/bottom-screen-memory.ts` | `BottomScreenMemory`・`MemoryTab` | 下部画面の端末内の記憶の契約（1ファイル1ポート。変更WF 202612081030） |
 | `admin/practice/` の各ファイル | `PracticeRecordWorkspace`・`PracticeRecordRoundService`・`PracticeRecordRosterImportService`・`PracticeRecordServices`・`PracticeSyncService`・`PracticeProgress`・`PracticeChangeFactory`・`PracticeChangeReplayer` | 練習の作業場・ラウンド・名簿取込・未送信キューの同期・保存状態・操作→変更の変換・サーバー状態への重ね合わせ |
 | `admin/admin-session-model.ts` | `AuthState`・`AdminSessionModel`・`LoginOutcome`・`AdminSessionListener`・`DEFAULT_LOCK_SECONDS`・`MILLISECONDS_PER_SECOND` | 認証状態の型と定数（`admin-session.ts` を200行以内に保つため分離。実装WFで追加。`AuthorizedCommandExecutor` も定数を共有する） |
 | `admin/pin-format.ts` | （関数）`isValidPinFormat`・`PIN_MIN_LENGTH`・`PIN_MAX_LENGTH` | **運営PIN**の形式（8〜64文字・制御文字なし）の判定。`AdminSession.login` とログイン画面の入力検査（`describeLogin`）が同じ判定を使う |
@@ -493,7 +498,7 @@ pickle_league_manager/
 | `viewer/render-state.ts` | `renderStateScreen` | V-STATE |
 | `viewer/handlers.ts` | `bindHandlers` | 操作ハンドラ登録（名前選択〔練習モードでは練習の名簿の全員で受け付ける〕・再読み込み・ラウンド切替・タブ切替・パドルのタップ・Escape）。**タブは廃止**（モードで画面が決まる） |
 | `admin/main.ts` | `main` | 具象クラスの組み立て・旧キーの削除（`LegacyStorageCleaner`）→トークンの復元→ワークスペース・同期の開始・初回描画。SheetJSの動的import関数をパーサーに注入する（下記第5章）。練習の「今日」は日本時間（`PlayDate.fromInstant`） |
-| `admin/routing.ts` | `parseAdminHash` | ハッシュと認証状態・モードから画面を決める（`#/mode`＝モード選択。練習モードの画面と交流戦の5タブ。旧 `#/practice` と PIN なしの練習画面は廃止） |
+| `admin/routing.ts` | `parseAdminHash` | ハッシュと認証状態・モードから画面を決める（`parseAdminHash(hash, isLoggedIn, mode, matchScreen='progress')`。`#/mode`・`RouteEntry` は廃止し、モードと反対側のハッシュはモード側の画面へ書き換える。`hashOfRoute`・`isKnownAdminHash`・`MatchScreenRoute` を追加。旧 `#/practice` と PIN なしの練習画面は廃止。変更WF 202612081030） |
 | `admin/messages.ts` | `messageOfOperationError`・`messageOfIssue`・`messageOfImportIssue` | 利用者向けの日本語メッセージへの変換 |
 | `admin/login-state.ts` | `describeLogin` | A-LOGINの表示状態の決定（チームID入力つき。直近のログインのチームID `pickle.admin.lastTeamId.v1` を初期入力にする。PIN は復元しない） |
 | `admin/settings-form.ts` | `isSettingsDirty` | A-SETTINGSの入力判定（名簿の比較と `splitRosterText` は変更WF 202612021415 で削除） |
@@ -506,7 +511,7 @@ pickle_league_manager/
 | `admin/render-dialog.ts` | `renderDialog` | DLG-1〜DLG-9（DLG-9 は変更WF 202612042124） |
 | `admin/handler-rename.ts` | `saveRename`・`chooseRenameScope`・`renameNoticeOf` | 名前変更の保存（DLG-5）・範囲選択（DLG-9）・成功後の通知の組み立て。補助関数のため関数仕様書の関数件数（22件）には数えない（変更WF 202612042124） |
 | `admin/handlers.ts` | `bindAdminHandlers` | 操作ハンドラ登録とサービス呼び出し |
-| `admin/render-mode-select.ts`・`render-save-status.ts`・`render-practice*.ts`・`drum-roll*.ts`・`participation-toggle.ts`・`gender-buttons.ts` | 画面・部品の関数（`DrumRollModel` は純粋ロジック） | モード選択・保存状態バー・練習の名簿/試合/対戦設定/成績・ドラムロール・参加トグル・性別ボタン |
+| `admin/render-save-status.ts`・`render-practice*.ts`・`render-tab-bars.ts`・`icon-button.ts`・`screen-memory.ts`・`handler-tabs.ts`・`drum-roll*.ts`・`participation-toggle.ts`・`gender-buttons.ts` | 画面・部品の関数（`DrumRollModel` は純粋ロジック） | 保存状態バー（成功時は何も出さない）・練習の名簿/試合/対戦設定/成績・上部タブと下部タブバー・アイコンボタン・下部画面の記憶・タブ切替・ドラムロール・参加トグル・性別ボタン。**`render-mode-select.ts`（モード選択 A-MODE）・`render-practice-clear-confirm.ts`（全消去の確認）は変更WF 202612081030 で廃止** |
 | `dev/` の各ファイル | `main`・描画・ハンドラ・状態・文言 | 開発者ページ（ログイン・チーム一覧・作成・改名・運営PIN再設定・削除・QR） |
 | `viewer/paddle-icon.ts`・`paddle-tap-counter.ts`・`render-header.ts`・`render-team-error.ts`・`render-unpublished.ts`・`render-practice-today.ts` | 画面・部品の関数 | パドルのアイコン（5秒以内に10回タップで開発者ページへ）・共通ヘッダー・チームエラー・未公開・練習の今日の試合 |
 
@@ -744,7 +749,7 @@ tests/
 | # | プログラム成果物 | 確定構成（layered-architecture.md） | クラス化部分の配置 | 関数部分の配置 |
 |---|---|---|---|---|
 | 1 | viewer-page | 混合 | `src/application/viewer/`（3クラス＋ポート2）、`src/infrastructure/viewer/`（2クラス） | `src/presentation/viewer/`（18関数・10ファイル。`main.ts` を除く。変更WF 202612021415 で `render-all-table.ts` を追加し、変更WF 202612041255 で `render-all.ts`・`render-all-table.ts` を削除して `render-round.ts`・`render-round-nav.ts` を追加〔10ファイルのまま〕）、`src/application/viewer/round-navigation.ts`（関数2。変更WF 202612041255）、`index.html` |
-| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型・Undo・`practice/`・`ports/`）、`src/infrastructure/admin/`（クラス・変換・保存） | `src/presentation/admin/`（練習・ドラムロール・モード選択・保存状態バーを含む）、`admin/index.html` |
+| 2 | admin-page | 混合 | `src/application/admin/`（クラス・型・Undo・`practice/`・`ports/`）、`src/infrastructure/admin/`（クラス・変換・保存） | `src/presentation/admin/`（練習・ドラムロール・上部タブ／下部タブバー・保存状態バーを含む）、`admin/index.html` |
 | 3 | shared-logic | 混合 | `src/domain/`（ドメイン層全体。`team/`・`practice/` を含む。ポート5種〔`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`・`TeamReader`・`PracticeViewReader`〕を含む）、`src/infrastructure/supabase/`（クラス8＋行変換関数） | `src/shared/`（7関数・6ファイル。`format-date.ts` を含む） |
 | 4 | supabase-schema-and-rpc | 関数（SQL） | なし（クラス化部分なし） | `supabase/migrations/`（11ファイル。変更WF 202612071524 で10→11）、`supabase/tests/database/`（12ファイル。09 を廃止し 10〜13 を追加）、`supabase/tests/rehearsal/`、`supabase/config.toml` |
 | 5 | dev-page（変更WF 202612071524 で新設） | 混合 | `src/application/dev/`（`DevSession`・`TeamAdminService`・`DevOperationError`・ポート `DevGateway`）、`src/infrastructure/dev/`（`SupabaseDevGateway`・シリアライザ・結果マッパー） | `src/presentation/dev/`（`main.ts`・描画・ハンドラ・状態・文言）、`dev/index.html` |
@@ -884,3 +889,30 @@ tests/
 ### 4. 実装WFで確認した事項・未確認事項
 - 確認済み: `LegacyStorageCleaner` の実行順（旧練習の配線を削除済み）、`dist/` の3エントリ分離（`npm run check:dist`）、CI の `db-test`（pgTAP・統合試験・移行リハーサル）。`bcryptjs` は dist に含まれない。
 - 未確認（実機・本番で確認する）: postgres_changes の `filter`、`team_login` の応答時間の一定性、1万試合の `standings` 集計時間、SQL Editor の履歴削除手順。200行を超える既存ファイルの分割は本変更の範囲外。
+
+## 運営ページの上部タブ化と練習の画面の整理の反映（変更WF 202612081030-admin-tabs-practice-ui。Step12 で差分設計から反映）
+
+> 差分設計の原本は `.aide/specs/pickleball-match-viewer/changes/202612081030-admin-tabs-practice-ui/`（delta-program-structure.md ほか）に履歴として残す。DB（supabase/）・ドメイン層・公開ページ・開発者ページは変更しない。1〜6章の本文は本変更を反映済み。
+
+### 1. 追加・廃止・変更の一覧（ファイル単位）
+
+| 区分 | 内容 |
+|---|---|
+| 新規（src） | `src/application/admin/ports/bottom-screen-memory.ts`（`BottomScreenMemory`・`MemoryTab`）、`src/infrastructure/admin/local-storage-bottom-screen-memory.ts`（`LocalStorageBottomScreenMemory`・`BOTTOM_SCREEN_STORAGE_KEY`＝`pickle.admin.bottomScreen.v1`）、`src/presentation/admin/` の `screen-memory.ts`・`render-tab-bars.ts`・`icon-button.ts`・`render-practice-controls.ts`・`render-practice-member-setting.ts`・`handler-tabs.ts` |
+| 廃止（src） | `src/presentation/admin/render-mode-select.ts`（A-MODE の廃止）、`src/presentation/admin/render-practice-clear-confirm.ts`（全消去ダイアログの廃止） |
+| 変更（src） | `src/presentation/admin/` の `render-admin-app.ts`・`routing.ts`・`handlers.ts`・`handler-actions.ts`・`handler-dispatch.ts`・`handler-support.ts`・`handler-practice.ts`・`handler-practice-roster.ts`・`handler-practice-play.ts`・`render-practice.ts`・`render-practice-roster.ts`・`render-practice-settings.ts`・`render-practice-round.ts`・`render-save-status.ts`・`practice-messages.ts`・`participation-toggle.ts`・`practice-ui-state.ts`・`ui-state.ts`・`session-lifecycle.ts`・`main.ts`、`src/application/admin/mode-service.ts`、`src/presentation/styles/admin.css`。変更なし: `handler-practice-settings.ts`・`handler-forms.ts`・`drum-roll.ts`・`drum-roll-model.ts`・`render-practice-play.ts`・`render-practice-standings.ts`・`gender-buttons.ts` |
+| 新規（tests。19本） | `tests/infrastructure/admin/local-storage-bottom-screen-memory.browser.test.ts`、`tests/presentation/admin/` の `screen-memory`・`render-tab-bars`・`icon-button`・`handler-tabs`・`render-practice-roster`・`render-practice-settings`・`render-practice-round`・`render-save-status`・`render-practice-member-setting`・`render-practice-controls`・`render-practice`・`participation-toggle`・`handler-practice-roster`・`handler-practice-play`・`handler-practice`・`admin-layout` の各 `.browser.test.ts`、`practice-ui-state.test.ts`・`practice-messages.test.ts` |
+| 廃止（tests） | `tests/presentation/admin/render-mode-select.browser.test.ts` |
+| 更新（tests） | `routing.test.ts`・`render-admin-app.browser.test.ts`・`handlers.browser.test.ts`・`handlers.integration.browser.test.ts`・`handler-actions.browser.test.ts`・`handler-dispatch.browser.test.ts`・`session-lifecycle.test.ts`・`ui-state.test.ts`・`practice-screens.browser.test.ts`・`tests/presentation/practice-flow.browser.test.ts`・`tests/presentation/all-screens-theme.browser.test.ts`・`tests/presentation/styles/contrast.test.ts`・`tests/application/admin/mode-service.browser.test.ts`・`tests/support/admin-handler-kit.ts`・`tests/infrastructure/supabase/supabase-client-factory.test.ts`（試験用ダミーの公開キーの定数の差し替えのみ。値は書かない）。変更なし: `tests/integration/mode-switch.integration.test.ts`・`practice-autosave.integration.test.ts`・`tests/support/integration-seed.ts`・`practice-services-kit.ts` |
+
+- 件数: `src/presentation/admin/` のファイル数 47 → **51**（6追加・2廃止。実測で51）。`src/application/admin/ports/` は 12 → 13、`src/infrastructure/admin/` の `local-storage-*` は 3 → 4。
+- 第6章の「`tests/` は `src/` と1対1」の例外は増やさない。新規の `admin-layout.browser.test.ts` は複数の描画部品を横断して配置（CSS・固定表示）を検査する試験で、特定の `src/` ファイルに1対1で対応しない例外として扱う（`tests/presentation/` 配下。例外表の②と同じ扱い）。
+- 行数: `handler-actions.ts`・`handlers.ts` は設計 E-5 で容認済みの200行超え。タブの処理・記憶の橋渡しは `handler-tabs.ts`・`screen-memory.ts` に置いて肥大化を避けた。
+- 端末の保存キーは `pickle.admin.bottomScreen.v1`（チームごと・タブごとの下部画面名だけ）を追加。サーバー・RPC・DB・公開ページは変更なし。
+
+### 2. importルール（5章）の確認
+- `handler-tabs.ts` → `handler-support.ts`・`routing.ts`・`screen-memory.ts`・`mode-service`（型）・`ports/bottom-screen-memory`（型）。`screen-memory.ts` → `routing.ts`・`practice-ui-state.ts`（`routing.ts` は `practice-ui-state.ts` を import しない。循環なし）。
+- `render-practice-roster.ts` → `render-practice-member-setting.ts` → `render-practice-controls.ts`・`icon-button.ts`。`render-practice-settings.ts` → `render-practice-controls.ts`。相互参照なし。
+- `render-admin-app.ts` → `render-tab-bars.ts`・`routing.ts`。`render-tab-bars.ts` → `dom.ts`・`routing.ts`・`practice-ui-state.ts`・`@/domain/team/display-mode`（型）。
+- `local-storage-bottom-screen-memory.ts` → `@/application/admin/ports/bottom-screen-memory`・`@/shared/logger`。presentation が infrastructure を import するのは `main.ts`（組み立て）だけで、規則どおり。
+- 配信物: 運営バンドルに増えるのは画面側とポートの実装だけ。3バンドルの分離（`npm run check:dist`）は変わらない。外部ライブラリ・環境変数・ビルド設定の変更なし。

@@ -20,6 +20,7 @@
 | `AdminRpcPayloadSerializer` | ドメインオブジェクトをRPC引数のJSONへ変換する（純粋） | 変換 | なし |
 | `AdminRpcResultMapper` | RPCの戻り（jsonb）を `GatewayResult` に変換・検証する（純粋） | 変換 | なし |
 | `LocalStorageAdminTokenStore`（`local-storage-admin-token-store.ts`） | ログインの鍵（トークン）とチームIDを localStorage に保持する（PIN は保存しない） | `AdminTokenStore` | `storage: Storage \| null`、`logger` |
+| `LocalStorageBottomScreenMemory`（`local-storage-bottom-screen-memory.ts`。新規。変更WF 202612081030） | タブ（練習・交流戦）ごとに最後に開いていた下部画面の名前を、チームごとに localStorage に保持する（画面名だけ。PIN・トークン・入力途中の文字・スクロール位置は保存しない） | `BottomScreenMemory` | `storage: Storage \| null`、`logger` |
 | `LegacyStorageCleaner`（`legacy-storage-cleaner.ts`。運営版） | 起動時に旧データ（sessionStorage の旧PIN・localStorage の旧練習会）を読まずに削除する | なし（`main` が `AdminSession.restore()` より前に1回呼ぶ） | `local: Storage \| null`、`session: Storage \| null`、`logger` |
 | `SupabasePracticeCommandGateway`・`PracticeRpcTransport`・`PracticeRpcSerializer`・`PracticeRpcResultMapper` | 練習の書き込みRPC（11本）をトークン付きで呼び出し、結果を `GatewayResult` で返す | `PracticeCommandGateway` | 下記「練習」章 |
 | `SupabasePracticeStateReader`・`practice-state-mapper` | 運営の練習の状態（名簿・今日のラウンド・全期間の成績）を読み、`PracticeState` へ変換する | `PracticeStateReader` | 下記「練習」章 |
@@ -81,6 +82,22 @@
 
 - トークンの取り扱い: ログに出さない（`redactSecrets` の対象）。同一オリジンのスクリプトには読めるため、本アプリは第三者スクリプトを読み込まず、動的文字列は `textContent` のみで描画する（function-spec-admin-page.md）ことで緩和する。盗まれても、サーバー側で運営PINの再設定（開発者ページ）かログアウトにより全トークンを失効して回復できる（企画書R1・R2の受容範囲。AI判断）。
 
+## `LocalStorageBottomScreenMemory`（新規。変更WF 202612081030-admin-tabs-practice-ui）
+
+- 役割: ポート `BottomScreenMemory`（`application/admin/ports/bottom-screen-memory.ts`）の localStorage 実装。「練習」「交流戦」それぞれで最後に開いていた下部画面の名前を、チームごと・端末ごとに覚える（AC-014・075・077）。サーバー・RPC・公開ページは変更しない。別の端末へは引き継がない。
+- 型: `class LocalStorageBottomScreenMemory implements BottomScreenMemory`。コンストラクタ `(storage: Storage | null, logger: Logger)`（`LocalStorageAdminTokenStore` と同じ。保存領域が使えない環境では呼び出し側が null を渡す）。
+- 定数: `export const BOTTOM_SCREEN_STORAGE_KEY = 'pickle.admin.bottomScreen.v1'`（版数付き）。保存形式は JSON `{ "<teamId>": { "practice"?: "<画面名>", "match"?: "<画面名>" } }`。画面名は **1〜20文字**（空文字・20文字超は不正。変更WF 202612081030 DS-11）。
+- 内部状態: キャッシュを持たない。毎回 `storage.getItem` から読む（別タブの変更に追従。件数は端末のチーム数だけで小さい）。
+
+| メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
+|---|---|---|---|---|---|
+| `load` | `(teamId: string, tab: MemoryTab)` | `string \| null` | 保存領域なし・未保存・読み取り失敗・JSON が壊れている・形が違う（オブジェクトでない・値が文字列でない・1〜20文字でない）ときは null。壊れた JSON は警告ログ（種別のみ）を出すが**削除しない**（他チームの記憶を巻き込まないため。次の `save` で正しい形に上書きされる） | なし | なし（捕捉して null） |
+| `save` | `(teamId: string, tab: MemoryTab, screen: string)` | `void` | 読み出して該当の位置だけを書き換えて書き戻す（他チーム・他タブの値は保つ）。**他チームの壊れた部分は取り除き、形が正しい画面名だけを残して書き戻す**（DS-11）。画面名が1〜20文字でないとき・`storage === null` のときは何もしない。容量超過・保存無効は握りつぶして警告ログ（例外の種別だけ）に出す | localStorage 書込 | なし |
+
+- 試験補助: `tests/support/admin-handler-kit.ts` が `clearBottomScreenMemory()`（実ブラウザの localStorage から `BOTTOM_SCREEN_STORAGE_KEY` を削除）を export し、`createHandlerKit` の開始時にも呼ぶ（試験間の持ち越し防止。DS-12）。製品コードの公開 API ではない。
+- テスト観点（実ブラウザの `localStorage`。`local-storage-admin-token-store.browser.test.ts` と同じ流儀）: 保存→読み出し／チーム別・タブ別の独立／未保存は null／壊れた JSON・型違い・空・長すぎる値は null／`storage === null` で例外を出さない／`setItem` が例外を投げる本物の `Storage` 互換オブジェクトで `save` が例外を出さない。
+- 変更理由: REQ-C-003。サーバーのテーブル・RPC・公開ページに手を入れずに端末だけの記憶を持つため。保存領域が使えないときも運営操作に影響しない（記憶なしとして動く）既存の作法を踏襲する。
+
 ## `LegacyStorageCleaner`（運営版。新規）
 
 - 役割: チーム対応前の端末内データを読まずに削除する（AC-134）。sessionStorage の旧PIN `pickle.admin.pin.v1` と、localStorage の `pickle.practice.` 接頭辞のキー（旧練習会の一覧・本体）を削除する。閲覧版（`src/infrastructure/viewer/legacy-storage-cleaner.ts`）とは別ファイル（閲覧バンドルに運営のコードを入れない）。
@@ -137,7 +154,8 @@
 
 ## 実装WFでの設計同期の履歴（以下の各節）
 
-> チーム対応（変更WF 202612071524-team-mode-redesign）の注記: 以下の「実装WFでの設計同期」各節は、当時の実装の記録（履歴）である。SessionStorageAdminPinStore・AdminPinStore・PIN 付きの p_pin 呼び出し・enameSlot・erifyPin・練習会の端末内保存・PIN 付きアップロードの記述は、チーム対応で置換・削除済みである。現行の仕様は本書の上の各表と、末尾の「練習（チーム対応後）」章を正とする。
+> チーム対応（変更WF 202612071524-team-mode-redesign）の注記: 以下の「実装WFでの設計同期」各節は、当時の実装の記録（履歴）である。SessionStorageAdminPinStore・AdminPinStore・PIN 付きの p_pin 呼び出し・
+enameSlot・erifyPin・練習会の端末内保存・PIN 付きアップロードの記述は、チーム対応で置換・削除済みである。現行の仕様は本書の上の各表と、末尾の「練習（チーム対応後）」章を正とする。
 
 ## 実装WFでの設計同期（フェーズ5: 運営基盤。2026-12-02）
 
@@ -189,7 +207,7 @@
 | `PracticeRpcResultMapper`（`practice-rpc-result-mapper.ts`。純粋） | 応答の形を `GatewayResult` へ変換。既存の `AdminRpcResultMapper` に委譲し、`toVoid`・`toEnvelope`（成功の本体を返す）を持つ。`DUPLICATE`・`RESULT_OUT_OF_RANGE` は `VALIDATION` に写す（DS-41） | `constructor(base: AdminRpcResultMapper)` |
 | `SupabasePracticeCommandGateway`（`supabase-practice-command-gateway.ts`） | `PracticeCommandGateway` の実装。書き込みRPC 11本（`practice_upsert_member`・`practice_import_members`・`practice_delete_member`・`practice_set_participation`・`practice_set_matchups`・`practice_set_member_settings`・`practice_set_all_participation`・`practice_save_round`・`practice_set_result`・`practice_clear_result`・`practice_clear_all`）を呼ぶ。`roundKey` を除いてから serializer へ渡す。例外を送出しない | `constructor(transport, serializer)`。`clearAll(token)` は `practice_clear_all(p_token)` を直接呼ぶ |
 | `SupabasePracticeStateReader`（`supabase-practice-state-reader.ts`。R5） | `PracticeStateReader` の実装。`practice_get_state(p_token)` を読み、`mapPracticeState` で `PracticeState` へ変換する。成功のたびに `PracticeStateCache` へ写しを保存する。**COMMUNICATION／TIMEOUT／SERVICE_UNAVAILABLE のときだけ**写しを返し（`fromCache: true`）、`TOKEN_INVALID` などでは使わない。呼び出し前にチームIDを取得し、完了時点でチームが変わっていたら（成功・失敗とも）写しを返さず `UNEXPECTED` を返す。保存直前にも現在のチームを確認する（DS-123） | `constructor(transport, logger, cache?: PracticeStateCacheBinding)`。`read(token): Promise<GatewayResult<PracticeState>>` |
-| `practice-state-mapper.ts`（`mapPracticeState(envelope): PracticeState`。純粋） | `practice_get_state` の JSON を `PracticeRecord`（名簿・対戦設定・今日のラウンド）＋全期間 `standings`（`draws` を含む）へ変換する。性別 `M/F/U`→`Gender`、`allowed_pair_kinds`（`MM`・`FF`・`MX`）、試合の4名の名前↔`MemberId`（名簿との突き合わせ。名簿にいない名前は ID なしで扱う）、点数 `score1`・`score2`→`MatchResult`（範囲外は未入力扱い）。今日の試合・休みの名前は名簿の現在の名前で来る（改名はサーバーが同じトランザクションで更新する。M-4）。閲覧用の `src/infrastructure/supabase/practice-row-mapper.ts`（行単位の関数だけ。閲覧バンドルに運営のコードを入れない）と同じ変換を自前で持つ（DS-89） | 例外を送出しない契約はポート側（`read`）で包む。JSON の形が想定外なら失敗として扱う |
+| `practice-state-mapper.ts`（`mapPracticeState(envelope): PracticeState`。純粋） | `practice_get_state` の JSON を `PracticeRecord`（名簿・対戦設定・今日のラウンド）＋全期間 `standings`（`draws` を含む）へ変換する。性別 `M/F/U`→`Gender`、`allowed_pair_kinds`（`MM`・`FF`・`MX`）、試合の4名・休みの名前↔`MemberId`（名簿との突き合わせ。**名簿にいない名前には、名前から決まる合成 ID を割り当てる**。形式は uuid（8-4-4-4-12）で先頭8桁が `ffffffff`〔サーバーが振る行 ID と区別〕、FNV-1a（32bit）の2本で名前から計算するため、同じ名前なら読み込みのたびに同じ ID。名簿に同名の人がいれば名簿の ID を優先する。割り当てた ID と名前は `PracticeRecord.formerNames`（名前の控え）に入れる。合成 ID はサーバーに送らない〔`saveRound` は名前だけを送る〕。変更WF 202612081030 D-045・DS-1・DS-2。旧: 名簿にいない名前は ID なしで扱う）、点数 `score1`・`score2`→`MatchResult`（範囲外は未入力扱い）。今日の試合・休みの名前は名簿の現在の名前で来る（改名はサーバーが同じトランザクションで更新する。M-4）。閲覧用の `src/infrastructure/supabase/practice-row-mapper.ts`（行単位の関数だけ。閲覧バンドルに運営のコードを入れない）と同じ変換を自前で持つ（DS-89） | 例外を送出しない契約はポート側（`read`）で包む。JSON の形が想定外なら失敗として扱う |
 
 - 閲覧用の読み取り（`SupabasePracticeViewReader`・`SupabaseTeamReader`）は共通インフラ層（object-design-shared-logic-infrastructure.md）。
 

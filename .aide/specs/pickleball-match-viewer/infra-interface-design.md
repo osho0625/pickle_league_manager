@@ -12,7 +12,7 @@
 | 1 | API（RPC） | Supabase の RPC。**運営用**: ログイン・ログアウト `team_login`・`team_logout`、`admin_*` 11本（交流戦10＋`admin_set_mode`。トークン認可）、練習の書き込み `practice_*` 11本（W19〜W29）。**開発者用**: `dev_*` 6本（開発者PIN）。**読み取り**: `get_snapshot(p_team_id, p_event_id)`・`get_team`・`get_practice_view`・`practice_get_state`（トークン認可）。旧 `admin_verify_pin`・`admin_replace_roster`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`・`admin_upload_practice_session`・`admin_delete_practice_session`・`list_practice_sessions`・`get_practice_session`・`get_practice_records` は**削除済み**（変更WF 202612071524。経緯は 1.1・8章の旧記録） | 該当 | 1章・末尾「チーム制・練習 v2 の反映」 |
 | 2 | API（テーブル直接読み取り） | `events`・`app_state` の SELECT（一覧用。`team_id` で絞る）、公開キーは SELECT のみ。**`teams` と練習の4テーブルは直接読ませない**（SECURITY DEFINER の RPC 経由） | 該当 | 1.1・2.4 |
 | 3 | データストア（RDB） | Supabase PostgreSQL（`teams`・`events`（列 `team_id` を追加）・`roster_members`（列 `absent_from_round`）・`matches`・`app_state`（チームごとに1行へ作り替え）・練習の4テーブル〔`practice_members`・`practice_settings`・`practice_rounds`・`practice_matches`〕・`private.team_pin`・`private.dev_pin`・`private.admin_token`）。`private.admin_pin`・`practice_sessions` は廃止 | 該当 | 2章 |
-| 4 | データストア（ブラウザ） | localStorage（覚えているチームID・参加者の選択名・運営のトークンとチームID・練習の未送信キュー・練習のサーバー状態の写し・直近のログインのチームID）。sessionStorage は使わない（旧 PIN の保存は廃止）。サーバーへ送らない端末内のみ | 該当（小） | 2.8 |
+| 4 | データストア（ブラウザ） | localStorage（覚えているチームID・参加者の選択名・運営のトークンとチームID・練習の未送信キュー・練習のサーバー状態の写し・直近のログインのチームID・運営の下部画面の記憶）。sessionStorage は使わない（旧 PIN の保存は廃止）。サーバーへ送らない端末内のみ | 該当（小） | 2.8 |
 | 5 | 外部サービス | Supabase（DB・RPC・Realtime）。GitHub Pages・GitHub Actions は配信・ビルド・DB 試験（CI の `db-test`）のみでインターフェース設計の対象外（開発計画・system-architecture.md 参照） | 該当 | 3章 |
 | 6 | 外部ライブラリ | supabase-js・SheetJS・qrcode（ラッパーIF=ポートは object-design-*-infrastructure.md）。開発者PINのハッシュ生成に手元の `bcryptjs`（devDependency。配信物には入らない） | 該当 | 3.2 |
 | 7 | GUI（イベントインターフェース） | UIイベントとアプリケーション層の呼び出し対応 | 該当 | 1.1（UIイベント対応表） |
@@ -94,7 +94,7 @@
 | 開発者ページへの入口（パドルのアイコンを5秒以内に10回タップ） | `PaddleTapCounter`→`dev/` へ遷移 | なし |
 | A-LOGIN ログイン（チームID＋PIN） | `AdminSession.login` | W1 |
 | A-LOGOUT ログアウト | `AdminSession.logout` | W1b |
-| A-MODE モード選択 | `ModeService.select`・`restoreFromServer` | W18／R3b（復元） |
+| 上部タブ（交流戦／練習）の切替（旧 A-MODE モード選択画面は廃止。変更WF 202612081030） | `ModeService.select`（画面を先に切り替え、保存は並行）・`flush`（`online`・15秒ごとの再試行）・`restoreFromServer`・`selectInitial`。下部画面の記憶は `BottomScreenMemory`（端末のみ。サーバーへ送らない） | W18／R3b（復元）。RPC の追加・変更なし |
 | A-PROGRESS 次へ/前へ/ラウンドチップ/元に戻す | `RoundSwitchService.next/previous/jumpTo`、`UndoRegistry.undoLast` | W6 |
 | A-EDIT 名前変更/OPEN化/休憩者割当/Undo | `MatchTableEditService.planRename/openSlot/assignRestPlayer` | W14（名前変更）/W12/W10。OPEN 化の Undo → W13。名前変更の Undo → W15 |
 | A-IMPORT ファイル選択 | `MatchTableImportService.analyze` | なし（ブラウザ内解析）。上書き判定用に既存を R1 で取得済み |
@@ -102,7 +102,8 @@
 | A-SETTINGS 保存（設定） | `EventAdminService.saveSettings` | W4 |
 | A-EVENTS 一覧/新規作成/現在イベント/閲覧 | `listEvents`/`createEvent`/`setCurrentEvent`/`loadForReview` | R2＋R3 / W2 / W3 / R1（`p_event_id`指定） |
 | A-SHARE QR（チーム別 URL `?team=`） | `renderQrCode`（ブラウザ内）・`ShareLinkBuilder` | なし |
-| A-PRACTICE 名簿・参加トグル・対戦設定・「次の試合を組む」・結果入力（ドラムロール）・結果を消す・記録の全消去 | `PracticeWorkspace`・`PracticeSyncService`（端末の未送信キューに積み、冪等な RPC を順に再送） | W19〜W29。起動・再取得は R5 |
+| A-PRACTICE 名簿（行のトグル・⚙個人設定・✐名前変更・ゴミ箱）・対戦設定・「次の試合を組む」・結果入力（ドラムロール） | `PracticeWorkspace`・`PracticeSyncService`（端末の未送信キューに積み、冪等な RPC を順に再送） | W19〜W29。起動・再取得は R5 |
+| （画面の入口を廃止。変更WF 202612081030）「全員を参加／不参加」「結果を消す」「練習の記録をすべて消す」 | UI・ハンドラは削除。ドメイン（`setAllParticipation`・`clearResult`）・未送信キュー・旧種別の変更の再送・`PracticeSyncService.clearAll`・RPC・DB は残す | W26（`practice_clear_result`）ほかの RPC は変更なし。端末に残る旧種別の未送信の変更は従来どおり再送される |
 | 運営の他端末変更の反映 | `AdminWorkspace`（`EventChangeNotifier`＋再取得）・`PracticeWorkspace`（`practice_revision` の通知で R5 を再取得） | Realtime＋R1／R5 |
 | 開発者ページ（ログイン・チーム一覧・作成・改名・運営PIN再設定・削除・QR） | `DevSession`・`TeamAdminService` | D1〜D6 |
 
@@ -536,6 +537,7 @@ erDiagram
 | localStorage | `pickle.admin.session.v1` | `{token, teamId}`（JSON） | ログアウトまたは `TOKEN_INVALID` まで | `LocalStorageAdminTokenStore`。**PIN は保存しない**。別のチームへのログイン成功時は上書きし、先のトークンはサーバーでも失効を試みる（`team_logout`。失敗は無視してよい。端末からは確実に消える） |
 | localStorage | `pickle.admin.practiceQueue.v1.<チームID>` | 未送信の練習の変更の配列（RPC 名＋引数＋採番済み uuid＋追加時刻。`targetKey` で畳み込み） | 送信が完了するまで。**明示ログアウト後も端末に残す**（同じチームで再ログインすると送られる。未送信があるときはログアウト前に確認ダイアログを出す） | `LocalStoragePracticeQueueStore`。先頭から順に再送し、成功した分を取り除く。`TOKEN_INVALID` のときは**消さずに保持**してログイン画面へ。ほかの拒否（`VALIDATION` 等）はキューに残したまま画面に示す。**`{"ok": true, "applied": false}` は成功としてキューから取り除く**。未送信の `upsertMember` の引数に名簿の名前が含まれるため、名前が端末に残る |
 | localStorage | `pickle.admin.practiceState.v1.<チームID>` | `practice_get_state` の戻り（名簿・試合・結果・成績。JSON）。成功のたびに上書き | 運営の明示ログアウト・別チームのログインで前チーム分を消す。トークン無効・ロック・同チーム再ログインでは残す | `LocalStoragePracticeStateCache`（ポート `PracticeStateCache`。`save`・`load`・`clear`）。`SupabasePracticeStateReader` が COMMUNICATION／TIMEOUT／SERVICE_UNAVAILABLE のときだけ `fromCache: true` で返す。`start()` の初回表示だけに使い、写し由来の結果は再取得の採用に使わない。名簿の名前・成績が端末に残る |
+| localStorage | `pickle.admin.bottomScreen.v1` | `{ "<チームID>": { "practice"?: "<画面名>", "match"?: "<画面名>" } }`（JSON。チームごと・タブごとの下部画面名だけ。入力途中の文字・スクロール位置・PIN・トークンは保存しない） | 利用者が消すまで（ログアウトしても残す。画面名だけで秘密を含まない） | `LocalStorageBottomScreenMemory`（ポート `BottomScreenMemory`。`load`・`save`。描き直しのたびに現在の下部画面を渡し、変わったときだけ書く。ログイン後・再読み込み後の復元に使う。読んだ値は画面側の許可リストで検査し、許可されない値は「記憶なし」として既定に戻す。保存領域が使えないとき・書き込みに失敗したときは例外を出さず無視する。サーバー・RPC には送らない。変更WF 202612081030） |
 | localStorage | `pickle.admin.lastTeamId.v1` | 直近にログインしたチームID（ログイン画面の初期入力用。PIN は保存しない） | 利用者が消すまで（ログアウトしても残す） | 運営のログイン画面（`login-state.ts`） |
 | localStorage（削除対象） | `pickle.practice.index.v1`・`pickle.practice.session.<ID>.v1` | 旧版の練習会 | **起動時に削除**し、読み込まない（`pickle.practice.` の接頭辞のキーをすべて削除） | 運営の `LegacyStorageCleaner` |
 | sessionStorage（削除対象） | `pickle.admin.pin.v1` | 運営PIN（平文） | 起動時に削除（PIN保持の廃止） | 運営の `LegacyStorageCleaner` |
@@ -566,7 +568,7 @@ erDiagram
 | supabase-js（書き込みRPC） | `AdminCommandGateway`（13操作・第1引数 `AdminToken`）・`PracticeCommandGateway`（アプリ。`src/application/admin/ports/`） | `SupabaseAdminCommandGateway`・`SupabasePracticeCommandGateway`（`src/infrastructure/admin/`。RPC 名を含む書き込み系は閲覧バンドルに入れない） | 同上 |
 | supabase-js（開発者RPC） | `DevGateway`（`src/application/dev/ports/`） | `SupabaseDevGateway`（`src/infrastructure/dev/`） | 同上 |
 | SheetJS | `MatchTableFileParser`（アプリ） | `SheetJsMatchTableFileParser` | ワークブック・シート型 |
-| ブラウザ保存領域 | `ParticipantNameStore`（`teamId` 付き）・`AdminTokenStore`・`TeamStore`・`PracticeQueueStore`・`PracticeStateCache`・`ConnectivityMonitor`（アプリ） | `LocalStorageNameStore`・`LocalStorageAdminTokenStore`・`LocalStorageTeamStore`・`LocalStoragePracticeQueueStore`・`LocalStoragePracticeStateCache`・`BrowserConnectivityMonitor`（旧 `AdminPinStore`・`SessionStorageAdminPinStore` は廃止） | `Storage` |
+| ブラウザ保存領域 | `ParticipantNameStore`（`teamId` 付き）・`AdminTokenStore`・`TeamStore`・`PracticeQueueStore`・`PracticeStateCache`・`BottomScreenMemory`・`ConnectivityMonitor`（アプリ） | `LocalStorageNameStore`・`LocalStorageAdminTokenStore`・`LocalStorageTeamStore`・`LocalStoragePracticeQueueStore`・`LocalStoragePracticeStateCache`・`LocalStorageBottomScreenMemory`・`BrowserConnectivityMonitor`（旧 `AdminPinStore`・`SessionStorageAdminPinStore` は廃止） | `Storage` |
 | qrcode | （ポートなし。UI専用のためプレゼンテーション層の関数 `renderQrCode`。運営ページと開発者ページに専用の同名ファイルを置く。YAGNI） | — | — |
 
 ### 3.3 リトライ・タイムアウト・サーキットブレーカー方針

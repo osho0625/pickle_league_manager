@@ -5,6 +5,7 @@ import { dispatchPracticeAction, handlePracticeInput, stopStandingsRefresh, subm
 import { commitScore } from '@/presentation/admin/handler-practice-play';
 import { describeGender, messageOfPracticeError } from '@/presentation/admin/practice-messages';
 import { renderPractice } from '@/presentation/admin/render-practice';
+import { renderPracticeModal } from '@/presentation/admin/render-practice-modal';
 import { renderStandings } from '@/presentation/admin/render-practice-standings';
 import { renderSaveStatus } from '@/presentation/admin/render-save-status';
 import { createPracticeHandlerKit } from '../../support/practice-handler-kit';
@@ -38,9 +39,18 @@ function click(kit: Kit, dataset: Record<string, string>): void {
   dispatchPracticeAction(kit.ctx, button);
 }
 function draw(kit: Kit): HTMLElement {
-  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY, onScore: () => undefined, reducedMotion: true });
+  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY });
   document.body.replaceChildren(root);
   return root;
+}
+/** ⚙・✐のモーダル（renderAdminApp が足すもの）を、画面の状態から描く。開いていなければ null。 */
+function drawModal(kit: Kit): HTMLDialogElement | null {
+  const record = kit.practice.workspace.model().record;
+  const modal = renderPracticeModal({ roster: record.roster, settings: record.settings, ui: kit.ui.practice });
+  if (modal !== null) {
+    document.body.append(modal);
+  }
+  return modal;
 }
 const wait = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30));
 afterEach(() => {
@@ -110,7 +120,7 @@ describe('練習の名簿（T-101・T-102・T-105）', () => {
   });
 });
 describe('練習の試合（T-106）', () => {
-  it('startRound_withEightParticipants_createsRoundWithDrumRolls_AC049', async () => {
+  it('startRound_withEightParticipants_createsRoundWithNameButtonsAndNoResultInput_AC049', async () => {
     const kit = await kitWith(recordOf(8, true));
     handlePracticeInput(kit.ctx, 'practice-court-count', '2');
     click(kit, { action: 'practice-round-start' });
@@ -119,11 +129,15 @@ describe('練習の試合（T-106）', () => {
     kit.ui.practice.view = 'play';
     const root = draw(kit);
     expect(root.querySelectorAll('.practice-match')).toHaveLength(2);
-    expect(root.querySelectorAll('[role="spinbutton"]')).toHaveLength(4);
+    expect(root.querySelectorAll('.practice-pairs')).toHaveLength(2);
+    expect(root.querySelectorAll('.name-button[data-action="practice-swap-pick"][aria-pressed="false"]')).toHaveLength(8);
     expect(root.querySelector('#practice-round-start')?.textContent).toBe('次の試合を組む');
-    expect(root.querySelector('[aria-label="ペアAの得点"]')).not.toBeNull();
+    expect(root.querySelectorAll('[role="spinbutton"]')).toHaveLength(0);
+    expect(root.querySelector('.drum-roll')).toBeNull();
+    expect(root.querySelector('[aria-label="ペアAの得点"]')).toBeNull();
+    expect(root.querySelector('.practice-round-ops')).toBeNull();
     expect(root.textContent).not.toContain('結果なし');
-    expect(root.querySelector('.practice-score-row')?.children).toHaveLength(5);
+    expect(root.textContent).not.toContain('作り直し');
   });
   it('startRound_withThreeParticipants_showsError_AC078', async () => {
     const kit = await kitWith(recordOf(3, true));
@@ -157,17 +171,28 @@ describe('練習の試合（T-106）', () => {
     expect(kit.practice.workspace.model().record.rounds[0]!.matches[0]!.result.isScored()).toBe(true);
     expect(kit.enqueued.map((c) => c.rpc)).toEqual(['saveRound', 'setResult', 'setResult']);
   });
-  it('redoAndSwap_replaceLatestRound', async () => {
+  it('swapByTappingNames_withoutStartingAMode_replacesLatestRound_AC033_AC035', async () => {
     const kit = await kitWith(recordOf(8, true));
     click(kit, { action: 'practice-round-start' });
-    click(kit, { action: 'practice-redo' });
-    expect(kit.practice.workspace.model().record.rounds).toHaveLength(1);
-    click(kit, { action: 'practice-swap-start' });
-    expect(kit.ui.practice.swapMode).toBe(true);
+    click(kit, { action: 'practice-swap-pick', member: uuid(1) });
+    expect(kit.ui.practice.swapFirst).toBe(uuid(1));
+    click(kit, { action: 'practice-swap-pick', member: uuid(1) });
+    expect(kit.ui.practice.swapFirst).toBeNull();
     click(kit, { action: 'practice-swap-pick', member: uuid(1) });
     click(kit, { action: 'practice-swap-pick', member: uuid(2) });
+    expect(kit.ui.practice.swapFirst).toBeNull();
+    expect(kit.practice.workspace.model().record.rounds).toHaveLength(1);
+    expect(kit.enqueued.map((c) => c.rpc)).toEqual(['saveRound', 'saveRound']);
+  });
+  it('redoAndSwapModeActions_areIgnored_AC030_AC031', async () => {
+    const kit = await kitWith(recordOf(8, true));
+    click(kit, { action: 'practice-round-start' });
+    for (const action of ['practice-redo', 'practice-swap-start', 'practice-swap-cancel']) {
+      click(kit, { action });
+    }
     expect(kit.ui.practice.swapMode).toBe(false);
-    expect(kit.enqueued.map((c) => c.rpc)).toEqual(['saveRound', 'saveRound', 'saveRound']);
+    expect(kit.practice.workspace.model().record.rounds).toHaveLength(1);
+    expect(kit.enqueued.map((c) => c.rpc)).toEqual(['saveRound']);
   });
 });
 describe('練習の対戦設定（T-107）', () => {
@@ -180,16 +205,48 @@ describe('練習の対戦設定（T-107）', () => {
     expect(root.querySelector('[id^="practice-settings-member-"]')).toBeNull();
     expect(root.textContent).not.toContain('不参加の人の設定は残っています');
   });
-  it('gearOpensMemberPanelUnderTheRow_withEveryoneElseAsCandidates_AC037_AC078', async () => {
+  it('gearOpensModalWithoutExpandingTheRow_withEveryoneElseAsCandidates_AC009_AC078', async () => {
     const kit = await kitWith(recordOf(3, false));
     kit.ui.practice.view = 'roster';
     click(kit, { action: 'practice-settings-open', member: uuid(1) });
     expect(kit.ui.practice.settingsMemberId).toBe(uuid(1));
     const root = draw(kit);
-    const panel = root.querySelector('.practice-member-setting');
-    expect(panel?.parentElement?.querySelector('.practice-member')?.contains(panel ?? null)).toBe(false);
+    expect(root.querySelector('.practice-member-setting')).toBeNull();
+    expect(root.querySelector(`#practice-member-gear-${uuid(1)}`)?.getAttribute('aria-haspopup')).toBe('dialog');
+    const modal = drawModal(kit);
+    expect(modal?.getAttribute('data-modal-kind')).toBe('settings');
+    const panel = modal?.querySelector('.practice-member-setting');
     expect(panel?.querySelectorAll('[id^="practice-avoid-pair-"]')).toHaveLength(2);
     expect(panel?.textContent).not.toContain('参加者だけ');
+    expect(modal?.querySelector('#practice-modal-title')?.textContent).toBe('選手1さんの設定');
+  });
+  it('settingsModal_closeButton_closesButKeepsSettings_AC015', async () => {
+    const kit = await kitWith(recordOf(3, false));
+    kit.ui.practice.view = 'roster';
+    click(kit, { action: 'practice-avoid-pair', member: uuid(1), other: uuid(2) });
+    click(kit, { action: 'practice-settings-open', member: uuid(1) });
+    expect(drawModal(kit)).not.toBeNull();
+    click(kit, { action: 'practice-modal-close' });
+    expect(kit.ui.practice.settingsMemberId).toBeNull();
+    expect(drawModal(kit)).toBeNull();
+    expect(kit.practice.workspace.model().record.settings.get(MemberId.of(uuid(2))).avoidPair).toHaveLength(1);
+  });
+  it('editModal_pencilOpensAndCloseDiscardsInput_AC010_AC015', async () => {
+    const kit = await kitWith(recordOf(2, false));
+    kit.ui.practice.view = 'roster';
+    click(kit, { action: 'practice-member-edit-start', member: uuid(1) });
+    expect(kit.ui.practice.editingMemberId).toBe(uuid(1));
+    const root = draw(kit);
+    expect(root.querySelector('.practice-member form')).toBeNull();
+    expect(root.querySelector(`#practice-member-edit-${uuid(1)}`)?.getAttribute('aria-haspopup')).toBe('dialog');
+    const modal = drawModal(kit);
+    expect(modal?.getAttribute('data-modal-kind')).toBe('edit');
+    expect(modal?.querySelector<HTMLInputElement>('#practice-edit-name')?.value).toBe('選手1');
+    handlePracticeInput(kit.ctx, 'practice-edit-name', '変えた名前');
+    click(kit, { action: 'practice-modal-close' });
+    expect(kit.ui.practice.editingMemberId).toBeNull();
+    expect(kit.practice.workspace.model().record.roster.find(MemberId.of(uuid(1)))?.name.value).toBe('選手1');
+    expect(kit.enqueued).toEqual([]);
   });
   it('avoidPairAndFixedPartner_conflictShowsError_AC086', async () => {
     const kit = await kitWith(recordOf(4, true));
@@ -212,12 +269,14 @@ describe('練習の成績・全消去・保存状態（T-100・T-108・T-109・T
     click(kit, { action: 'practice-round-start' });
     kit.server.state = { record: kit.server.state.record, standings: [{ name: '選手1', wins: 2, losses: 1, draws: 1, pointsFor: 40, pointsAgainst: 30, pointDiff: 10 }] };
     click(kit, { action: 'practice-view', view: 'standings' });
-    expect(kit.ui.practice.view).toBe('standings');
+    expect(kit.ui.practice.view).toBe('play');
+    kit.ui.practice.view = 'standings';
     syncStandingsRefresh(kit.ctx, 'practice');
     await wait();
     expect(kit.practice.workspace.model().progress.fromServer).toBe(true);
     expect(draw(kit).querySelector('table')?.textContent).toContain('選手1');
     click(kit, { action: 'practice-view', view: 'play' });
+    expect(kit.ui.practice.view).toBe('play');
     syncStandingsRefresh(kit.ctx, 'practice');
   });
   it('clearAllActions_areIgnoredAndStandingsHasNoClearButton_AC066', async () => {

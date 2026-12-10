@@ -55,14 +55,11 @@ export function startSwap(ctx: ActionContext): void {
   ctx.rerender();
 }
 /**
- * 入れ替えで名前を選ぶ。1人目は覚え、同じ人をもう一度押すと1人目を取り消す。2人目で入れ替えを確定して終える。
- * 入れ替えできない組は理由を出し、1人目を選び直せる。
+ * 名前をタップして入れ替える（モードの開始は不要）。1回目は選択、同じ名前をもう一度で解除、別の名前で入れ替えを確定する。
+ * 入れ替えの成否にかかわらず、確定の試行のあとは選択を解除する（失敗の理由は `roundError` に入る）。
  */
 export function pickSwap(ctx: ActionContext, id: MemberId): void {
   const practice = ctx.ui.practice;
-  if (!practice.swapMode) {
-    return;
-  }
   const first = practice.swapFirst;
   if (first === null) {
     practice.swapFirst = id.value;

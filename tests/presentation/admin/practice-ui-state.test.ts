@@ -1,16 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { createPracticeUiState, PRACTICE_VIEWS, type PracticeView } from '@/presentation/admin/practice-ui-state';
+import {
+  activePracticeModal,
+  createPracticeUiState,
+  PRACTICE_VIEWS,
+  SUSPENDED_PRACTICE_VIEWS,
+  type PracticeView,
+} from '@/presentation/admin/practice-ui-state';
 
 describe('PRACTICE_VIEWS', () => {
-  it('PRACTICE_VIEWS_listsPlayRosterSettingsStandingsInOrder_AC020', () => {
-    expect([...PRACTICE_VIEWS]).toEqual(['play', 'roster', 'settings', 'standings']);
+  it('PRACTICE_VIEWS_listsPlayRosterSettingsInOrder_AC017', () => {
+    expect([...PRACTICE_VIEWS]).toEqual(['play', 'roster', 'settings']);
   });
   it('PRACTICE_VIEWS_hasNoDuplicates', () => {
     expect(new Set(PRACTICE_VIEWS).size).toBe(PRACTICE_VIEWS.length);
   });
-  it('PracticeView_acceptsEveryListedView', () => {
-    const views: readonly PracticeView[] = PRACTICE_VIEWS;
-    expect(views).toHaveLength(4);
+  it('PRACTICE_VIEWS_doesNotContainStandings_AC018', () => {
+    expect((PRACTICE_VIEWS as readonly string[]).includes('standings')).toBe(false);
+  });
+  it('SUSPENDED_PRACTICE_VIEWS_listsStandingsOnly', () => {
+    expect([...SUSPENDED_PRACTICE_VIEWS]).toEqual(['standings']);
+  });
+  it('PracticeView_acceptsEveryListedViewAndStandings', () => {
+    const views: readonly PracticeView[] = [...PRACTICE_VIEWS, ...SUSPENDED_PRACTICE_VIEWS];
+    expect(views).toEqual(['play', 'roster', 'settings', 'standings']);
+    const standings: PracticeView = 'standings';
+    expect(standings).toBe('standings');
+  });
+});
+
+describe('activePracticeModal', () => {
+  it('activePracticeModal_settingsOnly_returnsSettings', () => {
+    expect(activePracticeModal({ settingsMemberId: 'm1', editingMemberId: null })).toEqual({ kind: 'settings', memberId: 'm1' });
+  });
+  it('activePracticeModal_editOnly_returnsEdit', () => {
+    expect(activePracticeModal({ settingsMemberId: null, editingMemberId: 'm2' })).toEqual({ kind: 'edit', memberId: 'm2' });
+  });
+  it('activePracticeModal_bothNull_returnsNull', () => {
+    expect(activePracticeModal({ settingsMemberId: null, editingMemberId: null })).toBeNull();
+  });
+  it('activePracticeModal_both_prefersSettings_AC011', () => {
+    expect(activePracticeModal({ settingsMemberId: 'm1', editingMemberId: 'm2' })).toEqual({ kind: 'settings', memberId: 'm1' });
+  });
+  it('activePracticeModal_emptyStringId_isTreatedAsOpen', () => {
+    expect(activePracticeModal({ settingsMemberId: '', editingMemberId: null })).toEqual({ kind: 'settings', memberId: '' });
+  });
+  it('activePracticeModal_initialState_returnsNull', () => {
+    expect(activePracticeModal(createPracticeUiState())).toBeNull();
   });
 });
 

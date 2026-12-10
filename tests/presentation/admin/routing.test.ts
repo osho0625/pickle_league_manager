@@ -23,7 +23,6 @@ describe('parseAdminHash: 規則2 モード未確定', () => {
     ['#/import', 'import'],
     ['#/settings', 'settings'],
     ['#/share', 'share'],
-    ['#/events', 'events'],
     ['#/practice', 'practice'],
   ] as const)('parseAdminHash_unselectedKnownHash_%s_returns_%s', (hash, expected) => {
     expect(parseAdminHash(hash, true, 'unselected')).toBe(expected);
@@ -48,16 +47,24 @@ describe('parseAdminHash: 規則4 交流戦モード', () => {
     ['#/import', 'import'],
     ['#/settings', 'settings'],
     ['#/share', 'share'],
-    ['#/events', 'events'],
   ] as const)('parseAdminHash_matchModeKnownHash_%s_returns_%s_ignoringMatchScreen', (hash, expected) => {
     expect(parseAdminHash(hash, true, 'match')).toBe(expected);
     expect(parseAdminHash(hash, true, 'match', 'share')).toBe(expected);
   });
-  it.each(['#/practice', ...UNKNOWN_HASHES])('parseAdminHash_matchModeOppositeOrUnknownHash_%j_returnsMatchScreen', (hash) => {
+  it.each(['#/practice', '#/events', ...UNKNOWN_HASHES])('parseAdminHash_matchModeOppositeOrUnknownHash_%j_returnsMatchScreen', (hash) => {
     expect(parseAdminHash(hash, true, 'match')).toBe('progress');
     for (const screen of ADMIN_TAB_ROUTES) {
       expect(parseAdminHash(hash, true, 'match', screen)).toBe(screen);
     }
+  });
+  it('parseAdminHash_oldEventsHash_isNotEventsInAnyMode_AC053', () => {
+    expect(parseAdminHash('#/events', true, 'match')).toBe('progress');
+    for (const screen of ADMIN_TAB_ROUTES) {
+      expect(parseAdminHash('#/events', true, 'match', screen)).toBe(screen);
+    }
+    expect(parseAdminHash('#/events', true, 'practice')).toBe('practice');
+    expect(parseAdminHash('#/events', true, 'unselected')).toBe('progress');
+    expect(parseAdminHash('#/events', true, 'unselected', 'share')).toBe('progress');
   });
   it('parseAdminHash_oldModeHash_isTreatedAsUnknown', () => {
     expect(parseAdminHash('#/mode', true, 'match', 'import')).toBe('import');
@@ -103,17 +110,17 @@ describe('hashOfRoute', () => {
   ] as const)('hashOfRoute_%s_returns_%s', (route, expected) => {
     expect(hashOfRoute(route)).toBe(expected);
   });
-  it.each(['progress', 'edit', 'import', 'settings', 'share', 'events', 'practice'] as const)('hashOfRoute_%s_roundTripsThroughParse', (route) => {
+  it.each(['progress', 'edit', 'import', 'settings', 'share', 'practice'] as const)('hashOfRoute_%s_roundTripsThroughParse', (route) => {
     expect(isKnownAdminHash(hashOfRoute(route))).toBe(true);
     expect(parseAdminHash(hashOfRoute(route), true, 'unselected')).toBe(route);
   });
 });
 
 describe('isKnownAdminHash', () => {
-  it.each([...TAB_HASHES, '#/events', '#/practice'])('isKnownAdminHash_%s_returnsTrue', (hash) => {
+  it.each([...TAB_HASHES, '#/practice'])('isKnownAdminHash_%s_returnsTrue', (hash) => {
     expect(isKnownAdminHash(hash)).toBe(true);
   });
-  it.each(['', '#', '#/', '#/login', '#/mode', '#/unknown', '#/PRACTICE', '#/practice/', '#practice', '#/constructor', '#/__proto__', '#/toString'])(
+  it.each(['', '#', '#/', '#/events', '#/login', '#/mode', '#/unknown', '#/PRACTICE', '#/practice/', '#practice', '#/constructor', '#/__proto__', '#/toString'])(
     'isKnownAdminHash_%j_returnsFalse',
     (hash) => {
       expect(isKnownAdminHash(hash)).toBe(false);

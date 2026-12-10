@@ -231,6 +231,21 @@
 | D-043::run_test | D-043 | practice-flow 試験の更新（練習の一連の流れ） | テスト実行 | ✅ done | micro-impl-agent | practice-flow 1/1 パス。全員参加・全消去を除き、名簿トグル→⚙→下部タブ（試合・成績）の流れ |
 | D-043::spec_review | D-043 | practice-flow 試験の更新（練習の一連の流れ） | 設計準拠レビュー | ✅ done | reviewer代行 | PASS: 名簿8人追加→トグル8回→⚙→下部タブ試合→試合を組む→点数→下部タブ成績の流れを実際のボタン操作で確認。全員参加/全消去は不使用を確認。1/1 |
 | D-043::quality_review | D-043 | practice-flow 試験の更新（練習の一連の流れ） | コード品質レビュー | ✅ done | reviewer代行 | PASS(Low): 点数は commitScore で入れドラム操作は別試験の担当(記録に明記)。360px 横はみ出し検査あり。BOM・文字化けなし |
+| D-044::implement | D-044 | 名簿から削除した人の表示を例外にしない（render-practice-round） | 実装 | ✅ done | micro-impl-agent | render-practice-round.ts: displayName(roster, id) を追加（名簿 →「（削除した人）」。例外なし）。記録: %TEMP%\tabs-d044-record.md |
+| D-044::write_test | D-044 | 名簿から削除した人の表示を例外にしない（render-practice-round） | テスト実装 | ✅ done | micro-impl-agent | render-practice-round.browser.test.ts に2件追加（試合の出場者・休みの人の削除）。赤確認: 戻すと2件失敗 |
+| D-044::run_test | D-044 | 名簿から削除した人の表示を例外にしない（render-practice-round） | テスト実行 | ✅ done | micro-impl-agent | 対象 9/9 パス。browser admin 36ファイル935件パス。typecheck・lint エラーなし |
+| D-044::spec_review | D-044 | 名簿から削除した人の表示を例外にしない（render-practice-round） | 設計準拠レビュー | ✅ done | review-agent | PASS（Medium以上なし）。記録: %TEMP%\tabs-d044-046-review.md |
+| D-044::quality_review | D-044 | 名簿から削除した人の表示を例外にしない（render-practice-round） | コード品質レビュー | ✅ done | review-agent | PASS（Medium以上なし）。記録: %TEMP%\tabs-d044-046-review.md |
+| D-045::implement | D-045 | 名前の控えで削除した人の名前を表示する（domain・application・infrastructure・presentation） | 実装 | ✅ done | micro-impl-agent | PracticeRecord.formerNames・displayNameOf、forRedo、change-factory・replayer、state-mapper の合成 ID、render の控え表示。記録: %TEMP%\tabs-d045-record.md |
+| D-045::write_test | D-045 | 名前の控えで削除した人の名前を表示する（domain・application・infrastructure・presentation） | テスト実装 | ✅ done | micro-impl-agent | 試験13件追加（domain 7・reader 1・factory 1・workspace 3・browser 1）。赤確認: 実装前に D-045 の 11 件中 11 件が失敗 |
+| D-045::run_test | D-045 | 名前の控えで削除した人の名前を表示する（domain・application・infrastructure・presentation） | テスト実行 | ✅ done | micro-impl-agent | npm test 149ファイル2630件・test:browser 77ファイル1774件 全パス。typecheck・lint エラーなし |
+| D-045::spec_review | D-045 | 名前の控えで削除した人の名前を表示する（domain・application・infrastructure・presentation） | 設計準拠レビュー | ✅ done | review-agent | PASS（Medium以上なし。Low: 同名への改名で読み込み失敗の窓）。記録: %TEMP%\tabs-d044-046-review.md |
+| D-045::quality_review | D-045 | 名前の控えで削除した人の名前を表示する（domain・application・infrastructure・presentation） | コード品質レビュー | ✅ done | review-agent | PASS（Low: 3段フォールバックの二重実装・formerNames が消えない）。記録: %TEMP%\tabs-d044-046-review.md |
+| D-046::implement | D-046 | 下部タブの高さをそろえる（admin.css の .tabbar button） | 実装 | ✅ done | micro-impl-agent | admin.css: .tabbar button に line-height: inherit。記録: %TEMP%\tabs-d045-record.md |
+| D-046::write_test | D-046 | 下部タブの高さをそろえる（admin.css の .tabbar button） | テスト実装 | ✅ done | micro-impl-agent | admin-layout.browser.test.ts に1件追加（練習と交流戦の下部タブの高さの差が 1px 以内） |
+| D-046::run_test | D-046 | 下部タブの高さをそろえる（admin.css の .tabbar button） | テスト実行 | ✅ done | micro-impl-agent | CSS 追加前に失敗・追加後に通過。npm run test:browser 全パス |
+| D-046::spec_review | D-046 | 下部タブの高さをそろえる（admin.css の .tabbar button） | 設計準拠レビュー | ✅ done | review-agent | PASS（Medium以上なし）。記録: %TEMP%\tabs-d044-046-review.md |
+| D-046::quality_review | D-046 | 下部タブの高さをそろえる（admin.css の .tabbar button） | コード品質レビュー | ✅ done | review-agent | PASS（Medium以上なし）。記録: %TEMP%\tabs-d044-046-review.md |
 ## 非プログラム成果物タスク（廃止・型定義のみ・試験補助・組み立てのみ）
 
 | 行キー | タスクID | タスク | 工程 | 状態 | 実行エージェント | output |

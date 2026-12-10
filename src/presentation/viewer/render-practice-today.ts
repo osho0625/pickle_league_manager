@@ -1,7 +1,7 @@
 import type { PracticeViewerModel } from '@/application/viewer/practice/practice-viewer-model';
 import type { PracticeViewMatch, PracticeViewRound } from '@/domain/ports/practice-view-reader';
 import { h } from '@/presentation/viewer/dom';
-import { formatCourtLabel, formatRoundTitle, formatScore, PRACTICE_VIEWER_MESSAGES as MESSAGES } from '@/presentation/viewer/practice-view-text';
+import { formatCourtLabel, formatRoundTitle, PRACTICE_VIEWER_MESSAGES as MESSAGES } from '@/presentation/viewer/practice-view-text';
 
 const NAME_SEPARATOR = '・';
 const REST_SEPARATOR = '、';
@@ -20,17 +20,15 @@ function names(list: readonly string[], selected: string | null): HTMLElement {
 
 function matchRow(match: PracticeViewMatch, selected: string | null): HTMLElement {
   const [a1, a2, b1, b2] = match.names;
-  const score = formatScore(match.result.a, match.result.b);
   return h('tr', { attrs: { 'data-court': String(match.court) } }, [
     h('th', { class: 'practice-court', text: formatCourtLabel(match.court), attrs: { scope: 'row' } }),
     h('td', {}, [names([a1, a2], selected)]),
-    h('td', { class: 'practice-number practice-score', text: score }),
     h('td', {}, [names([b1, b2], selected)]),
   ]);
 }
 
 function roundTable(round: PracticeViewRound, selected: string | null): HTMLElement {
-  const head = h('tr', {}, ['コート', 'ペア1', '結果', 'ペア2'].map((label) => h('th', { text: label, attrs: { scope: 'col' } })));
+  const head = h('tr', {}, ['コート', 'ペア1', 'ペア2'].map((label) => h('th', { text: label, attrs: { scope: 'col' } })));
   return h('table', { class: 'practice-round-table' }, [
     h('caption', { class: 'visually-hidden', text: MESSAGES.courtTable }),
     h('thead', {}, [head]),
@@ -55,12 +53,9 @@ function selfCard(model: PracticeViewerModel, round: PracticeViewRound | null): 
     const mine = index < 2;
     const partner = match.names[mine ? 1 - index : 5 - index] as string;
     const opponents = mine ? [match.names[2], match.names[3]] : [match.names[0], match.names[1]];
-    const own = mine ? match.result.a : match.result.b;
-    const other = mine ? match.result.b : match.result.a;
     return card([
       h('p', { text: `${formatCourtLabel(match.court)}　${MESSAGES.partner}: ${partner}` }),
       h('p', { text: `${MESSAGES.opponents}: ${opponents.join(NAME_SEPARATOR)}` }),
-      h('p', { text: `${MESSAGES.result}: ${formatScore(own, other)}` }),
     ]);
   }
   return card([h('p', { text: rest ? MESSAGES.rest : MESSAGES.notInRound })]);
@@ -68,7 +63,7 @@ function selfCard(model: PracticeViewerModel, round: PracticeViewRound | null): 
 
 /**
  * 練習モードの「今日の試合」を描く（ラウンド番号・コート表・休みの人・選択した人の状態）。
- * 結果は「11 − 9」、結果なしは「—」。名前は `textContent` で入れる。
+ * 名前は `textContent` で入れる。
  * @param model 練習の表示データ
  * @returns 本文の要素（DOMへは挿入しない）
  */

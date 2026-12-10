@@ -56,3 +56,9 @@
 端末の未送信キューに、本変更の前に作られた `setAllParticipation`・`clearResult` の変更が残っていても、通信が戻ったあとに再送できる。そのため次のファイルは**変更しない**: `src/domain/practice/practice-record.ts`・`practice-roster.ts`・`src/application/admin/ports/practice-change.ts`・`practice-command-gateway.ts`・`practice-change-factory.ts`・`practice-change-replayer.ts`・`practice-sync-service.ts`（`clearAll` を含む）・`src/infrastructure/admin/practice-rpc-serializer.ts`・`supabase-practice-command-gateway.ts`・`supabase/migrations/**`・pgTAP。
 - 確認の方法（Step10 のタスクで新しい試験は書かない。既存の試験を実行して確認する）: `tests/application/admin/practice/practice-change-factory.test.ts`・`practice-sync-service.test.ts`・`tests/domain/practice/practice-record.test.ts`・`practice-roster.test.ts`・`tests/infrastructure/admin/practice-rpc-serializer.test.ts` が変更なしで成功すること。`tests/support/practice-restore-kit.ts`・`practice-builders.ts` は変更しない。
 - UI からこれらの変更を作る入口は削除する（`setAllParticipation`・`clearResult` のハンドラ・ボタン）。ドメインの操作そのものは残る。
+
+## 追補: 設計同期 （設計同期。Step11 動作確認 NG の差し戻し D-044〜D-046 と、ウェーブ実装中の設計との差。詳細は design-sync-log.md の DS 番号）
+- DS-12: 試験補助 admin-handler-kit は clearBottomScreenMemory() を export し、createHandlerKit の開始時にも呼ぶ。
+- DS-17: PracticeMemberName が '<' を拒否するため、名前のマークアップ（XSS）の試験は入力できず削除した（名前は textContent で入れる実装は変更なし）。
+- DS-18: 統合試験の AC-012 は main.ts の onTeamLoggedIn を直接呼べないため、restoreFromServer と hashchange の送出で同じ流れを再現する。
+- 追加した試験（D-044〜D-046）: render-practice-round（削除した人・控え）、practice-record・supabase-practice-state-reader・practice-change-factory・practice-record-workspace（作り直し・次のラウンド・replay）、admin-layout（下部タブの高さの差 1px 以内）。

@@ -142,3 +142,12 @@ roster: `setAllParticipation(ctx, participating)`。`removeMember(ctx, id)` は�
 
 ### 変更理由
 REQ-C-010・012（AC-047・056）。名簿から外れた人の設定パネルを残さない。
+
+## 追補: 名簿から削除した人の表示と結果入力の補足 （設計同期。Step11 動作確認 NG の差し戻し D-044〜D-046 と、ウェーブ実装中の設計との差。詳細は design-sync-log.md の DS 番号）
+
+### 変更 6 の追補: render-practice-round.ts
+- 名前の表示は 名簿 → formerNames（名前の控え）→「（削除した人）」の順（DS-1・DS-4）。`RoundCardInput` に任意の `formerNames` を足し、render-practice-play.ts が `record.formerNames` を渡す。ID（UUID・合成 ID）は画面に出さない。
+- 「（削除した人）」は控えが無い場合（旧キャッシュなど）の代替表示として残す（D-044。`displayName(roster, id)`）。入れ替えモードの名前ボタン・休みの表示も同じ関数を通る。
+- 内部補助 `present`（null 除去）を追加（DS-15）。
+- AC-052「名前のところだけが最大2行まで折り返す」: 名前を省略しないことを優先する。長い名前（幅 360px で約5文字超）は3行以上になりうる（DS-9。delta-design-ac-decisions.md D-C1 のとおり。PENDING で要件との差を管理）。
+- 公開ページ（src/presentation/viewer）は get_practice_view の名前（控え）をそのまま使い、名簿との突き合わせで例外にならないため変更しない。

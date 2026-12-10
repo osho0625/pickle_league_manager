@@ -7,8 +7,11 @@ import { PRACTICE_HASHES, type ViewerRoute } from '@/presentation/viewer/routing
 
 const SELECTED_MARK = '✓ ';
 
-/** 今日の試合／通算成績の切り替え。タブ（`role="tab"`）ではなく、押した状態を `aria-current` で示すリンク。 */
-function viewToggle(route: ViewerRoute): HTMLElement {
+/**
+ * 今日の試合／通算成績の切り替え。タブ（`role="tab"`）ではなく、押した状態を `aria-current` で示すリンク。
+ * 一時停止中（画面から呼ばない）。再表示するときは `renderPracticeMain` から呼ぶ。
+ */
+export function viewToggle(route: ViewerRoute): HTMLElement {
   const link = (target: 'today' | 'total', text: string): HTMLElement =>
     h('a', { class: 'btn practice-toggle', text, attrs: { href: PRACTICE_HASHES[target], id: `practice-show-${target}`, 'aria-current': String(route === target) } });
   return h('nav', { class: 'practice-toggles', attrs: { 'aria-label': MESSAGES.viewToggleLabel } }, [
@@ -23,8 +26,10 @@ function selectButton(model: PracticeViewerModel): HTMLElement {
   return h('button', { class: 'btn', text, attrs: { type: 'button', id: 'open-picker', 'data-action': 'open-picker' } });
 }
 
-/** 通算成績の表と注記。 */
-function renderTotal(model: PracticeViewerModel): HTMLElement {
+/**
+ * 通算成績の表と注記。一時停止中（画面から呼ばない）。再表示するときは `renderPracticeMain` から呼ぶ。
+ */
+export function renderTotal(model: PracticeViewerModel): HTMLElement {
   return h('div', { class: 'practice-total' }, [
     renderStandingsTable(model.standings, MESSAGES.tabTotal),
     h('p', { class: 'sub small practice-total-note', text: MESSAGES.totalNote }),
@@ -32,19 +37,13 @@ function renderTotal(model: PracticeViewerModel): HTMLElement {
 }
 
 /**
- * 練習モードの本文（切り替え・名前選択のボタン・今日の試合または通算成績）を作る。
+ * 練習モードの本文（名前選択のボタン・今日の試合）を作る。結果・通算成績・切り替えは描かない（AC-063）。
  * 練習の更新ボタン・練習日の一覧・日別は持たない（自動更新のみ）。
  * @param model 練習の表示データ
- * @param route `today` または `total`（それ以外は `today` として描く）
  * @returns `<main>` 要素（DOMへは挿入しない）
  */
-export function renderPracticeMain(model: PracticeViewerModel, route: ViewerRoute): HTMLElement {
-  const total = route === 'total';
-  return h('main', { class: 'viewer-main practice-main', attrs: { id: 'viewer-main' } }, [
-    viewToggle(total ? 'total' : 'today'),
-    selectButton(model),
-    total ? renderTotal(model) : renderPracticeToday(model),
-  ]);
+export function renderPracticeMain(model: PracticeViewerModel): HTMLElement {
+  return h('main', { class: 'viewer-main practice-main', attrs: { id: 'viewer-main' } }, [selectButton(model), renderPracticeToday(model)]);
 }
 
 /**

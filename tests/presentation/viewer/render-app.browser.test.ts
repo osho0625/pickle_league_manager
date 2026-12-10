@@ -345,13 +345,13 @@ describe('renderApp: 共通ヘッダー・モード別の画面', () => {
     expect(root.querySelector('section.round-view, section.round-card')).toBeNull();
     expect(must(root, '.practice-round-title').textContent).toBe('ラウンド 2');
     expect(root.querySelector('#practice-refresh')).toBeNull();
-    expect(must(root, '#practice-show-today').getAttribute('aria-current')).toBe('true');
+    expect(root.querySelector('#practice-show-today, #practice-show-total, table.practice-standings')).toBeNull();
   });
-  it('renderApp_practiceModeTotalRoute_showsStandingsWithDrawsColumn', () => {
+  it('renderApp_practiceModeTotalRoute_showsTodayWithoutStandingsOrToggle_AC063', () => {
     const root = draw(practiceModel(), depsOf({ route: 'total' }));
-    const headers = [...root.querySelectorAll('table.practice-standings thead th')].map((th) => th.textContent);
-    expect(headers).toContain('分');
-    expect(must(root, '#practice-show-total').getAttribute('aria-current')).toBe('true');
+    expect(must(root, '.practice-round-title').textContent).toBe('ラウンド 2');
+    expect(root.querySelector('table.practice-standings, .practice-total, [id^="practice-show-"]')).toBeNull();
+    expect(root.querySelector('#open-picker')).not.toBeNull();
   });
   it('renderApp_unselectedMode_showsUnpublishedWithStatusRole', () => {
     const root = draw(modelOf({ snapshot: null, team: teamOf('unselected') }));

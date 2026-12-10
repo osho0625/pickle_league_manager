@@ -2,15 +2,13 @@ import type { PracticeRecord } from '@/domain/practice/practice-record';
 import { h } from '@/presentation/admin/dom';
 import { messageOfPracticeError } from '@/presentation/admin/practice-messages';
 import type { PracticeUiState } from '@/presentation/admin/practice-ui-state';
-import { renderRoundCard, type ScoreCommit } from '@/presentation/admin/render-practice-round';
+import { renderRoundCard } from '@/presentation/admin/render-practice-round';
 /** 試合の画面に渡す値。 */
 export interface PlayRenderInput {
   readonly record: PracticeRecord;
   /** 今日（JST。`YYYY-MM-DD`）。今日のラウンドだけを出す。 */
   readonly today: string;
   readonly ui: PracticeUiState;
-  readonly onScore: ScoreCommit;
-  readonly reducedMotion: boolean;
 }
 /** ラウンドを作るのに必要な参加者の最少人数。 */
 export const MIN_PARTICIPANTS = 4;
@@ -63,9 +61,7 @@ export function renderPlay(input: PlayRenderInput): HTMLElement {
   const rounds = record.rounds.filter((round) => round.playDate?.value === input.today);
   const lastIndex = rounds.length - 1;
   const cards = rounds
-    .map((round, index) =>
-      renderRoundCard({ round, roster: record.roster, formerNames: record.formerNames, isLatest: index === lastIndex, swapMode: ui.swapMode, swapFirst: ui.swapFirst, onScore: input.onScore, reducedMotion: input.reducedMotion }),
-    )
+    .map((round, index) => renderRoundCard({ round, roster: record.roster, formerNames: record.formerNames, isLatest: index === lastIndex, swapFirst: ui.swapFirst }))
     .reverse();
   const parts: HTMLElement[] = [h('div', { class: 'practice-start' }, [renderCourtCount(participantCount, ui), ...renderStart(participantCount, ui)])];
   if (record.roster.members.length === 0) {

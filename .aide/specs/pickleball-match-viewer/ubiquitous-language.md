@@ -195,7 +195,8 @@
 | 運営 | 「チームの運営」と読み替え |
 | 練習日の一覧・日別・手動更新（公開ページ） | **廃止**（モードが練習の間は自動更新。「今日の試合」「通算成績」の2ビュー） |
 | タブ（公開ページの自分の試合・現在ラウンド・練習） | **廃止**（モードで本文が決まる。交流戦・練習とも内部2ビューの切替だけ） |
-| 運営の「練習」タブ・`#/practice`・PIN なしの練習画面 | **廃止**（モード選択で画面が決まる） |
+| 運営の「練習」タブ（旧）・PIN なしの練習画面 | **廃止**（モード選択で画面が決まる）。なお `#/practice` は、変更WF 202612081030 で上部タブの「練習」の画面のハッシュとして再び使う（ログイン必須。PIN なしの画面ではない） |
+| モード選択（A-MODE）・`renderModeSelect`・`#/mode`・ヘッダーの「モード切替」リンク・ハンドラ `selectMode`（`data-action="select-mode"`） | **廃止**（変更WF 202612081030-admin-tabs-practice-ui。上部タブ「練習」「交流戦」に置き換え。下の「上部タブ化と練習の画面の整理」章） |
 
 ### 現行の用語対応表の更新（上の表との差分）
 
@@ -216,3 +217,43 @@
 - 「練習の記録」と「練習会」は同時に使わない（練習会は廃止）。「結果」と「点数」: 試合の入力・状態は「結果」（結果あり・結果なし）、数値の単位は「点」。
 - 交流戦の「ラウンド（`RoundNumber`）」と練習の「ラウンド番号（`PracticeRoundNumber`）」は別の型で、日付ごとに数える点が異なる。「参加者」は交流戦の閲覧者・運営の役割を指す語としても残り、練習の名簿の状態は「参加／不参加」と呼んで区別する。
 - 「チーム」（データを分ける単位）と「対抗チーム名」（交流戦の2チーム）を混同しない。設計書・コードコメントでは後者を「対抗チーム名」と呼ぶ。
+
+---
+
+## 運営ページの上部タブ化と練習の画面の整理（変更WF 202612081030-admin-tabs-practice-ui で反映）
+
+> 差分設計（delta-ddd-modeling.md・delta-object-design.md O-10）の反映。ドメイン層の型・不変条件の変更は名前の控え（`PracticeRecord.formerNames`・`displayNameOf`）だけで、他の差分は画面・アプリケーション層の用語。
+
+### 追加した用語
+
+| 用語 | 英語名 | コード上の名前 | 層 | 定義・注意 |
+|---|---|---|---|---|
+| 上部タブ | Top Tab | `renderTopTabs`・`data-action="switch-tab"`・`handler-tabs.ts` の `switchTab` | プレゼンテーション（admin） | 運営ページ上部の「練習」「交流戦」。選んだものはサーバーに保存される「モード」（`DisplayMode`）と同じ値で、公開ページの表示も決める。画面の状態を別に持たない（モードは「モードを選ぶ操作の見た目」が上部タブ） |
+| 下部タブバー | Bottom Tab Bar | `renderBottomTabBar`・`BottomTabItem`・`MATCH_TAB_ITEMS`・`PRACTICE_TAB_ITEMS` | プレゼンテーション（admin） | 画面下部の切替。交流戦は進行・編集・取込・設定・共有（`#/…` のハッシュ）、練習は試合・名簿・対戦設定・成績（画面の状態。ハッシュなし）。1つの関数が項目の一覧だけを変えて作る |
+| 下部画面 | Bottom Screen | `MatchScreenRoute`・`PracticeView`（`PRACTICE_VIEWS`） | プレゼンテーション（admin） | 下部タブバーの1項目が表す画面。上部タブごとに1つが「開いている」状態になる。運営の `PracticeView` と、公開ページ（閲覧側）の練習の本文を表す `PracticeView` は**別の型** |
+| 下部画面の記憶 | Bottom Screen Memory | `BottomScreenMemory`（ポート）・`LocalStorageBottomScreenMemory`・`rememberedMatchScreen`・`rememberedPracticeView`・`rememberScreens`（`screen-memory.ts`） | アプリケーション（ポート）／インフラ（admin）／プレゼンテーション | タブごとに最後に開いていた下部画面の名前を、チームごと・端末ごとに覚える。保存先はその端末の localStorage（`pickle.admin.bottomScreen.v1`）だけ。入力途中の文字・スクロール位置は対象外。別の端末へは引き継がない。許可リスト外の値は記憶なしとして既定（交流戦は進行、練習は試合）に戻す |
+| 初回の自動選択 | Initial Mode Selection | `ModeService.selectInitial` | アプリケーション（admin） | モードがサーバーで「未選択」と確認できたときだけ、運営の初回ログインで「練習」を選ぶこと。確認できなかったとき（取得の失敗）は行わない |
+| 保存待ちのモード | Unsynced Mode | `ModeService.hasUnsynced`・`flush` | アプリケーション（admin） | 画面では切り替わっているが、通信できずサーバーへ保存できていないモード。通信が戻る（`online`・15秒ごと）と保存し直す |
+| モードの取得結果 | Restore Result | `RestoreResult`（`Restored`・`ConfirmedUnselected`・`Unchanged`・`Failed`） | アプリケーション（admin） | 再読み込み時にサーバーのモードを取り直した結果。`ConfirmedUnselected` のときだけ初回の自動選択を行う |
+| アイコンボタン | Icon Button | `renderIconButton`・`IconKind`（`gear`・`pencil`・`trash`） | プレゼンテーション（admin） | 見える文字を持たず、読み上げ名（`aria-label`）だけを持つボタン。絵は線だけのインライン SVG。名簿の行の⚙（対戦設定）・✐（修正）・ゴミ箱（削除）に使う |
+| 名前の控え | Former Name | `PracticeRecord.formerNames` | ドメイン（practice） | 名簿から削除した人（ラウンドには ID が残る）の名前の控え。サーバーの試合・休みの名前のスナップショットに当たる。表示・成績・サーバーへの送信の名前は `displayNameOf` が引く |
+| 表示用の名前 | Display Name Of | `PracticeRecord.displayNameOf(id)`・`REMOVED_MEMBER_NAME` | ドメイン（practice） | 名簿 → 名前の控え → 「（削除した人）」の順で名前を返す。例外を投げない。ID の文字列は画面に出さない |
+| 合成 ID | Synthetic Member ID | `practice-state-mapper` の内部（先頭 `ffffffff` の uuid） | インフラ（admin） | 名簿にいない名前（削除した人）に、名前から決まる ID を割り当てたもの（FNV-1a。同じ名前なら同じ ID）。サーバーには送らない。サーバーが振る行 ID と区別するため先頭を `ffffffff` に固定する |
+
+### 廃止・変更した用語
+
+| 用語 | 扱い |
+|---|---|
+| モード選択（A-MODE）・`renderModeSelect`・「モード切替」・`selectMode`・`#/mode`・`SELECTED_BADGE_TEXT`・`SAVING_TEXT`・`MODE_NOTE_TEXT`・`AdminUiState.modeSaving`・`modeError` | **廃止**（上部タブに置き換え。ハッシュが反対側の画面を指すときは、モード側の画面へ書き換える。旧ブックマーク `#/mode` は壊れずモード側の画面を開く） |
+| 練習の「切替ボタン列」（`.practice-tabs`・`renderTabs`。名簿・試合・対戦設定・成績） | **廃止**（練習の下部タブバーに置き換え。並びは試合・名簿・対戦設定・成績。`PRACTICE_VIEWS` が唯一の定義） |
+| 「全員を参加」「全員を不参加」（運営画面）・`handler-practice-roster.ts` の `setAllParticipation` | 運営画面の操作として**廃止**（UI・ハンドラ・画面状態から削除）。ドメインの `PracticeRecord.setAllParticipation`・`PracticeSyncService`・RPC・未送信の旧種別の再送は残す |
+| 「結果を消す」（運営画面）・`handler-practice-play.ts` の `clearResult` | 運営画面の操作として**廃止**。ドメインの `PracticeRecord.clearResult`・旧種別の再送は残す |
+| 「練習の記録をすべて消す」・確認ダイアログ（`renderPracticeClearConfirm`）・`closeClearConfirm`・`PracticeUiState.clearConfirmOpen`・`clearBusy`・`clearFailed` | 運営画面の操作として**廃止**。`PracticeSyncService.clearAll`・`practice_clear_all` は1万試合超の自動削除の周辺の互換のため残す |
+| 「結果あり」「結果なし」のバッジ（運営画面）・「保存しました」「送信しています…」「読み込んでいます…」（保存状態バー） | 運営ページの表示として**廃止**（公開ページの表示と、成績に数える規則は変更なし）。保存状態バーは成功時に何も出さない（`renderSaveStatus` が `null` を返す） |
+| 名簿の「人を選ぶボタン列」と個人設定（対戦設定の画面内。`practice-settings-member-<id>`・`data-other`） | **移動**（名簿の行の⚙で開く個人設定へ。`practice-member-gear-<id>`・`data-member`。相手の選択肢は名簿の全員。「相手は不参加のため…」の注記は廃止） |
+| 「参加」「不参加」の文字入れ替えのトグル（`参加／不参加` のラベル） | **変更**（つまみの位置と ✓ で状態を示す。属性 `role="switch"`・`aria-checked`・`aria-label` は維持） |
+
+### 用語の整合チェック結果（変更WF 202612081030）
+- 「タブ」は、公開ページから廃止済みのタブ（上の廃止表）とは別。運営ページの「上部タブ」「下部タブバー」だけを指す。
+- 「モード」は `DisplayMode` のまま。上部タブは「モードを選ぶ操作の見た目」で、状態を二重に持たない。
+- 「下部画面の記憶」は、ログアウトしても端末に残る（消さない）。PIN・トークンは保存しない。

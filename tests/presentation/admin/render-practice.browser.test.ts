@@ -13,7 +13,7 @@ async function loadedKit(): Promise<Kit> {
 }
 
 function draw(kit: Kit): HTMLElement {
-  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY, onScore: () => undefined, reducedMotion: true });
+  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY });
   document.body.replaceChildren(root);
   return root;
 }
@@ -41,6 +41,23 @@ describe('renderPractice', () => {
     expect(root.querySelector('#practice-clear-open')).toBeNull();
     expect(root.querySelector('[data-action^="practice-clear"]')).toBeNull();
     expect(root.textContent).not.toContain('すべて消す');
+  });
+
+  it('renderPractice_playView_hasNoResultOrScoreControls_AC023', async () => {
+    const kit = await loadedKit();
+    kit.ui.practice.view = 'play';
+    const root = draw(kit);
+    expect(root.querySelector('.drum-roll')).toBeNull();
+    expect(root.querySelector('[data-action="practice-redo"]')).toBeNull();
+    expect(root.querySelector('[data-action="practice-swap-start"]')).toBeNull();
+  });
+
+  it('renderPractice_rosterView_hasNoRowExpansionPanel_AC007', async () => {
+    const kit = await loadedKit();
+    kit.ui.practice.view = 'roster';
+    kit.ui.practice.settingsMemberId = 'whatever';
+    const root = draw(kit);
+    expect(root.querySelector('.practice-member-setting')).toBeNull();
   });
 
   it('renderPractice_savedState_hasNoSaveStatusElementAndPanelIsLast_AC064', async () => {
