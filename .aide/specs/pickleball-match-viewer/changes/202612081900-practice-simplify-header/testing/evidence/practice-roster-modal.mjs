@@ -336,7 +336,13 @@ try {
     it.check(focus.insideModal && focus.id.startsWith('practice-pairkind-') && focus.id.endsWith('-MM') && focus.text.startsWith('男子ペア'), `手順1: フォーカスがモーダルの中の最初のスイッチ（男子ペア）に入る（実際: ${focus.id} ${focus.text}）`);
     const forward = await tabThrough(page, 40, false);
     const backward = await tabThrough(page, 12, true);
-    it.check([...forward, ...backward].every((f) => f.insideModal), `手順2: Tab・Shift+Tab を計52回押しても、フォーカスは常にモーダルの中（外へ出た回数 ${[...forward, ...backward].filter((f) => !f.insideModal).length}）`);
+    // モーダルの最後・最初で Tab を押すと、ブラウザの画面枠（アドレスバー等）へ出て document.activeElement が body になる。
+    // これは <dialog>.showModal() の標準の動作で、背景のページの要素にフォーカスが入ったわけではないので「外」に数えない。
+    const allTabbed = [...forward, ...backward];
+    const onBackground = allTabbed.filter((f) => f.tag !== 'body' && !f.insideModal);
+    const onBrowserFrame = allTabbed.filter((f) => f.tag === 'body');
+    it.observe(`手順2の補足: フォーカスが body（ブラウザの画面枠）になった回数 ${onBrowserFrame.length}。背景のページの要素に入った回数 ${onBackground.length}`);
+    it.check(onBackground.length === 0, `手順2: Tab・Shift+Tab を計52回押しても、フォーカスが背景のページの要素に入らない（背景の要素に入った回数 ${onBackground.length}、画面枠〔body〕になった回数 ${onBrowserFrame.length}）`);
     it.check(forward.some((f) => f.id === 'practice-modal-close'), 'Tab で「閉じる」にも届く（モーダルの中を循環する）');
     // 手順3: 背景（他の人の参加トグルのあたり）のクリックは、モーダルを閉じるだけでトグルを変えない
     const target = toggleOf(page, '田中');
