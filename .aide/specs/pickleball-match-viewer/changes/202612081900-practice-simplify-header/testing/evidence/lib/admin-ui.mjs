@@ -505,8 +505,21 @@ export async function rosterCounts(page) {
 }
 /** CSV を取り込む（名簿の画面。ファイルのパスは Node から見たパス）。 */
 export async function importCsv(page, filePath) {
-  await page.setInputFiles('#practice-csv-file', filePath);
-  await page.locator('.practice-import p.notice, .practice-import p.err').first().waitFor({ timeout: 10000 });
+  // 直前の追加の自動保存などによる描き直しと重なると、ファイルの設定が描き直し前の入力欄に入って失われ、
+  // 取込結果が出ないことがある（タイミング依存）。結果が出なければ、入力欄を取り直して設定をやり直す。
+  const result = page.locator('.practice-import p.notice, .practice-import p.err').first();
+  await sleep(1000);
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    await page.setInputFiles('#practice-csv-file', filePath);
+    try {
+      await result.waitFor({ timeout: attempt < 3 ? 4000 : 10000 });
+      return;
+    } catch (error) {
+      if (attempt === 3) {
+        throw error;
+      }
+    }
+  }
 }
 /** CSV の取込結果（「追加 N 件・飛ばした M 件」など。なければ null）。 */
 export async function importSummary(page) {
