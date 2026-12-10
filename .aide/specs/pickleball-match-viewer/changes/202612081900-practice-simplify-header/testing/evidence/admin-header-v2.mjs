@@ -464,9 +464,13 @@ try {
     rec.skip('HDR-A3', '【自動検査】保存済みのイベント・試合表・名簿・設定が変わらない（DB 試験）', '比較元のブランチ main をこの環境で取得できなかったため、git diff（main...HEAD）を実行できない。DB 試験（npm run test:db）はワークフローの取得範囲（fetch-depth: 0）で実行する想定');
   } else {
     await rec.item('HDR-A3', '【自動検査】保存済みのイベント・試合表・名簿・設定が変わらない（DB 試験）', async (it) => {
-      const diff = await runCli('git', ['diff', '--stat', `${baseRef}...HEAD`, '--', 'src/domain', 'src/application', 'src/infrastructure', 'supabase']);
-      it.observe(`手段: CLI実行。git diff --stat ${baseRef}...HEAD -- src/domain src/application src/infrastructure supabase（読み取り専用）: 終了コード ${diff.code}。出力: ${diff.tail.join(' | ') || '（空）'}`);
-      it.check(diff.code === 0 && diff.all.trim() === '', 'ドメイン層・アプリケーション層・インフラ層・DB（マイグレーション）に差分がない');
+      // 例外: D-032（動作確認で見つかった既存不具合の修正。入れ替えの保存で人が変わらない試合の結果を消さない。AC-042・U-1）の1ファイルだけは差分を許す。他に差分が出たら NG。
+      const d032File = 'src/application/admin/practice/practice-change-factory.ts';
+      const diff = await runCli('git', ['diff', '--stat', `${baseRef}...HEAD`, '--', 'src/domain', 'src/application', 'src/infrastructure', 'supabase', `:(exclude)${d032File}`]);
+      it.observe(`手段: CLI実行。git diff --stat ${baseRef}...HEAD -- src/domain src/application src/infrastructure supabase（D-032 の ${d032File} だけ除外。読み取り専用）: 終了コード ${diff.code}。出力: ${diff.tail.join(' | ') || '（空）'}`);
+      const d032 = await runCli('git', ['diff', '--name-only', `${baseRef}...HEAD`, '--', 'src/domain', 'src/application', 'src/infrastructure', 'supabase']);
+      it.observe(`参考: 4つの対象の全差分ファイル（除外前）: ${d032.all.trim().split(/\r?\n/).filter((l) => l !== '').join(' | ') || '（空）'}`);
+      it.check(diff.code === 0 && diff.all.trim() === '', `ドメイン層・アプリケーション層・インフラ層・DB（マイグレーション）に差分がない（例外: D-032 の ${d032File} のみ）`);
       // pgTAP は空の DB 前提のため、試験が作った開発者PINを外してから実行し、終わったら戻す。
       await clearDbTestResidue();
       let dbError = null;
