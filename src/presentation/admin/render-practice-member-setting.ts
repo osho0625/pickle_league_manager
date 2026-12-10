@@ -29,6 +29,8 @@ export function renderMemberSetting(options: { member: PracticeMember; setting: 
       data: { 'data-member': own, 'data-kind': kind },
     }),
   );
+  // 開いたとき、本文を飛ばして先頭の操作部品（最初のスイッチ）にフォーカスを移す。本文はスクロールできるため、何も指定しないと本文の div が受けてしまう。
+  pairKinds[0]?.setAttribute('autofocus', '');
   const fixed = setting.fixedPartner;
   const clear =
     fixed === null

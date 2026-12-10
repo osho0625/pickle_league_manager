@@ -7,49 +7,55 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(6px + env(safe-area-inset-top)) 12px 6px;
   border-bottom: 2px solid var(--line);
   background: var(--bg);
 }
-.admin-header .row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .admin-header .team-name {
-  margin-bottom: 4px;
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
-  color: var(--sub);
-  font-size: 0.875rem;
+  color: var(--text);
+  font-size: 0.9375rem;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.event-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 48px;
+.mode-toggle {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.mode-toggle-option {
   min-width: 0;
-  padding: 6px 12px;
+  min-height: 48px;
+  padding: 0 10px;
   border: 2px solid var(--ctl);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
   font-weight: 700;
-  text-decoration: none;
+  cursor: pointer;
 }
-.header-button {
-  width: auto;
-  flex: none;
-  margin: 0;
-  padding: 0 12px;
-  font-size: 1rem;
+.mode-toggle-option[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
 }
-.status-row {
-  margin-top: 4px;
-  color: var(--sub);
-  font-size: 0.875rem;
+.mode-toggle-option[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.mode-toggle-option:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.admin-header .header-logout {
+  margin-left: auto;
 }
 .admin-main {
   padding: 16px;
@@ -101,37 +107,6 @@
 .tabbar button.on {
   background: var(--accent);
   color: var(--bg);
-}
-.top-tabs {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-.top-tab {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 48px;
-  padding: 0 8px;
-  border: 2px solid var(--ctl);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.top-tab[aria-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--bg);
-}
-.top-tab[aria-selected='true']::before {
-  content: '✓ ';
-}
-.top-tab:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
 }
 .notice {
   margin: 12px 16px 0;
@@ -588,6 +563,42 @@ table.pv td {
 .review {
   margin-top: 24px;
 }
+/* 練習用モーダル（⚙・✐）。確認ダイアログと同じ下からのシート（.sheet）を、余白なし・白背景にして、本文だけをスクロールさせる。 */
+.sheet.practice-modal {
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.practice-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.practice-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.practice-modal-body h2 {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.practice-modal-footer {
+  flex: none;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+  border-top: 2px solid var(--line);
+  background: var(--bg);
+}
+.practice-modal-footer .btn {
+  margin: 0;
+}
+.practice-modal .practice-member-setting {
+  margin: 0;
+}
+.practice-modal .name-button[aria-pressed='true']::before {
+  content: '✓ ';
+}
 
 /*
  * 練習（ペア決め）の画面（A-PRACTICE・A-PDLG）。gui-design の変更差分 4章に従い、新しい色の変数は足さない。
@@ -632,6 +643,9 @@ table.pv td {
 }
 .practice .name-button[aria-pressed='true']::before {
   content: '✓ ';
+}
+.practice .name-button[aria-pressed='true'] {
+  border-width: 3px;
 }
 .practice-court-count {
   margin: 12px 0;
@@ -682,17 +696,33 @@ table.pv td {
 .practice-side {
   min-width: 0;
 }
-.practice-pair {
+.practice-pairs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.practice-pairs .practice-pair {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  flex-wrap: nowrap;
   gap: 4px;
   font-weight: 700;
 }
-.practice-pair .name-button {
-  width: auto;
-  flex: 1 1 40%;
+.practice-pairs .practice-name {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
   padding: 0 8px;
+}
+.practice-pairs .name-button {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  font-size: 1rem;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .practice-name {
   min-width: 0;
@@ -704,6 +734,19 @@ table.pv td {
   font-weight: 700;
   text-align: center;
 }
+.practice-pairs .practice-vs {
+  margin: 0;
+}
+@media (min-width: 480px) {
+  .practice-pairs {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 8px;
+  }
+  .practice-pairs .practice-vs {
+    margin: 0 4px;
+  }
+}
 .practice-resting {
   display: flex;
   flex-wrap: wrap;
@@ -711,6 +754,12 @@ table.pv td {
   gap: 4px 8px;
   margin: 8px 0 0;
   color: var(--info);
+}
+.practice-resting .name-button {
+  width: auto;
+  min-width: 48px;
+  padding: 6px 12px;
+  font-size: 1rem;
 }
 .practice-score {
   display: flex;
@@ -785,19 +834,11 @@ table.pv td {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.practice-member-item > .practice-member-setting {
-  padding: 8px 0 12px;
-}
 .practice-member .btn {
   width: auto;
   flex: none;
   margin: 0;
   padding: 0 12px;
-}
-.practice-member.editing {
-  display: block;
-  border-top: 1px solid var(--line);
-  padding: 6px 0;
 }
 .icon-btn {
   display: inline-flex;
@@ -827,9 +868,6 @@ table.pv td {
 .icon-btn:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
-}
-.practice-member.editing form {
-  margin: 0;
 }
 .practice select {
   width: 100%;
@@ -949,7 +987,6 @@ table.practice-standings .practice-number {
 .dialog-content {
   min-width: 0;
 }
-.header-button { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 /* ===== 練習（チーム・モード改修）: 保存状態バー・性別ボタン・参加トグル・ドラムロール・コートカード ===== */
 .save-status {
   display: flex;
@@ -1027,15 +1064,6 @@ table.practice-standings .practice-number {
 .drum-roll__marker { border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); box-sizing: border-box; }
 .court-card { overflow-wrap: anywhere; }
 .court-card .drum-roll { margin: 0 4px; }
-.practice-score-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); align-items: center; column-gap: 4px; }
-.practice-score-row .practice-side { min-width: 0; }
-.practice-score-row .practice-pair { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px; font-weight: 700; }
-.practice-score-row .practice-side[data-side='A'] .practice-pair { align-items: flex-end; text-align: right; }
-.practice-score-row .practice-side[data-side='B'] .practice-pair { align-items: flex-start; text-align: left; }
-.practice-score-row .practice-name { overflow-wrap: anywhere; }
-.practice-score-row .practice-pair .name-button { flex: none; width: auto; max-width: 100%; }
-.practice-score-row .drum-roll { min-width: 56px; margin: 0; }
-.practice-score-row .practice-vs { margin: 0 4px; }
 @media (max-width: 400px) {
   .save-status .btn { flex: 1 1 100%; }
   .court-card .practice-match-head { flex-wrap: wrap; }

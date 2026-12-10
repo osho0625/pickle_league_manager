@@ -66,7 +66,7 @@ AC-007・008（行の下に展開する表示を持たず、開閉で行の並�
         p#practice-edit-error.err.small[role=alert]（ui.editError があるときだけ）
     div.practice-modal-footer（同上の閉じるボタン）
   ```
-- `autofocus` は、`showModal()` がフォーカスを移す先を入力欄にするために付ける（AC-012。⚙は先頭のスイッチが自然に最初のフォーカス対象になる）。
+- `autofocus` は、`showModal()` がフォーカスを移す先を入力欄にするために付ける（AC-012。⚙は先頭のスイッチ（最初のペアの種類）に `autofocus` を付ける。本文 `.practice-modal-body` はスクロールできるため、何も指定しないと Chrome が本文の div に初期フォーカスを置く）。
 - 名前は `textContent`／`value` で入れる（HTML 文字列を使わない）。
 - 開くのは `renderAdminApp` が `showModal()` を呼んだとき。閉じ方は M-5（Esc・外側タップ）と `practice-modal-close`。
 
@@ -100,7 +100,7 @@ AC-011（同時に1つ）・012（フォーカスの移動と復帰）・013（�
 - `dispatchRoster`: `practice-member-edit-cancel` の case を削除（`cancelEditMember` の import は `handler-practice-modal.ts` 側に移る）。`practice-modal-close` を扱うため、`dispatchPracticeAction` の先頭近くで `closePracticeModal(ctx)` を呼ぶ（扱ったら true）。
 - `practice-view`: 切り替えに加えて `ctx.ui.practice.swapFirst = null`（AC-040）。許可リストは3値の `PRACTICE_VIEWS`（`standings` を指す `data-view` は無視される）。
 - `handlers.ts` の `onCancel`: `event.target` が `id === PRACTICE_MODAL_ID` の `HTMLDialogElement` なら `closePracticeModal(actionContext)`、それ以外の `HTMLDialogElement` は今のとおり `closeDialog(actionContext)`。どちらも `event.preventDefault()`（ブラウザの既定の閉じ方を使わず、状態から描き直す）。
-- `handlers.ts` の `onClick`: 先頭で、`event.target` が `id === PRACTICE_MODAL_ID` の `HTMLDialogElement` そのもの（＝暗い背景のクリック。モーダルの余白を 0 にしているため、中身のクリックは子要素が target になる）なら `closePracticeModal(actionContext)` を呼んで終わる。
+- `handlers.ts` の `onClick`: 先頭で、`event.target` が `id === PRACTICE_MODAL_ID` の `HTMLDialogElement` そのもの（＝暗い背景のクリック。モーダルの余白を 0 にしているため、中身のクリックは子要素が target になる）で、かつ押し始め（`pointerdown`・`mousedown` の capture リスナーで記録）も dialog 自身だったときだけ `closePracticeModal(actionContext)` を呼んで終わる（欄で文字を選ぼうと押し始めて背景で離すと click の target が共通の祖先の dialog になるため、入力を壊さないよう閉じない。判定のあと記録は false へ戻す）。
 - `handlers.ts` の `refresh()`: `route !== 'practice'` または `ui.practice.view !== 'play'` のとき `ui.practice.swapFirst = null`（AC-040。切替・他画面への移動で解除）。
 
 ### 変更理由

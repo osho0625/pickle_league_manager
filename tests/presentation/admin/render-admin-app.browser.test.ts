@@ -714,3 +714,102 @@ describe('renderAdminApp: 練習（ログイン必須。AC-035）', () => {
     expect(root.querySelectorAll('nav.tabbar a')).toHaveLength(5);
   });
 });
+describe('renderAdminApp: 練習のモーダル（⚙・✐。AC-011〜014）', () => {
+  const MEMBER_ID = '00000000-0000-4000-9000-000000000001';
+  const GEAR = `#practice-member-gear-${MEMBER_ID}`;
+  const EDIT = `#practice-member-edit-${MEMBER_ID}`;
+  type Kind = 'settings' | 'edit' | null;
+  function modalUi(kind: Kind, returnFocusKey: string | null = null) {
+    const ui = createAdminUiState();
+    ui.practice.view = 'roster';
+    if (kind === 'settings') {
+      ui.practice.settingsMemberId = MEMBER_ID;
+    }
+    if (kind === 'edit') {
+      ui.practice.editingMemberId = MEMBER_ID;
+      ui.practice.editNameInput = '選手1';
+    }
+    ui.returnFocusKey = returnFocusKey;
+    return ui;
+  }
+  function practiceCtx(ui: ReturnType<typeof createAdminUiState>): AdminRenderContext {
+    return contextOf({ route: 'practice', mode: 'practice', ui });
+  }
+  it('renderAdminApp_modalClosed_hasNoPracticeModal', () => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi(null) });
+    expect(root.querySelector('dialog#practice-modal')).toBeNull();
+  });
+  it.each(['settings', 'edit'] as const)('renderAdminApp_modal_%s_isOpenedWithShowModal', (kind) => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi(kind) });
+    const dialog = pick<HTMLDialogElement>(root, 'dialog#practice-modal');
+    expect(dialog.open).toBe(true);
+    expect(dialog.dataset['modalKind']).toBe(kind);
+    expect(dialog.matches(':modal')).toBe(true);
+    expect(root.querySelectorAll('dialog')).toHaveLength(1);
+    expect(pick(dialog, '[data-action="practice-modal-close"]').id).toBe('practice-modal-close');
+  });
+  it('renderAdminApp_modalOnOtherRoutes_isNotDrawn', () => {
+    const root = draw({ route: 'progress', mode: 'match', ui: modalUi('settings') });
+    expect(root.querySelector('dialog#practice-modal')).toBeNull();
+  });
+  it('renderAdminApp_settingsModalOpened_focusMovesToFirstControlInsideModal', () => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi('settings', GEAR) });
+    const dialog = pick<HTMLDialogElement>(root, 'dialog#practice-modal');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(dialog.querySelector('button, input, select, [tabindex]'));
+  });
+  it('renderAdminApp_editModalOpened_focusMovesToNameInput', () => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi('edit', EDIT) });
+    expect((document.activeElement as HTMLElement).id).toBe('practice-edit-name');
+    expect(pick(root, 'dialog#practice-modal').contains(document.activeElement)).toBe(true);
+  });
+  it('renderAdminApp_modalOpen_backgroundControlsCannotTakeFocus', () => {
+    const root = draw({ route: 'practice', mode: 'practice', ui: modalUi('settings') });
+    const background = pick<HTMLButtonElement>(root, GEAR);
+    background.focus();
+    expect(document.activeElement).not.toBe(background);
+  });
+  it.each([
+    ['settings', GEAR],
+    ['edit', EDIT],
+  ] as const)('renderAdminApp_modal_%s_closedReturnsFocusToOpenerOnlyOnce', (kind, openerSelector) => {
+    const root = mountAdminRoot();
+    const ui = modalUi(kind, openerSelector);
+    const ctx = practiceCtx(ui);
+    renderAdminApp(root, ctx);
+    expect(ui.returnFocusKey).toBe(openerSelector);
+    ui.practice.settingsMemberId = null;
+    ui.practice.editingMemberId = null;
+    renderAdminApp(root, ctx);
+    expect(root.querySelector('dialog#practice-modal')).toBeNull();
+    expect(document.activeElement).toBe(pick(root, openerSelector));
+    expect(ui.returnFocusKey).toBeNull();
+    (document.activeElement as HTMLElement).blur();
+    renderAdminApp(root, ctx);
+    expect(document.activeElement).toBe(document.body);
+  });
+  it('renderAdminApp_modalReRendered_keepsBodyScrollPosition_AC014', () => {
+    const style = document.createElement('style');
+    style.textContent = '#practice-modal .practice-modal-body { max-height: 80px; overflow-y: auto; }';
+    document.head.append(style);
+    try {
+      const root = mountAdminRoot();
+      const ctx = practiceCtx(modalUi('settings'));
+      renderAdminApp(root, ctx);
+      const body = pick(root, '.practice-modal-body');
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      body.scrollTop = 40;
+      expect(body.scrollTop).toBe(40);
+      renderAdminApp(root, ctx);
+      expect(pick(root, '.practice-modal-body').scrollTop).toBe(40);
+    } finally {
+      style.remove();
+    }
+  });
+  it('renderAdminApp_practiceActionsWithoutOnScore_stillDrawsPracticeScreen', () => {
+    const root = draw({ route: 'practice', mode: 'practice', practiceActions: { today: '2026-12-05' } });
+    expect(root.querySelector('.practice')).not.toBeNull();
+    expect(root.querySelector('nav.tabbar')).not.toBeNull();
+    expect(root.querySelector('header .mode-toggle')).not.toBeNull();
+  });
+});

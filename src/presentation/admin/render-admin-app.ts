@@ -19,6 +19,7 @@ import { renderEvents } from '@/presentation/admin/render-events';
 import { renderImport } from '@/presentation/admin/render-import';
 import { renderLogin } from '@/presentation/admin/render-login';
 import { renderPractice } from '@/presentation/admin/render-practice';
+import { renderPracticeModal } from '@/presentation/admin/render-practice-modal';
 import { renderProgress } from '@/presentation/admin/render-progress';
 import { renderSettings } from '@/presentation/admin/render-settings';
 import { QR_CANVAS_ID, QR_ERROR_SELECTOR, renderShare } from '@/presentation/admin/render-share';
@@ -203,6 +204,35 @@ function practiceScreen(ctx: AdminRenderContext): HTMLElement[] {
   const toast = renderUndoToast(ctx.pending);
   return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast]), renderBottomTabBar(PRACTICE_TAB_ITEMS, ctx.ui.practice.view, '練習メニュー')];
 }
+/** ログイン済みで、モードが決まった練習の画面か。 */
+function isPracticeScreen(ctx: AdminRenderContext): boolean {
+  return ctx.session.state === 'LoggedIn' && ctx.route === 'practice' && !isModeUnresolved(ctx);
+}
+/** 練習のモーダルの本文（`.practice-modal-body`）のスクロール位置。描き直しで先頭へ戻らないよう、描く前に覚える。なければ 0。 */
+function practiceModalScrollTop(root: HTMLElement): number {
+  return root.querySelector<HTMLElement>('.practice-modal-body')?.scrollTop ?? 0;
+}
+/**
+ * 練習のモーダル（⚙・✐）を `root` に足して `showModal()` で開き、本文のスクロール位置を戻す。
+ * @param root 描画先
+ * @param ctx 描画の状態
+ * @param scrollTop 描き直す前に覚えたスクロール位置
+ * @returns モーダルを描いたか
+ */
+function showPracticeModal(root: HTMLElement, ctx: AdminRenderContext, scrollTop: number): boolean {
+  const { record } = ctx.practice;
+  const dialog = renderPracticeModal({ roster: record.roster, settings: record.settings, ui: ctx.ui.practice });
+  if (dialog === null) {
+    return false;
+  }
+  root.append(dialog);
+  dialog.showModal();
+  const modalBody = dialog.querySelector<HTMLElement>('.practice-modal-body');
+  if (modalBody !== null) {
+    modalBody.scrollTop = scrollTop;
+  }
+  return true;
+}
 function drawQrIfShown(root: HTMLElement, ctx: AdminRenderContext): void {
   const canvas = root.querySelector<HTMLCanvasElement>(`#${QR_CANVAS_ID}`);
   if (canvas === null) {
@@ -228,6 +258,8 @@ function drawQrIfShown(root: HTMLElement, ctx: AdminRenderContext): void {
 export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void {
   const previous = captureFocus(root);
   const scrollY = window.scrollY;
+  const modalScrollTop = practiceModalScrollTop(root);
+  let modalShown = false;
   try {
     const loggedIn = ctx.session.state === 'LoggedIn' && ctx.route !== 'login';
     const isPractice = loggedIn && ctx.route === 'practice' && !isModeUnresolved(ctx);
@@ -241,6 +273,9 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
       root.append(dialog);
       dialog.showModal();
     }
+    if (isPractice) {
+      modalShown = showPracticeModal(root, ctx, modalScrollTop);
+    }
     if (loggedIn && !isPractice) {
       drawQrIfShown(root, ctx);
     }
@@ -251,7 +286,12 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
     );
     return;
   }
-  restoreFocus(root, previous, ctx.ui.returnFocusKey, ctx.ui.dialog !== null);
+  const overlayOpen = ctx.ui.dialog !== null || modalShown;
+  restoreFocus(root, previous, ctx.ui.returnFocusKey, overlayOpen);
+  if (isPracticeScreen(ctx) && !overlayOpen) {
+    // 復帰は1回で使い切る（残すと、あとの描き直しで⚙・✐へフォーカスが勝手に戻る）。
+    ctx.ui.returnFocusKey = null;
+  }
   window.scrollTo(0, scrollY);
 }
 

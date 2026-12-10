@@ -103,7 +103,9 @@ describe('bindAdminHandlers: 起動と認証前', () => {
   it('bindAdminHandlers_atStart_rendersTabsWhenLoginWasKeptInStorage', () => {
     const { root } = mount({ loggedIn: true });
     expect(root.querySelector('nav.tabbar')).not.toBeNull();
-    expect(root.querySelector('header .event-button')).not.toBeNull();
+    expect(root.querySelector('header .mode-toggle')).not.toBeNull();
+    expect(root.querySelector('header .header-logout')).not.toBeNull();
+    expect(root.querySelector('header .event-button')).toBeNull();
   });
 
   it('bindAdminHandlers_typingPin_enablesSubmitOnlyFromEightCharsWithoutRerender', async () => {
@@ -153,7 +155,7 @@ describe('bindAdminHandlers: 起動と認証前', () => {
 });
 
 describe('bindAdminHandlers: ログイン後の画面移動', () => {
-  it('bindAdminHandlers_hashChange_switchesSelectedTabAndEventsScreen', async () => {
+  it('bindAdminHandlers_hashChange_switchesSelectedTab', async () => {
     const { root } = mount({ loggedIn: true });
     for (const [hash, label] of [
       ['#/import', '⇪取込'],
@@ -164,10 +166,17 @@ describe('bindAdminHandlers: ログイン後の画面移動', () => {
       await waitFor(() => root.querySelector('nav.tabbar a[aria-selected="true"]')?.textContent === label);
       expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toBe(label);
     }
+  });
+
+  it('bindAdminHandlers_eventsHashSpecifiedDirectly_doesNotOpenEventsScreen_AC053', async () => {
+    const { root } = mount({ loggedIn: true });
     window.location.hash = '#/events';
-    await waitFor(() => root.querySelector('[data-action="new-event"]') !== null);
-    expect(root.querySelector('[data-action="new-event"]')).not.toBeNull();
-    expect(root.querySelector('nav.tabbar a[aria-selected="true"]')).toBeNull();
+    await waitFor(() => root.querySelector('nav.tabbar a[aria-selected="true"]') !== null);
+    await tick(100);
+    expect(root.querySelector('[data-action="new-event"]')).toBeNull();
+    expect(root.querySelector('[data-action="make-current"]')).toBeNull();
+    expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toBe('▶進行');
+    expect(parseAdminHash('#/events', true, 'match')).toBe('progress');
   });
 
   it('bindAdminHandlers_dataScreensWithoutSnapshot_showLoadingInsteadOfBlank', async () => {
@@ -185,17 +194,6 @@ describe('bindAdminHandlers: ログイン後の画面移動', () => {
     expect(parseAdminHash(window.location.hash, true, 'match')).toBe('progress');
   });
 
-  it('bindAdminHandlers_backButtonOnEvents_returnsToLastTab', async () => {
-    const { root } = mount({ loggedIn: true });
-    window.location.hash = '#/share';
-    await waitFor(() => root.querySelector('#public-url') !== null);
-    window.location.hash = '#/events';
-    await waitFor(() => root.querySelector('[data-action="back"]') !== null);
-    await userEvent.click(pick(root, '[data-action="back"]'));
-    await waitFor(() => window.location.hash === '#/share');
-    expect(window.location.hash).toBe('#/share');
-  });
-
   it('bindAdminHandlers_logoutButton_returnsToLoginAndClearsStoredLogin', async () => {
     const { root, kit } = mount({ loggedIn: true });
     expect(window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).not.toBeNull();
@@ -209,13 +207,11 @@ describe('bindAdminHandlers: ログイン後の画面移動', () => {
 describe('bindAdminHandlers: ダイアログの操作', () => {
   async function openCreateDialog(): Promise<Mounted> {
     const mounted = mount({ loggedIn: true });
-    window.location.hash = '#/events';
-    await waitFor(() => mounted.root.querySelector('[data-action="new-event"]') !== null);
-    await userEvent.click(pick(mounted.root, '[data-action="new-event"]'));
+    await showCreateDialogIn(mounted);
     return mounted;
   }
 
-  it('bindAdminHandlers_newEventButton_opensModalDialogWithFocusedInput', async () => {
+  it('bindAdminHandlers_openedDialog_isModalWithFocusedInput', async () => {
     const { root } = await openCreateDialog();
     const dialog = pick<HTMLDialogElement>(root, 'dialog');
     expect(dialog.open).toBe(true);
@@ -248,13 +244,12 @@ describe('bindAdminHandlers: ダイアログの操作', () => {
     expect(pick<HTMLInputElement>(root, '#dialog-input').value).toBe('2027春 交流戦');
   });
 
-  it('bindAdminHandlers_escape_closesDialogAndReturnsFocusToOpenerButton', async () => {
+  it('bindAdminHandlers_escape_closesDialog', async () => {
     const { root, ui } = await openCreateDialog();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => root.querySelector('dialog') === null);
     expect(root.querySelector('dialog')).toBeNull();
     expect(ui.dialog).toBeNull();
-    expect((document.activeElement as HTMLElement).dataset['action']).toBe('new-event');
   });
 
   it('bindAdminHandlers_cancelButton_closesDialog', async () => {
@@ -263,13 +258,19 @@ describe('bindAdminHandlers: ダイアログの操作', () => {
     expect(root.querySelector('dialog')).toBeNull();
   });
 
-  it('bindAdminHandlers_reopeningDialog_startsWithEmptyDraft', async () => {
-    const { root } = await openCreateDialog();
+  it('bindAdminHandlers_escapeWithTypedDraft_discardsDraftAndContextSoReopeningStartsEmpty', async () => {
+    const mounted = await openCreateDialog();
+    const { root, ui } = mounted;
     await userEvent.type(pick(root, '#dialog-input'), '途中');
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-7', draft: '途中' });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => root.querySelector('dialog') === null);
-    await userEvent.click(pick(root, '[data-action="new-event"]'));
+    // 閉じた時点で入力の状態と文脈が残っていないこと（開き直しの空の入力は、その上で確かめる）。
+    expect(ui.dialog).toBeNull();
+    expect(ui.dialogContext).toBeNull();
+    await showCreateDialogIn(mounted);
     expect(pick<HTMLInputElement>(root, '#dialog-input').value).toBe('');
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-7', draft: '' });
   });
 });
 
@@ -639,13 +640,189 @@ describe('bindAdminHandlers: 上部タブ・記憶・ハッシュの書き換え
     }
   });
   it('bindAdminHandlers_escapeOnDialog_closesDialogOnly', async () => {
-    const { ui, root } = mount({ loggedIn: true, mode: 'match' });
-    window.location.hash = '#/events';
-    await waitFor(() => root.querySelector('[data-action="new-event"]') !== null);
-    pick<HTMLElement>(root, '[data-action="new-event"]').click();
-    await waitFor(() => ui.dialog !== null);
+    const mounted = mount({ loggedIn: true, mode: 'match' });
+    await showCreateDialogIn(mounted);
     await userEvent.keyboard('{Escape}');
-    await waitFor(() => ui.dialog === null);
+    await waitFor(() => mounted.ui.dialog === null);
+    expect(mounted.ui.dialog).toBeNull();
+    expect(mounted.root.querySelector('dialog')).toBeNull();
+  });
+});
+
+/** 確認ダイアログ（DLG-7）を状態の設定で開く（イベント管理の画面は上部から開けなくなったため。DLG-n の Esc・入力の結線の試験用）。 */
+async function showCreateDialogIn(mounted: Mounted): Promise<void> {
+  mounted.ui.dialog = { kind: 'DLG-7', draft: '', error: null, busy: false };
+  mounted.ui.dialogContext = { kind: 'create-event', eventId: uuid(1) };
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  await waitFor(() => mounted.root.querySelector('dialog') !== null);
+}
+
+describe('bindAdminHandlers: 練習用モーダルの閉じる操作・選択の解除（D-025）', () => {
+  const MODAL = 'dialog#practice-modal';
+  const gearOf = (n: number): string => `#practice-member-gear-${uuid(n)}`;
+  const pencilOf = (n: number): string => `#practice-member-edit-${uuid(n)}`;
+  const modalOf = (root: HTMLElement): HTMLDialogElement | null => root.querySelector<HTMLDialogElement>(MODAL);
+  const closedBy = {
+    escape: async (): Promise<void> => {
+      await userEvent.keyboard('{Escape}');
+    },
+    backdrop: (root: HTMLElement): void => {
+      // 暗い背景のタップは、押し始めも離したときも dialog 自身を target とする（余白 0 の dialog では中身のクリックと混ざらない）。
+      const modal = pick<HTMLDialogElement>(root, MODAL);
+      modal.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    },
+    button: (root: HTMLElement): void => {
+      pick<HTMLElement>(root, '#practice-modal-close').click();
+    },
+  };
+
+  it('bindAdminHandlers_escapeOnPracticeModal_closesModalWithoutOpeningAConfirmDialog_AC013', async () => {
+    const { root, ui } = await mountPractice('roster', participatingRecord(2));
+    pick<HTMLElement>(root, gearOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    expect(ui.practice.settingsMemberId).toBe(uuid(1));
+    await closedBy.escape();
+    await waitFor(() => modalOf(root) === null);
+    expect(modalOf(root)).toBeNull();
+    expect(ui.practice.settingsMemberId).toBeNull();
     expect(ui.dialog).toBeNull();
+  });
+  it('bindAdminHandlers_cancelEventOnPracticeModal_isPreventedAndClosesThroughState_AC013', async () => {
+    const { root, ui } = await mountPractice('roster', participatingRecord(2));
+    pick<HTMLElement>(root, pencilOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    const event = new Event('cancel', { bubbles: false, cancelable: true });
+    pick<HTMLDialogElement>(root, MODAL).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => modalOf(root) === null);
+    expect(ui.practice.editingMemberId).toBeNull();
+  });
+  it('bindAdminHandlers_escapeOnConfirmDialog_stillClosesWithCloseDialog_AC013', async () => {
+    const mounted = await mountPractice('roster', participatingRecord(2));
+    mounted.ui.dialog = { kind: 'DLG-10', pendingCount: 1 };
+    mounted.ui.dialogContext = { kind: 'logout-pending' };
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitFor(() => mounted.root.querySelector('dialog') !== null);
+    expect(modalOf(mounted.root)).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => mounted.ui.dialog === null);
+    expect(mounted.ui.dialog).toBeNull();
+    expect(mounted.root.querySelector('dialog')).toBeNull();
+  });
+  it('bindAdminHandlers_clickOnBackdrop_closesModal_AC013', async () => {
+    const { root, ui } = await mountPractice('roster', participatingRecord(2));
+    pick<HTMLElement>(root, gearOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    closedBy.backdrop(root);
+    await waitFor(() => modalOf(root) === null);
+    expect(ui.practice.settingsMemberId).toBeNull();
+  });
+  it('bindAdminHandlers_clickOnModalContent_doesNotCloseModal_AC013', async () => {
+    const { root, ui } = await mountPractice('roster', participatingRecord(2));
+    pick<HTMLElement>(root, gearOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    pick<HTMLElement>(root, '.practice-modal-body').click();
+    pick<HTMLElement>(root, '#practice-modal-title').click();
+    await tick(100);
+    expect(modalOf(root)?.open).toBe(true);
+    expect(ui.practice.settingsMemberId).toBe(uuid(1));
+  });
+  it('bindAdminHandlers_pressStartedOnInputAndReleasedOnBackdrop_doesNotCloseModalNorDiscardInput_AC015', async () => {
+    const { root, ui } = await mountPractice('roster', participatingRecord(2));
+    pick<HTMLElement>(root, pencilOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    await userEvent.fill(pick(root, '#practice-edit-name'), '書きかけの名前');
+    // 欄で文字を選ぼうと押し始め、背景で離すと、click の target は共通の祖先である dialog 自身になる。
+    pick<HTMLElement>(root, '#practice-edit-name').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    pick<HTMLDialogElement>(root, MODAL).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await tick(100);
+    expect(modalOf(root)?.open).toBe(true);
+    expect(ui.practice.editingMemberId).toBe(uuid(1));
+    expect(ui.practice.editNameInput).toBe('書きかけの名前');
+  });
+  it('bindAdminHandlers_backdropClickAfterAnInputPress_closesOnlyWhenTheNextPressStartsOnBackdrop_AC013', async () => {
+    const { root, ui } = await mountPractice('roster', participatingRecord(2));
+    pick<HTMLElement>(root, pencilOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    pick<HTMLElement>(root, '#practice-edit-name').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    pick<HTMLDialogElement>(root, MODAL).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await tick(50);
+    expect(modalOf(root)?.open).toBe(true);
+    // 判定のあとは元に戻る。次に背景で押し始めたタップは閉じる。
+    closedBy.backdrop(root);
+    await waitFor(() => modalOf(root) === null);
+    expect(ui.practice.editingMemberId).toBeNull();
+  });
+  it.each(['escape', 'backdrop', 'button'] as const)('bindAdminHandlers_closingEditModalBy_%s_discardsInput_AC015', async (route) => {
+    const { root, ui, kit } = await mountPractice('roster', participatingRecord(2));
+    pick<HTMLElement>(root, pencilOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    await userEvent.fill(pick(root, '#practice-edit-name'), '書きかけの名前');
+    expect(ui.practice.editNameInput).toBe('書きかけの名前');
+    const before = kit.enqueued.length;
+    if (route === 'escape') {
+      await closedBy.escape();
+    } else if (route === 'backdrop') {
+      closedBy.backdrop(root);
+    } else {
+      closedBy.button(root);
+    }
+    await waitFor(() => modalOf(root) === null);
+    expect(ui.practice.editingMemberId).toBeNull();
+    // 破棄した入力は、開き直したときに残らない（元の名前から始まる）。
+    pick<HTMLElement>(root, pencilOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    expect(pick<HTMLInputElement>(root, '#practice-edit-name').value).toBe('選手1');
+    expect(kit.practice.workspace.model().record.roster.members[0]!.name.value).toBe('選手1');
+    expect(kit.enqueued.length).toBe(before);
+  });
+  it.each(['escape', 'backdrop', 'button'] as const)('bindAdminHandlers_closingSettingsModalBy_%s_keepsAutosavedSettings_AC015', async (route) => {
+    const { root, ui, kit } = await mountPractice('roster', participatingRecord(3));
+    pick<HTMLElement>(root, gearOf(1)).click();
+    await waitFor(() => modalOf(root)?.open === true);
+    const before = kit.enqueued.length;
+    pick<HTMLElement>(root, `${MODAL} [data-action="practice-avoid-pair"]`).click();
+    await waitFor(() => kit.enqueued.length > before);
+    const saved = kit.practice.workspace.model().record.settings;
+    if (route === 'escape') {
+      await closedBy.escape();
+    } else if (route === 'backdrop') {
+      closedBy.backdrop(root);
+    } else {
+      closedBy.button(root);
+    }
+    await waitFor(() => modalOf(root) === null);
+    expect(ui.practice.settingsMemberId).toBeNull();
+    expect(kit.practice.workspace.model().record.settings).toEqual(saved);
+    expect(kit.enqueued.length).toBeGreaterThan(before);
+  });
+  it('bindAdminHandlers_switchingBottomViewAwayFromPlay_clearsSwapSelection_AC040', async () => {
+    const { root, ui } = await mountPractice('play', participatingRecord(4));
+    ui.practice.swapFirst = uuid(1);
+    pick<HTMLElement>(root, '#practice-tab-roster').click();
+    await waitFor(() => ui.practice.view === 'roster');
+    expect(ui.practice.swapFirst).toBeNull();
+  });
+  it('bindAdminHandlers_refreshWhilePracticeViewIsNotPlay_clearsSwapSelection_AC040', async () => {
+    const { ui } = await mountPractice('roster', participatingRecord(4));
+    ui.practice.swapFirst = uuid(1);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitFor(() => ui.practice.swapFirst === null);
+    expect(ui.practice.swapFirst).toBeNull();
+  });
+  it('bindAdminHandlers_refreshOnPlayView_keepsSwapSelection_AC040', async () => {
+    const { ui } = await mountPractice('play', participatingRecord(4));
+    ui.practice.swapFirst = uuid(1);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await tick(100);
+    expect(ui.practice.swapFirst).toBe(uuid(1));
+  });
+  it('bindAdminHandlers_switchingFromPracticeToMatch_clearsSwapSelection_AC040', async () => {
+    const { root, ui } = await mountPractice('play', participatingRecord(4));
+    ui.practice.swapFirst = uuid(1);
+    pick<HTMLElement>(root, '[data-action="switch-tab"][data-mode="match"]').click();
+    await waitFor(() => !window.location.hash.startsWith('#/practice') && ui.practice.swapFirst === null);
+    expect(ui.practice.swapFirst).toBeNull();
   });
 });

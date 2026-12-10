@@ -11,7 +11,9 @@ import { ImportTextDecoder } from '@/infrastructure/admin/import-text-decoder';
 import { DEFAULT_MAX_IMPORT_BYTES, loadSheetJsModule, SheetJsMatchTableFileParser } from '@/infrastructure/admin/sheetjs-match-table-file-parser';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import { bindAdminHandlers, type Unbind } from '@/presentation/admin/handlers';
-import type { AdminServices } from '@/presentation/admin/handler-support';
+import { askMakeCurrent, changeDialogText, createEvent, makeCurrent, openCreateEventDialog, reviewEvent } from '@/presentation/admin/handler-actions';
+import { dispatchAction } from '@/presentation/admin/handler-dispatch';
+import type { ActionContext, AdminServices } from '@/presentation/admin/handler-support';
 import { renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { createAdminUiState, type AdminUiState } from '@/presentation/admin/ui-state';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
@@ -110,18 +112,18 @@ async function login(mounted: Mounted): Promise<void> {
   await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
   await userEvent.keyboard('{Enter}');
   // ログイン直後はモード選択でなく、上部タブのある画面になる（AC-005）。交流戦のタブに切り替えて進行の画面へ進む。
-  await waitUntil(() => mounted.root.querySelector('.top-tab') !== null, 'ログイン後のタブの表示', WAIT_MS);
+  await waitUntil(() => mounted.root.querySelector('.mode-toggle-option') !== null, 'ログイン後のタブの表示', WAIT_MS);
   await selectMatchTab(mounted);
   await waitUntil(() => mounted.root.querySelector('nav.tabbar a[href="#/progress"]') !== null, 'ログイン完了', WAIT_MS);
   await waitUntil(() => mounted.services.workspace.model().snapshot !== null, 'スナップショットの取得', WAIT_MS);
 }
-const MATCH_TAB = '.top-tab[data-mode="match"]';
+const MATCH_TAB = '.mode-toggle-option[data-mode="match"]';
 /** 上部タブの「交流戦」を選んだ状態にし、サーバーへのモードの保存が済むまで待つ。 */
 async function selectMatchTab(mounted: Mounted): Promise<void> {
-  if (pick(mounted.root, MATCH_TAB).getAttribute('aria-selected') !== 'true') {
+  if (pick(mounted.root, MATCH_TAB).getAttribute('aria-pressed') !== 'true') {
     await userEvent.click(pick(mounted.root, MATCH_TAB));
   }
-  await waitUntil(() => pick(mounted.root, MATCH_TAB).getAttribute('aria-selected') === 'true', '交流戦タブの選択', WAIT_MS);
+  await waitUntil(() => pick(mounted.root, MATCH_TAB).getAttribute('aria-pressed') === 'true', '交流戦タブの選択', WAIT_MS);
   await waitUntil(() => !mounted.services.mode.hasUnsynced(), 'モードの保存', WAIT_MS);
 }
 
@@ -130,6 +132,31 @@ const goto = async (root: HTMLElement, hash: string, selector: string): Promise<
   window.location.hash = hash;
   await waitUntil(() => root.querySelector(selector) !== null, `${hash} の表示`, WAIT_MS);
 };
+/** イベント管理の操作を、入口の画面が無くても handler-actions の関数から直接呼ぶための ActionContext（移動先のハッシュは navigated に記録する）。 */
+function actionContextOf(mounted: Mounted, navigated: string[]): ActionContext {
+  return {
+    services: mounted.services,
+    ui: mounted.ui,
+    now: () => new Date(),
+    snapshot: () => mounted.services.workspace.model().snapshot,
+    rerender: () => undefined,
+    navigate: (hash) => {
+      navigated.push(hash);
+    },
+    newEventId: () => crypto.randomUUID(),
+    notify: (notice) => {
+      mounted.ui.notice = notice;
+    },
+  };
+}
+/** data-* を持つ操作ボタン（描画せず、操作関数へ渡す要素として使う）。 */
+function actionButton(data: Readonly<Record<string, string>>): HTMLElement {
+  const button = document.createElement('button');
+  for (const [key, value] of Object.entries(data)) {
+    button.dataset[key] = value;
+  }
+  return button;
+}
 const currentRoundOf = (mounted: Mounted): number => mounted.services.workspace.model().snapshot?.event.currentRound.toInt() ?? -1;
 
 beforeAll(async () => {
@@ -173,8 +200,8 @@ describe('運営ページ（実Supabase）: ログイン', () => {
     await userEvent.type(pick(mounted.root, '#team-id-input'), TEAM.value);
     await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
     await userEvent.keyboard('{Enter}');
-    await waitUntil(() => mounted.root.querySelector('.top-tab') !== null, 'ログイン後のタブの表示', WAIT_MS);
-    expect(mounted.root.querySelectorAll('.top-tab')).toHaveLength(2);
+    await waitUntil(() => mounted.root.querySelector('.mode-toggle-option') !== null, 'ログイン後のタブの表示', WAIT_MS);
+    expect(mounted.root.querySelectorAll('.mode-toggle-option')).toHaveLength(2);
     expect(mounted.root.querySelector('[data-action="select-mode"]')).toBeNull();
     expect(mounted.root.querySelector('.mode-select')).toBeNull();
     expect(mounted.root.querySelector('nav.tabbar')).not.toBeNull();
@@ -195,7 +222,7 @@ describe('運営ページ（実Supabase）: ログイン', () => {
     expect(await reloaded.services.mode.restoreFromServer(reader, TEAM)).toBe('Restored');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await waitUntil(() => reloaded.root.querySelector('#public-url') !== null, '記憶した共有の画面の表示', WAIT_MS);
-    expect(pick(reloaded.root, MATCH_TAB).getAttribute('aria-selected')).toBe('true');
+    expect(pick(reloaded.root, MATCH_TAB).getAttribute('aria-pressed')).toBe('true');
     // mountAdmin はハッシュを空にして起動する。空のハッシュは書き換えない（delta-design D-T5）ので、画面だけが記憶へ戻る。
     expect(window.location.hash).toBe('');
   });
@@ -387,43 +414,54 @@ describe('運営ページ（実Supabase）: 設定と名簿', () => {
   });
 });
 
-describe('運営ページ（実Supabase）: イベント管理と共有', () => {
-  it('createEvent_opensSettingsTabForTheNewEvent', async () => {
+describe('運営ページ（実Supabase）: イベント管理（handler-actions を ActionContext 経由で直接呼ぶ）', () => {
+  it('createEvent_withName_movesToSettingsAndLoadsTheNewEvent', async () => {
     const mounted = mountAdmin();
     await login(mounted);
-    await goto(mounted.root, '#/events', '[data-action="new-event"]');
-    await click(mounted.root, '[data-action="new-event"]');
-    await userEvent.type(pick(mounted.root, '#dialog-input'), `統合試験 新規 ${Date.now()}`);
-    await userEvent.keyboard('{Enter}');
-    await waitUntil(() => window.location.hash === '#/settings', '設定タブへの誘導', WAIT_MS);
-    await waitUntil(() => (mounted.services.workspace.model().snapshot?.event.name.value ?? '').startsWith('統合試験 新規'), '新イベントの読込', WAIT_MS);
+    const navigated: string[] = [];
+    const ctx = actionContextOf(mounted, navigated);
+    const name = `統合試験 新規${Date.now()}`;
+    try {
+      openCreateEventDialog(ctx, actionButton({}));
+      expect(mounted.ui.dialog?.kind).toBe('DLG-7');
+      changeDialogText(ctx, name);
+      await createEvent(ctx);
+      expect(navigated).toEqual(['#/settings']);
+      await waitUntil(() => (mounted.services.workspace.model().snapshot?.event.name.value ?? '').startsWith('統合試験 新規'), '新イベントの読込', WAIT_MS);
+    } finally {
+      await context.seeder.setCurrentEvent(eventId);
+    }
   });
 
-  it('makeCurrent_confirmsThenMovesDisplayedBadge', async () => {
+  it('makeCurrent_confirmedDialog_switchesCurrentEventAndNotifies', async () => {
     const mounted = mountAdmin();
     await login(mounted);
+    const ctx = actionContextOf(mounted, []);
     const other = await seedEvent(context, '統合試験 切替先', false);
-    await goto(mounted.root, '#/events', '[data-action="make-current"]');
-    await mounted.services.workspace.reload();
-    await waitUntil(() => mounted.root.querySelector(`[data-action="make-current"][data-event-id="${other}"]`) !== null, '一覧への反映', WAIT_MS);
-    await click(mounted.root, `[data-action="make-current"][data-event-id="${other}"]`);
-    expect(pick(mounted.root, 'dialog').textContent).toContain('参加者の画面が『統合試験 切替先』に切り替わります');
-    await click(mounted.root, '[data-action="dialog-confirm"]');
-    await waitUntil(() => mounted.services.workspace.model().currentEventId?.value === other, '現在イベントの切替', WAIT_MS);
-    await context.seeder.setCurrentEvent(eventId);
+    try {
+      askMakeCurrent(ctx, actionButton({ eventId: other, eventName: '統合試験 切替先' }));
+      expect(mounted.ui.dialog?.kind).toBe('DLG-3');
+      await makeCurrent(ctx);
+      await waitUntil(() => mounted.services.workspace.model().currentEventId?.value === other, '現在イベントの切替', WAIT_MS);
+      expect(mounted.ui.notice?.text).toContain('統合試験 切替先');
+    } finally {
+      await context.seeder.setCurrentEvent(eventId);
+    }
   });
 
-  it('reviewEvent_showsReadOnlyRoundsAndCloses', async () => {
+  it('reviewEvent_pastEvent_showsReadOnlySnapshotAndCloseReviewClearsIt', async () => {
     const mounted = mountAdmin();
     await login(mounted);
-    await goto(mounted.root, '#/events', '[data-action="review-event"]');
-    await click(mounted.root, `[data-action="review-event"][data-event-id="${eventId}"]`);
-    await waitUntil(() => mounted.root.querySelector('section.review') !== null, '閲覧の表示', WAIT_MS);
-    expect(mounted.root.querySelectorAll('section.review section.card').length).toBeGreaterThan(0);
-    await click(mounted.root, '[data-action="close-review"]');
-    expect(mounted.root.querySelector('section.review')).toBeNull();
+    const ctx = actionContextOf(mounted, []);
+    await reviewEvent(ctx, actionButton({ eventId }));
+    expect(mounted.ui.reviewing).not.toBeNull();
+    expect(mounted.ui.reviewing?.roundCount()).toBeGreaterThan(0);
+    await dispatchAction(ctx, actionButton({ action: 'close-review' }), () => undefined);
+    expect(mounted.ui.reviewing).toBeNull();
   });
+});
 
+describe('運営ページ（実Supabase）: 共有とログアウト', () => {
   it('share_drawsQrAndLogoutClearsToken', async () => {
     const mounted = mountAdmin();
     await login(mounted);
