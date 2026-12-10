@@ -210,11 +210,11 @@ const ACCENT_PARTS: readonly (readonly [StyleName, string])[] = [
   ['viewer', ".name-button[aria-pressed='true']"],
   ['admin', ".name-button[aria-pressed='true']"],
   ['admin', '.tabbar a.on, .tabbar button.on'],
-  ['admin', ".top-tab[aria-selected='true']"],
+  ['admin', ".mode-toggle-option[aria-pressed='true']"],
   ['viewer', ".practice-toggles .btn.practice-toggle[aria-pressed='true']"],
 ];
 
-describe('主色の面の白文字（上部タブ・下部タブバーを含む部品＋.btn。CSS の規則から取り出して検査）', () => {
+describe('主色の面の白文字（ヘッダーの切替・下部タブバーを含む部品＋.btn。CSS の規則から取り出して検査）', () => {
   it.each(ACCENT_PARTS)('contrastRatio_%s_%s_usesAccentBackgroundAndWhiteText', (style, selector) => {
     const declarations = declarationsOf(readStyle(style), selector);
     const background = resolve(declarations.get('background'), VARIABLES);
@@ -320,7 +320,7 @@ describe('練習の新しい部品（admin.css。T-142）', () => {
   });
 
   it('contrastRatio_toggleAndDrumRollBorders_meetPartThreshold', () => {
-    for (const selector of ['.toggle__track', '.drum-roll', '.top-tab', '.icon-btn']) {
+    for (const selector of ['.toggle__track', '.drum-roll', '.mode-toggle-option', '.name-button', '.icon-btn']) {
       expect(declarationsOf(readStyle('admin'), selector).get('border')).toBe('2px solid var(--ctl)');
     }
     expect(ratioOf(colorOf('--ctl'), colorOf('--surface'))).toBeGreaterThanOrEqual(PART_MIN);
@@ -336,8 +336,8 @@ describe('練習の新しい部品（admin.css。T-142）', () => {
   });
 });
 
-describe('上部タブ・アイコンボタン・トグル・下部タブバー（admin.css。UR-033・AC-036・074）', () => {
-  it.each([['.top-tab'], ['.icon-btn'], ['.tabbar a, .tabbar button']])('contrastRatio_%s_textOnSurfaceMeetsThreshold', (selector) => {
+describe('ヘッダーの切替・アイコンボタン・トグル・下部タブバー（admin.css。UR-033・AC-036・074）', () => {
+  it.each([['.mode-toggle-option'], ['.icon-btn'], ['.tabbar a, .tabbar button']])('contrastRatio_%s_textOnSurfaceMeetsThreshold', (selector) => {
     const declarations = declarationsOf(readStyle('admin'), selector);
     expect(declarations.get('color')).toBe('var(--text)');
     if (selector !== '.tabbar a, .tabbar button') {
@@ -353,6 +353,48 @@ describe('上部タブ・アイコンボタン・トグル・下部タブバー�
     expect(declarations.get('background')).toBe('var(--surface)');
     expect(declarations.get('border-top')).toBe('2px solid var(--line)');
     expect(ratioOf(colorOf('--line'), colorOf('--surface'))).toBeGreaterThanOrEqual(PART_MIN);
+  });
+
+  it('contrastRatio_headerTeamNameAndBorder_textOnBackgroundMeetsThreshold_AC049', () => {
+    const header = declarationsOf(readStyle('admin'), '.admin-header');
+    const teamName = declarationsOf(readStyle('admin'), '.admin-header .team-name');
+    expect(header.get('background')).toBe('var(--bg)');
+    expect(header.get('border-bottom')).toBe('2px solid var(--line)');
+    expect(teamName.get('color')).toBe('var(--text)');
+    const ratio = ratioOf(colorOf('--text'), colorOf('--bg'));
+    expect(rounded(ratio)).toBe(17.74);
+    expect(ratio).toBeGreaterThanOrEqual(TEXT_MIN);
+    expect(ratioOf(colorOf('--line'), colorOf('--bg'))).toBeGreaterThanOrEqual(PART_MIN);
+  });
+
+  it('contrastRatio_modeToggleOptionUnselected_textOnSurfaceWithControlBorder_AC045', () => {
+    const declarations = declarationsOf(readStyle('admin'), '.mode-toggle-option');
+    expect(declarations.get('background')).toBe('var(--surface)');
+    expect(declarations.get('color')).toBe('var(--text)');
+    expect(declarations.get('border')).toBe('2px solid var(--ctl)');
+    expect(ratioOf(colorOf('--ctl'), colorOf('--surface'))).toBeGreaterThanOrEqual(PART_MIN);
+  });
+
+  it('contrastRatio_nameButton_unselectedTextOnWhiteAndSelectedWhiteOnAccent_AC033', () => {
+    const unselected = declarationsOf(readStyle('admin'), '.name-button');
+    expect(unselected.get('background')).toBe('var(--bg)');
+    expect(unselected.get('color')).toBe('var(--text)');
+    expect(rounded(ratioOf(colorOf('--text'), colorOf('--bg')))).toBe(17.74);
+    expect(ratioOf(colorOf('--ctl'), colorOf('--bg'))).toBeGreaterThanOrEqual(PART_MIN);
+    const selected = declarationsOf(readStyle('admin'), ".name-button[aria-pressed='true']");
+    expect(selected.get('background')).toBe('var(--accent)');
+    expect(selected.get('color')).toBe('var(--bg)');
+    expect(rounded(ratioOf(colorOf('--bg'), colorOf('--accent')))).toBe(6.7);
+  });
+
+  it('contrastRatio_practiceModal_whiteBackgroundWithLineBorderFooter_AC016', () => {
+    const modal = declarationsOf(readStyle('admin'), '.sheet.practice-modal');
+    const footer = declarationsOf(readStyle('admin'), '.practice-modal-footer');
+    expect(modal.get('background')).toBe('var(--bg)');
+    expect(footer.get('background')).toBe('var(--bg)');
+    expect(footer.get('border-top')).toBe('2px solid var(--line)');
+    expect(rounded(ratioOf(colorOf('--text'), colorOf('--bg')))).toBe(17.74);
+    expect(ratioOf(colorOf('--line'), colorOf('--bg'))).toBeGreaterThanOrEqual(PART_MIN);
   });
 
   it('contrastRatio_iconButtonExpanded_usesAccentBorderOnAccentSurface', () => {

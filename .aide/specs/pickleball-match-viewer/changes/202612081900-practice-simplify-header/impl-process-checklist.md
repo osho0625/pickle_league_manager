@@ -159,21 +159,21 @@
 | D-028::run_test | D-028 | admin.css: 練習用モーダル | テスト実行 | ✅ done | micro-impl-agent | 追加分13件中12件パス。1件失敗: 「⚙で先頭の操作部品に初期フォーカス」（実際は .practice-modal-body に移る。render-practice-modal.ts 側の修正が必要でD-028の範囲外）。旧S-5の8件はD-029の範囲 / fix 後: 初期フォーカスの試験を含め admin-layout の追加分13件全パス（旧S-5の8件のみ失敗のまま） |
 | D-028::spec_review | D-028 | admin.css: 練習用モーダル | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS（Medium 以上なし）。C-5・AC-011〜016 と一致、autofocus は他所へ影響なし。Low: .sheet の border-top 3px が残る（simp-w6-review2.md） |
 | D-028::quality_review | D-028 | admin.css: 練習用モーダル | コード品質レビュー | ✅ done | code-review-agent代行 | PASS（Medium 以上なし）。追加13件パス・旧S-5の8件のみ失敗（D-029）。Low: 3px 枠の試験なし・design-sync-log.md が CRLF（simp-w6-review2.md） |
-| D-029::implement | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | 実装 | ⬜ todo | — | — |
-| D-029::write_test | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | テスト実装 | ⬜ todo | — | — |
-| D-029::run_test | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | テスト実行 | ⬜ todo | — | — |
-| D-029::spec_review | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | 設計準拠レビュー | ⬜ todo | — | — |
-| D-029::quality_review | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | コード品質レビュー | ⬜ todo | — | — |
-| D-030::implement | D-030 | 練習の結合試験の更新（試験のみ） | 実装 | ⬜ todo | — | — |
+| D-029::implement | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | 実装 | ✅ done | micro-impl-agent | 名前ボタン・.practice-pairs・旧規則（.practice-score-row 等）の整理は admin.css に反映済み（HEAD 6f3f830 に既に含まれていたことを確認） |
+| D-029::write_test | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | テスト実装 | ✅ done | micro-impl-agent | admin-layout 試験: 対戦表の名前ボタン・組み合わせの並び・削除/残すセレクタの節。mountNameButtons（新 RoundCardInput）、mountRoster は settings なし |
+| D-029::run_test | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | テスト実行 | ✅ done | micro-impl-agent | admin-layout 85件全パス。typecheck 残りは D-030 の2件（practice-screens・practice-flow の onScore）。lint 0件 |
+| D-029::spec_review | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS（Medium 以上なし。simp-w7-review.md） |
+| D-029::quality_review | D-029 | admin.css: 名前ボタン・コートのカード・不要な規則の整理 | コード品質レビュー | ✅ done | code-review-agent代行 | PASS（Medium 以上なし。simp-w7-review.md） |
+| D-030::implement | D-030 | 練習の結合試験の更新（試験のみ） | 実装 | ✅ done | micro-impl-agent | practice-screens（24件）・practice-flow（1件）を新仕様へ。onScore・reducedMotion を外し、名前2回タップの入れ替え・⚙/✐モーダル・成績は view=standings 直接設定。結果入力は commitScore の関数試験で残す |
 | D-030::write_test | D-030 | 練習の結合試験の更新（試験のみ） | テスト実装 | ➖ skip | — | 成果物が試験コードのため、implement 工程で更新する（別のテスト実装は無い） |
-| D-030::run_test | D-030 | 練習の結合試験の更新（試験のみ） | テスト実行 | ⬜ todo | — | — |
-| D-030::spec_review | D-030 | 練習の結合試験の更新（試験のみ） | 設計準拠レビュー | ⬜ todo | — | — |
-| D-030::quality_review | D-030 | 練習の結合試験の更新（試験のみ） | コード品質レビュー | ⬜ todo | — | — |
-| D-031::implement | D-031 | テーマ・コントラストの試験の更新（試験のみ） | 実装 | ⬜ todo | — | — |
+| D-030::run_test | D-030 | 練習の結合試験の更新（試験のみ） | テスト実行 | ✅ done | micro-impl-agent | 2ファイル 25件全パス。全体: typecheck 0件・lint 0件・unit 149ファイル2641件・browser 82ファイル1962件 全パス |
+| D-030::spec_review | D-030 | 練習の結合試験の更新（試験のみ） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS（Medium 以上なし）。名前2回タップの入れ替え・⚙/✐モーダル・下部タブ3項目・結果入力手段なしを実画面操作で確認。成績は直接設定。Low: 待機に setTimeout 30ms（既存方式）（simp-w8-review.md） |
+| D-030::quality_review | D-030 | 練習の結合試験の更新（試験のみ） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS（Medium 以上なし）。4試験218件パス・UTF-8（BOMなし）・CRLF 維持・文字化けなし。Low: 成績の更新待ちが固定30ms（simp-w8-review.md） |
+| D-031::implement | D-031 | テーマ・コントラストの試験の更新（試験のみ） | 実装 | ✅ done | micro-impl-agent | all-screens-theme（89件）・contrast（104件）を新仕様へ。.top-tab→.mode-toggle-option・ヘッダー3部品・練習モーダル（⚙/✐）・名前ボタン選択を追加。比の基準は変更なし |
 | D-031::write_test | D-031 | テーマ・コントラストの試験の更新（試験のみ） | テスト実装 | ➖ skip | — | 成果物が試験コードのため、implement 工程で更新する（別のテスト実装は無い） |
-| D-031::run_test | D-031 | テーマ・コントラストの試験の更新（試験のみ） | テスト実行 | ⬜ todo | — | — |
-| D-031::spec_review | D-031 | テーマ・コントラストの試験の更新（試験のみ） | 設計準拠レビュー | ⬜ todo | — | — |
-| D-031::quality_review | D-031 | テーマ・コントラストの試験の更新（試験のみ） | コード品質レビュー | ⬜ todo | — | — |
+| D-031::run_test | D-031 | テーマ・コントラストの試験の更新（試験のみ） | テスト実行 | ✅ done | micro-impl-agent | 2ファイル 193件全パス。全体: typecheck 0件・lint 0件・unit 149ファイル2641件・browser 82ファイル1962件 全パス |
+| D-031::spec_review | D-031 | テーマ・コントラストの試験の更新（試験のみ） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS（Medium 以上なし）。ヘッダー3部品・長い名前の省略・モーダル白背景・#/total で通算成績が出ないことを確認。比の基準（17.74・6.7・枠3:1）は変更なし（simp-w8-review.md） |
+| D-031::quality_review | D-031 | テーマ・コントラストの試験の更新（試験のみ） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS（Medium 以上なし）。追加試験は CSS の規則から値を取り出す既存方式。文字化けなし（simp-w8-review.md） |
 
 ## 非プログラム成果物タスク
 
