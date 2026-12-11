@@ -86,13 +86,13 @@
 | D-010-1::implement | D-010-1 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／renderPaddleIcon | 実装 | ✅ done | micro-impl-agent (w4a) | src/presentation/admin/paddle-icon.ts に renderPaddleIcon（button.paddle-icon・aria-label「ピックルボール」・data-action=paddle-tap・SVG インライン）を実装 |
 | D-010-1::write_test | D-010-1 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／renderPaddleIcon | テスト実装 | ✅ done | micro-impl-agent (w4a) | paddle-icon.browser.test.ts: 名前・action・SVG・文字なし（48px の幅高さは admin.css が未実装のため D-020 の試験で検査） |
 | D-010-1::run_test | D-010-1 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／renderPaddleIcon | テスト実行 | ✅ done | micro-impl-agent (w4a) | vitest 全パス（paddle-icon.browser.test.ts） |
-| D-010-1::spec_review | D-010-1 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／renderPaddleIcon | 設計準拠レビュー | ⬜ todo | — | — |
-| D-010-1::quality_review | D-010-1 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／renderPaddleIcon | コード品質レビュー | ⬜ todo | — | — |
+| D-010-1::spec_review | D-010-1 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／renderPaddleIcon | 設計準拠レビュー | ✅ done | design-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-010-1::quality_review | D-010-1 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／renderPaddleIcon | コード品質レビュー | ✅ done | code-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
 | D-010-2::implement | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | 実装 | ✅ done | micro-impl-agent (w4a) | bindPaddle（root で委譲・devUrl 必須・10回目で navigate・解除関数を返す）を実装 |
 | D-010-2::write_test | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | テスト実装 | ✅ done | micro-impl-agent (w4a) | 9回は無反応で DOM 不変・10回で navigate・5000ms ちょうどは続き・5001ms で数え直し・移動後に数え直し・replaceChildren 後も動作・解除後は動かない・localStorage 不変 |
 | D-010-2::run_test | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | テスト実行 | ✅ done | micro-impl-agent (w4a) | vitest 全パス（paddle-icon.browser.test.ts 計12件） |
-| D-010-2::spec_review | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | 設計準拠レビュー | ⬜ todo | — | — |
-| D-010-2::quality_review | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | コード品質レビュー | ⬜ todo | — | — |
+| D-010-2::spec_review | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | 設計準拠レビュー | ✅ done | design-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-010-2::quality_review | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | コード品質レビュー | ✅ done | code-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
 | D-011::implement | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | 実装 | ✅ done | — | — |
 | D-011::write_test | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | テスト実装 | ✅ done | — | — |
 | D-011::run_test | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | テスト実行 | ✅ done | — | — |
@@ -146,13 +146,13 @@
 | D-019::implement | D-019 | render-login: チームのドロップダウン（4つの状態） | 実装 | ✅ done | micro-impl-agent (w4a) | render-login.ts: チームの select（値=ID・表示=名前）・4状態（読み込み中/失敗+再読み込み/0件/一覧あり）・「選択中」の行（常時描画・hidden 切替）。TEAM_SELECT_ID ほか定数を export |
 | D-019::write_test | D-019 | render-login: チームのドロップダウン（4つの状態） | テスト実装 | ✅ done | micro-impl-agent (w4a) | render-login.browser.test.ts を teams/selectedTeamId 入力に追従し、select・同名2チーム・4状態・選択中・送信可否・幅360/320の試験に更新 |
 | D-019::run_test | D-019 | render-login: チームのドロップダウン（4つの状態） | テスト実行 | ✅ done | micro-impl-agent (w4a) | vitest 全パス（render-login.browser.test.ts 44件）。typecheck 残りは D-022〜D-027 範囲のみ |
-| D-019::spec_review | D-019 | render-login: チームのドロップダウン（4つの状態） | 設計準拠レビュー | ⬜ todo | — | — |
-| D-019::quality_review | D-019 | render-login: チームのドロップダウン（4つの状態） | コード品質レビュー | ⬜ todo | — | — |
-| D-020::implement | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | 実装 | ⬜ todo | — | — |
-| D-020::write_test | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | テスト実装 | ⬜ todo | — | — |
-| D-020::run_test | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | テスト実行 | ⬜ todo | — | — |
-| D-020::spec_review | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | 設計準拠レビュー | ⬜ todo | — | — |
-| D-020::quality_review | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | コード品質レビュー | ⬜ todo | — | — |
+| D-019::spec_review | D-019 | render-login: チームのドロップダウン（4つの状態） | 設計準拠レビュー | ✅ done | design-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-019::quality_review | D-019 | render-login: チームのドロップダウン（4つの状態） | コード品質レビュー | ✅ done | code-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-020::implement | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | 実装 | ✅ done | micro-impl-agent (w5a) | admin.css: パドル・360px以下の詰め・選択欄・選択中の行 |
+| D-020::write_test | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | テスト実装 | ✅ done | micro-impl-agent (w5a) | admin-layout.browser.test.ts（パドル・ヘッダー・4項目タブ・選択欄）・contrast.test.ts |
+| D-020::run_test | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | テスト実行 | ✅ done | micro-impl-agent (w5a) | admin-layout 全パス・contrast 108件全パス（W4a 未検査3点を検査済み） |
+| D-020::spec_review | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | 設計準拠レビュー | ✅ done | review-agent (w5) | 設計・AC 準拠 PASS（w5 レビュー。指摘なし。typecheck/lint/unit 2714/browser 2134 全パス） |
+| D-020::quality_review | D-020 | admin.css: ヘッダーのパドル・幅360px以下の詰め・ログインの選択欄 | コード品質レビュー | ✅ done | review-agent (w5) | 品質 PASS（Critical/High/Medium なし。textContent で XSS 対策済・購読解除済・フォーカス復帰は Loading 以外で終了） |
 | D-021::implement | D-021 | AdminServices に teamChoices を追加し、試験の土台（admin-handler-kit）に既定を足す | 実装 | ✅ done | micro-impl-agent (w3b) | handler-support.ts: AdminServices に teamChoices: TeamChoiceService（必須）を追加。tests/support/admin-handler-kit.ts に既定の TeamChoiceService（Loaded・2チーム）を追加 |
 | D-021::write_test | D-021 | AdminServices に teamChoices を追加し、試験の土台（admin-handler-kit）に既定を足す | テスト実装 | ✅ done | micro-impl-agent (w3b) | handler-support.browser.test.ts に AdminServices.teamChoices の2件を追加。kit に teamChoiceReader・teamChoicesReady を追加 |
 | D-021::run_test | D-021 | AdminServices に teamChoices を追加し、試験の土台（admin-handler-kit）に既定を足す | テスト実行 | ✅ done | micro-impl-agent (w3b) | vitest 全パス（kit を使う試験ファイル群を含む9ファイル計376件）。typecheck 残りは D-019・D-025・D-026・D-027 範囲のみ |
@@ -161,43 +161,43 @@
 | D-022-1::implement | D-022-1 | handler-login: 選択・再読み込み・送信ボタンの更新／updateLoginSubmit | 実装 | ✅ done | micro-impl-agent (w4b) | handler-login.ts に updateLoginSubmit（送信ボタンの disabled と「選択中」の行を更新。再描画しない）を実装 |
 | D-022-1::write_test | D-022-1 | handler-login: 選択・再読み込み・送信ボタンの更新／updateLoginSubmit | テスト実装 | ✅ done | micro-impl-agent (w4b) | handler-login.browser.test.ts: 未選択は無効・選ぶと有効・PIN短は無効・前回のチームが初期選択・一覧にない値は未選択・一覧未読込は無効・要素なしは何もしない |
 | D-022-1::run_test | D-022-1 | handler-login: 選択・再読み込み・送信ボタンの更新／updateLoginSubmit | テスト実行 | ✅ done | micro-impl-agent (w4b) | vitest 全パス（handler-login 16件 + handler-actions 110件の計126件） |
-| D-022-1::spec_review | D-022-1 | handler-login: 選択・再読み込み・送信ボタンの更新／updateLoginSubmit | 設計準拠レビュー | ⬜ todo | — | — |
-| D-022-1::quality_review | D-022-1 | handler-login: 選択・再読み込み・送信ボタンの更新／updateLoginSubmit | コード品質レビュー | ⬜ todo | — | — |
+| D-022-1::spec_review | D-022-1 | handler-login: 選択・再読み込み・送信ボタンの更新／updateLoginSubmit | 設計準拠レビュー | ✅ done | design-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-022-1::quality_review | D-022-1 | handler-login: 選択・再読み込み・送信ボタンの更新／updateLoginSubmit | コード品質レビュー | ✅ done | code-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
 | D-022-2::implement | D-022-2 | handler-login: 選択・再読み込み・送信ボタンの更新／selectTeam | 実装 | ✅ done | micro-impl-agent (w4b) | selectTeam（空または一覧にある値だけ ui.teamIdInput に反映し updateLoginSubmit を呼ぶ）を実装 |
 | D-022-2::write_test | D-022-2 | handler-login: 選択・再読み込み・送信ボタンの更新／selectTeam | テスト実装 | ✅ done | micro-impl-agent (w4b) | 再描画なしで更新・PIN 欄の値とフォーカス保持・一覧にない値は無視・空で解除・同名2チームは選んだ行のID・一覧未読込は無視 |
 | D-022-2::run_test | D-022-2 | handler-login: 選択・再読み込み・送信ボタンの更新／selectTeam | テスト実行 | ✅ done | micro-impl-agent (w4b) | vitest 全パス（handler-login.browser.test.ts） |
-| D-022-2::spec_review | D-022-2 | handler-login: 選択・再読み込み・送信ボタンの更新／selectTeam | 設計準拠レビュー | ⬜ todo | — | — |
-| D-022-2::quality_review | D-022-2 | handler-login: 選択・再読み込み・送信ボタンの更新／selectTeam | コード品質レビュー | ⬜ todo | — | — |
+| D-022-2::spec_review | D-022-2 | handler-login: 選択・再読み込み・送信ボタンの更新／selectTeam | 設計準拠レビュー | ✅ done | design-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-022-2::quality_review | D-022-2 | handler-login: 選択・再読み込み・送信ボタンの更新／selectTeam | コード品質レビュー | ✅ done | code-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
 | D-022-3::implement | D-022-3 | handler-login: 選択・再読み込み・送信ボタンの更新／reloadTeamChoices | 実装 | ✅ done | micro-impl-agent (w4b) | reloadTeamChoices（load 開始→rerender→完了を待つ）を実装 |
 | D-022-3::write_test | D-022-3 | handler-login: 選択・再読み込み・送信ボタンの更新／reloadTeamChoices | テスト実装 | ✅ done | micro-impl-agent (w4b) | Failed から Loading を描き Loaded になる（通知1回）・失敗が続いても reject しない・読み込み中は共有（読み取り1回） |
 | D-022-3::run_test | D-022-3 | handler-login: 選択・再読み込み・送信ボタンの更新／reloadTeamChoices | テスト実行 | ✅ done | micro-impl-agent (w4b) | vitest 全パス（handler-login.browser.test.ts） |
-| D-022-3::spec_review | D-022-3 | handler-login: 選択・再読み込み・送信ボタンの更新／reloadTeamChoices | 設計準拠レビュー | ⬜ todo | — | — |
-| D-022-3::quality_review | D-022-3 | handler-login: 選択・再読み込み・送信ボタンの更新／reloadTeamChoices | コード品質レビュー | ⬜ todo | — | — |
-| D-023::implement | D-023 | handler-dispatch: team-choices-reload の操作 | 実装 | ⬜ todo | — | — |
-| D-023::write_test | D-023 | handler-dispatch: team-choices-reload の操作 | テスト実装 | ⬜ todo | — | — |
-| D-023::run_test | D-023 | handler-dispatch: team-choices-reload の操作 | テスト実行 | ⬜ todo | — | — |
-| D-023::spec_review | D-023 | handler-dispatch: team-choices-reload の操作 | 設計準拠レビュー | ⬜ todo | — | — |
-| D-023::quality_review | D-023 | handler-dispatch: team-choices-reload の操作 | コード品質レビュー | ⬜ todo | — | — |
+| D-022-3::spec_review | D-022-3 | handler-login: 選択・再読み込み・送信ボタンの更新／reloadTeamChoices | 設計準拠レビュー | ✅ done | design-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-022-3::quality_review | D-022-3 | handler-login: 選択・再読み込み・送信ボタンの更新／reloadTeamChoices | コード品質レビュー | ✅ done | code-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-023::implement | D-023 | handler-dispatch: team-choices-reload の操作 | 実装 | ✅ done | micro-impl-agent (w5a) | handler-dispatch.ts: team-choices-reload を reloadTeamChoices へ |
+| D-023::write_test | D-023 | handler-dispatch: team-choices-reload の操作 | テスト実装 | ✅ done | micro-impl-agent (w5a) | handler-dispatch.browser.test.ts に 7 件追加 |
+| D-023::run_test | D-023 | handler-dispatch: team-choices-reload の操作 | テスト実行 | ✅ done | micro-impl-agent (w5a) | handler-dispatch 全パス |
+| D-023::spec_review | D-023 | handler-dispatch: team-choices-reload の操作 | 設計準拠レビュー | ✅ done | review-agent (w5) | 設計・AC 準拠 PASS（w5 レビュー。指摘なし。typecheck/lint/unit 2714/browser 2134 全パス） |
+| D-023::quality_review | D-023 | handler-dispatch: team-choices-reload の操作 | コード品質レビュー | ✅ done | review-agent (w5) | 品質 PASS（Critical/High/Medium なし。textContent で XSS 対策済・購読解除済・フォーカス復帰は Loading 以外で終了） |
 | D-024::implement | D-024 | handler-actions: ログインの前に選んだチームが一覧にあることを確認 | 実装 | ✅ done | micro-impl-agent (w4b) | handler-actions.ts login の先頭で teamChoices.contains を確認し、なければ rerender だけで終える |
 | D-024::write_test | D-024 | handler-actions: ログインの前に選んだチームが一覧にあることを確認 | テスト実装 | ✅ done | micro-impl-agent (w4b) | handler-actions.browser.test.ts: 未選択・一覧にない・未読込は session を呼ばず再描画1回／一覧にあり PIN 誤りは loginRejected。既存の login 試験は一覧の読込完了を待つよう追従 |
 | D-024::run_test | D-024 | handler-actions: ログインの前に選んだチームが一覧にあることを確認 | テスト実行 | ✅ done | micro-impl-agent (w4b) | vitest 全パス（handler-actions.browser.test.ts）。typecheck 残りは D-025・D-026・D-027 範囲のみ |
-| D-024::spec_review | D-024 | handler-actions: ログインの前に選んだチームが一覧にあることを確認 | 設計準拠レビュー | ⬜ todo | — | — |
-| D-024::quality_review | D-024 | handler-actions: ログインの前に選んだチームが一覧にあることを確認 | コード品質レビュー | ⬜ todo | — | — |
-| D-025::implement | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | 実装 | ⬜ todo | — | — |
-| D-025::write_test | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | テスト実装 | ⬜ todo | — | — |
-| D-025::run_test | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | テスト実行 | ⬜ todo | — | — |
-| D-025::spec_review | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | 設計準拠レビュー | ⬜ todo | — | — |
-| D-025::quality_review | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | コード品質レビュー | ⬜ todo | — | — |
-| D-026::implement | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | 実装 | ⬜ todo | — | — |
-| D-026::write_test | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | テスト実装 | ⬜ todo | — | — |
-| D-026::run_test | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | テスト実行 | ⬜ todo | — | — |
-| D-026::spec_review | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | 設計準拠レビュー | ⬜ todo | — | — |
-| D-026::quality_review | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | コード品質レビュー | ⬜ todo | — | — |
-| D-027::implement | D-027 | main.ts: 一覧サービスの組み立て・パドルの登録 | 実装 | ⬜ todo | — | — |
+| D-024::spec_review | D-024 | handler-actions: ログインの前に選んだチームが一覧にあることを確認 | 設計準拠レビュー | ✅ done | design-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-024::quality_review | D-024 | handler-actions: ログインの前に選んだチームが一覧にあることを確認 | コード品質レビュー | ✅ done | code-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
+| D-025::implement | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | 実装 | ✅ done | micro-impl-agent (w5b) | handlers.ts: select の change→selectTeam・onInput は pin のみ（updateLoginSubmit）・refresh の未ログイン分岐で ensureLoaded（ログアウト後の最初は invalidate）・teamChoices の購読と解除・再読み込み後のフォーカス復帰（TEAM_CHOICES_RELOAD_ID） |
+| D-025::write_test | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | テスト実装 | ✅ done | micro-impl-agent (w5b) | handlers.browser.test.ts に結線の試験7件を追加（選択・範囲外値・ログアウト後の取り直し・初回1回読み込み・再読み込みのフォーカス復帰・解除・練習QR）、期待値を select・QR に更新。handlers.integration.browser.test.ts は実 TeamChoiceService と select 選択に更新（実DBでの実行は未実施） |
+| D-025::run_test | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | テスト実行 | ✅ done | micro-impl-agent (w5b) | vitest unit 153ファイル2714件・browser 86ファイル2134件 全パス（統合試験は local Supabase 不要のため未実行） |
+| D-025::spec_review | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | 設計準拠レビュー | ✅ done | review-agent (w5) | 設計・AC 準拠 PASS（w5 レビュー。指摘なし。typecheck/lint/unit 2714/browser 2134 全パス） |
+| D-025::quality_review | D-025 | handlers: 選択の変更・一覧の読み込みの契機・購読と、結線の試験の更新 | コード品質レビュー | ✅ done | review-agent (w5) | 品質 PASS（Critical/High/Medium なし。textContent で XSS 対策済・購読解除済・フォーカス復帰は Loading 以外で終了） |
+| D-026::implement | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | 実装 | ✅ done | micro-impl-agent (w5b) | render-admin-app.ts: ヘッダー先頭に renderPaddleIcon・share を events/試合表判定より前に・drawQr を全ログイン画面・practiceScreen に publicUrl・loginScreen を teamChoices(任意・既定Idle) と resolveSelectedTeamId で描画 |
+| D-026::write_test | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | テスト実装 | ✅ done | micro-impl-agent (w5b) | render-admin-app.browser.test.ts に11件追加・ヘッダー4部品／QR／練習4項目に期待更新。all-screens-theme にログイン select 3状態を追加し、練習の4項目に更新 |
+| D-026::run_test | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | テスト実行 | ✅ done | micro-impl-agent (w5b) | vitest browser 86ファイル2134件 全パス |
+| D-026::spec_review | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | 設計準拠レビュー | ✅ done | review-agent (w5) | 設計・AC 準拠 PASS（w5 レビュー。指摘なし。typecheck/lint/unit 2714/browser 2134 全パス） |
+| D-026::quality_review | D-026 | render-admin-app: ヘッダーの4部品・QR の出し分け・ログイン画面・練習の QR | コード品質レビュー | ✅ done | review-agent (w5) | 品質 PASS（Critical/High/Medium なし。textContent で XSS 対策済・購読解除済・フォーカス復帰は Loading 以外で終了） |
+| D-027::implement | D-027 | main.ts: 一覧サービスの組み立て・パドルの登録 | 実装 | ✅ done | micro-impl-agent (w5b) | main.ts: TeamChoiceService(SupabaseTeamChoiceReader・10秒)を services.teamChoices へ・render に teamChoices.model()・bindPaddle(root,{devUrl: BASE_URL+dev/}) を登録。readLastTeamId の初期入力は維持 |
 | D-027::write_test | D-027 | main.ts: 一覧サービスの組み立て・パドルの登録 | テスト実装 | ➖ skip | — | コンポジションルート（具象の組み立て）で、ロジックを持たないため単体試験を置かない。結線は D-025 の統合試験と Step11 の動作確認で確認する |
 | D-027::run_test | D-027 | main.ts: 一覧サービスの組み立て・パドルの登録 | テスト実行 | ➖ skip | — | コンポジションルート（具象の組み立て）で、ロジックを持たないため単体試験を置かない。結線は D-025 の統合試験と Step11 の動作確認で確認する |
-| D-027::spec_review | D-027 | main.ts: 一覧サービスの組み立て・パドルの登録 | 設計準拠レビュー | ⬜ todo | — | — |
-| D-027::quality_review | D-027 | main.ts: 一覧サービスの組み立て・パドルの登録 | コード品質レビュー | ⬜ todo | — | — |
+| D-027::spec_review | D-027 | main.ts: 一覧サービスの組み立て・パドルの登録 | 設計準拠レビュー | ✅ done | review-agent (w5) | 設計・AC 準拠 PASS（w5 レビュー。指摘なし。typecheck/lint/unit 2714/browser 2134 全パス） |
+| D-027::quality_review | D-027 | main.ts: 一覧サービスの組み立て・パドルの登録 | コード品質レビュー | ✅ done | review-agent (w5) | 品質 PASS（Critical/High/Medium なし。textContent で XSS 対策済・購読解除済・フォーカス復帰は Loading 以外で終了） |
 
 ## 非プログラム成果物タスク（文書・コメントだけの変更）
 
@@ -211,6 +211,6 @@
 | D-028::implement | D-028 | ui-state: teamIdInput のコメント更新 | 実装 | ✅ done | micro-impl-agent (w4a) | ui-state.ts: teamIdInput のコメントを設計どおりに更新（型・初期値は不変） |
 | D-028::write_test | D-028 | ui-state: teamIdInput のコメント更新 | テスト実装 | ➖ skip | — | コメントだけの変更で実行ロジックがないため |
 | D-028::run_test | D-028 | ui-state: teamIdInput のコメント更新 | テスト実行 | ➖ skip | — | コメントだけの変更で実行ロジックがないため |
-| D-028::spec_review | D-028 | ui-state: teamIdInput のコメント更新 | 設計準拠レビュー | ⬜ todo | — | — |
+| D-028::spec_review | D-028 | ui-state: teamIdInput のコメント更新 | 設計準拠レビュー | ✅ done | design-review-agent代行 (w4レビュー) | PASS（Medium以上の指摘なし。Lowのみ。詳細は ldq-w4-review.md） |
 | D-028::quality_review | D-028 | ui-state: teamIdInput のコメント更新 | コード品質レビュー | ➖ skip | — | 文書・コメントだけの変更で実行ロジックがないため |
 

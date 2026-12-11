@@ -30,7 +30,9 @@ import { TeamId } from '@/domain/team/team-id';
 import { ADMIN_SESSION_STORAGE_KEY } from '@/infrastructure/admin/local-storage-admin-token-store';
 import { BOTTOM_SCREEN_STORAGE_KEY, LocalStorageBottomScreenMemory } from '@/infrastructure/admin/local-storage-bottom-screen-memory';
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
+import { SupabaseTeamChoiceReader } from '@/infrastructure/supabase/supabase-team-choice-reader';
 import { SupabaseTeamReader } from '@/infrastructure/supabase/supabase-team-reader';
+import { TeamChoiceService } from '@/application/admin/team-choice-service';
 /** 現在イベント・版数を使う試験なので、他のファイルと共有しない専用チームを使う。 */
 const TEAM = TeamId.create(INTEGRATION_DEDICATED_TEAMS.adminUi);
 
@@ -76,6 +78,7 @@ function mountAdmin(): Mounted {
     practice: createPracticeServicesKit(stack.logger).practice,
     mode: new ModeService(stack.gateway, stack.executor, stack.logger),
     screenMemory: new LocalStorageBottomScreenMemory(window.localStorage, stack.logger),
+    teamChoices: new TeamChoiceService(new SupabaseTeamChoiceReader(context.client, new SupabaseErrorTranslator(), { requestTimeoutMs: WAIT_MS }), stack.logger),
   };
   const ui = createAdminUiState();
   const root = mountAdminRoot();
@@ -97,6 +100,7 @@ function mountAdmin(): Mounted {
           ui,
           practice: services.practice.workspace.model(),
           publicUrl: 'https://example.github.io/pickle_league_manager/',
+          teamChoices: services.teamChoices.model(),
           previewSchedule: (draft, roundCount) => services.eventAdmin.previewSchedule(draft, roundCount),
           drawQr: renderQrCode,
         }),
@@ -107,8 +111,20 @@ function mountAdmin(): Mounted {
   return { root, services, ui };
 }
 
+/** 実DBから読み込んだチーム一覧が選べる状態になるのを待ち、チームを選ぶ（空文字は案内の行）。 */
+async function chooseTeam(mounted: Mounted, teamId: string): Promise<void> {
+  await waitUntil(
+    () => {
+      const select = mounted.root.querySelector<HTMLSelectElement>('#team-select');
+      return select !== null && !select.disabled;
+    },
+    'チーム一覧の表示',
+    WAIT_MS,
+  );
+  await userEvent.selectOptions(pick(mounted.root, '#team-select'), teamId);
+}
 async function login(mounted: Mounted): Promise<void> {
-  await userEvent.type(pick(mounted.root, '#team-id-input'), TEAM.value);
+  await chooseTeam(mounted, TEAM.value);
   await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
   await userEvent.keyboard('{Enter}');
   // ログイン直後はモード選択でなく、上部タブのある画面になる（AC-005）。交流戦のタブに切り替えて進行の画面へ進む。
@@ -182,7 +198,7 @@ afterAll(async () => {
 describe('運営ページ（実Supabase）: ログイン', () => {
   it('login_wrongPinOnce_showsTeamIdOrPinMessageAndThenCorrectPinSucceeds', async () => {
     const mounted = mountAdmin();
-    await userEvent.type(pick(mounted.root, '#team-id-input'), TEAM.value);
+    await chooseTeam(mounted, TEAM.value);
     await userEvent.type(pick(mounted.root, '#pin-input'), 'wrong-pin-value');
     await userEvent.keyboard('{Enter}');
     await waitUntil(() => (mounted.root.querySelector('#login-message')?.textContent ?? '').includes('チームIDまたはPINが正しくありません'), '誤PINの表示', WAIT_MS);
@@ -190,14 +206,14 @@ describe('運営ページ（実Supabase）: ログイン', () => {
     expect(mounted.root.querySelector('nav.tabbar')).toBeNull();
     const input = pick<HTMLInputElement>(mounted.root, '#pin-input');
     await userEvent.clear(input);
-    await userEvent.clear(pick(mounted.root, '#team-id-input'));
+    await chooseTeam(mounted, '');
     await login(mounted);
     expect(window.localStorage.getItem('pickle.admin.session.v1')).not.toBeNull();
     expect(mounted.root.innerHTML).not.toContain(environment.adminPin);
   });
   it('login_success_showsTopTabsInsteadOfModeSelect', async () => {
     const mounted = mountAdmin();
-    await userEvent.type(pick(mounted.root, '#team-id-input'), TEAM.value);
+    await chooseTeam(mounted, TEAM.value);
     await userEvent.type(pick(mounted.root, '#pin-input'), environment.adminPin);
     await userEvent.keyboard('{Enter}');
     await waitUntil(() => mounted.root.querySelector('.mode-toggle-option') !== null, 'ログイン後のタブの表示', WAIT_MS);

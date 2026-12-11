@@ -13,6 +13,7 @@ import type { PracticeRecordServices } from '@/application/admin/practice/practi
 import { PracticeRecordWorkspace } from '@/application/admin/practice/practice-record-workspace';
 import { PracticeSyncService } from '@/application/admin/practice/practice-sync-service';
 import { RoundSwitchService } from '@/application/admin/round-switch-service';
+import { TeamChoiceService } from '@/application/admin/team-choice-service';
 import { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import { MatchTableImportValidator } from '@/domain/match-table-import/match-table-import-validator';
 import { PairingPlanner } from '@/domain/practice/pairing-planner';
@@ -46,9 +47,11 @@ import { SupabaseClientFactory } from '@/infrastructure/supabase/supabase-client
 import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
 import { SupabaseEventChangeNotifier } from '@/infrastructure/supabase/supabase-event-change-notifier';
 import { SupabaseEventRepository } from '@/infrastructure/supabase/supabase-event-repository';
+import { SupabaseTeamChoiceReader } from '@/infrastructure/supabase/supabase-team-choice-reader';
 import { SupabaseTeamReader } from '@/infrastructure/supabase/supabase-team-reader';
 import { ShareLinkBuilder } from '@/domain/team/share-link-builder';
 import { bindAdminHandlers } from '@/presentation/admin/handlers';
+import { bindPaddle } from '@/presentation/admin/paddle-icon';
 import { renderAdminConfigError, renderAdminApp } from '@/presentation/admin/render-admin-app';
 import { renderQrCode } from '@/presentation/admin/render-qr-code';
 import { createSessionLifecycle } from '@/presentation/admin/session-lifecycle';
@@ -171,6 +174,7 @@ function main(): void {
     };
     const mode = new ModeService(gateway, executor, logger);
     const teamReader = new SupabaseTeamReader(client, translator, { requestTimeoutMs: READ_TIMEOUT_MS });
+    const teamChoices = new TeamChoiceService(new SupabaseTeamChoiceReader(client, translator, { requestTimeoutMs: READ_TIMEOUT_MS }), logger);
     const services = {
       mode,
       session,
@@ -182,6 +186,7 @@ function main(): void {
       editService: new MatchTableEditService(gateway, executor, undo, logger),
       roundSwitch: new RoundSwitchService(gateway, executor, undo, logger),
       screenMemory: new LocalStorageBottomScreenMemory(resolveLocalStorage(), logger),
+      teamChoices,
     };
     const ui = createAdminUiState();
     ui.teamIdInput = readLastTeamId(resolveLocalStorage());
@@ -205,12 +210,15 @@ function main(): void {
           pending: undo.pending(new Date()),
           ui,
           publicUrl: publicUrlOf(session.current()?.teamId),
+          teamChoices: teamChoices.model(),
           previewSchedule: (draft, roundCount) => eventAdmin.previewSchedule(draft, roundCount),
           drawQr: renderQrCode,
           practice: practiceWorkspace.model(),
           practiceActions: { today: practiceWorkspace.today().value },
         }),
     });
+    // パドルを10回タップ（5秒以内）すると開発者ページへ移る。環境変数を読むのはこの main.ts だけ。
+    bindPaddle(root, { devUrl: `${import.meta.env.BASE_URL}dev/` });
     // 認証状態の変化の処理は session-lifecycle.ts（購読の破棄・写しの消去・チーム切替時の読み込み）。
     session.subscribe(
       createSessionLifecycle({
