@@ -92,7 +92,8 @@ function showDialogOnScreen(ui: { dialog: Parameters<typeof renderDialog>[0] | n
 
 describe('login', () => {
   it('login_whenServerUnreachable_flagsCommunicationErrorAndStaysLoggedOut', async () => {
-    const { ctx, ui, services, renders, hashes } = createHandlerKit('test/actions', { loggedIn: false });
+    const { ctx, ui, services, renders, hashes, teamChoicesReady } = createHandlerKit('test/actions', { loggedIn: false });
+    await teamChoicesReady;
     ui.teamIdInput = 'bay-team';
     ui.pinInput = 'abcdefgh';
     await login(ctx);
@@ -106,7 +107,9 @@ describe('login', () => {
   });
 
   it('login_invalidFormat_doesNotCallServerAndDoesNotFlagCommunicationError', async () => {
-    const { ctx, ui, services } = createHandlerKit('test/actions', { loggedIn: false });
+    const { ctx, ui, services, teamChoicesReady } = createHandlerKit('test/actions', { loggedIn: false });
+    await teamChoicesReady;
+    ui.teamIdInput = 'bay-team';
     ui.pinInput = 'short';
     await login(ctx);
     expect(ui.loginCommunicationError).toBe(false);
@@ -114,10 +117,61 @@ describe('login', () => {
   });
 
   it('login_retryAfterCommunicationError_resetsFlagBeforeTrying', async () => {
-    const { ctx, ui } = createHandlerKit('test/actions', { loggedIn: false });
+    const { ctx, ui, teamChoicesReady } = createHandlerKit('test/actions', { loggedIn: false });
+    await teamChoicesReady;
+    ui.teamIdInput = 'bay-team';
     ui.pinInput = 'short';
     ui.loginCommunicationError = true;
     await login(ctx);
+    expect(ui.loginCommunicationError).toBe(false);
+  });
+});
+
+describe('login（選んだチームが一覧にあることの確認。DD-LG-7）', () => {
+  it('login_teamNotSelected_doesNotCallSessionAndOnlyRerenders', async () => {
+    const { ctx, ui, services, renders, hashes, teamChoicesReady } = createHandlerKit('test/actions', { loggedIn: false });
+    await teamChoicesReady;
+    ui.teamIdInput = '';
+    ui.pinInput = LOGIN_PIN;
+    ui.loginCommunicationError = true;
+    await login(ctx);
+    expect(renders.count).toBe(1);
+    expect(services.session.model().state).toBe('LoggedOut');
+    // 送らなかったので、通信エラーの表示は前回のまま（問い合わせをしていない）。
+    expect(ui.loginCommunicationError).toBe(true);
+    expect(ui.pinInput).toBe(LOGIN_PIN);
+    expect(hashes).toEqual([]);
+  });
+
+  it('login_teamNotInChoices_doesNotCallSession', async () => {
+    const { ctx, ui, services, renders, teamChoicesReady } = createHandlerKit('test/actions', { loggedIn: false });
+    await teamChoicesReady;
+    ui.teamIdInput = 'deleted-team';
+    ui.pinInput = LOGIN_PIN;
+    await login(ctx);
+    expect(renders.count).toBe(1);
+    expect(ui.loginRejected).toBe(false);
+    expect(ui.loginCommunicationError).toBe(false);
+    expect(services.session.model().state).toBe('LoggedOut');
+  });
+
+  it('login_choicesNotLoadedYet_doesNotCallSession', async () => {
+    const { ctx, ui, services, renders, teamChoicesReady } = createHandlerKit('test/actions', { loggedIn: false });
+    services.teamChoices.invalidate();
+    await teamChoicesReady;
+    ui.teamIdInput = 'bay-team';
+    ui.pinInput = LOGIN_PIN;
+    await login(ctx);
+    expect(renders.count).toBe(1);
+    expect(services.session.model().state).toBe('LoggedOut');
+    expect(ui.loginCommunicationError).toBe(false);
+  });
+
+  it('login_teamInChoicesWithWrongPin_flagsRejectedAsBefore', async () => {
+    const { ctx, ui, gateway } = await loginKit('unselected');
+    gateway.loginRejected = true;
+    await login(ctx);
+    expect(ui.loginRejected).toBe(true);
     expect(ui.loginCommunicationError).toBe(false);
   });
 });
@@ -152,8 +206,9 @@ class LoginGateway extends SupabaseAdminCommandGateway {
 }
 
 /** 未ログインの操作部品に、成功を返せるログインゲートウェイの実セッション・実 ModeService を差し込む。 */
-function loginKit(serverMode: DisplayMode): ReturnType<typeof createHandlerKit> & { readonly gateway: LoginGateway } {
+async function loginKit(serverMode: DisplayMode): Promise<ReturnType<typeof createHandlerKit> & { readonly gateway: LoginGateway }> {
   const base = createHandlerKit('test/actions-login', { loggedIn: false });
+  await base.teamChoicesReady;
   const gateway = new LoginGateway(
     base.kit.client,
     new AdminRpcPayloadSerializer(),
@@ -175,7 +230,7 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 
 describe('login（成功時の移動先。AC-005・016・018）', () => {
   it('login_serverModeUnselected_selectsPracticeAtOnceAndOpensPracticeWithoutModeScreen', async () => {
-    const { ctx, services, hashes, gateway } = loginKit('unselected');
+    const { ctx, services, hashes, gateway } = await loginKit('unselected');
     await login(ctx);
     expect(services.mode.current()).toBe('practice');
     expect(hashes).toEqual(['#/practice']);
@@ -186,7 +241,7 @@ describe('login（成功時の移動先。AC-005・016・018）', () => {
   });
 
   it('login_serverModeUnselected_clearsPinAndKeepsNoErrorNotice', async () => {
-    const { ctx, ui, notices } = loginKit('unselected');
+    const { ctx, ui, notices } = await loginKit('unselected');
     await login(ctx);
     await settle();
     expect([ui.pinInput, ui.showPin, ui.loginRejected, ui.loginCommunicationError]).toEqual(['', false, false, false]);
@@ -194,7 +249,7 @@ describe('login（成功時の移動先。AC-005・016・018）', () => {
   });
 
   it('login_serverModeMatch_opensRememberedMatchScreenAndDoesNotSave', async () => {
-    const { ctx, services, hashes, gateway } = loginKit('match');
+    const { ctx, services, hashes, gateway } = await loginKit('match');
     services.screenMemory.save(LOGIN_TEAM, 'match', 'edit');
     await login(ctx);
     await settle();
@@ -204,14 +259,14 @@ describe('login（成功時の移動先。AC-005・016・018）', () => {
   });
 
   it('login_serverModeMatchWithoutMemory_opensProgress', async () => {
-    const { ctx, hashes, gateway } = loginKit('match');
+    const { ctx, hashes, gateway } = await loginKit('match');
     await login(ctx);
     expect(hashes).toEqual(['#/progress']);
     expect(gateway.modeCalls).toEqual([]);
   });
 
   it('login_serverModePractice_opensPracticeAndDoesNotSave', async () => {
-    const { ctx, services, hashes, gateway } = loginKit('practice');
+    const { ctx, services, hashes, gateway } = await loginKit('practice');
     await login(ctx);
     await settle();
     expect(services.mode.current()).toBe('practice');
@@ -220,7 +275,7 @@ describe('login（成功時の移動先。AC-005・016・018）', () => {
   });
 
   it('login_firstLoginWhenSaveFails_stillOpensPracticeAndNotifiesUnsynced_AC076', async () => {
-    const { ctx, services, hashes, notices, gateway } = loginKit('unselected');
+    const { ctx, services, hashes, notices, gateway } = await loginKit('unselected');
     gateway.saveResult = LOGIN_COMMUNICATION;
     await login(ctx);
     await settle();
@@ -231,7 +286,7 @@ describe('login（成功時の移動先。AC-005・016・018）', () => {
   });
 
   it('login_rejected_selectsNothingAndDoesNotNavigate', async () => {
-    const { ctx, ui, services, hashes, gateway } = loginKit('unselected');
+    const { ctx, ui, services, hashes, gateway } = await loginKit('unselected');
     gateway.loginRejected = true;
     await login(ctx);
     expect(ui.loginRejected).toBe(true);
@@ -247,7 +302,7 @@ describe('login（成功時の移動先。AC-005・016・018）', () => {
 
 describe('performLogout（モードの初期化。AC-013）', () => {
   it('logout_afterLogin_resetsModeDropsUnsyncedAndKeepsBottomScreenMemory', async () => {
-    const { ctx, ui, services, hashes, gateway } = loginKit('unselected');
+    const { ctx, ui, services, hashes, gateway } = await loginKit('unselected');
     gateway.saveResult = LOGIN_COMMUNICATION;
     await login(ctx);
     services.screenMemory.save(LOGIN_TEAM, 'practice', 'roster');

@@ -32,6 +32,11 @@ const UNDO_LABEL_IMPORT = '試合表の取込';
 /** ログイン操作（Enter または「ログイン」）。結果は認証状態の変化で画面に反映される。 */
 export async function login(ctx: ActionContext): Promise<void> {
   const { ui, services } = ctx;
+  if (!services.teamChoices.contains(ui.teamIdInput)) {
+    // 選んだチームが一覧にない（未選択・一覧が未読込を含む）ときは送らない（Enter キーでの送信の経路を塞ぐ）。
+    ctx.rerender();
+    return;
+  }
   ui.loginCommunicationError = false;
   ui.loginRejected = false;
   const outcome = await services.session.login(ui.teamIdInput, ui.pinInput, ctx.now());
