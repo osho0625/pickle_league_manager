@@ -22,6 +22,7 @@ import {
   undoLast,
 } from '@/presentation/admin/handler-actions';
 import { commitImport, downloadTemplate, startCommitImport } from '@/presentation/admin/handler-forms';
+import { reloadTeamChoices } from '@/presentation/admin/handler-login';
 import { dispatchPracticeAction } from '@/presentation/admin/handler-practice';
 import { chooseRenameScope } from '@/presentation/admin/handler-rename';
 import { closeDialog, type ActionContext } from '@/presentation/admin/handler-support';
@@ -86,6 +87,9 @@ function dispatchSessionAndEditAction(ctx: ActionContext, element: HTMLElement, 
     case 'toggle-pin':
       ctx.ui.showPin = !ctx.ui.showPin;
       ctx.rerender();
+      return true;
+    case 'team-choices-reload':
+      void reloadTeamChoices(ctx);
       return true;
     case 'logout':
       logout(ctx);

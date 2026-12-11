@@ -143,6 +143,41 @@ describe('checkViewerBundle 開発者・チーム認証・練習の書き込み 
     expect(bundle(MANIFEST, { 'assets/dev.js': 'dev_login dev_delete_team' })).toEqual([]);
   });
 });
+describe('チーム一覧の取得口（list_team_choices・読み取り実装）は運営ページだけが使う', () => {
+  it('閲覧のチャンク本文に list_team_choices があれば team_choices_rpc で検出する', () => {
+    expect(bundle(MANIFEST, { 'assets/main.js': 'rpc("list_team_choices")' })).toEqual(['team_choices_rpc']);
+    expect(bundle(MANIFEST, { 'assets/common.js': 'x.rpc(\'list_team_choices\')' })).toEqual(['team_choices_rpc']);
+  });
+  it('閲覧のチャンク本文に list_team_choices がなければ検出しない（get_team など閲覧が使う名前や、語の一部だけの一致は対象外）', () => {
+    expect(bundle(MANIFEST, { 'assets/main.js': 'rpc("get_team");rpc("get_snapshot");const a="team_choices";const b="list_team";' })).toEqual([]);
+    expect(bundle(MANIFEST, { 'assets/main.js': 'const c="my_list_team_choices_x";' })).toEqual([]);
+  });
+  it('閲覧の静的チャンクの元ファイルが supabase-team-choice-reader なら team_choice_source で検出する', () => {
+    const reader: Manifest = { ...MANIFEST, '_common.js': { file: 'assets/c.js', src: 'src/infrastructure/supabase/supabase-team-choice-reader.ts' } };
+    expect(bundle(reader)).toEqual(['team_choice_source']);
+  });
+  it('閲覧の静的チャンクの元ファイルが team-choice-service なら team_choice_source で検出する', () => {
+    const service: Manifest = { ...MANIFEST, '_common.js': { file: 'assets/c.js', src: 'src/application/admin/team-choice-service.ts' } };
+    expect(bundle(service)).toContain('team_choice_source');
+    const other: Manifest = { ...MANIFEST, '_common.js': { file: 'assets/c.js', src: 'src/application/other/team-choice-service.ts' } };
+    expect(bundle(other)).toEqual(['team_choice_source']);
+  });
+  it('元ファイル名の大文字小文字が違っても検出する', () => {
+    const upper: Manifest = { ...MANIFEST, '_common.js': { file: 'assets/c.js', src: 'src/infrastructure/supabase/Supabase-Team-Choice-Reader.ts' } };
+    expect(bundle(upper)).toEqual(['team_choice_source']);
+  });
+  it('運営ページのチャンクが list_team_choices・読み取り実装を含んでも検出しない（運営は使ってよい）', () => {
+    expect(adminBundle(MANIFEST, { 'assets/admin.js': 'rpc("list_team_choices")' })).toEqual([]);
+    const reader: Manifest = { ...MANIFEST, '_common.js': { file: 'assets/c.js', src: 'src/infrastructure/supabase/supabase-team-choice-reader.ts' } };
+    expect(adminBundle(reader)).toEqual([]);
+  });
+  it('閲覧の禁止規則の一覧に team_choices_rpc と team_choice_source が含まれる', () => {
+    expect(BUNDLE_RULES.viewer.contents.map((rule) => rule.id)).toContain('team_choices_rpc');
+    expect(BUNDLE_RULES.viewer.sources.map((rule) => rule.id)).toContain('team_choice_source');
+    expect(BUNDLE_RULES.admin.contents.map((rule) => rule.id)).not.toContain('team_choices_rpc');
+    expect(BUNDLE_RULES.admin.sources.map((rule) => rule.id)).not.toContain('team_choice_source');
+  });
+});
 describe('checkAdminBundle（運営バンドルに開発者のコードを含めない）', () => {
   it('混入が無ければ指摘なし（運営は admin_*・team_login・practice_* を使ってよい）', () => {
     expect(adminBundle(MANIFEST, { 'assets/admin.js': 'rpc("admin_set_mode");rpc("team_login");rpc("practice_save_round")' })).toEqual([]);

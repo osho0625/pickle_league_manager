@@ -2,7 +2,7 @@ import type { PracticeRecordWorkspace } from '@/application/admin/practice/pract
 import type { PracticeApplyResult } from '@/application/admin/practice/practice-record-workspace-model';
 import { MemberId } from '@/domain/practice/member-id';
 import type { ActionContext } from '@/presentation/admin/handler-support';
-import { defaultCourtCount, MAX_COURTS } from '@/presentation/admin/render-practice-play';
+import { DEFAULT_COURT_COUNT, MAX_COURTS } from '@/presentation/admin/render-practice-play';
 /** 入れ替えの途中の状態を戻す。 */
 function resetSwap(ctx: ActionContext): void {
   ctx.ui.practice.swapMode = false;
@@ -16,11 +16,11 @@ function reflectRoundResult(ctx: ActionContext, result: PracticeApplyResult): vo
   }
   ctx.rerender();
 }
-/** コート数の入力欄の値（空なら参加者数からの既定）。整数でなければ NaN。 */
+/** コート数の入力欄の値（空なら初期値 DEFAULT_COURT_COUNT）。整数でなければ NaN。足りないときに組める数だけ使うのはペア決め側。 */
 function courtCountOf(ctx: ActionContext): number {
   const raw = ctx.ui.practice.courtCountInput.trim();
   if (raw === '') {
-    return defaultCourtCount(ctx.services.practice.workspace.model().record.roster.participants().length);
+    return DEFAULT_COURT_COUNT;
   }
   return /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
 }

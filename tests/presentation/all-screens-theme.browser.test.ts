@@ -41,6 +41,7 @@ import { buildRecord } from '../support/practice-builders';
 import { createPracticeServicesKit, PRACTICE_TEST_TODAY } from '../support/practice-services-kit';
 import { samplePracticeView } from '../support/practice-view-fixture';
 import { VIEWER_TEST_TEAM } from '../support/viewer-sync-fakes';
+import { teamOf } from '../support/in-memory-team-choice-reader';
 /** 試験用のチームID。 */
 const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 
@@ -336,6 +337,13 @@ describe('運営ページの全画面', () => {
     expectWhiteThemeWithoutPhrase();
   });
 
+  it.each(['Idle', 'Loaded', 'Failed'] as const)('adminLogin_teamChoices_%s_hasNoPhraseAndIsWhite', (status) => {
+    const choices = status === 'Loaded' ? [teamOf('bay-team', 'ベイチーム')] : [];
+    const root = drawAdmin({ session: LOGGED_OUT, teamChoices: { status, choices } });
+    expect(root.querySelector('#team-select')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
   it.each(ROUTES)('adminRoute_%s_hasNoPhraseAndIsWhite', (route) => {
     const root = drawAdmin({ route, mode: route === 'practice' ? 'practice' : 'match', ui: route === 'settings' ? settingsUi() : createAdminUiState() });
     expect(root.querySelector('.admin-header .mode-toggle-option[aria-pressed="true"]')).not.toBeNull();
@@ -360,7 +368,7 @@ describe('運営ページの全画面', () => {
   it('adminHeader_teamNameToggleAndLogoutIcon_hasNoPhraseAndIsWhite_AC043_AC047_AC062', () => {
     const root = drawAdmin({ teamName: '試験チーム' });
     const header = root.querySelector('.admin-header');
-    expect(Array.from(header?.children ?? []).map((child) => child.className.split(' ')[0])).toEqual(['team-name', 'mode-toggle', 'icon-btn']);
+    expect(Array.from(header?.children ?? []).map((child) => child.className.split(' ')[0])).toEqual(['paddle-icon', 'team-name', 'mode-toggle', 'icon-btn']);
     const logout = header?.querySelector('.header-logout');
     expect(logout?.getAttribute('aria-label')).toBe('ログアウト');
     expect(logout?.textContent).toBe('');
@@ -493,7 +501,7 @@ describe('練習モードの全画面（閲覧）', () => {
 });
 // ---------------------------------------------------------------- 練習（運営）
 /** 下部タブバーの3画面。成績（standings）は下部タブから開けないが、画面の状態を直接設定すれば描ける（残したコード）。 */
-const TAB_VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings'];
+const TAB_VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings', 'share'];
 const PRACTICE_VIEWS: readonly PracticeView[] = [...TAB_VIEWS, 'standings'];
 
 /** 練習の作業場。結果ありのときは、点数まで入った記録（8人・2ラウンド）をサーバーの状態として読み込んでおく。 */

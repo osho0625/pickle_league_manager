@@ -1,7 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
+import type { TeamChoiceStatus } from '@/application/admin/team-choice-service';
 import { describeLogin } from '@/presentation/admin/login-state';
-import { LOGIN_SUBMIT_ID, PIN_INPUT_ID, renderLogin, TEAM_ID_INPUT_ID, type LoginProps } from '@/presentation/admin/render-login';
+import {
+  LOGIN_SUBMIT_ID,
+  PIN_INPUT_ID,
+  TEAM_CHOICE_STATUS_ID,
+  TEAM_CHOICES_RELOAD_ID,
+  TEAM_SELECTED_ID,
+  TEAM_SELECT_ID,
+  renderLogin,
+  type LoginProps,
+  type LoginTeamOption,
+} from '@/presentation/admin/render-login';
 import { cleanupAdminDom, mountAdminRoot, noHorizontalOverflow, pick, sizeOf } from '../../support/admin-browser-dom';
 
 afterEach(() => {
@@ -10,22 +21,52 @@ afterEach(() => {
 
 const NOW = new Date('2026-12-05T10:00:00.000Z');
 const LOGGED_OUT: AdminSessionModel = { state: 'LoggedOut', lockedUntil: null, notice: null };
+const TEAMS: readonly LoginTeamOption[] = [
+  { id: 'bay-team', name: 'ベイチーム' },
+  { id: 'kpc-yokohama', name: 'KPC' },
+];
 
-function draw(overrides: Partial<LoginProps> & { model?: AdminSessionModel; communicationError?: boolean; rejected?: boolean } = {}): HTMLElement {
+interface DrawOptions {
+  readonly model?: AdminSessionModel;
+  readonly communicationError?: boolean;
+  readonly rejected?: boolean;
+  readonly pinInput?: string;
+  readonly showPin?: boolean;
+  readonly verifying?: boolean;
+  readonly status?: TeamChoiceStatus;
+  readonly options?: readonly LoginTeamOption[];
+  readonly selectedTeamId?: string;
+  readonly description?: LoginProps['description'];
+  readonly width?: number;
+}
+
+function draw(overrides: DrawOptions = {}): HTMLElement {
   const model = overrides.model ?? LOGGED_OUT;
   const pinInput = overrides.pinInput ?? '';
-  const teamIdInput = overrides.teamIdInput ?? 'bay-team';
-  const root = mountAdminRoot();
+  const status = overrides.status ?? 'Loaded';
+  const options = status === 'Loaded' ? (overrides.options ?? TEAMS) : [];
+  const selectedTeamId = overrides.selectedTeamId ?? 'bay-team';
+  const root = mountAdminRoot(overrides.width);
   root.append(
     renderLogin({
-      description: overrides.description ?? describeLogin(model, NOW, pinInput, overrides.communicationError ?? false, { teamIdInput, rejected: overrides.rejected ?? false }),
-      teamIdInput,
+      description:
+        overrides.description ??
+        describeLogin(model, NOW, pinInput, overrides.communicationError ?? false, {
+          teamSelected: options.some((team) => team.id === selectedTeamId),
+          rejected: overrides.rejected ?? false,
+        }),
+      teams: { status, options },
+      selectedTeamId,
       pinInput,
       showPin: overrides.showPin ?? false,
       verifying: overrides.verifying ?? false,
     }),
   );
   return root;
+}
+
+function selectOf(root: HTMLElement): HTMLSelectElement {
+  return pick<HTMLSelectElement>(root, `#${TEAM_SELECT_ID}`);
 }
 
 describe('renderLogin: 構成要素', () => {
@@ -45,6 +86,7 @@ describe('renderLogin: 構成要素', () => {
     expect(root.querySelector('a[href="#/practice"]')).toBeNull();
     expect(root.querySelectorAll('a')).toHaveLength(1);
   });
+
   it('renderLogin_pinEntered_keepsLoginFormAndHeadingUnchanged', () => {
     const root = draw({ pinInput: 'abcdefgh' });
     expect(pick(root, 'h1').textContent).toBe('運営ログイン');
@@ -55,9 +97,17 @@ describe('renderLogin: 構成要素', () => {
   it('renderLogin_inputIsLabelledForAccessibility', () => {
     const root = draw();
     const labels = Array.from(root.querySelectorAll('label'));
-    expect(labels.map((label) => label.htmlFor)).toEqual([TEAM_ID_INPUT_ID, PIN_INPUT_ID]);
-    expect(labels[0]!.textContent).toBe('チームID');
+    expect(labels.map((label) => label.htmlFor)).toEqual([TEAM_SELECT_ID, PIN_INPUT_ID]);
+    expect(labels[0]!.textContent).toBe('チーム');
     expect(labels[1]!.textContent).toContain('8文字以上');
+    expect(selectOf(root).labels?.[0]).toBe(labels[0]);
+  });
+
+  it('renderLogin_always_hasNoTeamIdTextField', () => {
+    const root = draw();
+    expect(root.querySelector('#team-id-input')).toBeNull();
+    expect(root.querySelectorAll('input[type="text"]')).toHaveLength(0);
+    expect(root.querySelectorAll('input')).toHaveLength(1);
   });
 
   it('renderLogin_showPin_usesTextTypeAndHideLabel', () => {
@@ -65,13 +115,6 @@ describe('renderLogin: 構成要素', () => {
     expect(pick<HTMLInputElement>(root, `#${PIN_INPUT_ID}`).type).toBe('text');
     expect(pick(root, 'button.pin-toggle').textContent).toBe('隠す');
     expect(pick(root, 'button.pin-toggle').getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('renderLogin_teamIdInput_isPlainTextFieldKeepingTheValue', () => {
-    const input = pick<HTMLInputElement>(draw({ teamIdInput: 'kpc-team' }), `#${TEAM_ID_INPUT_ID}`);
-    expect(input.type).toBe('text');
-    expect(input.autocomplete).toBe('off');
-    expect(input.value).toBe('kpc-team');
   });
 
   it('renderLogin_withPinInput_keepsTheValueInTheField', () => {
@@ -84,16 +127,147 @@ describe('renderLogin: 構成要素', () => {
   });
 });
 
+describe('renderLogin: チームの選択欄（一覧あり）', () => {
+  it('renderLogin_loaded_hasPlaceholderThenAllTeamsByDisplayName', () => {
+    const select = selectOf(draw());
+    expect(select.tagName).toBe('SELECT');
+    expect(select.dataset['input']).toBe('team-id');
+    expect(select.disabled).toBe(false);
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['チームを選んでください', 'ベイチーム', 'KPC']);
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(['', 'bay-team', 'kpc-yokohama']);
+  });
+
+  it('renderLogin_loaded_neverShowsTeamIdInVisibleTextOrOptionText', () => {
+    const root = draw();
+    expect(root.textContent).not.toContain('bay-team');
+    expect(root.textContent).not.toContain('kpc-yokohama');
+  });
+
+  it('renderLogin_sameDisplayNameTeams_areSeparateRowsAndSelectedRowIdIsTheValue', () => {
+    const options = [
+      { id: 'dup-a', name: '同名' },
+      { id: 'dup-b', name: '同名' },
+    ];
+    const select = selectOf(draw({ options, selectedTeamId: 'dup-b' }));
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(['', 'dup-a', 'dup-b']);
+    expect(select.value).toBe('dup-b');
+    expect(select.selectedIndex).toBe(2);
+  });
+
+  it('renderLogin_selectedTeamIdInList_opensWithThatRowSelected', () => {
+    expect(selectOf(draw({ selectedTeamId: 'kpc-yokohama' })).value).toBe('kpc-yokohama');
+  });
+
+  it('renderLogin_selectedTeamIdEmpty_opensWithPlaceholderRow', () => {
+    const select = selectOf(draw({ selectedTeamId: '' }));
+    expect(select.value).toBe('');
+    expect(select.selectedIndex).toBe(0);
+  });
+
+  it('renderLogin_teamNameWithHtml_isShownAsTextNotInterpreted', () => {
+    const options = [{ id: 'x-team', name: '<img src=x onerror="window.__teamPwned = true">' }];
+    const root = draw({ options, selectedTeamId: 'x-team' });
+    expect(root.querySelector('img')).toBeNull();
+    expect(selectOf(root).options[1]!.textContent).toContain('<img');
+    expect(pick(root, `#${TEAM_SELECTED_ID}`).textContent).toContain('<img');
+  });
+
+  it('renderLogin_loaded_hasNoStatusTextAndNoReloadButton', () => {
+    const root = draw();
+    expect(root.querySelector(`#${TEAM_CHOICE_STATUS_ID}`)).toBeNull();
+    expect(root.querySelector(`#${TEAM_CHOICES_RELOAD_ID}`)).toBeNull();
+    expect(selectOf(root).hasAttribute('aria-busy')).toBe(false);
+  });
+});
+
+describe('renderLogin: 「選択中」の行', () => {
+  it('renderLogin_teamSelected_showsFullNameAndIsVisible', () => {
+    const line = pick(draw({ selectedTeamId: 'bay-team' }), `#${TEAM_SELECTED_ID}`);
+    expect(line.textContent).toBe('選択中: ベイチーム');
+    expect(line.hidden).toBe(false);
+    expect(line.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('renderLogin_noSelection_rendersLineButHidden', () => {
+    const line = pick(draw({ selectedTeamId: '' }), `#${TEAM_SELECTED_ID}`);
+    expect(line.hidden).toBe(true);
+    expect(line.textContent).toBe('');
+  });
+
+  it.each<TeamChoiceStatus>(['Idle', 'Loading', 'Failed'])('renderLogin_%s_rendersSelectedLineHidden', (status) => {
+    expect(pick(draw({ status }), `#${TEAM_SELECTED_ID}`).hidden).toBe(true);
+  });
+
+  it('renderLogin_emptyLoaded_rendersSelectedLineHidden', () => {
+    expect(pick(draw({ options: [] }), `#${TEAM_SELECTED_ID}`).hidden).toBe(true);
+  });
+
+  it('renderLogin_twentyCharName_isFullyShownInTheLineAtWidth320', () => {
+    const name = 'あ'.repeat(20);
+    const root = draw({ options: [{ id: 'long-team', name }], selectedTeamId: 'long-team', width: 320 });
+    const line = pick(root, `#${TEAM_SELECTED_ID}`);
+    expect(line.textContent).toBe(`選択中: ${name}`);
+    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+    expect(noHorizontalOverflow(root)).toBe(true);
+  });
+});
+
+describe('renderLogin: 一覧の状態（読み込み中・失敗・0件）', () => {
+  it.each<TeamChoiceStatus>(['Idle', 'Loading'])('renderLogin_%s_disablesSelectAndShowsBusyStatus', (status) => {
+    const root = draw({ status });
+    const select = selectOf(root);
+    expect(select.disabled).toBe(true);
+    expect(select.getAttribute('aria-busy')).toBe('true');
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['チームの一覧を読み込み中…']);
+    const message = pick(root, `#${TEAM_CHOICE_STATUS_ID}`);
+    expect(message.textContent).toBe('チームの一覧を読み込んでいます…');
+    expect(message.getAttribute('role')).toBe('status');
+    expect(root.querySelector(`#${TEAM_CHOICES_RELOAD_ID}`)).toBeNull();
+  });
+
+  it('renderLogin_failed_showsAlertAndReloadButtonWithTapHeight', () => {
+    const root = draw({ status: 'Failed' });
+    const select = selectOf(root);
+    expect(select.disabled).toBe(true);
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['チームを選べません']);
+    const message = pick(root, `#${TEAM_CHOICE_STATUS_ID}`);
+    expect(message.textContent).toBe('チームの一覧を読み込めませんでした');
+    expect(message.getAttribute('role')).toBe('alert');
+    const reload = pick<HTMLButtonElement>(root, `#${TEAM_CHOICES_RELOAD_ID}`);
+    expect(reload.type).toBe('button');
+    expect(reload.dataset['action']).toBe('team-choices-reload');
+    expect(sizeOf(reload).height).toBeGreaterThanOrEqual(48);
+  });
+
+  it('renderLogin_emptyLoaded_showsNoTeamsMessageWithoutReload', () => {
+    const root = draw({ options: [] });
+    const select = selectOf(root);
+    expect(select.disabled).toBe(true);
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['選べるチームがありません']);
+    expect(pick(root, `#${TEAM_CHOICE_STATUS_ID}`).textContent).toBe('選べるチームがありません');
+    expect(root.querySelector(`#${TEAM_CHOICES_RELOAD_ID}`)).toBeNull();
+  });
+
+  it.each<TeamChoiceStatus>(['Idle', 'Loading', 'Failed'])('renderLogin_%s_selectValueIsEmpty', (status) => {
+    expect(selectOf(draw({ status, selectedTeamId: 'bay-team' })).value).toBe('');
+  });
+
+  it('renderLogin_statusShown_selectIsDescribedByTheStatusText', () => {
+    expect(selectOf(draw({ status: 'Failed' })).getAttribute('aria-describedby')).toBe(TEAM_CHOICE_STATUS_ID);
+    expect(selectOf(draw()).hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
 describe('renderLogin: 送信ボタンの状態', () => {
   it('renderLogin_shortPin_disablesSubmit', () => {
     expect(pick<HTMLButtonElement>(draw({ pinInput: 'abc' }), `#${LOGIN_SUBMIT_ID}`).disabled).toBe(true);
   });
 
-  it('renderLogin_invalidTeamId_disablesSubmit', () => {
-    expect(pick<HTMLButtonElement>(draw({ pinInput: 'abcdefgh', teamIdInput: 'Bad ID' }), `#${LOGIN_SUBMIT_ID}`).disabled).toBe(true);
+  it('renderLogin_noTeamSelected_disablesSubmitEvenWithValidPin', () => {
+    expect(pick<HTMLButtonElement>(draw({ pinInput: 'abcdefgh', selectedTeamId: '' }), `#${LOGIN_SUBMIT_ID}`).disabled).toBe(true);
   });
 
-  it('renderLogin_validPin_enablesSubmit', () => {
+  it('renderLogin_validPinAndTeamSelected_enablesSubmit', () => {
     expect(pick<HTMLButtonElement>(draw({ pinInput: 'abcdefgh' }), `#${LOGIN_SUBMIT_ID}`).disabled).toBe(false);
   });
 
@@ -152,19 +326,17 @@ describe('renderLogin: メッセージ', () => {
 });
 
 describe('renderLogin: レイアウト・操作性', () => {
-  it('renderLogin_at360px_hasNoHorizontalOverflow', () => {
-    expect(noHorizontalOverflow(draw({ pinInput: 'abcdefgh' }))).toBe(true);
-  });
-
-  it('renderLogin_at320px_hasNoHorizontalOverflow', () => {
-    const root = mountAdminRoot(320);
-    root.append(renderLogin({ description: describeLogin(LOGGED_OUT, NOW, 'abcdefgh', false, { teamIdInput: 'bay-team' }), teamIdInput: 'bay-team', pinInput: 'abcdefgh', showPin: false, verifying: false }));
-    expect(noHorizontalOverflow(root)).toBe(true);
+  it.each([360, 320])('renderLogin_at%ipx_hasNoHorizontalOverflow', (width) => {
+    for (const status of ['Loaded', 'Failed', 'Loading'] as const) {
+      expect(noHorizontalOverflow(draw({ pinInput: 'abcdefgh', width, status }))).toBe(true);
+      cleanupAdminDom();
+    }
   });
 
   it('renderLogin_interactiveControls_haveAtLeast48pxTapHeight', () => {
     const root = draw({ pinInput: 'abcdefgh' });
-    for (const selector of [`#${TEAM_ID_INPUT_ID}`, `#${PIN_INPUT_ID}`, 'button.pin-toggle', `#${LOGIN_SUBMIT_ID}`]) {
+    // 選択欄の高さ（56px）は admin.css の `.team-select` で決まるため、D-020 の試験で検査する。
+    for (const selector of [`#${PIN_INPUT_ID}`, 'button.pin-toggle', `#${LOGIN_SUBMIT_ID}`]) {
       expect(sizeOf(pick(root, selector)).height).toBeGreaterThanOrEqual(48);
     }
     expect(sizeOf(pick(root, `#${PIN_INPUT_ID}`)).height).toBeGreaterThanOrEqual(56);

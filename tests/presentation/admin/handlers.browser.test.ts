@@ -77,6 +77,7 @@ function mount(options: MountOptions): Mounted {
         ui: kit.ui,
         practice: kit.practice.workspace.model(),
         publicUrl: 'https://example.github.io/pickle_league_manager/',
+        teamChoices: services.teamChoices.model(),
         previewSchedule: (draft, roundCount) => kit.services.eventAdmin.previewSchedule(draft, roundCount),
         drawQr: renderQrCode,
       }),
@@ -109,12 +110,14 @@ describe('bindAdminHandlers: 起動と認証前', () => {
   });
 
   it('bindAdminHandlers_typingPin_enablesSubmitOnlyFromEightCharsWithoutRerender', async () => {
-    const { root, ui } = mount({ loggedIn: false });
+    const { root, ui, kit } = mount({ loggedIn: false });
+    await kit.teamChoicesReady;
+    await waitFor(() => root.querySelector('#team-select') !== null && !pick<HTMLSelectElement>(root, '#team-select').disabled);
     const input = pick<HTMLInputElement>(root, '#pin-input');
     const submit = pick<HTMLButtonElement>(root, '#login-submit');
     // 1文字ずつ打つと、全体実行（多数の試験ファイルが同時に動く）では1打鍵ごとの往復が遅くなり15秒に迫る。
     // 検証したいのは「入力イベントで送信ボタンの有効・無効だけが変わる」ことなので、まとめて入力する。
-    await userEvent.fill(pick(root, '#team-id-input'), 'bay-team');
+    await userEvent.selectOptions(pick(root, '#team-select'), 'bay-team');
     expect(ui.teamIdInput).toBe('bay-team');
     await userEvent.fill(input, 'abcdefg');
     expect(submit.disabled).toBe(true);
@@ -136,8 +139,10 @@ describe('bindAdminHandlers: 起動と認証前', () => {
   });
 
   it('bindAdminHandlers_enterWithValidTeamIdAndPinWhenUnreachable_showsConnectionErrorAndKeepsNothingInStorage', async () => {
-    const { root } = mount({ loggedIn: false });
-    await userEvent.fill(pick(root, '#team-id-input'), 'bay-team');
+    const { root, kit } = mount({ loggedIn: false });
+    await kit.teamChoicesReady;
+    await waitFor(() => root.querySelector('#team-select') !== null && !pick<HTMLSelectElement>(root, '#team-select').disabled);
+    await userEvent.selectOptions(pick(root, '#team-select'), 'bay-team');
     await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => root.textContent?.includes('接続できませんでした') ?? false);
@@ -159,7 +164,7 @@ describe('bindAdminHandlers: ログイン後の画面移動', () => {
     const { root } = mount({ loggedIn: true });
     for (const [hash, label] of [
       ['#/import', '⇪取込'],
-      ['#/share', '▣共有'],
+      ['#/share', '▣QR'],
       ['#/settings', '⚙設定'],
     ] as const) {
       window.location.hash = hash;
@@ -363,7 +368,7 @@ function participatingRecord(count: number): PracticeRecord {
   return record.setAllParticipation(true);
 }
 /** ログイン済みで、練習の画面（指定の切り替え）を開いた状態で起動する。 */
-async function mountPractice(view: 'play' | 'roster' | 'settings' | 'standings', record: PracticeRecord = PracticeRecord.empty()): Promise<Mounted> {
+async function mountPractice(view: 'play' | 'roster' | 'settings' | 'standings' | 'share', record: PracticeRecord = PracticeRecord.empty()): Promise<Mounted> {
   const mounted = mount({ loggedIn: true, mode: 'practice' });
   mounted.kit.server.state = { record, standings: [] };
   await mounted.kit.practice.workspace.start();
@@ -542,7 +547,7 @@ describe('bindAdminHandlers: 上部タブ・記憶・ハッシュの書き換え
   it('bindAdminHandlers_emptyHashWithRememberedMatchScreen_opensThatScreenAndKeepsHashEmpty_AC012', async () => {
     const { root } = mount({ loggedIn: true, mode: 'match', memory: { tab: 'match', screen: 'share' } });
     await waitFor(() => root.querySelector('#public-url') !== null);
-    expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toContain('共有');
+    expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toContain('QR');
     // 空のハッシュは書き換えない（delta-design D-T5。対象は既知のハッシュだけ）。
     expect(window.location.hash).toBe('');
   });
@@ -824,5 +829,99 @@ describe('bindAdminHandlers: 練習用モーダルの閉じる操作・選択の
     pick<HTMLElement>(root, '[data-action="switch-tab"][data-mode="match"]').click();
     await waitFor(() => !window.location.hash.startsWith('#/practice') && ui.practice.swapFirst === null);
     expect(ui.practice.swapFirst).toBeNull();
+  });
+});
+
+describe('bindAdminHandlers: ログインのチーム選択・QR の結線（D-025）', () => {
+  /** 一覧が読み込まれ、選択欄が使える状態になるまで待つ。 */
+  async function mountLoginReady(): Promise<Mounted> {
+    const mounted = mount({ loggedIn: false });
+    await mounted.kit.teamChoicesReady;
+    await waitFor(() => mounted.root.querySelector('#team-select') !== null && !pick<HTMLSelectElement>(mounted.root, '#team-select').disabled);
+    return mounted;
+  }
+
+  it('bindAdminHandlers_selectChange_updatesTeamAndSubmitWithoutRerenderKeepingPin', async () => {
+    const { root, ui } = await mountLoginReady();
+    await userEvent.fill(pick(root, '#pin-input'), 'abcdefgh');
+    expect(pick<HTMLButtonElement>(root, '#login-submit').disabled).toBe(true);
+    const select = pick<HTMLSelectElement>(root, '#team-select');
+    const pin = pick<HTMLInputElement>(root, '#pin-input');
+    await userEvent.selectOptions(select, 'night-owl');
+    expect(ui.teamIdInput).toBe('night-owl');
+    expect(pick<HTMLButtonElement>(root, '#login-submit').disabled).toBe(false);
+    expect(pick(root, '#team-selected').hidden).toBe(false);
+    expect(pick(root, '#team-selected').textContent).toBe('選択中: ナイトオウル');
+    expect(root.querySelector('#team-select')).toBe(select);
+    expect(root.querySelector('#pin-input')).toBe(pin);
+    expect(pin.value).toBe('abcdefgh');
+  });
+
+  it('bindAdminHandlers_selectChangeToValueNotInList_isIgnored', async () => {
+    const { root, ui } = await mountLoginReady();
+    const select = pick<HTMLSelectElement>(root, '#team-select');
+    const rogue = document.createElement('option');
+    rogue.value = 'not-in-list';
+    rogue.textContent = '偽';
+    select.append(rogue);
+    await userEvent.selectOptions(select, 'not-in-list');
+    expect(ui.teamIdInput).toBe('');
+  });
+
+  it('bindAdminHandlers_logout_invalidatesAndReloadsTeamChoicesForNextLogin_AC012', async () => {
+    const { root, kit } = mount({ loggedIn: true });
+    await kit.teamChoicesReady;
+    const before = kit.teamChoiceReader.calls;
+    await userEvent.click(pick(root, '[data-action="logout"]'));
+    await waitFor(() => kit.teamChoiceReader.calls === before + 1);
+    expect(kit.teamChoiceReader.calls).toBe(before + 1);
+    await waitFor(() => root.querySelector('#team-select') !== null && !pick<HTMLSelectElement>(root, '#team-select').disabled);
+    expect(root.querySelectorAll('#team-select option').length).toBeGreaterThan(1);
+  });
+
+  it('bindAdminHandlers_loggedOutStart_loadsTeamChoicesOnceAndRendersThem', async () => {
+    const { root, kit } = await mountLoginReady();
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await tick(50);
+    expect(kit.teamChoiceReader.calls).toBe(1);
+    expect([...root.querySelectorAll('#team-select option')].map((option) => option.textContent)).toContain('ベイチーム');
+  });
+
+  it('bindAdminHandlers_reloadButtonStillFailing_returnsFocusToReloadButton', async () => {
+    const { root, kit } = mount({ loggedIn: false });
+    await kit.teamChoicesReady;
+    kit.teamChoiceReader.setFailing(true);
+    await kit.services.teamChoices.load();
+    await waitFor(() => root.querySelector('#team-choices-reload') !== null);
+    kit.teamChoiceReader.hold();
+    pick<HTMLButtonElement>(root, '#team-choices-reload').click();
+    await waitFor(() => kit.services.teamChoices.model().status === 'Loading');
+    await waitFor(() => root.querySelector('#team-choices-reload') === null);
+    kit.teamChoiceReader.release();
+    await waitFor(() => root.querySelector('#team-choices-reload') !== null);
+    await waitFor(() => document.activeElement?.id === 'team-choices-reload');
+    expect(document.activeElement?.id).toBe('team-choices-reload');
+  });
+
+  it('bindAdminHandlers_unbind_stopsRerenderingOnTeamChoicesChange', async () => {
+    const { root, kit, unbind } = mount({ loggedIn: false });
+    await kit.teamChoicesReady;
+    await waitFor(() => root.querySelector('#team-select') !== null && !pick<HTMLSelectElement>(root, '#team-select').disabled);
+    unbind();
+    kit.teamChoiceReader.setFailing(true);
+    await kit.services.teamChoices.load();
+    await tick(50);
+    expect(root.querySelector('#team-choices-reload')).toBeNull();
+  });
+
+  it('bindAdminHandlers_practiceQrTab_switchesWithoutChangingRecordAndShowsQr', async () => {
+    const { root, kit, ui } = await mountPractice('play', participatingRecord(4));
+    const before = kit.practice.workspace.model().record;
+    pick<HTMLElement>(root, '#practice-tab-share').click();
+    await waitFor(() => ui.practice.view === 'share');
+    await waitFor(() => root.querySelector('#public-url') !== null);
+    expect(root.querySelector('#qr-canvas')).not.toBeNull();
+    expect(kit.practice.workspace.model().record).toBe(before);
+    expect(pick(root, '#practice-tab-share').getAttribute('aria-selected')).toBe('true');
   });
 });

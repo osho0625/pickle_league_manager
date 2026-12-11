@@ -19,6 +19,8 @@ import { renderSettings } from '@/presentation/admin/render-practice-settings';
 import { renderStandings } from '@/presentation/admin/render-practice-standings';
 import { h } from '@/presentation/admin/dom';
 import { renderIconButton } from '@/presentation/admin/icon-button';
+import { renderPaddleIcon } from '@/presentation/admin/paddle-icon';
+import { renderLogin, type LoginProps } from '@/presentation/admin/render-login';
 import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderModeToggle } from '@/presentation/admin/render-tab-bars';
 import { cleanupAdminDom, mountAdminRoot, noHorizontalOverflow, pick, sizeOf } from '../../support/admin-browser-dom';
 
@@ -87,12 +89,12 @@ describe('下部タブバー（S-2・AC-021・022）', () => {
     const practiceHeight = sizeOf(pick(practiceBar, ':not(.on)')).height;
     expect(Math.abs(matchHeight - practiceHeight)).toBeLessThanOrEqual(1);
   });
-  it('bottomTabBar_practice320px_threeItemsDoNotWrapOrScrollHorizontally', () => {
+  it('bottomTabBar_practice320px_fourItemsDoNotWrapOrScrollHorizontally', () => {
     const bar = mountBottomBar(320, PRACTICE_TAB_ITEMS, 'settings');
     const tabs = [...bar.children] as HTMLElement[];
-    expect(tabs).toHaveLength(3);
+    expect(tabs).toHaveLength(4);
     for (const tab of tabs) {
-      expect(sizeOf(tab).width).toBeCloseTo(320 / 3, 0);
+      expect(sizeOf(tab).width).toBeCloseTo(320 / 4, 0);
       expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
     }
     const label = pick(bar, '#practice-tab-settings');
@@ -431,7 +433,7 @@ describe('追加フォームの部品の間隔（C-1・AC-001・002）', () => {
 });
 
 describe('下部タブバーの幅と位置（C-2・AC-003・005）', () => {
-  it.each([1024, 360, 320])('tabBar_viewport%ipx_practiceThreeItemsLieInsideTheColumnInOrderAndAreTappable', async (viewportWidth) => {
+  it.each([1024, 360, 320])('tabBar_viewport%ipx_practiceFourItemsLieInsideTheColumnInOrderAndAreTappable', async (viewportWidth) => {
     await setViewport(viewportWidth);
     const root = mountAdminRoot(columnWidth(viewportWidth));
     const bar = renderBottomTabBar(PRACTICE_TAB_ITEMS, 'play', '練習メニュー');
@@ -442,7 +444,8 @@ describe('下部タブバーの幅と位置（C-2・AC-003・005）', () => {
     expect(barRect.right).toBeLessThanOrEqual(column.right + 0.5);
     expect(barRect.width).toBeLessThanOrEqual(720 + 0.5);
     const tabs = [...bar.children] as HTMLElement[];
-    expect(tabs).toHaveLength(3);
+    expect(tabs).toHaveLength(4);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶試合', '☰名簿', '⇄対戦設定', '▣QR']);
     let previousRight = barRect.left - 0.5;
     for (const tab of tabs) {
       const rect = tab.getBoundingClientRect();
@@ -528,12 +531,13 @@ describe('見出しの重なり（C-3・AC-004）', () => {
 });
 
 const LONG_TEAM_NAME = 'とても長いチームの名前のためのテスト用文字列'.repeat(3);
-/** 共通ヘッダー（チーム名・切替・ログアウト）を、幅 `width` の列の中に描く。描画の関数は render-admin-app.ts の header と同じ部品を使う。 */
+/** 共通ヘッダー（パドル・チーム名・切替・ログアウト）を、幅 `width` の列の中に描く。描画の関数は render-admin-app.ts の header と同じ部品を使う。 */
 function mountHeader(width: number, teamName: string, mode: 'practice' | 'match' | 'unselected'): HTMLElement {
   const root = mountAdminRoot(width);
   const logout = renderIconButton({ icon: 'logout', label: 'ログアウト', id: 'admin-logout', action: 'logout', data: {} });
   logout.classList.add('header-logout');
   const header = h('header', { class: 'admin-header' }, [
+    renderPaddleIcon(),
     h('div', { class: 'team-name', text: teamName, attrs: { title: teamName, 'aria-label': teamName } }),
     renderModeToggle(mode),
     logout,
@@ -548,8 +552,8 @@ describe('ヘッダー（C-4・AC-044〜050）', () => {
     const header = mountHeader(columnWidth(viewportWidth), LONG_TEAM_NAME, 'practice');
     const headerRect = header.getBoundingClientRect();
     expect(headerRect.height).toBeLessThanOrEqual(64);
-    const parts = [pick(header, '.team-name'), ...header.querySelectorAll<HTMLElement>('.mode-toggle-option'), pick(header, '.header-logout')];
-    expect(parts).toHaveLength(4);
+    const parts = [pick(header, '.paddle-icon'), pick(header, '.team-name'), ...header.querySelectorAll<HTMLElement>('.mode-toggle-option'), pick(header, '.header-logout')];
+    expect(parts).toHaveLength(5);
     const rects = parts.map((part) => part.getBoundingClientRect());
     for (const rect of rects) {
       expect(rect.width).toBeGreaterThan(0);
@@ -625,6 +629,244 @@ describe('ヘッダー（C-4・AC-044〜050）', () => {
     cleanupAdminDom();
     const matchHeader = mountHeader(360, 'あさひクラブ', 'match');
     expect(sizeOf(matchHeader).height).toBeCloseTo(practiceHeight, 0);
+  });
+});
+
+describe('ヘッダーのパドル（C-4・DD-PD-7・AC-033・034・036。幅 1024・360・320px）', () => {
+  /** 部品の幅・高さの下限は min-width / min-height で保証する（CI のフォントで文字幅が縮んでも崩れない）。 */
+  it.each([1024, 360, 320])('headerPaddle_viewport%ipx_isFirstAtTheLeftEndAndLogoutIsLastAtTheRightEndAndAllPartsAreAtLeast48px', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const header = mountHeader(columnWidth(viewportWidth), 'あさひクラブ', 'practice');
+    const headerRect = header.getBoundingClientRect();
+    const paddle = pick(header, '.paddle-icon');
+    const logout = pick(header, '.header-logout');
+    const options = [...header.querySelectorAll<HTMLElement>('.mode-toggle-option')];
+    expect([...header.children][0]).toBe(paddle);
+    const paddleRect = paddle.getBoundingClientRect();
+    for (const part of [pick(header, '.team-name'), ...options, logout]) {
+      expect(paddleRect.right).toBeLessThanOrEqual(part.getBoundingClientRect().left + 0.01);
+    }
+    expect(paddleRect.left - headerRect.left).toBeLessThanOrEqual(12 + 0.5);
+    for (const part of [paddle, ...options, logout]) {
+      expect(sizeOf(part).width).toBeGreaterThanOrEqual(48);
+      expect(sizeOf(part).height).toBeGreaterThanOrEqual(48);
+    }
+    const logoutRect = logout.getBoundingClientRect();
+    for (const part of [paddle, pick(header, '.team-name'), ...options]) {
+      expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(logoutRect.left + 0.01);
+    }
+    expect(headerRect.right - logoutRect.right).toBeLessThanOrEqual(12 + 0.5);
+    for (const part of [paddle, ...options, logout]) {
+      const rect = part.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      expect(hit !== null && (hit === part || part.contains(hit))).toBe(true);
+    }
+  });
+
+  it.each([1024, 360, 320])('headerPaddle_viewport%ipx_teamNameKeepsAtLeast40pxAndHeaderStaysAtMost64pxWithoutHorizontalScroll', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    for (const mode of ['practice', 'match', 'unselected'] as const) {
+      const header = mountHeader(columnWidth(viewportWidth), 'あさひクラブ', mode);
+      expect(sizeOf(pick(header, '.team-name')).width).toBeGreaterThanOrEqual(40);
+      expect(sizeOf(header).height).toBeLessThanOrEqual(64);
+      expect(noHorizontalOverflow(header)).toBe(true);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+      cleanupAdminDom();
+    }
+  });
+
+  it.each([1024, 360, 320])('headerPaddle_viewport%ipx_longTeamNameIsEllipsizedWithFullTextInTitleAndAriaLabelAndKeepsAtLeast40px', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const header = mountHeader(columnWidth(viewportWidth), LONG_TEAM_NAME, 'match');
+    const name = pick(header, '.team-name');
+    expect(sizeOf(name).width).toBeGreaterThanOrEqual(40);
+    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
+    expect(name.getAttribute('title')).toBe(LONG_TEAM_NAME);
+    expect(name.getAttribute('aria-label')).toBe(LONG_TEAM_NAME);
+  });
+
+  it('headerPaddle_at360pxOrLess_tightensMarginsAndGapsAndAt361pxKeepsTheNormalValues', async () => {
+    await setViewport(360);
+    const tight = mountHeader(360, 'あさひクラブ', 'practice');
+    const tightStyle = getComputedStyle(tight);
+    expect([tightStyle.paddingLeft, tightStyle.paddingRight, tightStyle.columnGap]).toEqual(['4px', '8px', '4px']);
+    expect(getComputedStyle(pick(tight, '.mode-toggle-option')).paddingLeft).toBe('8px');
+    cleanupAdminDom();
+    await setViewport(361);
+    const normal = mountHeader(361, 'あさひクラブ', 'practice');
+    const normalStyle = getComputedStyle(normal);
+    expect([normalStyle.paddingLeft, normalStyle.paddingRight, normalStyle.columnGap]).toEqual(['12px', '12px', '8px']);
+    expect(getComputedStyle(pick(normal, '.mode-toggle-option')).paddingLeft).toBe('10px');
+  });
+
+  it('headerPaddle_tapArea_isGuaranteedByMinWidthAndMinHeightOf48px', () => {
+    const paddle = pick(mountHeader(360, 'あさひクラブ', 'practice'), '.paddle-icon');
+    const style = getComputedStyle(paddle);
+    expect(style.minWidth).toBe('48px');
+    expect(style.minHeight).toBe('48px');
+    expect(sizeOf(pick(paddle, 'svg'))).toEqual({ width: 28, height: 28 });
+  });
+
+  it('headerPaddle_look_isTransparentWithoutBorderAndNoOutlineOnFocusOrActive', () => {
+    const paddle = pick(mountHeader(360, 'あさひクラブ', 'practice'), '.paddle-icon');
+    const style = getComputedStyle(paddle);
+    expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(style.borderTopWidth).toBe('0px');
+    expect(style.cursor).toBe('default');
+    const before = [style.backgroundColor, style.borderTopWidth, style.color];
+    paddle.focus();
+    expect(document.activeElement).toBe(paddle);
+    expect(getComputedStyle(paddle).outlineStyle).toBe('none');
+    expect([getComputedStyle(paddle).backgroundColor, getComputedStyle(paddle).borderTopWidth, getComputedStyle(paddle).color]).toEqual(before);
+    const activeRules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText.includes('.paddle-icon:active'));
+    expect(activeRules.length).toBeGreaterThan(0);
+    for (const rule of activeRules) {
+      expect(rule.style.outlineStyle).toBe('none');
+    }
+  });
+});
+
+describe('練習の下部タブ 4 項目（QR を追加。D-011・D-012・AC-025・029）', () => {
+  it.each([1024, 360, 320])('practiceTabBar_viewport%ipx_fourItemsAreAboutAQuarterWideAndTextIsNotClippedAndNoHorizontalScrollAndAtLeast56pxHigh', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const root = mountAdminRoot(columnWidth(viewportWidth));
+    const bar = renderBottomTabBar(PRACTICE_TAB_ITEMS, 'share', '練習メニュー');
+    root.append(bar);
+    const barRect = bar.getBoundingClientRect();
+    const tabs = [...bar.children] as HTMLElement[];
+    expect(tabs).toHaveLength(4);
+    for (const tab of tabs) {
+      expect(Math.abs(sizeOf(tab).width - barRect.width / 4)).toBeLessThanOrEqual(1);
+      expect(sizeOf(tab).height).toBeGreaterThanOrEqual(56);
+      expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
+    }
+    expect(noHorizontalOverflow(bar)).toBe(true);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    const share = pick(bar, '#practice-tab-share');
+    expect(share.getAttribute('aria-selected')).toBe('true');
+    expect(share.getAttribute('data-view')).toBe('share');
+    expect(share.getAttribute('aria-controls')).toBe('practice-panel');
+  });
+});
+
+/** ログイン画面（A-LOGIN）を幅 `width` の列に描く。チーム名の長さと一覧の状態を変えられる。 */
+function mountLogin(width: number, state: Pick<LoginProps, 'teams' | 'selectedTeamId'>): HTMLElement {
+  const root = mountAdminRoot(width);
+  root.append(
+    renderLogin({
+      description: { message: null, severity: null, lockSeconds: 0, canSubmit: false },
+      teams: state.teams,
+      selectedTeamId: state.selectedTeamId,
+      pinInput: '',
+      showPin: false,
+      verifying: false,
+    }),
+  );
+  return root;
+}
+const LONG_CHOICE_NAME = 'ア'.repeat(20);
+const LOGIN_STATES: readonly (readonly [string, Pick<LoginProps, 'teams' | 'selectedTeamId'>])[] = [
+  ['loadedWithSelection', { teams: { status: 'Loaded', options: [{ id: 'long', name: LONG_CHOICE_NAME }, { id: 'kpc', name: 'KPC' }] }, selectedTeamId: 'long' }],
+  ['loadedWithoutSelection', { teams: { status: 'Loaded', options: [{ id: 'kpc', name: 'KPC' }] }, selectedTeamId: '' }],
+  ['loading', { teams: { status: 'Loading', options: [] }, selectedTeamId: '' }],
+  ['failed', { teams: { status: 'Failed', options: [] }, selectedTeamId: '' }],
+  ['empty', { teams: { status: 'Loaded', options: [] }, selectedTeamId: '' }],
+];
+/** 'rgb(r, g, b)' の相対輝度（WCAG 2.x）。 */
+function luminanceOfRgb(color: string): number {
+  const channels = (/rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color) ?? []).slice(1, 4).map((part) => {
+    const value = Number(part) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+/** 2色のコントラスト比。 */
+function contrastOf(a: string, b: string): number {
+  const [light, dark] = [luminanceOfRgb(a), luminanceOfRgb(b)].sort((x, y) => y - x) as [number, number];
+  return (light + 0.05) / (dark + 0.05);
+}
+
+describe('ログインのチーム選択欄（D-019・D-020・AC-010。幅 360・320px）', () => {
+  it.each(LOGIN_STATES.flatMap(([name, state]) => [360, 320].map((width) => [name, width, state] as const)))(
+    'loginSelect_%s_width%ipx_isAtLeast56pxHighFitsInsideTheColumnAndHasNoHorizontalScroll',
+    async (_name, width, state) => {
+      await setViewport(width);
+      const root = mountLogin(width, state);
+      const select = pick(root, 'select.team-select');
+      expect(getComputedStyle(select).minHeight).toBe('56px');
+      expect(sizeOf(select).height).toBeGreaterThanOrEqual(56);
+      const rootRect = root.getBoundingClientRect();
+      expect(select.getBoundingClientRect().left).toBeGreaterThanOrEqual(rootRect.left);
+      expect(select.getBoundingClientRect().right).toBeLessThanOrEqual(rootRect.right + 0.5);
+      expect(noHorizontalOverflow(root)).toBe(true);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    },
+  );
+
+  it.each(['loading', 'failed', 'empty'])('loginSelect_disabledWhen_%s_keepsFullOpacityAndTextColorAndMeetsContrast_iOS', (name) => {
+    const state = (LOGIN_STATES.find(([key]) => key === name) as (typeof LOGIN_STATES)[number])[1];
+    const select = pick<HTMLSelectElement>(mountLogin(360, state), 'select.team-select');
+    expect(select.disabled).toBe(true);
+    const style = getComputedStyle(select);
+    const probe = document.createElement('div');
+    probe.style.color = 'var(--text)';
+    document.body.append(probe);
+    const textColor = getComputedStyle(probe).color;
+    probe.remove();
+    expect(style.opacity).toBe('1');
+    expect(style.color).toBe(textColor);
+    expect(style.webkitTextFillColor).toBe(textColor);
+    expect(contrastOf(style.webkitTextFillColor, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    expect(style.borderTopWidth).toBe('2px');
+    expect(contrastOf(style.borderTopColor, 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(3);
+    expect(contrastOf(style.borderTopColor, style.backgroundColor)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('loginSelect_enabled_hasWhiteBackgroundTextColorAndControlBorder', () => {
+    const state = (LOGIN_STATES[0] as (typeof LOGIN_STATES)[number])[1];
+    const select = pick<HTMLSelectElement>(mountLogin(360, state), 'select.team-select');
+    expect(select.disabled).toBe(false);
+    const style = getComputedStyle(select);
+    expect(style.backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(contrastOf(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastOf(style.borderTopColor, style.backgroundColor)).toBeGreaterThanOrEqual(3);
+    expect(style.borderTopWidth).toBe('2px');
+  });
+
+  it.each([360, 320])('loginSelected_width%ipx_twentyCharacterNameIsShownInFullWithinTheColumnAndWraps', async (width) => {
+    await setViewport(width);
+    const state = (LOGIN_STATES[0] as (typeof LOGIN_STATES)[number])[1];
+    const root = mountLogin(width, state);
+    const row = pick(root, '#team-selected');
+    expect(row.hidden).toBe(false);
+    expect(row.textContent).toBe(`選択中: ${LONG_CHOICE_NAME}`);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    const rect = row.getBoundingClientRect();
+    expect(rect.left).toBeGreaterThanOrEqual(root.getBoundingClientRect().left);
+    expect(rect.right).toBeLessThanOrEqual(root.getBoundingClientRect().right + 0.5);
+    const lineHeight = Number.parseFloat(getComputedStyle(row).lineHeight);
+    // 折り返し本数はフォント依存（CI の Linux は日本語フォントが無く幅が変わる）。折り返し許可（overflow-wrap）と枠内収容を検証する。
+    expect(rect.height).toBeGreaterThanOrEqual(lineHeight);
+    expect(getComputedStyle(row).overflowWrap).toBe('anywhere');
+    expect(noHorizontalOverflow(root)).toBe(true);
+  });
+
+  it('loginSelected_withoutSelection_isHiddenAndTakesNoSpace', () => {
+    const state = (LOGIN_STATES[1] as (typeof LOGIN_STATES)[number])[1];
+    const row = pick(mountLogin(360, state), '#team-selected');
+    expect(row.hidden).toBe(true);
+    expect(getComputedStyle(row).display).toBe('none');
+  });
+
+  it.each([360, 320])('loginReloadButton_width%ipx_isAtLeast48pxHighAndInsideTheColumn', async (width) => {
+    await setViewport(width);
+    const state = (LOGIN_STATES.find(([key]) => key === 'failed') as (typeof LOGIN_STATES)[number])[1];
+    const root = mountLogin(width, state);
+    const button = pick(root, '#team-choices-reload');
+    expect(sizeOf(button).height).toBeGreaterThanOrEqual(48);
+    expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(root.getBoundingClientRect().right + 0.5);
+    expect(noHorizontalOverflow(root)).toBe(true);
   });
 });
 
