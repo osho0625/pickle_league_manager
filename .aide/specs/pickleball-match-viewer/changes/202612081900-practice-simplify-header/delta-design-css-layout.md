@@ -41,7 +41,7 @@
 - `.admin-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 12px 6px; border-bottom: 2px solid var(--line); background: var(--bg); }`。高さ＝6＋48＋6＋2＝62px（安全領域を除く）で、64px 以下。
 - `.admin-header .team-name { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--text); font-size: 0.9375rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }`。
 - `.mode-toggle { display: flex; flex: none; gap: 4px; }`
-- `.mode-toggle-option { min-width: 0; min-height: 48px; padding: 0 10px; border: 2px solid var(--ctl); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.9375rem; font-weight: 700; cursor: pointer; }`
+- `.mode-toggle-option { min-width: 48px; min-height: 48px; padding: 0 10px; border: 2px solid var(--ctl); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.9375rem; font-weight: 700; cursor: pointer; }`
 - `.mode-toggle-option[aria-pressed='true'] { border-color: var(--accent); background: var(--accent); color: var(--bg); }`
 - `.mode-toggle-option[aria-pressed='true']::before { content: '✓ '; }`
 - `.mode-toggle-option:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }`
@@ -72,7 +72,7 @@
 ### after
 - `.practice-score-row` の規則一式を `.practice-pairs` に置き換える:
   - `.practice-pairs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }`
-  - `.practice-pairs .practice-pair { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 4px; }`
+  - `.practice-pairs .practice-pair { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 4px; font-weight: 700; }`
   - `.practice-pairs .practice-name { min-height: 48px; display: flex; align-items: center; padding: 0 8px; }`（最新でないラウンドの名前の文字の行）
   - `.practice-pairs .name-button { width: 100%; min-height: 48px; padding: 6px 8px; font-size: 1rem; line-height: 1.3; text-align: left; white-space: normal; overflow-wrap: anywhere; }`
   - `.practice-pairs .practice-vs { margin: 0; text-align: center; }`

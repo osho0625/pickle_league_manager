@@ -64,7 +64,7 @@ pickSwap(ctx, id): swapMode を見ない。
   再描画する。
 startSwap / cancelSwap / redoRound / commitScore: 変更なし（画面の入口を外すだけで、関数は残す）
 ```
-- 保存の経路（`workspace.apply` → `operation: { kind: 'saveRound', round }`）、`PracticeRecord.swapInLatestRound`（最新ラウンドの人どうしの入れ替え。人が変わった試合の結果を `none()` に戻す）、保存状態の表示（拒否時の理由・破棄・読み込み直し）は変更しない（AC-039・042）。
+- 保存の経路（`workspace.apply` → `operation: { kind: 'saveRound', round }`）、`PracticeRecord.swapInLatestRound`（最新ラウンドの人どうしの入れ替え。人が変わった試合の結果を `none()` に戻す。人が変わらない試合の結果は残す）。`practice-change-factory.ts` の `saveRound` は、ドメインが持つ各試合の結果をそのまま送る（結果なしは `score1`・`score2` とも null。人が変わった試合だけが結果なしになる）。サーバーの `practice_save_round` はラウンド全体を delete → insert で置き換えるため、全試合を結果なしで送ると人が変わらない試合の点数まで消える（AC-042・U-1）。別端末が後から結果を変えていた場合は、全体置換のため送った側の内容が後勝ちになる（D-032）、保存状態の表示（拒否時の理由・破棄・読み込み直し）は変更しない（AC-039・042）。
 - `reflectRoundResult`（新しいラウンドを組んだとき）は成功で `resetSwap` する今の動作を保つ（AC-040）。
 - 最新でないラウンドの名前は画面がボタンにしないため、`pickSwap` に最新判定は持たせない。ただし属性が書き換えられて名簿にいない人の ID が来たときは、`swapInLatestRound` が `SWAP_INVALID` 等の失敗を返し、理由が出て選択が解除される（従来と同じ）。
 

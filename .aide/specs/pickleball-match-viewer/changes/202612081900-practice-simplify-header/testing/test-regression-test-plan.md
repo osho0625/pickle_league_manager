@@ -19,8 +19,8 @@
 | 確認項目 | 交流戦の下部タブバーが、5項目・並び・動作とも変更前と同じで、練習の下部タブバーと同じ見た目（高さ・アイコンと文字・選択表示・下部への固定）であること |
 | 確認環境 | 試験専用環境／開発環境（幅 390px）／実環境（スマホ） |
 | 対応 AC | AC-055 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 25 件すべて合格。画面 3 枚） |
+| 試験実施日時 | 2026-12-10 17:22（日本時間） |
 
 **確認手順**
 
@@ -45,8 +45,8 @@
 | 確認項目 | 「進行」「編集」「取込」「設定」「共有」の各画面の表示内容と操作が、変更前と同じであること |
 | 確認環境 | 開発環境／実環境（本番） |
 | 対応 AC | AC-061 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 9 件すべて合格。画面 7 枚） |
+| 試験実施日時 | 2026-12-10 17:22（日本時間） |
 
 **確認手順**
 
@@ -72,8 +72,8 @@
 | 確認項目 | 誤った PIN で拒否され、正しい PIN でログインでき、ログアウトでログイン画面に戻ること |
 | 確認環境 | 試験専用環境／開発環境／実環境（スマホ） |
 | 対応 AC | AC-061 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 5 件すべて合格。画面 3 枚） |
+| 試験実施日時 | 2026-12-10 17:23（日本時間） |
 
 **確認手順**
 
@@ -97,8 +97,8 @@
 | 確認項目 | 通信できているときは保存状態の表示が出ず、通信できないときは「未送信 N 件（通信できていません）」と「再送する」が出て、通信が戻ると消えること |
 | 確認環境 | 開発環境／実環境（PC。通信を切って確かめる） |
 | 対応 AC | AC-060 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 6 件すべて合格。画面 2 枚） |
+| 試験実施日時 | 2026-12-10 17:23（日本時間） |
 
 **確認手順**
 
@@ -125,8 +125,8 @@
 | 確認項目 | 参加トグルで参加／不参加が切り替わり、人数表示が変わること。追加した人を、ゴミ箱で確認なしに削除できること |
 | 確認環境 | 試験専用環境／開発環境／実環境（スマホ） |
 | 対応 AC | AC-059 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 5 件すべて合格。画面 2 枚） |
+| 試験実施日時 | 2026-12-10 17:23（日本時間） |
 
 **確認手順**
 
@@ -152,8 +152,8 @@
 | 確認項目 | 参加者が4人未満のときは、組めない理由が表示されること。4人以上にすると組めること。コート数の範囲外の入力を拒否すること |
 | 確認環境 | 試験専用環境／開発環境 |
 | 対応 AC | AC-059 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 5 件すべて合格。画面 3 枚） |
+| 試験実施日時 | 2026-12-10 17:23（日本時間） |
 
 **確認手順**
 
@@ -179,8 +179,8 @@
 | 確認項目 | 「対戦の種類」の6つのスイッチが並び、押すと「○ 許可」と「× 禁止」が切り替わること |
 | 確認環境 | 試験専用環境／開発環境／実環境（スマホ） |
 | 対応 AC | AC-059 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 5 件すべて合格。画面 3 枚） |
+| 試験実施日時 | 2026-12-10 17:23（日本時間） |
 
 **確認手順**
 
@@ -204,8 +204,8 @@
 | 確認項目 | どの画面も背景が白で、文字・アイコン・ボタンの枠が見分けられること。ヘッダーの切替の選択中・未選択、名前のボタンの選択状態も見分けられること |
 | 確認環境 | 開発環境／実環境（スマホ。屋外の明るさでも確認する） |
 | 対応 AC | AC-062 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 25 件すべて合格。画面 12 枚） |
+| 試験実施日時 | 2026-12-10 17:23（日本時間） |
 
 **確認手順**
 
@@ -232,8 +232,8 @@
 | 確認項目 | すべての運営ページの画面（練習用モーダルを開いた状態を含む）が白背景で、文字・操作部品がコントラスト基準（通常文字 4.5:1 以上、操作部品 3:1 以上）を満たすこと。切替・名前ボタンの選択中・ログアウトのアイコンを含む |
 | 確認環境 | 開発環境（`npm test` と `npm run test:browser`）／試験専用環境（CI） |
 | 対応 AC | AC-062 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 2 件すべて合格） |
+| 試験実施日時 | 2026-12-10 17:23（日本時間） |
 
 **確認手順**
 
@@ -252,8 +252,8 @@
 | 確認項目 | 型検査・静的検査・単体試験・実ブラウザ試験・ビルド・DB 試験がすべて成功し、交流戦の下部タブ・練習の保存状態・名簿・組み合わせ・ログインの既存の試験が成功すること |
 | 確認環境 | 開発環境／試験専用環境（CI） |
 | 対応 AC | AC-055, AC-059, AC-060, AC-061 |
-| 確認結果 | （空欄） |
-| 試験実施日時 | （空欄） |
+| 確認結果 | OK（確認 6 件すべて合格） |
+| 試験実施日時 | 2026-12-10 17:24（日本時間） |
 
 **確認手順**
 
@@ -282,8 +282,17 @@
 
 ## 試験実施記録
 
-（試験実施時に記入する。作成時は空欄。PIN の実値は記録しない。）
+最終実行: CI run 48502413057（https://github.com/osho0625/pickle_league_manager/actions/runs/48502413057）。PIN の実値は記録しない。
 
 | 試験項目 | 実施方法 | 用いた手段 | 結果 | エビデンス |
 |---|---|---|---|---|
-| （空欄） | | | | |
+| REG-01 交流戦の下部タブは「進行」「編集」「取込」「設定」「共有」で変わらない | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-01）、evidence/shots/REG-01-1.png、evidence/shots/REG-01-2.png、evidence/shots/REG-01-3.png |
+| REG-02 交流戦の各画面の機能は、ヘッダーの変更を除いて変わらない | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-02）、evidence/shots/REG-02-1.png、evidence/shots/REG-02-2.png、evidence/shots/REG-02-3.png、evidence/shots/REG-02-4.png、evidence/shots/REG-02-5.png、evidence/shots/REG-02-6.png、evidence/shots/REG-02-7.png |
+| REG-03 ログイン・ログアウトの動作は変わらない | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-03）、evidence/shots/REG-03-1.png、evidence/shots/REG-03-2.png、evidence/shots/REG-03-3.png |
+| REG-04 練習の保存状態の表示は変わらない（うまくいっているときは何も出さない） | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-04）、evidence/shots/REG-04-1.png、evidence/shots/REG-04-2.png |
+| REG-05 名簿の追加・CSV・削除（確認なし）・参加トグルは変わらない | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-05）、evidence/shots/REG-05-1.png、evidence/shots/REG-05-2.png |
+| REG-06 「次の試合を組む」とコート数の入力は変わらない | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-06）、evidence/shots/REG-06-1.png、evidence/shots/REG-06-2.png、evidence/shots/REG-06-3.png |
+| REG-07 対戦設定は試合全体の6つのスイッチだけで、押すと許可／禁止が切り替わる | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-07）、evidence/shots/REG-07-1.png、evidence/shots/REG-07-2.png、evidence/shots/REG-07-3.png |
+| REG-08 運営ページの各画面が白背景で、文字と操作部品が読みやすい | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-08）、evidence/shots/REG-08-1.png、evidence/shots/REG-08-2.png、evidence/shots/REG-08-3.png、evidence/shots/REG-08-4.png、evidence/shots/REG-08-5.png、evidence/shots/REG-08-6.png、evidence/shots/REG-08-7.png、evidence/shots/REG-08-8.png、evidence/shots/REG-08-9.png、evidence/shots/REG-08-10.png、evidence/shots/REG-08-11.png、evidence/shots/REG-08-12.png |
+| REG-A1 【自動検査】白背景とコントラスト基準 | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-A1） |
+| REG-A2 【自動検査】全体の検査・ビルド・試験（既存動作の回帰） | 実動作確認 | ブラウザ操作(Playwright) | OK | evidence/results/test-regression-test-plan.json（REG-A2） |
