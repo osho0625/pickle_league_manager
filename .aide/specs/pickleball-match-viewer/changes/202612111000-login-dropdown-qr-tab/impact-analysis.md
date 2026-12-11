@@ -1,5 +1,6 @@
-# 影響範囲分析
+# 影響範囲分析（フェーズ2 Step6 で再精査した更新版）
 
+> **更新版（フェーズ2 Step6）**: 前半（「変更種別」〜「完了条件の自己チェック」）はフェーズ1の軽量版をそのまま残し、設計内容（delta-design.md と分割7本・delta-*.md 7本）を踏まえた再精査の結果を、末尾の「## フェーズ2 Step6: 再精査の結果」にまとめた。Phase 1 からの変更点・追加の影響箇所・シグネチャ変更の全件追跡・矛盾確認・テスト対象機能・説明対象アクターはそこを読むこと。旧版の控え: `.aide/tmp/p2b-impact-phase1-backup.md`（git は使っていない）。
 > 変更WF 202612111000-login-dropdown-qr-tab のフェーズ1 Step4（軽量版）。HEAD 027a438 のコードを、`src/`・`tests/`・`scripts/`・`supabase/`・`docs/`・`mockups/` の検索（語ごとの該当ファイル数）と、変更に関係するファイルの読み込みで調べた。対応方針・before→after の設計は含まない（差分設計の完了後に再精査する）。
 > サブエージェントを起動できないため、実行者が change-impact-analyzer-prompt.md の手順（ステップ0〜6）を自分で実行した。git の操作は禁止されているため、git blame・git log・git show は実行していない（起因元はコミットではなく、変更WFの history.md と設計書の変更履歴の記載で特定した）。
 
@@ -124,3 +125,97 @@
 | プログラム構成視点の影響 | ✅ 変更対象ファイル（src・supabase・scripts・tests）・依存関係・シグネチャ変更の波及（`PracticeView` の網羅・`AdminServices`・`describeLogin`）を記載 |
 | 起因元ドキュメントフォルダ | ✅ パス・検証結果を記載（コミットハッシュ・メッセージは git 操作禁止のため「特定できず」と理由つきで記載） |
 completeness_check: PASS
+
+---
+
+## フェーズ2 Step6: 再精査の結果
+
+> 実行者が change-impact-reviewer-prompt.md の手順（ステップ0〜6）を自分で実行した（サブエージェントなし）。入力: delta-design.md と分割7本・delta-*.md 7本（すべて読んだ。QA 2回目で APPROVED 済み）・Phase 1 版・change-requirements.md・user-requirements.md（改訂対象の行）・system-requirements.md（該当行）。呼び出し元・語の使用箇所は、`src/`・`tests/`・`scripts/`・`mockups/`・`supabase/tests/`・`docs/` の全ファイルをスクリプトで検索した（語ごとの該当ファイルと件数。`.aide/tmp/p2b-callers.mjs`・`p2b-text.mjs`）。
+
+### 1. Phase 1 からの変更点
+| 区分 | Phase 1 | Step6（設計後） |
+|---|---|---|
+| 方針の確定 | `dist-check.mjs`・`smoke-prod-rpc.mjs` は「任意」 | **必須の変更**に確定（公開ページが運営用の取得口を使わないことの機械的な固定。本番の動作確認） |
+| 新規ファイル | 7件の想定 | 7件（`team-choice-reader.ts`・`supabase-team-choice-reader.ts`・`team-choice-service.ts`・`handler-login.ts`・`paddle-icon.ts`・`paddle-tap-counter.ts`・`paddle-icon.svg`）＋ SQL 2本（マイグレーション・pgTAP 14）。関数名は `list_team_choices` に確定 |
+| 影響箇所の追加（Phase 1 になかったもの） | — | 下の「2. 追加の影響箇所」のとおり |
+| 影響の評価の見直し | 公開ページへの影響「確認が必要」 | **影響なし**（新しいファイルを import しない。dist-check で固定） |
+| 共有のコンポーネント | `render-share.ts`: 練習の中で使える形に | `renderShareSections` を新設し、`renderShare` の戻りは変えない（DOM は従来と同じ） |
+
+### 2. 追加の影響箇所（Phase 1 の表にないもの）
+| ファイル | 影響 | 評価 |
+|---|---|---|
+| `src/presentation/admin/handler-login.ts`（新規） | ログイン画面の操作（選択・再読み込み・送信ボタンの更新） | 高（新規） |
+| `src/presentation/admin/ui-state.ts` | コメントのみ更新（`teamIdInput` の意味） | 低 |
+| `src/presentation/admin/screen-memory.ts` | コメントのみ更新（許可の数） | 低 |
+| `scripts/lib/dist-check.mjs`・`tests/scripts/dist-check.test.ts` | 閲覧の禁止規則を2つ追加 | 中（必須） |
+| `scripts/smoke-prod-rpc.mjs` | 手順11の追加 | 低（本番での手動確認） |
+| `docs/operations-checklist.md` | ログイン手順・12本目・公開の順序（`チームID` が7行・`共有` が2行・`パドル` が1行） | 中 |
+| `docs/release-team-cutover.md`（`チームID` 4行・`パドル` 1行・`共有` 1行） | **変更しない**（前回の本番切替の手順書。履歴） | — |
+| `README.md`（`チームID` 2行・`パドル` 1行） | ログイン手順の記述があれば Step12 で追従（実装時に確認。タスクには含めない） | 低 |
+| `mockups/admin-share.html` ほか（`共有` が6ファイル） | 使い捨てのモック（doc-index 対象外・ビルドに含まれない）。**変更しない** | — |
+| `tests/presentation/all-screens-theme.browser.test.ts`（`tests/presentation/` 直下） | 全画面の配色の試験。ログイン画面・ヘッダー・練習の `share` 画面が対象に入る（`PRACTICE_VIEWS` を使う・`チームID` を使う・`AdminRenderContext` を使う） | 中 |
+| `tests/presentation/practice-flow.browser.test.ts`（`tests/presentation/` 直下） | `PRACTICE_TAB_ITEMS` を使う・「3項目」の期待・`renderPractice` の呼び出し（`publicUrl` の追加） | 中 |
+| `tests/presentation/admin/handler-practice.browser.test.ts`・`render-practice.browser.test.ts` | `PRACTICE_VIEWS` を使う期待 | 低〜中 |
+| `tests/presentation/admin/handler-support.browser.test.ts`・`handler-dispatch.browser.test.ts` | `AdminServices`・新しい `data-action` | 低 |
+| `tests/presentation/admin/dom.browser.test.ts`・`src/presentation/admin/dom.ts` ほか（`共有` を含む） | 語は「共有（シェア）」ではなく説明文の可能性。実装時に画面の文言か確認（画面の文言なら変更） | 低 |
+| `tests/support/admin-handler-kit.ts`・`tests/support/practice-handler-kit.ts`・`practice-services-kit.ts`・`admin-service-kit.ts` | `createHandlerKit` を使う9ファイルの土台。既定の `TeamChoiceService` を kit に足す（`admin-handler-kit.ts` のみ変更） | 高（波及が大きい） |
+
+### 3. シグネチャ変更の全件追跡（Iron Law）
+delta-design.md「インターフェース影響サマリ」の再掲と、Step6 での再検索の結果。件数は「その語を含むファイル数（行数）」。
+
+| 変更されたシグネチャ | 全呼び出し元（検索結果） | Phase 1 の表との差 |
+|---|---|---|
+| `describeLogin`（運営）の `LoginExtra.teamIdInput?` → `teamSelected?` | src: `render-admin-app.ts`（2）・`handlers.ts`（2）。tests: `login-state.test.ts`（34）・`render-login.browser.test.ts`（3）。（`presentation/dev/messages.ts`・`dev/handlers.ts`・`tests/presentation/dev/messages.test.ts` の `describeLogin` は開発者ページの別の関数で影響なし） | Phase 1 に `render-login.browser.test.ts`・`handlers.ts` はあったが、`login-state.test.ts` の件数（34）は新規の確認 |
+| `renderLogin`/`LoginProps`（`teamIdInput` 削除・`teams`・`selectedTeamId` 追加）・`TEAM_ID_INPUT_ID` → `TEAM_SELECT_ID` | src: `render-admin-app.ts`（2）。tests: `render-login.browser.test.ts`（29・4）。入力欄のセレクタ `#team-id-input` を使う試験: `handlers.browser.test.ts`（2）・`handlers.integration.browser.test.ts`（4） | 同じ（`dev/render-login.ts` の `LoginProps` は別の型） |
+| `defaultCourtCount` の削除・`DEFAULT_COURT_COUNT` | src: `handler-practice-play.ts`（2）・`render-practice-play.ts`（2）。tests: import している試験なし。入力欄の値を見る: `render-practice-play.browser.test.ts`（2）・`handlers.browser.test.ts`（`courtCountInput`・2）・`practice-ui-state.test.ts`（1）・`practice-screens.browser.test.ts`（1） | Phase 1 の表に `practice-ui-state.test.ts`・`practice-screens.browser.test.ts` の件数なし（追加） |
+| 管理側の `PRACTICE_VIEWS`／`PracticeView` に `'share'` | src: `handler-practice.ts`（2）・`practice-ui-state.ts`（5）・`render-tab-bars.ts`（3）・`screen-memory.ts`（2）・`handlers.ts`（`PracticeView` 2）。tests: `practice-ui-state.test.ts`（14）・`render-tab-bars.browser.test.ts`（3）・`screen-memory.browser.test.ts`（10）・`handler-practice.browser.test.ts`（2）・`render-practice.browser.test.ts`（3）・`tests/presentation/all-screens-theme.browser.test.ts`（3・9）・`handlers.browser.test.ts`（2）。（公開ページの `PracticeView`〔`practice-view-reader.ts` ほか 約25ファイル〕は別の型で影響なし） | 追加: `handler-practice.browser.test.ts`・`render-practice.browser.test.ts`・`all-screens-theme.browser.test.ts` |
+| `PRACTICE_TAB_ITEMS`（3→4項目）・`MATCH_TAB_LABELS.share` の表示名 | src: `render-admin-app.ts`（2）・`render-tab-bars.ts`（1）。tests: `render-tab-bars.browser.test.ts`（12・8）・`admin-layout.browser.test.ts`（7・6）・`tests/presentation/practice-flow.browser.test.ts`（2） | 追加: `practice-flow.browser.test.ts` |
+| `PracticeRenderInput.publicUrl`（必須の追加）・`renderPractice` | src: `render-admin-app.ts`（4）。tests: `render-practice.browser.test.ts`（12）・`practice-screens.browser.test.ts`（5）・`practice-flow.browser.test.ts`（4）・`admin-layout.browser.test.ts`（3） | 追加（Phase 1 では `render-practice.ts` の変更のみ） |
+| `AdminServices.teamChoices`（必須の追加） | src: `main.ts`・`handlers.ts`（2）・`handler-support.ts`（2）。tests: `tests/support/admin-handler-kit.ts`（3）・`handlers.integration.browser.test.ts`（3）。`createHandlerKit` を使う9ファイル（`handler-actions`〈69〉・`handler-dispatch`〈26〉・`handler-forms`〈35〉・`handler-rename`〈7〉・`handler-support`〈23〉・`handler-tabs`〈4〉の各試験・`practice-handler-kit.ts`・`practice-services-kit.ts`）は kit の既定で吸収 | 同じ |
+| `AdminRenderContext.teamChoices?`（任意の追加）・`renderShareSections`（追加）・`VIEWER_FORBIDDEN_*`（追加） | 呼び出し元は変更不要（`renderAdminApp` 116〈`render-admin-app.browser.test.ts`〉ほか） | — |
+| 変更なし: `TeamReader`・`get_team`・`renderShare` の戻り | `TeamReader` 16ファイル・`renderShare` 3ファイル | 影響なし |
+
+### 4. 既存要件・システム要件との矛盾確認
+- **user-requirements.md**: UR-055・056・064・066・067・045（改訂）に対し、**既存要件との矛盾はない**。UR-053（公開ページはチームの一覧や選択操作を出さない）は公開ページの要件で、運営ページのログイン画面の一覧とは別（公開ページは変更しない）。UR-018・021・022・023（保護・秘密情報・PINのロック）は、一覧が秘密情報を含まず、ロックがチームごとのままで矛盾しない。UR-033（白テーマ・コントラスト）は、無効の選択欄・パドルの扱いを設計で定めた。**UR-067 の「公開キーで許す読み取り」の拡張は、要件の改訂そのもの**（懸念 C-1。ユーザーは質問20で了承済み）。矛盾ではなく、改訂として delta-user-requirements.md に記載した。
+- **system-requirements.md**: セキュリティの節（公開キーの扱い）・`teams` の行は**改訂が必要**（delta-system-requirements.md）。技術スタック・ログ方針・非機能要件（性能・可用性・コスト）への影響なし（一覧は読み取り1回・2列・件数が少数。追加のコストなし）。
+- ユーザーへの確認が必要な矛盾: なし（質問25の事前承認の範囲）。
+
+### 5. テスト対象機能
+**新規テスト対象（直接変更・追加する機能）**
+1. チーム一覧の取得（DB の `list_team_choices`・読み取り実装・サービス）— AC-006・007・011・012・043
+2. ログイン画面のチーム選択（4つの状態・選択・送信可否・直近のチームの初期選択・再読み込み・Enter の経路）— AC-001〜005・008・010
+3. 交流戦の「QR」（改名・イベントなし／読み込み中／通信失敗でも表示）— AC-018〜024
+4. 練習の「QR」（4項目のタブ・表示・記憶・記録不変）— AC-025〜031
+5. 運営ヘッダーのパドル（4部品の寸法・10回／5秒・見た目の反応なし・ログイン画面にはない）— AC-032〜039
+6. 練習のコート数の初期値（常に3・足りないときの縮小・入力の保持）— AC-013〜017
+7. 配信物の検査（閲覧に新しい関数名・実装を含めない）— AC-042
+8. 本番の動作確認（手順11）・公開の順序の手順書 — AC-046
+
+**リグレッションテスト対象（影響を受けうる既存機能）**
+- 公開ページの全機能（交流戦の表示・名前の選択・練習の「今日の試合」・パドルの動作・エラー・未公開）— AC-040
+- 運営のログイン後の動作（鍵の保存・復元・ログアウト・無効なログインの再ログイン・失敗ロック・直近のチームの記憶・練習／交流戦の復元）— AC-009
+- 交流戦の進行・編集・取込・設定、練習の試合・名簿・対戦設定、練習／交流戦の切替、未保存の確認、取り消し — AC-041
+- 開発者ページ（チームの作成・改名・削除が運営のログイン画面の一覧に反映される。開発者ページ自体は変えない）— AC-012
+- 下部タブバーの共通の見た目・下部画面の記憶（交流戦の5タブ・練習の許可外の値）— AC-023・030
+- 配信物の検査・pgTAP 全13ファイル・単体・ブラウザ・統合の全試験 — AC-045
+
+### 6. 説明対象アクター
+| アクター | 変更の説明 | 要否 |
+|---|---|---|
+| 運営者（練習・交流戦） | ログインはチーム名を選ぶ形。「共有」が「QR」になり、イベントがなくても出る。練習にも「QR」が増える。ヘッダー左端に隠しのパドルが増える。コート数の初期値が常に3 | 要 |
+| 開発者 | 運営ページのパドルからも開発者ページへ入れる。チームを作成・改名・削除した結果は、運営が次にログイン画面を開いたとき（再読み込みを含む）に一覧へ出る（自動では更新されない） | 要（反映のタイミング） |
+| 参加者（公開ページ） | 変化なし | 不要 |
+
+### 7. 起因元・波及の確認
+起因元ドキュメントフォルダは Phase 1 のとおり（202612081900 が主・202612071524 が副。git blame は git 操作禁止のため未実施）。差分設計の項目はいずれも既存の機能の延長（追加・表示名・条件）で、共通の土台（認証の中核・ペア決め・公開ページ）への変更を含まない。
+
+### 8. 完了条件の自己チェック（Step6）
+| # | チェック項目 | 結果 |
+|---|---|---|
+| C1 | シグネチャ変更全件追跡完了 | ✅（上の表。差分設計の分割ファイル7本・メインを全て読み、変更シグネチャを全て Grep 相当の全ファイル検索で追跡） |
+| C2 | 既存要件矛盾確認完了 | ✅（矛盾なし。UR-067 は改訂として記載） |
+| C3 | システム要件影響確認完了 | ✅（セキュリティの節と `teams` の行は改訂。非機能への影響なし） |
+| C4 | テスト対象機能が特定済み | ✅（新規8・リグレッション6） |
+| C5 | 説明対象アクターが特定済み | ✅ |
+| C6 | impact-analysis.md が更新済み | ✅（本節） |
+| C7 | 分割ファイル全 Read 完了 | ✅（delta-design.md と分割7本を読んだ。Step2 で作成し、QA で読み直した） |
