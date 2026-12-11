@@ -82,7 +82,7 @@ describe('rememberedPracticeView（D-028-2）', () => {
     expect(rememberedPracticeView(memoryOn(window.localStorage), TEAM)).toBe('play');
   });
 
-  it.each(['play', 'roster', 'settings'] as const)('savedView_%s_isReturned', (view) => {
+  it.each(['play', 'roster', 'settings', 'share'] as const)('savedView_%s_isReturned', (view) => {
     const memory = memoryOn(window.localStorage);
     memory.save(TEAM, 'practice', view);
     expect(rememberedPracticeView(memory, TEAM)).toBe(view);
@@ -92,6 +92,26 @@ describe('rememberedPracticeView（D-028-2）', () => {
     const memory = memoryOn(window.localStorage);
     memory.save(TEAM, 'practice', value);
     expect(rememberedPracticeView(memory, TEAM)).toBe('play');
+  });
+
+  it('practiceShare_afterReloadAndRelogin_opensShare_AC030', () => {
+    // 練習で QR を開いたことを記憶 → 端末の保存（localStorage）を読む新しい記憶（再読み込み・再ログイン相当）でも share で開く。
+    rememberScreens(memoryOn(window.localStorage), TEAM, 'practice', 'practice', 'share');
+    expect(memoryOn(window.localStorage).load(TEAM, 'practice')).toBe('share');
+    expect(rememberedPracticeView(memoryOn(window.localStorage), TEAM)).toBe('share');
+    expect(rememberedPracticeView(memoryOn(window.localStorage), OTHER_TEAM)).toBe('play');
+  });
+
+  it.each(['standings', 'Share', ' share', 'qr', '__proto__'])('practiceTamperedValue_%s_opensPlay_AC030', (value) => {
+    const memory = memoryOn(window.localStorage);
+    memory.save(TEAM, 'practice', value);
+    expect(rememberedPracticeView(memory, TEAM)).toBe('play');
+  });
+
+  it('matchShare_rememberedBeforeThisChange_stillOpensShare_AC023', () => {
+    const memory = memoryOn(window.localStorage);
+    memory.save(TEAM, 'match', 'share');
+    expect(rememberedMatchScreen(memory, TEAM)).toBe('share');
   });
 
   it('rememberedStandings_isRewrittenToPlayOnTheNextRemember_AC020', () => {
