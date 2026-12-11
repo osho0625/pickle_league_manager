@@ -47,7 +47,7 @@ const PROVISIONAL_TEAM = TeamId.create('provisional-team');
 /**
  * 全画面の白テーマと「今ここ」の不在を、実ブラウザで確かめる（D-066。DB 接続なし）。
  * CSS（base・viewer・admin）は実際のファイルを読み込む。閲覧（V-HOME・V-ROUND・V-PICK・V-STATE）と
- * 運営（A-LOGIN〜A-EVENTS・上部タブ・交流戦と練習の下部タブバー・ダイアログ DLG-1〜9・トースト）を描き、文字（隠した文字を含む）と全要素の属性に「今ここ」が無いこと、
+ * 運営（A-LOGIN〜A-EVENTS・ヘッダーの切替とログアウト・交流戦と練習の下部タブバー・練習用モーダル・ダイアログ DLG-1〜9・トースト）を描き、文字（隠した文字を含む）と全要素の属性に「今ここ」が無いこと、
  * 暗い配色が残っていないことを走査する。閲覧の V-ROUND・ラウンドカードは、基準・別のラウンド（固定表示）・端のラウンドも描いて走査する。
  */
 
@@ -338,7 +338,7 @@ describe('運営ページの全画面', () => {
 
   it.each(ROUTES)('adminRoute_%s_hasNoPhraseAndIsWhite', (route) => {
     const root = drawAdmin({ route, mode: route === 'practice' ? 'practice' : 'match', ui: route === 'settings' ? settingsUi() : createAdminUiState() });
-    expect(root.querySelector('.top-tabs .top-tab[aria-selected="true"]')).not.toBeNull();
+    expect(root.querySelector('.admin-header .mode-toggle-option[aria-pressed="true"]')).not.toBeNull();
     if (route !== 'events') {
       expect(root.querySelector('.tabbar')).not.toBeNull();
     }
@@ -349,10 +349,30 @@ describe('運営ページの全画面', () => {
     ['練習', 'practice', 1],
     ['交流戦', 'match', 1],
     ['未選択', 'unselected', 0],
-  ])('adminTopTabs_mode_%s_showsBothTabsAndHasNoPhraseAndIsWhite', (_label, mode, selectedCount) => {
+  ])('adminModeToggle_mode_%s_showsBothOptionsAndHasNoPhraseAndIsWhite', (_label, mode, selectedCount) => {
     const root = drawAdmin({ mode });
-    expect(root.querySelectorAll('.top-tabs .top-tab')).toHaveLength(2);
-    expect(root.querySelectorAll('.top-tabs .top-tab[aria-selected="true"]')).toHaveLength(selectedCount);
+    expect(root.querySelectorAll('.admin-header .mode-toggle .mode-toggle-option')).toHaveLength(2);
+    expect(root.querySelectorAll('.admin-header .mode-toggle .mode-toggle-option[aria-pressed="true"]')).toHaveLength(selectedCount);
+    expect(root.querySelector('.top-tabs')).toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('adminHeader_teamNameToggleAndLogoutIcon_hasNoPhraseAndIsWhite_AC043_AC047_AC062', () => {
+    const root = drawAdmin({ teamName: '試験チーム' });
+    const header = root.querySelector('.admin-header');
+    expect(Array.from(header?.children ?? []).map((child) => child.className.split(' ')[0])).toEqual(['team-name', 'mode-toggle', 'icon-btn']);
+    const logout = header?.querySelector('.header-logout');
+    expect(logout?.getAttribute('aria-label')).toBe('ログアウト');
+    expect(logout?.textContent).toBe('');
+    expect(getComputedStyle(header as Element).backgroundColor).toBe('rgb(255, 255, 255)');
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('adminHeader_longTeamName_isEllipsizedAndIsWhite_AC044', () => {
+    const root = drawAdmin({ teamName: 'とても長いチーム名'.repeat(8) });
+    const name = root.querySelector<HTMLElement>('.admin-header .team-name');
+    expect(getComputedStyle(name as Element).textOverflow).toBe('ellipsis');
+    expect(name?.getAttribute('title')).toBe('とても長いチーム名'.repeat(8));
     expectWhiteThemeWithoutPhrase();
   });
 
@@ -449,12 +469,14 @@ describe('練習モードの全画面（閲覧）', () => {
     ['今日の試合（自分の試合）', practiceModel(), 'today', '太郎'],
     ['今日の試合（不参加の人を選択）', practiceModel(), 'today', '花子'],
     ['今日の試合（まだ始まっていない）', practiceModel(samplePracticeView({ currentRound: null, todayRounds: [] })), 'today', null],
-    ['通算成績', practiceModel(), 'total', null],
-    ['通算成績（0件）', practiceModel(samplePracticeView({ standings: [] })), 'total', null],
+    ['#/total を指定しても今日の試合', practiceModel(), 'total', null],
+    ['#/total を指定しても今日の試合（成績0件）', practiceModel(samplePracticeView({ standings: [] })), 'total', null],
   ])('viewerPractice_%s_hasNoPhraseAndIsWhite', (_label, model, route, selected) => {
     const root = mount();
     renderApp(root, model, viewerDeps({ route, selected }));
-    expect(root.querySelector('a[href="#/total"]')).not.toBeNull();
+    expect(root.querySelector('a[href="#/total"]')).toBeNull();
+    expect(root.querySelector('[data-action="practice-show-total"]')).toBeNull();
+    expect(root.textContent).not.toContain('通算成績');
     expectWhiteThemeWithoutPhrase();
   });
   it('viewerPractice_pickerOpen_hasNoPhraseAndIsWhite', () => {
@@ -470,7 +492,9 @@ describe('練習モードの全画面（閲覧）', () => {
   });
 });
 // ---------------------------------------------------------------- 練習（運営）
-const PRACTICE_VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings', 'standings'];
+/** 下部タブバーの3画面。成績（standings）は下部タブから開けないが、画面の状態を直接設定すれば描ける（残したコード）。 */
+const TAB_VIEWS: readonly PracticeView[] = ['play', 'roster', 'settings'];
+const PRACTICE_VIEWS: readonly PracticeView[] = [...TAB_VIEWS, 'standings'];
 
 /** 練習の作業場。結果ありのときは、点数まで入った記録（8人・2ラウンド）をサーバーの状態として読み込んでおく。 */
 async function practiceModel(withResults: boolean): Promise<PracticeRecordWorkspaceModel> {
@@ -489,9 +513,14 @@ describe('練習の画面の全画面（運営）', () => {
     const root = drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice: await practiceModel(true), ui });
     expect(root.querySelector('.practice')).not.toBeNull();
     expect(root.querySelector('#practice-save-status')).toBeNull();
-    expect(root.querySelector('.top-tabs .top-tab[aria-selected="true"]')).not.toBeNull();
-    expect(root.querySelectorAll('.tabbar button')).toHaveLength(PRACTICE_VIEWS.length);
-    expect(root.querySelector(`.tabbar button.on[data-view="${view}"]`)).not.toBeNull();
+    expect(root.querySelector('.admin-header .mode-toggle-option[aria-pressed="true"]')).not.toBeNull();
+    expect(root.querySelectorAll('.tabbar button')).toHaveLength(TAB_VIEWS.length);
+    if (view === 'standings') {
+      expect(root.querySelector('.tabbar button.on')).toBeNull();
+    } else {
+      expect(root.querySelector(`.tabbar button.on[data-view="${view}"]`)).not.toBeNull();
+    }
+    expect(root.querySelector('dialog#practice-modal')).toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 
@@ -526,14 +555,49 @@ describe('練習の画面の全画面（運営）', () => {
     expectWhiteThemeWithoutPhrase();
   });
 
-  it('adminPracticeRosterMemberSettingsPanel_open_hasNoPhraseAndIsWhite', async () => {
+  it('adminPracticeSettingsModal_open_hasNoPhraseAndIsWhite_AC016', async () => {
     const ui = createAdminUiState();
     ui.practice.view = 'roster';
     const practice = await practiceModel(true);
     ui.practice.settingsMemberId = practice.record.roster.members[0]?.id.value ?? null;
     const root = drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice, ui });
-    expect(root.querySelector('.icon-btn[aria-expanded="true"]')).not.toBeNull();
+    const modal = root.querySelector<HTMLDialogElement>('dialog#practice-modal');
+    expect(modal?.open).toBe(true);
+    expect(modal?.getAttribute('data-modal-kind')).toBe('settings');
+    expect(getComputedStyle(modal as Element).backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(root.querySelector('.practice-member-setting')?.closest('dialog')).toBe(modal);
+    expect(root.querySelector('.icon-btn[aria-haspopup="dialog"]')).not.toBeNull();
+    expect(root.querySelector('.icon-btn[aria-expanded]')).toBeNull();
     expect(root.querySelector('.toggle')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('adminPracticeEditModal_open_hasNoPhraseAndIsWhite_AC016', async () => {
+    const ui = createAdminUiState();
+    ui.practice.view = 'roster';
+    const practice = await practiceModel(true);
+    const member = practice.record.roster.members[0];
+    ui.practice.editingMemberId = member?.id.value ?? null;
+    ui.practice.editNameInput = member?.name.value ?? '';
+    const root = drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice, ui });
+    const modal = root.querySelector<HTMLDialogElement>('dialog#practice-modal');
+    expect(modal?.open).toBe(true);
+    expect(modal?.getAttribute('data-modal-kind')).toBe('edit');
+    expect(getComputedStyle(modal as Element).backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(modal?.querySelector('#practice-edit-name')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('adminPracticePlay_nameButtons_selectedAndUnselected_hasNoPhraseAndIsWhite_AC033', async () => {
+    const ui = createAdminUiState();
+    ui.practice.view = 'play';
+    const practice = await practiceModel(true);
+    const rounds = practice.record.rounds;
+    ui.practice.swapFirst = rounds[rounds.length - 1]?.matches[0]?.pairA[0]?.value ?? null;
+    const root = drawAdmin({ route: 'practice', mode: 'practice', session: LOGGED_IN, practice, ui });
+    expect(root.querySelectorAll('.name-button[aria-pressed="true"]')).toHaveLength(1);
+    expect(root.querySelectorAll('.name-button[aria-pressed="false"]').length).toBeGreaterThan(0);
+    expect(root.querySelector('.drum-roll')).toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 

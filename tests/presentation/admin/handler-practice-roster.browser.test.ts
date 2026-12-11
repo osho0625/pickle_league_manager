@@ -92,6 +92,59 @@ describe('handler-practice-roster（D-024）', () => {
     expect(kit.ui.practice.editGenderInput).toBe('FEMALE');
   });
 
+  it('startEditMember_whileSettingsOpen_discardsSettingsStateAndRecordsFocusReturn', async () => {
+    const kit = await kitWithMembers();
+    kit.ui.practice.settingsMemberId = uuid(1);
+    kit.ui.practice.settingsError = { code: 'MEMBER_NOT_FOUND' };
+    roster.startEditMember(kit.practiceCtx, MemberId.of(uuid(2)));
+    expect(kit.ui.practice.settingsMemberId).toBeNull();
+    expect(kit.ui.practice.settingsError).toBeNull();
+    expect(kit.ui.practice.editingMemberId).toBe(uuid(2));
+    expect(kit.ui.returnFocusKey).toBe(`#practice-member-edit-${uuid(2)}`);
+  });
+
+  it('startEditMember_unknownMember_keepsSettingsAndFocusKey', async () => {
+    const kit = await kitWithMembers();
+    kit.ui.practice.settingsMemberId = uuid(1);
+    roster.startEditMember(kit.practiceCtx, MemberId.of(uuid(99)));
+    expect(kit.ui.practice.settingsMemberId).toBe(uuid(1));
+    expect(kit.ui.returnFocusKey).toBeNull();
+  });
+
+  it('saveMember_success_closesEditing_AC015', async () => {
+    const kit = await kitWithMembers();
+    roster.startEditMember(kit.practiceCtx, MemberId.of(uuid(1)));
+    kit.ui.practice.editNameInput = '新しい名前';
+    roster.saveMember(kit.practiceCtx);
+    expect(kit.ui.practice.editingMemberId).toBeNull();
+    expect(kit.ui.practice.editError).toBeNull();
+    expect(memberNames(kit)[0]).toBe('新しい名前');
+  });
+
+  it('saveMember_emptyName_keepsEditingOpenWithReason', async () => {
+    const kit = await kitWithMembers();
+    roster.startEditMember(kit.practiceCtx, MemberId.of(uuid(1)));
+    kit.ui.practice.editNameInput = '';
+    roster.saveMember(kit.practiceCtx);
+    expect(kit.ui.practice.editingMemberId).toBe(uuid(1));
+    expect(kit.ui.practice.editError).not.toBeNull();
+    expect(memberNames(kit)).toEqual(['選手1', '選手2', '選手3']);
+  });
+
+  it('cancelEditMember_discardsInputAndKeepsMember_AC015', async () => {
+    const kit = await kitWithMembers();
+    roster.startEditMember(kit.practiceCtx, MemberId.of(uuid(2)));
+    kit.ui.practice.editNameInput = '書きかけ';
+    kit.ui.practice.editGenderInput = 'MALE';
+    roster.cancelEditMember(kit.practiceCtx);
+    expect(kit.ui.practice.editingMemberId).toBeNull();
+    expect(kit.ui.practice.editNameInput).toBe('');
+    expect(kit.ui.practice.editGenderInput).toBe('UNSET');
+    expect(kit.ui.practice.editError).toBeNull();
+    expect(memberNames(kit)).toEqual(['選手1', '選手2', '選手3']);
+    expect(kit.practice.workspace.model().record.roster.find(MemberId.of(uuid(2)))?.gender).toBe('FEMALE');
+  });
+
   it('startEditMember_unknownMember_isIgnored', async () => {
     const kit = await kitWithMembers();
     roster.startEditMember(kit.practiceCtx, MemberId.of(uuid(99)));

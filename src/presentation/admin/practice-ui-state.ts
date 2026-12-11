@@ -1,9 +1,13 @@
 import type { Gender } from '@/domain/practice/gender';
 import type { PracticeError } from '@/domain/practice/practice-error';
-/** 練習の下部タブバーの並び（左から）。型・並び・記憶の検証・画面の項目の一覧の唯一の定義。 */
-export const PRACTICE_VIEWS = ['play', 'roster', 'settings', 'standings'] as const;
+/** 練習の下部タブバーの並び（左から）。下部タブ・記憶の許可リスト・画面切替操作の許可リストの唯一の定義。 */
+export const PRACTICE_VIEWS = ['play', 'roster', 'settings'] as const;
+/** 一時停止中の画面（画面から到達しない。コードは残し、再表示は PRACTICE_VIEWS に足す）。 */
+export const SUSPENDED_PRACTICE_VIEWS = ['standings'] as const;
 /** 練習の画面の中の切り替え（ハッシュは増やさず状態で持つ）。 */
-export type PracticeView = (typeof PRACTICE_VIEWS)[number];
+export type PracticeView = (typeof PRACTICE_VIEWS)[number] | (typeof SUSPENDED_PRACTICE_VIEWS)[number];
+/** 開いている練習用モーダル（⚙＝対戦設定、✐＝名前の修正）と対象の人。 */
+export type PracticeModal = { readonly kind: 'settings' | 'edit'; readonly memberId: string };
 /** CSV の取り込みの結果の表示（追加・飛ばした件数、または読めなかった理由）。 */
 export type PracticeImportSummary =
   | { readonly added: number; readonly skipped: number }
@@ -31,6 +35,19 @@ export interface PracticeUiState {
   // 対戦設定（settingsMemberId は名簿の⚙で個人設定を開いている人。なければ null）
   settingsMemberId: string | null;
   settingsError: PracticeError | null;
+}
+/**
+ * 開いている練習用モーダルを既存の状態から導く。⚙（settingsMemberId）を優先し、なければ✐（editingMemberId）、どちらもなければ null。
+ * @param ui 画面の状態のうち、モーダルの判定に使う2項目
+ */
+export function activePracticeModal(ui: Pick<PracticeUiState, 'settingsMemberId' | 'editingMemberId'>): PracticeModal | null {
+  if (ui.settingsMemberId !== null) {
+    return { kind: 'settings', memberId: ui.settingsMemberId };
+  }
+  if (ui.editingMemberId !== null) {
+    return { kind: 'edit', memberId: ui.editingMemberId };
+  }
+  return null;
 }
 /** 練習の画面の初期状態。呼ぶたびに新しいオブジェクトを返す。 */
 export function createPracticeUiState(): PracticeUiState {

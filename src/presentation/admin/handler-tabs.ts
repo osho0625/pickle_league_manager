@@ -7,8 +7,6 @@ import { isSettingsDirty } from '@/presentation/admin/settings-form';
 
 /** 練習の画面のハッシュ（練習の下部画面は URL ではなく画面の状態で切り替える）。 */
 const PRACTICE_HASH = '#/practice';
-/** 交流戦のイベント管理（下部タブバーにない画面）のハッシュ。 */
-const EVENTS_HASH = '#/events';
 /** 保存できなかったときの通知（画面は切り替わっている。AC-076）。 */
 const UNSYNCED_TEXT = '通信できないため、参加者の画面への切り替えは通信が戻ってから反映されます';
 
@@ -43,10 +41,7 @@ export function switchTab(ctx: ActionContext, rawMode: string | undefined): void
   const { services } = ctx;
   const destination = hashOfMode(ctx, rawMode);
   if (services.mode.current() === rawMode) {
-    // 同じタブの再押し: 保存はしない。イベント管理など下部タブバーにない画面にいるときだけ、そのタブの画面へ戻る。
-    if (rawMode === 'match' && location.hash === EVENTS_HASH) {
-      ctx.navigate(destination);
-    }
+    // 同じタブの再押し: 保存も画面の移動もしない。
     return;
   }
   if (services.mode.current() === 'match' && hasUnsavedSettings(ctx)) {

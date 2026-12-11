@@ -65,7 +65,8 @@ function matchArgs(match: PracticeMatch, nameOf: (id: MemberId) => string): Reco
 
 /**
  * 操作と操作後の状態から PracticeChange を作る唯一の場所。ドメインは PracticeChange を知らない。
- * 作り直し・入れ替えで置き換わるラウンドは、結果を None に戻した状態で送る（score は null）。
+ * saveRound は、ドメインが持つ各試合の結果をそのまま送る（結果なしは null）。
+ * 作り直し・新しいラウンドは結果なし、入れ替えは人が変わった試合だけ結果なしになる（ドメインがその状態で渡す）。
  * @param op 実行した操作
  * @param after 操作後の記録
  * @param deps 変更 ID・時刻
@@ -103,7 +104,7 @@ export function createPracticeChanges(op: PracticeOperation, after: PracticeReco
           roundNo: op.round.number,
           courtCount: op.round.matches.length,
           restNames: op.round.resting.map((id) => after.displayNameOf(id)),
-          matches: op.round.matches.map((m) => ({ ...matchArgs(m, (id) => after.displayNameOf(id)), score1: null, score2: null })),
+          matches: op.round.matches.map((m) => matchArgs(m, (id) => after.displayNameOf(id))),
         }),
       ];
     }

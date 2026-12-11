@@ -1,38 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { PRACTICE_VIEWS } from '@/presentation/admin/practice-ui-state';
-import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderTopTabs } from '@/presentation/admin/render-tab-bars';
+import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderModeToggle } from '@/presentation/admin/render-tab-bars';
 import { ADMIN_TAB_ROUTES } from '@/presentation/admin/routing';
-describe('renderTopTabs', () => {
-  it('renderTopTabs_match_hasTablistWithTwoTabsAndMatchSelected_AC001_AC002', () => {
-    const nav = renderTopTabs('match');
-    expect(nav.tagName).toBe('NAV');
-    expect(nav.className).toBe('top-tabs');
-    expect(nav.getAttribute('role')).toBe('tablist');
-    expect(nav.getAttribute('aria-label')).toBe('表示の切替');
-    const tabs = [...nav.querySelectorAll('button')];
-    expect(tabs.map((t) => t.textContent)).toEqual(['練習', '交流戦']);
-    expect(tabs.map((t) => t.getAttribute('role'))).toEqual(['tab', 'tab']);
-    expect(tabs.map((t) => t.getAttribute('data-action'))).toEqual(['switch-tab', 'switch-tab']);
-    expect(tabs.map((t) => t.getAttribute('data-mode'))).toEqual(['practice', 'match']);
-    expect(tabs.map((t) => t.getAttribute('type'))).toEqual(['button', 'button']);
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true']);
-    expect(tabs.map((t) => t.classList.contains('on'))).toEqual([false, true]);
+describe('renderModeToggle', () => {
+  it('renderModeToggle_match_hasGroupWithTwoPressedButtonsAndMatchPressed_AC045_AC046', () => {
+    const group = renderModeToggle('match');
+    expect(group.tagName).toBe('DIV');
+    expect(group.className).toBe('mode-toggle');
+    expect(group.getAttribute('role')).toBe('group');
+    expect(group.getAttribute('aria-label')).toBe('表示の切替');
+    const buttons = [...group.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['練習', '交流戦']);
+    expect(buttons.map((b) => b.className)).toEqual(['mode-toggle-option', 'mode-toggle-option']);
+    expect(buttons.map((b) => b.getAttribute('data-action'))).toEqual(['switch-tab', 'switch-tab']);
+    expect(buttons.map((b) => b.getAttribute('data-mode'))).toEqual(['practice', 'match']);
+    expect(buttons.map((b) => b.getAttribute('type'))).toEqual(['button', 'button']);
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(buttons.some((b) => b.hasAttribute('role') || b.hasAttribute('aria-selected'))).toBe(false);
   });
-  it('renderTopTabs_practice_selectsPracticeOnly', () => {
-    const tabs = [...renderTopTabs('practice').querySelectorAll('button')];
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+
+  it('renderModeToggle_practice_pressesPracticeOnly', () => {
+    const buttons = [...renderModeToggle('practice').querySelectorAll('button')];
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
   });
-  it('renderTopTabs_unselected_selectsNeither_AC002', () => {
-    const tabs = [...renderTopTabs('unselected').querySelectorAll('button')];
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'false']);
-    expect(tabs.some((t) => t.classList.contains('on'))).toBe(false);
+
+  it('renderModeToggle_unselected_pressesNeither_AC046', () => {
+    const buttons = [...renderModeToggle('unselected').querySelectorAll('button')];
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
   });
 });
+
 describe('PRACTICE_TAB_ITEMS', () => {
   it('practiceTabItems_matchPracticeViewsOrder_AC020', () => {
     expect(PRACTICE_TAB_ITEMS.map((item) => item.id)).toEqual([...PRACTICE_VIEWS]);
-    expect(PRACTICE_TAB_ITEMS.map((item) => item.text)).toEqual(['試合', '名簿', '対戦設定', '成績']);
-    expect(PRACTICE_TAB_ITEMS.map((item) => item.icon)).toEqual(['▶', '☰', '⇄', '★']);
+    expect(PRACTICE_TAB_ITEMS.map((item) => item.id)).toEqual(['play', 'roster', 'settings']);
+    expect(PRACTICE_TAB_ITEMS.map((item) => item.text)).toEqual(['試合', '名簿', '対戦設定']);
+    expect(PRACTICE_TAB_ITEMS.map((item) => item.icon)).toEqual(['▶', '☰', '⇄']);
+    expect(PRACTICE_TAB_ITEMS.some((item) => item.text === '成績')).toBe(false);
   });
   it('practiceTabItems_areActionItemsWithDomIdAndControls_AC020', () => {
     for (const item of PRACTICE_TAB_ITEMS) {
@@ -71,14 +75,14 @@ describe('renderBottomTabBar', () => {
     const nav = renderBottomTabBar(PRACTICE_TAB_ITEMS, 'roster', '練習メニュー');
     expect(nav.getAttribute('aria-label')).toBe('練習メニュー');
     const tabs = [...nav.children] as HTMLElement[];
-    expect(tabs.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON']);
-    expect(tabs.map((t) => t.id)).toEqual(['practice-tab-play', 'practice-tab-roster', 'practice-tab-settings', 'practice-tab-standings']);
-    expect(tabs.map((t) => t.getAttribute('aria-controls'))).toEqual(Array(4).fill('practice-panel'));
-    expect(tabs.map((t) => t.getAttribute('data-action'))).toEqual(Array(4).fill('practice-view'));
+    expect(tabs.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
+    expect(tabs.map((t) => t.id)).toEqual(['practice-tab-play', 'practice-tab-roster', 'practice-tab-settings']);
+    expect(tabs.map((t) => t.getAttribute('aria-controls'))).toEqual(Array(3).fill('practice-panel'));
+    expect(tabs.map((t) => t.getAttribute('data-action'))).toEqual(Array(3).fill('practice-view'));
     expect(tabs.map((t) => t.getAttribute('data-view'))).toEqual([...PRACTICE_VIEWS]);
-    expect(tabs.map((t) => t.getAttribute('type'))).toEqual(Array(4).fill('button'));
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false']);
-    expect(tabs.map((t) => t.className)).toEqual(['', 'on', '', '']);
+    expect(tabs.map((t) => t.getAttribute('type'))).toEqual(Array(3).fill('button'));
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    expect(tabs.map((t) => t.className)).toEqual(['', 'on', '']);
   });
   it('renderBottomTabBar_eachTab_hasHiddenIconAndText', () => {
     for (const items of [MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS]) {

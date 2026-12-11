@@ -241,8 +241,8 @@ describe('dispatchAction（練習の振り分け。D-084）', () => {
   });
   it('dispatchAction_practiceActionWhileLoggedOut_stillWorks_AC001', () => {
     const { ctx } = createPracticeHandlerKit('test/dispatch', { loggedIn: false });
-    dispatchAction(ctx, elementOf({ action: 'practice-view', view: 'standings' }), () => undefined);
-    expect(ctx.ui.practice.view).toBe('standings');
+    dispatchAction(ctx, elementOf({ action: 'practice-view', view: 'roster' }), () => undefined);
+    expect(ctx.ui.practice.view).toBe('roster');
   });
   it.each(['practice-unknown', 'practice-', 'practice-VIEW'])('dispatchAction_unknownPracticeAction_%j_isIgnoredAndNotPassedToExistingActions', (action) => {
     const { ctx, renders, notices } = createPracticeHandlerKit('test/dispatch');

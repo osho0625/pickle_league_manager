@@ -26,7 +26,7 @@ export function rememberedMatchScreen(memory: BottomScreenMemory, teamId: string
 
 /**
  * 練習で最後に開いていた下部画面を返す（AC-075）。
- * 記憶がない・許可リスト（4画面）にない値・チーム未確定は、既定の試合にする。
+ * 記憶がない・許可リスト（3画面）にない値。成績（一時停止中）を記憶していた端末も既定の試合で開く・チーム未確定は、既定の試合にする。
  * @param memory 下部画面の記憶
  * @param teamId ログイン中のチームID（未ログインは null）
  * @returns 練習の下部画面

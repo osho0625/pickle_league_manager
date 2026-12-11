@@ -15,7 +15,6 @@ const ROUTE_OF_HASH: Readonly<Record<string, AdminRoute>> = {
   '#/import': 'import',
   '#/settings': 'settings',
   '#/share': 'share',
-  '#/events': 'events',
   '#/practice': 'practice',
 };
 
@@ -24,7 +23,7 @@ export function hashOfRoute(route: AdminRoute): string {
   return route === 'login' ? '#/login' : `#/${route}`;
 }
 
-/** ハッシュが既知の画面（5タブ・events・practice）を指しているか。反対側の画面を指すハッシュの書き換え判定に使う。 */
+/** ハッシュが既知の画面（5タブ・practice）を指しているか（`#/events` は入口を廃止したため既知に含めない）。反対側の画面を指すハッシュの書き換え判定に使う。 */
 export function isKnownAdminHash(hash: string): boolean {
   return Object.hasOwn(ROUTE_OF_HASH, hash);
 }
@@ -35,7 +34,7 @@ export function isKnownAdminHash(hash: string): boolean {
  * 1. 未認証は常に `login`。
  * 2. モードが未確定（unselected）は、既知のハッシュならその画面、なければ `progress`（描画には使われない）。
  * 3. 練習モードは常に `practice`（`#/events` を含む他のハッシュは練習へ寄せる）。
- * 4. 交流戦モードは 5タブまたは `#/events` ならその画面。`#/practice`・空・不明（旧 `#/mode`・`#/login` を含む）は `matchScreen`。
+ * 4. 交流戦モードは 5タブのどれかならその画面。それ以外（`#/practice`・空・不明・旧 `#/events`・旧 `#/mode`・`#/login` を含む）は `matchScreen`。
  * @param hash `location.hash` の値（例: `#/edit`）
  * @param isLoggedIn 認証済みか
  * @param mode 現在の表示モード

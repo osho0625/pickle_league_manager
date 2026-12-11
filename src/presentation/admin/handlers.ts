@@ -2,12 +2,14 @@ import { createLogger } from '@/shared/logger';
 import { changeDialogText, login } from '@/presentation/admin/handler-actions';
 import { confirmDialog, dispatchAction } from '@/presentation/admin/handler-dispatch';
 import { analyzeImport, changeSettingsField, submitSettings, syncSettingsDraft } from '@/presentation/admin/handler-forms';
+import { closePracticeModal } from '@/presentation/admin/handler-practice-modal';
 import { handlePracticeInput, stopStandingsRefresh, submitPracticeForm, syncStandingsRefresh } from '@/presentation/admin/handler-practice';
 import { importCsv } from '@/presentation/admin/handler-practice-roster';
 import { closeDialog, openDialog, type ActionContext, type AdminServices } from '@/presentation/admin/handler-support';
 import { retryModeSync } from '@/presentation/admin/handler-tabs';
 import { describeLogin } from '@/presentation/admin/login-state';
 import { LOGIN_SUBMIT_ID } from '@/presentation/admin/render-login';
+import { PRACTICE_MODAL_ID } from '@/presentation/admin/render-practice-modal';
 import { rememberedMatchScreen, rememberedPracticeView, rememberScreens } from '@/presentation/admin/screen-memory';
 import { ADMIN_TAB_ROUTES, hashOfRoute, isKnownAdminHash, parseAdminHash, type AdminRoute } from '@/presentation/admin/routing';
 import { isSettingsDirty, type SettingsFormValues } from '@/presentation/admin/settings-form';
@@ -70,6 +72,8 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
   let pressing = false;
   let redrawAfterPress = false;
   let pressGuardTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 押し始めが練習用モーダルの dialog 自身（背景）だったか。中身の欄で押し始めて背景で離したときに閉じないための判定に使う。 */
+  let pressStartedOnPracticeModal = false;
   /** 練習の下部画面を記憶から復元済みのチーム（未ログイン・未復元は null）。 */
   let restoredFor: string | null = null;
   let tickCount = 0;
@@ -107,6 +111,10 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
       if (mode !== 'unselected' && isKnownAdminHash(location.hash) && location.hash !== hashOfRoute(route)) {
         // 反対側の画面を指すハッシュは、履歴を増やさずに今の画面へ書き換える（AC-012）。
         history.replaceState(null, '', hashOfRoute(route));
+      }
+      if (route !== 'practice' || ui.practice.view !== 'play') {
+        // 名前の選択は、他の画面へ移る・練習から離れると解除する（AC-040）。
+        ui.practice.swapFirst = null;
       }
       rememberScreens(services.screenMemory, teamId, mode, route, ui.practice.view);
       syncStandingsRefresh(actionContext, route);
@@ -177,7 +185,12 @@ edraw が true のときに行う。 */
       refresh();
     }
   };
-  const onPressStart = (): void => {
+  /** 練習用モーダルの dialog 自身か（余白 0 のため、背景のクリックだけが dialog 自身を target にする）。 */
+  const isPracticeModal = (target: EventTarget | null): boolean =>
+    target instanceof HTMLDialogElement && target.id === PRACTICE_MODAL_ID;
+
+  const onPressStart = (event: Event): void => {
+    pressStartedOnPracticeModal = isPracticeModal(event.target);
     pressing = true;
     if (pressGuardTimer !== null) {
       clearTimeout(pressGuardTimer);
@@ -195,6 +208,15 @@ edraw が true のときに行う。 */
   };
 
   const onClick = (event: Event): void => {
+    if (isPracticeModal(event.target)) {
+      // 押し始めも背景のときだけ閉じる（欄で文字を選ぼうと押し始めて背景で離したときは、入力を壊さないため閉じない）。
+      const pressedOnBackdrop = pressStartedOnPracticeModal;
+      pressStartedOnPracticeModal = false;
+      if (pressedOnBackdrop) {
+        run(() => closePracticeModal(actionContext));
+      }
+      return;
+    }
     const element = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-action]') : null;
     if (element === null || !root.contains(element)) {
       return;
@@ -285,10 +307,15 @@ edraw が true のときに行う。 */
     handlePracticeInput(actionContext, field, practiceValueOf(target));
   };
 
-  /** Escape で閉じる（取り消し扱い）。 */
+  /** Escape で閉じる。練習用モーダルは closePracticeModal、確認ダイアログは closeDialog（取り消し扱い）。 */
   const onCancel = (event: Event): void => {
-    if (event.target instanceof HTMLDialogElement) {
-      event.preventDefault();
+    if (!(event.target instanceof HTMLDialogElement)) {
+      return;
+    }
+    event.preventDefault();
+    if (isPracticeModal(event.target)) {
+      run(() => closePracticeModal(actionContext));
+    } else {
       run(() => closeDialog(actionContext));
     }
   };

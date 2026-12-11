@@ -1,17 +1,25 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
 import { MemberId } from '@/domain/practice/member-id';
+import { MatchupRules } from '@/domain/practice/matchup-rules';
 import { MemberSettingsBook } from '@/domain/practice/member-settings';
 import { PracticeMatch } from '@/domain/practice/practice-match';
 import { PracticeMember } from '@/domain/practice/practice-member';
 import { PracticeMemberName } from '@/domain/practice/practice-member-name';
+import { PracticeRecord } from '@/domain/practice/practice-record';
 import { PracticeRound } from '@/domain/practice/practice-round';
 import { PracticeRoster } from '@/domain/practice/practice-roster';
-import { createDrumRoll } from '@/presentation/admin/drum-roll';
 import { renderRoundCard } from '@/presentation/admin/render-practice-round';
 import { renderParticipationToggle } from '@/presentation/admin/participation-toggle';
 import { createPracticeUiState } from '@/presentation/admin/practice-ui-state';
+import { renderPlay } from '@/presentation/admin/render-practice-play';
+import { renderPracticeModal } from '@/presentation/admin/render-practice-modal';
 import { renderRoster } from '@/presentation/admin/render-practice-roster';
-import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderTopTabs } from '@/presentation/admin/render-tab-bars';
+import { renderSettings } from '@/presentation/admin/render-practice-settings';
+import { renderStandings } from '@/presentation/admin/render-practice-standings';
+import { h } from '@/presentation/admin/dom';
+import { renderIconButton } from '@/presentation/admin/icon-button';
+import { MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS, renderBottomTabBar, renderModeToggle } from '@/presentation/admin/render-tab-bars';
 import { cleanupAdminDom, mountAdminRoot, noHorizontalOverflow, pick, sizeOf } from '../../support/admin-browser-dom';
 
 afterEach(() => {
@@ -41,41 +49,6 @@ function mountBottomBar(width: number, items: typeof MATCH_TAB_ITEMS, currentId:
   root.append(bar);
   return bar;
 }
-
-describe('上部タブ（S-1・AC-002）', () => {
-  it.each([360, 320])('topTabs_width%ipx_eachTabAtLeast48pxHighAndSplitEvenlyWithoutOverflow', (width) => {
-    const root = mountAdminRoot(width);
-    root.append(renderTopTabs('practice'));
-    const nav = pick(root, 'nav.top-tabs');
-    const tabs = [...nav.querySelectorAll<HTMLElement>('.top-tab')];
-    expect(tabs).toHaveLength(2);
-    for (const tab of tabs) {
-      expect(sizeOf(tab).height).toBeGreaterThanOrEqual(48);
-    }
-    const [first, second] = tabs.map((tab) => sizeOf(tab).width);
-    expect(Math.abs((first ?? 0) - (second ?? 1))).toBeLessThanOrEqual(1);
-    expect(noHorizontalOverflow(nav)).toBe(true);
-    expect(noHorizontalOverflow(root)).toBe(true);
-  });
-
-  it('topTabs_320px_selectedTabWithCheckMarkFitsInsideItsBox', () => {
-    const root = mountAdminRoot(320);
-    root.append(renderTopTabs('match'));
-    const tabs = [...root.querySelectorAll<HTMLElement>('.top-tab')];
-    for (const tab of tabs) {
-      expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
-    }
-  });
-
-  it('topTabs_selected_hasCheckMarkAndReversedSurfaceOnlyOnSelected', () => {
-    const root = mountAdminRoot();
-    root.append(renderTopTabs('practice'));
-    const [practice, match] = [...root.querySelectorAll<HTMLElement>('.top-tab')];
-    expect(getComputedStyle(practice as HTMLElement, '::before').content).toContain('✓');
-    expect(getComputedStyle(match as HTMLElement, '::before').content).not.toContain('✓');
-    expect(getComputedStyle(practice as HTMLElement).backgroundColor).not.toBe(getComputedStyle(match as HTMLElement).backgroundColor);
-  });
-});
 
 describe('下部タブバー（S-2・AC-021・022）', () => {
   it.each([
@@ -114,12 +87,12 @@ describe('下部タブバー（S-2・AC-021・022）', () => {
     const practiceHeight = sizeOf(pick(practiceBar, ':not(.on)')).height;
     expect(Math.abs(matchHeight - practiceHeight)).toBeLessThanOrEqual(1);
   });
-  it('bottomTabBar_practice320px_fourItemsDoNotWrapOrScrollHorizontally', () => {
+  it('bottomTabBar_practice320px_threeItemsDoNotWrapOrScrollHorizontally', () => {
     const bar = mountBottomBar(320, PRACTICE_TAB_ITEMS, 'settings');
     const tabs = [...bar.children] as HTMLElement[];
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(3);
     for (const tab of tabs) {
-      expect(sizeOf(tab).width).toBeCloseTo(80, 0);
+      expect(sizeOf(tab).width).toBeCloseTo(320 / 3, 0);
       expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
     }
     const label = pick(bar, '#practice-tab-settings');
@@ -136,7 +109,7 @@ function mountRoster(width: number, participating: boolean, longName = 'あ'.rep
   const shortMember = PracticeMember.of(MemberId.of(SHORT_ID), PracticeMemberName.of('あさひ'), 'FEMALE');
   const longMember = PracticeMember.of(MemberId.of(LONG_ID), PracticeMemberName.of(longName), 'MALE');
   const members = participating ? [shortMember.withParticipation('Participating'), longMember.withParticipation('Participating')] : [shortMember, longMember];
-  root.append(renderRoster({ roster: PracticeRoster.restore(members), settings: MemberSettingsBook.empty(), ui: createPracticeUiState() }));
+  root.append(renderRoster({ roster: PracticeRoster.restore(members), ui: createPracticeUiState() }));
   return root;
 }
 describe('参加トグル（S-3・AC-027）', () => {
@@ -268,110 +241,505 @@ describe('削除したスタイル（S-6）', () => {
     expect(countRulesWithSelector(fragment)).toBe(0);
   });
 
-  it('adminCss_headerButton_stillExistsForLogoutButton', () => {
-    expect(countRulesWithSelector('.header-button')).toBeGreaterThan(0);
+  it.each(['.practice-score-row', '.practice-member.editing', '.practice-member-item > .practice-member-setting'])('adminCss_removedPracticeSelector_%s_hasNoRule_D029', (fragment) => {
+    expect(countRulesWithSelector(fragment)).toBe(0);
+  });
+
+  it.each(['.drum-roll', 'table.practice-standings', '.practice-score', '.practice-round-ops', '.practice-pairs'])('adminCss_keptSelector_%s_stillHasARule_D029', (fragment) => {
+    expect(countRulesWithSelector(fragment)).toBeGreaterThan(0);
+  });
+
+  it.each(['.top-tab', '.event-button', '.header-button', '.status-row', '.admin-header .row'])('adminCss_removedHeaderSelector_%s_hasNoRule_D027', (fragment) => {
+    expect(countRulesWithSelector(fragment)).toBe(0);
   });
 });
 
-const SCORE_IDS = [1, 2, 3, 4].map((n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`);
-/** 4人（名前は引数）の1コートのラウンドカードを、幅 `width` の枠に描き、結果入力の1行を返す。 */
-function mountScoreRow(width: number, names: readonly [string, string, string, string]): HTMLElement {
+const PAIR_IDS = [1, 2, 3, 4].map((n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`);
+const REST_ID = '66666666-6666-4666-8666-666666666666';
+/** 4人（名前は引数）の1コートと休み1人のラウンドカードを、幅 `width` の枠（`.practice` の中）に描く。`pickedIndex` の人を入れ替えの1人目として選択中にする。 */
+function mountNameButtons(width: number, names: readonly [string, string, string, string], pickedIndex: number | null = null): HTMLElement {
   const root = mountAdminRoot(width);
-  const members = SCORE_IDS.map((id, index) => PracticeMember.of(MemberId.of(id), PracticeMemberName.of(names[index] as string), 'MALE'));
-  const [a1, a2, b1, b2] = SCORE_IDS.map((id) => MemberId.of(id)) as [MemberId, MemberId, MemberId, MemberId];
+  const members = PAIR_IDS.map((id, index) => PracticeMember.of(MemberId.of(id), PracticeMemberName.of(names[index] as string), 'MALE'));
+  const resting = PracticeMember.of(MemberId.of(REST_ID), PracticeMemberName.of('おり'), 'FEMALE');
+  const [a1, a2, b1, b2] = PAIR_IDS.map((id) => MemberId.of(id)) as [MemberId, MemberId, MemberId, MemberId];
   const match = PracticeMatch.of(1, [a1, a2], [b1, b2], undefined, '55555555-5555-4555-8555-555555555555');
-  const round = PracticeRound.of(1, [a1, a2, b1, b2], [match], []);
-  root.append(
-    renderRoundCard({ round, roster: PracticeRoster.restore(members), isLatest: true, swapMode: false, swapFirst: null, onScore: () => undefined, reducedMotion: true }),
+  const round = PracticeRound.of(1, [a1, a2, b1, b2, MemberId.of(REST_ID)], [match], [MemberId.of(REST_ID)]);
+  const wrapper = h('div', { class: 'practice' });
+  wrapper.append(
+    renderRoundCard({
+      round,
+      roster: PracticeRoster.restore([...members, resting]),
+      isLatest: true,
+      swapFirst: pickedIndex === null ? null : (PAIR_IDS[pickedIndex] as string),
+    }),
   );
-  return pick(root, '.practice-score-row');
+  root.append(wrapper);
+  return root;
 }
 const SHORT_NAMES = ['あさひ', 'いずみ', 'うめ', 'えり'] as const;
-const LONG_NAMES = ['あ'.repeat(12), 'い'.repeat(12), 'う'.repeat(12), 'え'.repeat(12)] as const;
+const LONG_NAMES = ['あ'.repeat(20), 'い'.repeat(20), 'う'.repeat(20), 'え'.repeat(20)] as const;
 
-describe('結果入力の1行（S-5・AC-050〜052）', () => {
-  it('scoreRow_360px_fivePartsAreOnTheSameLine', () => {
-    const row = mountScoreRow(360, SHORT_NAMES);
-    const parts = [...row.children] as HTMLElement[];
-    expect(parts).toHaveLength(5);
-    const middles = parts.map((part) => part.getBoundingClientRect()).map((rect) => rect.top + rect.height / 2);
-    const rowRect = row.getBoundingClientRect();
-    for (const middle of middles) {
-      expect(Math.abs(middle - (rowRect.top + rowRect.height / 2))).toBeLessThanOrEqual(1);
+describe('対戦表の名前ボタン（C-6・AC-033・041）', () => {
+  it.each([360, 320])('nameButtons_width%ipx_allAreAtLeast48pxHighAndNoHorizontalScroll', async (width) => {
+    await setViewport(width);
+    const root = mountNameButtons(width, SHORT_NAMES);
+    const buttons = [...root.querySelectorAll<HTMLElement>('.practice-pairs .name-button')];
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) {
+      expect(sizeOf(button).height).toBeGreaterThanOrEqual(48);
+      expect(sizeOf(button).width).toBeGreaterThanOrEqual(48);
     }
-    const lefts = parts.map((part) => part.getBoundingClientRect().left);
-    expect([...lefts].sort((x, y) => x - y)).toEqual(lefts);
+    const rest = pick(root, '.practice-resting .name-button');
+    expect(sizeOf(rest).height).toBeGreaterThanOrEqual(48);
+    expect(sizeOf(rest).width).toBeGreaterThanOrEqual(48);
+    expect(noHorizontalOverflow(root)).toBe(true);
   });
 
-  it.each([360, 320])('scoreRow_width%ipx_drumRollsAndVsStayAtTheSamePositionWhateverTheNameLength', (width) => {
-    const positionsOf = (names: readonly [string, string, string, string]) => {
-      const row = mountScoreRow(width, names);
-      const rowRect = row.getBoundingClientRect();
-      const centers = [1, 2, 3].map((index) => {
-        const rect = (row.children[index] as HTMLElement).getBoundingClientRect();
-        return rect.left - rowRect.left;
-      });
-      cleanupAdminDom();
-      return centers;
-    };
-    const shortPositions = positionsOf(SHORT_NAMES);
-    const longPositions = positionsOf(LONG_NAMES);
-    shortPositions.forEach((position, index) => {
-      expect(longPositions[index]).toBeCloseTo(position, 0);
-    });
+  it.each([360, 320])('nameButtons_width%ipx_twentyCharacterNamesWrapToAtMostTwoLinesAndStayInsideTheCard', async (width) => {
+    await setViewport(width);
+    const root = mountNameButtons(width, LONG_NAMES);
+    const card = pick(root, '.court-card').getBoundingClientRect();
+    for (const button of root.querySelectorAll<HTMLElement>('.practice-pairs .name-button')) {
+      const style = getComputedStyle(button);
+      const lineHeight = Number.parseFloat(style.lineHeight);
+      const vertical = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom) + Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.borderBottomWidth);
+      expect(sizeOf(button).height).toBeLessThanOrEqual(lineHeight * 2 + vertical + 0.5);
+      expect(sizeOf(button).height).toBeGreaterThan(lineHeight + vertical);
+      expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+      expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(card.right + 0.5);
+      expect(button.getBoundingClientRect().left).toBeGreaterThanOrEqual(card.left - 0.5);
+    }
+    expect(noHorizontalOverflow(root)).toBe(true);
   });
 
-  it('scoreRow_drumRollsAndVs_areCenteredInTheRow', () => {
-    const row = mountScoreRow(360, LONG_NAMES);
-    const rowRect = row.getBoundingClientRect();
-    const first = (row.children[1] as HTMLElement).getBoundingClientRect();
-    const last = (row.children[3] as HTMLElement).getBoundingClientRect();
-    expect(Math.abs((first.left + last.right) / 2 - (rowRect.left + rowRect.width / 2))).toBeLessThanOrEqual(1);
+  it('nameButtons_selected_isShownByCheckMarkThickBorderAndAriaPressedOnlyOnThatButton', async () => {
+    await setViewport(360);
+    const root = mountNameButtons(360, SHORT_NAMES, 1);
+    const buttons = [...root.querySelectorAll<HTMLElement>('.practice-pairs .name-button')];
+    const selected = buttons.filter((button) => button.getAttribute('aria-pressed') === 'true');
+    expect(selected).toHaveLength(1);
+    const [picked] = selected as [HTMLElement];
+    expect(picked.textContent).toBe('いずみ');
+    expect(getComputedStyle(picked, '::before').content).toContain('✓');
+    expect(getComputedStyle(picked).borderTopWidth).toBe('3px');
+    for (const other of buttons.filter((button) => button !== picked)) {
+      expect(getComputedStyle(other, '::before').content).not.toContain('✓');
+      expect(getComputedStyle(other).borderTopWidth).toBe('2px');
+      expect(getComputedStyle(other).backgroundColor).not.toBe(getComputedStyle(picked).backgroundColor);
+    }
+  });
+});
+
+describe('対戦表の組み合わせの並び（C-6・AC-023〜025）', () => {
+  it('pairs_width360px_pairAThenVsThenPairBAreStackedWithoutOverlap', async () => {
+    await setViewport(360);
+    const root = mountNameButtons(360, SHORT_NAMES);
+    const [sideA, vs, sideB] = [pick(root, ".practice-side[data-side='A']"), pick(root, '.practice-pairs .practice-vs'), pick(root, ".practice-side[data-side='B']")].map((part) =>
+      part.getBoundingClientRect(),
+    ) as [DOMRect, DOMRect, DOMRect];
+    expect(sideA.bottom).toBeLessThanOrEqual(vs.top + 0.5);
+    expect(vs.bottom).toBeLessThanOrEqual(sideB.top + 0.5);
+    expect(getComputedStyle(pick(root, '.practice-pairs')).gridTemplateColumns.split(' ')).toHaveLength(1);
+    for (const side of [pick(root, ".practice-side[data-side='A']"), pick(root, ".practice-side[data-side='B']")]) {
+      const [upper, lower] = [...side.querySelectorAll<HTMLElement>('.name-button')].map((name) => name.getBoundingClientRect()) as [DOMRect, DOMRect];
+      expect(upper.bottom).toBeLessThanOrEqual(lower.top + 0.5);
+    }
   });
 
-  it.each([360, 320])('scoreRow_width%ipx_longNamesAreShownInFullWithoutEllipsisAndWithoutHorizontalScroll', (width) => {
-    const row = mountScoreRow(width, LONG_NAMES);
-    const names = [...row.querySelectorAll<HTMLElement>('.practice-name')];
-    expect(names.map((name) => name.textContent)).toEqual([...LONG_NAMES.slice(0, 2), ...LONG_NAMES.slice(2)]);
-    for (const name of names) {
-      const style = getComputedStyle(name);
-      expect(style.textOverflow).not.toBe('ellipsis');
-      expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
-      const side = name.closest('.practice-side') as HTMLElement;
-      expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(side.getBoundingClientRect().right + 0.5);
-      expect(name.getBoundingClientRect().left).toBeGreaterThanOrEqual(side.getBoundingClientRect().left - 0.5);
-    }
-    expect(noHorizontalOverflow(row)).toBe(true);
-    expect(noHorizontalOverflow(row.closest('#app') as HTMLElement)).toBe(true);
+  it('pairs_width600px_pairAVsPairBAreOnOneRowInThreeColumns', async () => {
+    await setViewport(600);
+    const root = mountNameButtons(560, SHORT_NAMES);
+    const [sideA, vs, sideB] = [pick(root, ".practice-side[data-side='A']"), pick(root, '.practice-pairs .practice-vs'), pick(root, ".practice-side[data-side='B']")].map((part) =>
+      part.getBoundingClientRect(),
+    ) as [DOMRect, DOMRect, DOMRect];
+    expect(sideA.right).toBeLessThanOrEqual(vs.left + 0.5);
+    expect(vs.right).toBeLessThanOrEqual(sideB.left + 0.5);
+    const middles = [sideA, vs, sideB].map((rect) => rect.top + rect.height / 2);
+    expect(Math.abs((middles[0] as number) - (middles[2] as number))).toBeLessThanOrEqual(1);
+    expect(Math.abs((middles[1] as number) - (middles[0] as number))).toBeLessThanOrEqual(1);
+    expect(noHorizontalOverflow(root)).toBe(true);
   });
 
-  it('scoreRow_pairNames_areStackedOnePerLineAndAlignedTowardsTheCenter', () => {
-    const row = mountScoreRow(360, SHORT_NAMES);
-    const [sideA, sideB] = [pick(row, ".practice-side[data-side='A']"), pick(row, ".practice-side[data-side='B']")];
-    for (const side of [sideA, sideB]) {
-      const [upper, lower] = [...side.querySelectorAll<HTMLElement>('.practice-name')].map((name) => name.getBoundingClientRect());
-      expect((upper as DOMRect).bottom).toBeLessThanOrEqual((lower as DOMRect).top + 0.5);
+  it('pairs_card_hasNoScoreInputParts', async () => {
+    await setViewport(360);
+    const root = mountNameButtons(360, SHORT_NAMES);
+    expect(root.querySelector('.drum-roll')).toBeNull();
+    expect(root.querySelector('.practice-score-row')).toBeNull();
+  });
+});
+
+/** 画面（ビューポート）の幅を `width` にする。固定配置・最大幅の測定に使う。 */
+async function setViewport(width: number): Promise<void> {
+  await page.viewport(width, 800);
+}
+afterEach(async () => {
+  await page.viewport(414, 896);
+});
+/** 2つの矩形が重なっているか（接しているだけは重なりでない）。 */
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right - 0.01 && b.left < a.right - 0.01 && a.top < b.bottom - 0.01 && b.top < a.bottom - 0.01;
+}
+/** 列の幅（`.app` の最大 720px と画面の幅の小さい方）。 */
+function columnWidth(viewportWidth: number): number {
+  return Math.min(viewportWidth, 720);
+}
+/** 2つの矩形の境界の間（縦か横のどちらかで離れている距離。重なっていれば負）。 */
+function gapBetween(a: DOMRect, b: DOMRect): number {
+  const vertical = Math.max(a.top - b.bottom, b.top - a.bottom);
+  const horizontal = Math.max(a.left - b.right, b.left - a.right);
+  return Math.max(vertical, horizontal);
+}
+
+describe('追加フォームの部品の間隔（C-1・AC-001・002）', () => {
+  it.each([1024, 360, 320])('addForm_viewport%ipx_partsDoNotOverlapAndGapsAreAtLeast8pxAndSizesAtLeast48px', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const root = mountAdminRoot(columnWidth(viewportWidth));
+    root.append(renderRoster({ roster: PracticeRoster.restore([]), ui: createPracticeUiState() }));
+    const form = pick(root, 'form.practice-add-form');
+    const chips = [...form.querySelectorAll<HTMLElement>('.gender-buttons .chip')];
+    expect(chips).toHaveLength(3);
+    const parts = [pick(form, 'input#practice-member-name'), ...chips, pick(form, '#practice-member-add')];
+    const rects = parts.map((part) => part.getBoundingClientRect());
+    for (const rect of rects) {
+      expect(rect.height).toBeGreaterThanOrEqual(48);
+      expect(rect.width).toBeGreaterThan(0);
     }
-    const sideARight = sideA.getBoundingClientRect().right;
-    const sideBLeft = sideB.getBoundingClientRect().left;
-    for (const name of sideA.querySelectorAll<HTMLElement>('.practice-name')) {
-      expect(Math.abs(name.getBoundingClientRect().right - sideARight)).toBeLessThanOrEqual(1);
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        expect(overlaps(rects[i] as DOMRect, rects[j] as DOMRect)).toBe(false);
+        expect(gapBetween(rects[i] as DOMRect, rects[j] as DOMRect)).toBeGreaterThanOrEqual(8 - 0.01);
+      }
     }
-    for (const name of sideB.querySelectorAll<HTMLElement>('.practice-name')) {
-      expect(Math.abs(name.getBoundingClientRect().left - sideBLeft)).toBeLessThanOrEqual(1);
-    }
-    expect(getComputedStyle(pick(sideA, '.practice-pair')).textAlign).toBe('right');
-    expect(getComputedStyle(pick(sideB, '.practice-pair')).textAlign).toBe('left');
+    expect(noHorizontalOverflow(form)).toBe(true);
   });
 
-  it('scoreRow_drumRoll_keepsItsHeightAndUses56pxMinimumWidth', () => {
-    const row = mountScoreRow(360, SHORT_NAMES);
-    const inRow = pick(row, '.drum-roll');
-    const alone = mountAdminRoot();
-    const standalone = createDrumRoll({ label: 'x', value: null, reducedMotion: true, onCommit: () => undefined });
-    alone.append(standalone.element);
-    expect(sizeOf(inRow).height).toBe(sizeOf(standalone.element).height);
-    expect(getComputedStyle(inRow).minWidth).toBe('56px');
-    expect(sizeOf(inRow).width).toBeGreaterThanOrEqual(56);
+  it('addForm_withErrorMessage_errorIsAtLeast8pxBelowTheAddButton', () => {
+    const root = mountAdminRoot(360);
+    const ui = createPracticeUiState();
+    ui.rosterError = { kind: 'NameEmpty' } as unknown as typeof ui.rosterError;
+    root.append(renderRoster({ roster: PracticeRoster.restore([]), ui }));
+    const submit = pick(root, '#practice-member-add').getBoundingClientRect();
+    const error = pick(root, 'form.practice-add-form p.err').getBoundingClientRect();
+    expect(error.top - submit.bottom).toBeGreaterThanOrEqual(8 - 0.01);
+  });
+
+  it('adminCss_genderChip_isAtLeast48pxHigh', () => {
+    const root = mountAdminRoot(360);
+    root.append(renderRoster({ roster: PracticeRoster.restore([]), ui: createPracticeUiState() }));
+    expect(getComputedStyle(pick(root, '.gender-buttons .chip')).minHeight).toBe('48px');
+  });
+});
+
+describe('下部タブバーの幅と位置（C-2・AC-003・005）', () => {
+  it.each([1024, 360, 320])('tabBar_viewport%ipx_practiceThreeItemsLieInsideTheColumnInOrderAndAreTappable', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const root = mountAdminRoot(columnWidth(viewportWidth));
+    const bar = renderBottomTabBar(PRACTICE_TAB_ITEMS, 'play', '練習メニュー');
+    root.append(bar);
+    const column = root.getBoundingClientRect();
+    const barRect = bar.getBoundingClientRect();
+    expect(barRect.left).toBeGreaterThanOrEqual(column.left - 0.5);
+    expect(barRect.right).toBeLessThanOrEqual(column.right + 0.5);
+    expect(barRect.width).toBeLessThanOrEqual(720 + 0.5);
+    const tabs = [...bar.children] as HTMLElement[];
+    expect(tabs).toHaveLength(3);
+    let previousRight = barRect.left - 0.5;
+    for (const tab of tabs) {
+      const rect = tab.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(previousRight);
+      previousRight = rect.right - 0.5;
+      expect(rect.left).toBeGreaterThanOrEqual(column.left - 0.5);
+      expect(rect.right).toBeLessThanOrEqual(column.right + 0.5);
+      expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      expect(hit !== null && (hit === tab || tab.contains(hit))).toBe(true);
+    }
+  });
+
+  it('tabBar_viewport1024px_isCenteredLikeTheColumnAt720px', async () => {
+    await setViewport(1024);
+    const root = mountAdminRoot(720);
+    const bar = renderBottomTabBar(MATCH_TAB_ITEMS, 'progress', '運営メニュー');
+    root.append(bar);
+    const barRect = bar.getBoundingClientRect();
+    const column = root.getBoundingClientRect();
+    expect(barRect.width).toBeCloseTo(720, 0);
+    expect(barRect.left).toBeCloseTo(column.left, 0);
+  });
+
+  it('tabBar_endOfContent_canBeScrolledAboveTheBar_AC005', async () => {
+    await setViewport(360);
+    const root = mountAdminRoot(360);
+    const filler = document.createElement('div');
+    filler.style.height = '2000px';
+    const last = document.createElement('p');
+    last.textContent = '末尾';
+    root.append(filler, last, renderBottomTabBar(PRACTICE_TAB_ITEMS, 'play', '練習メニュー'));
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const barTop = pick(root, 'nav.tabbar').getBoundingClientRect().top;
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(barTop);
+  });
+});
+
+describe('見出しの重なり（C-3・AC-004）', () => {
+  const RECORD_ID = '33333333-3333-4333-8333-333333333333';
+  function recordWithOneMember(): PracticeRecord {
+    const added = PracticeRecord.empty().addMember('あさひ', 'FEMALE', MemberId.of(RECORD_ID));
+    if (!added.ok) {
+      throw new Error('setup');
+    }
+    return added.value.setAllParticipation(true);
+  }
+  /** 見出し（h2・h3・`.card-title`・`.field-label`）の下端が、直下の兄弟要素の上端以下であること。 */
+  function expectHeadingsDoNotOverlapNext(root: HTMLElement): void {
+    const headings = [...root.querySelectorAll<HTMLElement>('h2, h3, .card-title, .field-label')];
+    expect(headings.length).toBeGreaterThan(0);
+    for (const heading of headings) {
+      const next = heading.nextElementSibling;
+      if (next !== null) {
+        expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(next.getBoundingClientRect().top + 0.5);
+      }
+    }
+  }
+  it.each([360, 320])('headings_width%ipx_playScreen_doNotOverlapTheNextPart', (width) => {
+    const root = mountAdminRoot(width);
+    root.append(renderPlay({ record: recordWithOneMember(), today: '2026-12-08', ui: createPracticeUiState() }));
+    expectHeadingsDoNotOverlapNext(root);
+  });
+  it.each([360, 320])('headings_width%ipx_rosterScreen_doNotOverlapTheNextPart', (width) => {
+    const root = mountAdminRoot(width);
+    root.append(renderRoster({ roster: recordWithOneMember().roster, ui: createPracticeUiState() }));
+    expectHeadingsDoNotOverlapNext(root);
+  });
+  it.each([360, 320])('headings_width%ipx_settingsScreen_doNotOverlapTheNextPart', (width) => {
+    const root = mountAdminRoot(width);
+    root.append(renderSettings({ rules: MatchupRules.allAllowed() }));
+    expectHeadingsDoNotOverlapNext(root);
+  });
+  it.each([360, 320])('standingsCaption_width%ipx_hasHeightAndDoesNotOverlapTheFirstRow', (width) => {
+    const root = mountAdminRoot(width);
+    root.append(renderStandings({ rows: [{ name: 'あさひ', wins: 1, losses: 0, draws: 0, pointsFor: 11, pointsAgainst: 5, pointDiff: 6 }] }));
+    const caption = pick(root, 'table.practice-standings caption').getBoundingClientRect();
+    const firstRow = pick(root, 'table.practice-standings thead tr').getBoundingClientRect();
+    expect(caption.height).toBeGreaterThan(0);
+    expect(caption.bottom).toBeLessThanOrEqual(firstRow.top + 0.5);
+    expect(getComputedStyle(pick(root, 'table.practice-standings caption')).lineHeight).not.toBe('0px');
+  });
+});
+
+const LONG_TEAM_NAME = 'とても長いチームの名前のためのテスト用文字列'.repeat(3);
+/** 共通ヘッダー（チーム名・切替・ログアウト）を、幅 `width` の列の中に描く。描画の関数は render-admin-app.ts の header と同じ部品を使う。 */
+function mountHeader(width: number, teamName: string, mode: 'practice' | 'match' | 'unselected'): HTMLElement {
+  const root = mountAdminRoot(width);
+  const logout = renderIconButton({ icon: 'logout', label: 'ログアウト', id: 'admin-logout', action: 'logout', data: {} });
+  logout.classList.add('header-logout');
+  const header = h('header', { class: 'admin-header' }, [
+    h('div', { class: 'team-name', text: teamName, attrs: { title: teamName, 'aria-label': teamName } }),
+    renderModeToggle(mode),
+    logout,
+  ]);
+  root.append(header);
+  return header;
+}
+
+describe('ヘッダー（C-4・AC-044〜050）', () => {
+  it.each([1024, 360, 320])('header_viewport%ipx_isOneRowAtMost64pxHighWithoutOverlapOrOverflow', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const header = mountHeader(columnWidth(viewportWidth), LONG_TEAM_NAME, 'practice');
+    const headerRect = header.getBoundingClientRect();
+    expect(headerRect.height).toBeLessThanOrEqual(64);
+    const parts = [pick(header, '.team-name'), ...header.querySelectorAll<HTMLElement>('.mode-toggle-option'), pick(header, '.header-logout')];
+    expect(parts).toHaveLength(4);
+    const rects = parts.map((part) => part.getBoundingClientRect());
+    for (const rect of rects) {
+      expect(rect.width).toBeGreaterThan(0);
+      expect(rect.left).toBeGreaterThanOrEqual(headerRect.left - 0.5);
+      expect(rect.right).toBeLessThanOrEqual(headerRect.right + 0.5);
+      expect(rect.top).toBeGreaterThanOrEqual(headerRect.top - 0.5);
+      expect(rect.bottom).toBeLessThanOrEqual(headerRect.bottom + 0.5);
+    }
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        expect(overlaps(rects[i] as DOMRect, rects[j] as DOMRect)).toBe(false);
+      }
+    }
+    expect(noHorizontalOverflow(header)).toBe(true);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  });
+
+  it.each([1024, 360, 320])('header_viewport%ipx_modeToggleOptionsAndLogoutAreAtLeast48pxAndLogoutIsAtTheRightEnd', async (viewportWidth) => {
+    await setViewport(viewportWidth);
+    const header = mountHeader(columnWidth(viewportWidth), 'あさひクラブ', 'match');
+    const headerRect = header.getBoundingClientRect();
+    const options = [...header.querySelectorAll<HTMLElement>('.mode-toggle-option')];
+    expect(options.map((option) => option.textContent)).toEqual(['練習', '交流戦']);
+    for (const option of options) {
+      expect(sizeOf(option).height).toBeGreaterThanOrEqual(48);
+      expect(sizeOf(option).width).toBeGreaterThanOrEqual(48);
+    }
+    const logout = pick(header, '.header-logout');
+    expect(sizeOf(logout).width).toBeGreaterThanOrEqual(48);
+    expect(sizeOf(logout).height).toBeGreaterThanOrEqual(48);
+    expect(headerRect.right - logout.getBoundingClientRect().right).toBeLessThanOrEqual(12 + 0.5);
+    for (const part of [...options, logout]) {
+      const rect = part.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      expect(hit !== null && (hit === part || part.contains(hit))).toBe(true);
+    }
+  });
+
+  it('header_selectedOption_isShownByCheckMarkAndFillColorAndOnlyOneIsSelected', () => {
+    const header = mountHeader(360, 'あさひクラブ', 'practice');
+    const [practice, match] = [...header.querySelectorAll<HTMLElement>('.mode-toggle-option')] as [HTMLElement, HTMLElement];
+    expect(getComputedStyle(practice, '::before').content).toContain('✓');
+    expect(getComputedStyle(match, '::before').content).not.toContain('✓');
+    expect(getComputedStyle(practice).backgroundColor).not.toBe(getComputedStyle(match).backgroundColor);
+    expect(getComputedStyle(practice).color).not.toBe(getComputedStyle(match).color);
+  });
+
+  it('header_unselectedMode_noOptionHasTheCheckMark', () => {
+    const header = mountHeader(360, 'あさひクラブ', 'unselected');
+    for (const option of header.querySelectorAll<HTMLElement>('.mode-toggle-option')) {
+      expect(getComputedStyle(option, '::before').content).not.toContain('✓');
+    }
+  });
+
+  it('header_longTeamName_isOneLineWithEllipsisAndKeepsFullTextInTitle', () => {
+    const header = mountHeader(320, LONG_TEAM_NAME, 'practice');
+    const name = pick(header, '.team-name');
+    const style = getComputedStyle(name);
+    expect(style.textOverflow).toBe('ellipsis');
+    expect(style.whiteSpace).toBe('nowrap');
+    expect(style.overflow).toBe('hidden');
+    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    expect(sizeOf(name).height).toBeLessThan(40);
+    expect(name.getAttribute('title')).toBe(LONG_TEAM_NAME);
+  });
+
+  it('header_isStickyAtTheTopOfTheScreen', () => {
+    expect(getComputedStyle(mountHeader(360, 'あさひクラブ', 'practice')).position).toBe('sticky');
+  });
+
+  it('header_matchModeAndPracticeMode_haveTheSameHeightAndLayout', () => {
+    const practiceHeight = sizeOf(mountHeader(360, 'あさひクラブ', 'practice')).height;
+    cleanupAdminDom();
+    const matchHeader = mountHeader(360, 'あさひクラブ', 'match');
+    expect(sizeOf(matchHeader).height).toBeCloseTo(practiceHeight, 0);
+  });
+});
+
+/** 練習用モーダルを幅 `viewportWidth` の画面で開く。名簿は `count` 人（⚙では相手のボタンが人数分並び、本体が長くなる）。 */
+async function openPracticeModal(viewportWidth: number, kind: 'settings' | 'edit', count: number): Promise<HTMLDialogElement> {
+  await setViewport(viewportWidth);
+  const root = mountAdminRoot(columnWidth(viewportWidth));
+  const members = Array.from({ length: count }, (_unused, index) =>
+    PracticeMember.of(MemberId.of(`${(index + 1).toString(16).padStart(8, '0')}-1111-4111-8111-111111111111`), PracticeMemberName.of('あ'.repeat(20)), 'MALE'),
+  );
+  const first = (members[0] as PracticeMember).id.value;
+  const ui = createPracticeUiState();
+  if (kind === 'settings') {
+    ui.settingsMemberId = first;
+  } else {
+    ui.editingMemberId = first;
+    ui.editNameInput = 'あ'.repeat(20);
+  }
+  const dialog = renderPracticeModal({ roster: PracticeRoster.restore(members), settings: MemberSettingsBook.empty(), ui });
+  if (dialog === null) {
+    throw new Error('モーダルを作れません');
+  }
+  root.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+describe('練習用モーダルの寸法（D-028・C-5・AC-013〜016）', () => {
+  it.each([1024, 360, 320])('practiceModal_viewport%ipx_longSettingsFitsTheScreenAndOnlyTheBodyScrolls', async (viewportWidth) => {
+    const dialog = await openPracticeModal(viewportWidth, 'settings', 30);
+    const rect = dialog.getBoundingClientRect();
+    expect(rect.left).toBeGreaterThanOrEqual(0);
+    expect(rect.right).toBeLessThanOrEqual(window.innerWidth + 0.5);
+    expect(rect.top).toBeGreaterThanOrEqual(0);
+    expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
+    expect(rect.height).toBeLessThanOrEqual(window.innerHeight * 0.85 + 0.5);
+    const body = pick(dialog, '.practice-modal-body');
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(getComputedStyle(body).overflowY).toBe('auto');
+    expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight);
+    expect(noHorizontalOverflow(body)).toBe(true);
+    expect(noHorizontalOverflow(dialog)).toBe(true);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  });
+
+  it.each([1024, 360, 320])('practiceModal_viewport%ipx_closeButtonIsAtLeast48pxAndStaysVisibleAfterScrollingTheBodyToTheEnd', async (viewportWidth) => {
+    const dialog = await openPracticeModal(viewportWidth, 'settings', 30);
+    const body = pick(dialog, '.practice-modal-body');
+    body.scrollTop = body.scrollHeight;
+    const close = pick(dialog, '#practice-modal-close');
+    const closeRect = close.getBoundingClientRect();
+    const dialogRect = dialog.getBoundingClientRect();
+    expect(closeRect.height).toBeGreaterThanOrEqual(48);
+    expect(closeRect.top).toBeGreaterThanOrEqual(dialogRect.top);
+    expect(closeRect.bottom).toBeLessThanOrEqual(dialogRect.bottom + 0.5);
+    expect(closeRect.left).toBeGreaterThanOrEqual(dialogRect.left);
+    expect(closeRect.right).toBeLessThanOrEqual(dialogRect.right + 0.5);
+    const hit = document.elementFromPoint(closeRect.left + closeRect.width / 2, closeRect.top + closeRect.height / 2);
+    expect(hit !== null && (hit === close || close.contains(hit))).toBe(true);
+    expect(closeRect.top).toBeGreaterThanOrEqual(body.getBoundingClientRect().bottom - 0.5);
+  });
+
+  it.each([360, 320])('practiceModal_viewport%ipx_editWithTwentyCharacterNameHasNoHorizontalScroll', async (viewportWidth) => {
+    const dialog = await openPracticeModal(viewportWidth, 'edit', 2);
+    expect(noHorizontalOverflow(pick(dialog, '.practice-modal-body'))).toBe(true);
+    expect(noHorizontalOverflow(dialog)).toBe(true);
+    expect(pick(dialog, '#practice-edit-name').getBoundingClientRect().right).toBeLessThanOrEqual(dialog.getBoundingClientRect().right);
+  });
+
+  it('practiceModal_background_isTheWhiteBgColorAndFooterHasTopBorder', async () => {
+    const dialog = await openPracticeModal(360, 'settings', 3);
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--bg)';
+    document.body.append(probe);
+    const bg = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(getComputedStyle(dialog).backgroundColor).toBe(bg);
+    expect(getComputedStyle(dialog).paddingTop).toBe('0px');
+    expect(getComputedStyle(dialog).overflow).toBe('hidden');
+    expect(getComputedStyle(pick(dialog, '.practice-modal-footer')).borderTopWidth).toBe('2px');
+  });
+
+  it('practiceModal_pressedOtherButton_showsCheckMark', async () => {
+    const dialog = await openPracticeModal(360, 'settings', 3);
+    const button = pick(dialog, '.name-button');
+    button.setAttribute('aria-pressed', 'true');
+    expect(getComputedStyle(button, '::before').content).toContain('✓');
+    button.setAttribute('aria-pressed', 'false');
+    expect(getComputedStyle(button, '::before').content).not.toContain('✓');
+  });
+
+  it('practiceModal_notOpened_isNotDisplayed', () => {
+    const root = mountAdminRoot(360);
+    const members = [PracticeMember.of(MemberId.of(SHORT_ID), PracticeMemberName.of('あさひ'), 'FEMALE')];
+    const ui = createPracticeUiState();
+    ui.settingsMemberId = SHORT_ID;
+    const dialog = renderPracticeModal({ roster: PracticeRoster.restore(members), settings: MemberSettingsBook.empty(), ui });
+    if (dialog === null) {
+      throw new Error('モーダルを作れません');
+    }
+    root.append(dialog);
+    expect(dialog.open).toBe(false);
+    expect(getComputedStyle(dialog).display).toBe('none');
+  });
+
+  it('practiceModal_settingsOpened_initialFocusIsTheFirstControlNotTheCloseButton', async () => {
+    const dialog = await openPracticeModal(360, 'settings', 3);
+    const firstControl = pick(dialog, 'button, input, select, textarea, a[href]');
+    expect(firstControl.id).not.toBe('practice-modal-close');
+    expect(pick(dialog, '.practice-modal-body').contains(firstControl)).toBe(true);
+    expect(document.activeElement).toBe(firstControl);
+  });
+
+  it('practiceModal_editOpened_initialFocusIsTheNameField', async () => {
+    const dialog = await openPracticeModal(360, 'edit', 2);
+    expect(document.activeElement).toBe(pick(dialog, '#practice-edit-name'));
   });
 });

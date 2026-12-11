@@ -1,0 +1,74 @@
+{
+  "startedAt": "2026-12-10T08:14:11.830Z",
+  "finishedAt": "2026-12-10T08:25:45.262Z",
+  "runs": [
+    {
+      "script": "admin-header-v2.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-play-pairs.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-roster-modal.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "regression.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "viewer-practice-no-result.mjs",
+      "exitCode": 0
+    }
+  ],
+  "plans": [
+    {
+      "planId": "test-admin-header-v2-test-plan",
+      "file": "test-admin-header-v2-test-plan.json",
+      "total": 17,
+      "ok": 16,
+      "ng": 0,
+      "notRun": 1
+    },
+    {
+      "planId": "test-practice-play-pairs-test-plan",
+      "file": "test-practice-play-pairs-test-plan.json",
+      "total": 25,
+      "ok": 25,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-practice-roster-modal-test-plan",
+      "file": "test-practice-roster-modal-test-plan.json",
+      "total": 17,
+      "ok": 17,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-regression-test-plan",
+      "file": "test-regression-test-plan.json",
+      "total": 10,
+      "ok": 10,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-viewer-practice-no-result-test-plan",
+      "file": "test-viewer-practice-no-result-test-plan.json",
+      "total": 7,
+      "ok": 7,
+      "ng": 0,
+      "notRun": 0
+    }
+  ],
+  "totals": {
+    "total": 76,
+    "ok": 75,
+    "ng": 0,
+    "notRun": 1
+  }
+}

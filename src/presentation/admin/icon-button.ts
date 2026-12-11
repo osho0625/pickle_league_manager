@@ -1,7 +1,7 @@
 import { h } from '@/presentation/admin/dom';
 
-/** アイコンの種類（歯車・鉛筆・ゴミ箱）。 */
-export type IconKind = 'gear' | 'pencil' | 'trash';
+/** アイコンの種類（歯車・鉛筆・ゴミ箱・ログアウト）。 */
+export type IconKind = 'gear' | 'pencil' | 'trash' | 'logout';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -24,6 +24,11 @@ const SHAPES: Readonly<Record<IconKind, readonly Shape[]>> = {
     ['path', { d: 'M6 7l1 13h10l1-13' }],
     ['line', { x1: '10', y1: '11', x2: '10', y2: '16' }],
     ['line', { x1: '14', y1: '11', x2: '14', y2: '16' }],
+  ],
+  logout: [
+    ['path', { d: 'M9 4H5v16h4' }],
+    ['path', { d: 'M16 8l4 4-4 4' }],
+    ['line', { x1: '10', y1: '12', x2: '20', y2: '12' }],
   ],
 };
 
@@ -55,8 +60,8 @@ function createIcon(icon: IconKind): SVGElement {
 
 /**
  * 見える文字を持たないアイコンボタン。`label` は読み上げ名（`aria-label`）。絵は `aria-hidden` のインライン SVG。
- * `expanded` を指定したときだけ `aria-expanded` を付ける。押下は `data-action`。
- * @param options アイコンの種類・読み上げ名・id・`data-action`・追加の `data-*`・開閉状態
+ * `expanded` を指定したときだけ `aria-expanded`、`haspopup` を指定したときだけ `aria-haspopup` を付ける。押下は `data-action`。
+ * @param options アイコンの種類・読み上げ名・id・`data-action`・追加の `data-*`・開閉状態・開くポップアップの種類
  */
 export function renderIconButton(options: {
   readonly icon: IconKind;
@@ -65,6 +70,7 @@ export function renderIconButton(options: {
   readonly action: string;
   readonly data: Readonly<Record<string, string>>;
   readonly expanded?: boolean;
+  readonly haspopup?: 'dialog';
 }): HTMLElement {
   const attrs: Record<string, string> = {
     type: 'button',
@@ -75,6 +81,9 @@ export function renderIconButton(options: {
   };
   if (options.expanded !== undefined) {
     attrs['aria-expanded'] = String(options.expanded);
+  }
+  if (options.haspopup !== undefined) {
+    attrs['aria-haspopup'] = options.haspopup;
   }
   return h('button', { class: 'icon-btn', attrs }, [createIcon(options.icon)]);
 }

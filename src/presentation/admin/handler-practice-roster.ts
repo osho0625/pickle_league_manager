@@ -50,7 +50,10 @@ export async function importCsv(ctx: ActionContext, file: File): Promise<void> {
   }
   ctx.rerender();
 }
-/** 名簿の1人の修正を始める（その人の名前・性別を入力欄に入れる）。名簿にいない人は無視する。 */
+/**
+ * 名簿の1人の修正を始める（その人の名前・性別を入力欄に入れる）。⚙の状態は捨て、閉じたあとのフォーカス復帰先に✐を記録する。
+ * 名簿にいない人は無視する。
+ */
 export function startEditMember(ctx: ActionContext, id: MemberId): void {
   const member = ctx.services.practice.workspace.model().record.roster.find(id);
   if (member === undefined) {
@@ -61,6 +64,9 @@ export function startEditMember(ctx: ActionContext, id: MemberId): void {
   practice.editNameInput = member.name.value;
   practice.editGenderInput = member.gender;
   practice.editError = null;
+  practice.settingsMemberId = null;
+  practice.settingsError = null;
+  ctx.ui.returnFocusKey = `#practice-member-edit-${id.value}`;
   ctx.rerender();
 }
 /** 修正中の人の名前・性別を保存する。失敗の理由は修正欄に出し、修正は続ける。 */

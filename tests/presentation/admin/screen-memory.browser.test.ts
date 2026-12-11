@@ -82,16 +82,25 @@ describe('rememberedPracticeView（D-028-2）', () => {
     expect(rememberedPracticeView(memoryOn(window.localStorage), TEAM)).toBe('play');
   });
 
-  it.each(['play', 'roster', 'settings', 'standings'] as const)('savedView_%s_isReturned', (view) => {
+  it.each(['play', 'roster', 'settings'] as const)('savedView_%s_isReturned', (view) => {
     const memory = memoryOn(window.localStorage);
     memory.save(TEAM, 'practice', view);
     expect(rememberedPracticeView(memory, TEAM)).toBe(view);
   });
 
-  it.each(['progress', 'practice', 'toString', 'unknown'])('disallowedValue_%s_fallsBackToPlay_AC075', (value) => {
+  it.each(['standings', 'progress', 'practice', 'toString', 'unknown'])('disallowedValue_%s_fallsBackToPlay_AC020_AC075', (value) => {
     const memory = memoryOn(window.localStorage);
     memory.save(TEAM, 'practice', value);
     expect(rememberedPracticeView(memory, TEAM)).toBe('play');
+  });
+
+  it('rememberedStandings_isRewrittenToPlayOnTheNextRemember_AC020', () => {
+    const memory = memoryOn(window.localStorage);
+    memory.save(TEAM, 'practice', 'standings');
+    const view = rememberedPracticeView(memory, TEAM);
+    expect(view).toBe('play');
+    rememberScreens(memory, TEAM, 'practice', 'practice', view);
+    expect(memory.load(TEAM, 'practice')).toBe('play');
   });
 
   it('nullTeam_returnsPlay', () => {

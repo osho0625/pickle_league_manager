@@ -183,16 +183,17 @@ describe('switchTab（モードの切り替えと保存）', () => {
     expect(kit.hashes).toEqual([]);
   });
 
-  it('switchTab_matchTabPressedWhileOnEvents_returnsToTheRememberedScreenWithoutSaving', async () => {
+  it('switchTab_sameTabPressedWhileHashIsEvents_doesNothing_AC046_AC053', async () => {
     const kit = createTabsKit();
     kit.ctx.services.screenMemory.save(kit.teamId, 'match', 'import');
     kit.mode.restore('match');
     location.hash = '#/events';
     await waitUntil(() => kit.hashChanges.count >= 1, 'hashchange');
     switchTab(kit.ctx, 'match');
-    expect(kit.hashes).toEqual(['#/import']);
     await sleep(30);
+    expect(kit.hashes).toEqual([]);
     expect(kit.gateway.calls).toEqual([]);
+    expect(kit.mode.current()).toBe('match');
   });
 
   it.each([undefined, '', 'unselected', 'toString', 'PRACTICE', '__proto__'])('switchTab_invalidMode_%s_isIgnored', async (raw) => {

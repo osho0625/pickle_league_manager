@@ -1,0 +1,92 @@
+# 動作確認試験（変更WF 202612081900-practice-simplify-header）の証跡取得。一時ブランチ evidence/team-mode にだけ置く（main には入れない）。
+# ローカルの使い捨て Supabase（supabase start）を起動し、アプリをビルド・配信して、Playwright で画面操作し、
+# スクリーンショットと結果 JSON を artifact として回収する。本番の DB・秘密情報には一切触れない。
+# PIN は run-all.mjs が実行時に乱数で作り、環境変数・メモリだけで扱う（ファイル・ログに出さない）。
+name: evidence-practice-simplify
+on:
+  push:
+    branches: [evidence/team-mode]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    name: 動作確認の証跡取得
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    env:
+      EVIDENCE_DIR: .aide/specs/pickleball-match-viewer/changes/202612081900-practice-simplify-header/testing/evidence
+      # ローカルの supabase start が使う既定の接続先（使い捨て。本番の値ではない）
+      SUPABASE_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      BASE_URL: http://127.0.0.1:4173
+    steps:
+      - name: チェックアウト（HDR-A3 の git diff main...HEAD のため、全履歴・全ブランチを取得する）
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Node.js の準備
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: 依存パッケージの導入
+        run: npm ci
+      - name: Playwright のブラウザ（Chromium）の導入
+        run: npx playwright install --with-deps chromium
+      - name: Supabase CLI の準備
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.5.0
+      - name: ローカルの Supabase を起動
+        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,vector,logflare
+      - name: マイグレーションを適用（全マイグレーション。空の DB）
+        run: supabase db reset
+      - name: アプリをビルド（ローカル Supabase の URL と公開キーを埋め込む）
+        run: |
+          eval "$(supabase status -o env | sed 's/^/export /')"
+          # CLI のバージョンで公開キーの変数名が変わる（PUBLISHABLE_KEY / ANON_KEY）ため両対応。どちらも無ければ失敗させる
+          PUB_KEY="${PUBLISHABLE_KEY:-${ANON_KEY:-}}"
+          test -n "$API_URL" -a -n "$PUB_KEY" || { echo "supabase status から API_URL と公開キーを取得できませんでした" >&2; exit 1; }
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$PUB_KEY"
+          npm run build
+      - name: ビルド結果を配信（vite preview をバックグラウンドで起動）
+        run: |
+          nohup npx vite preview --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null "$BASE_URL/pickle_league_manager/admin/index.html"; then echo "preview 起動"; exit 0; fi
+            sleep 1
+          done
+          echo "vite preview が起動しませんでした" >&2
+          cat "$RUNNER_TEMP/preview.log" >&2
+          exit 1
+      - name: pgTAP 拡張の作成（HDR-A3 の DB 試験用）
+        run: node -e "const pg=require('pg');(async()=>{const c=new pg.Client({connectionString:process.env.SUPABASE_TEST_DB_URL});await c.connect();await c.query('create extension if not exists pgtap with schema extensions');await c.end();})().catch(e=>{console.error(e.message);process.exit(1);})"
+      - name: 試験を実行（seed → 各試験スクリプト → summary.json）
+        run: |
+          # 統合試験・DB 試験用の接続情報。使い捨てのローカル DB のもの（本番の値ではない）。試験用 PIN は実行ごとに乱数で作り、ログに出さない
+          eval "$(supabase status -o env | sed 's/^/export /')"
+          PUB_KEY="${PUBLISHABLE_KEY:-${ANON_KEY:-}}"
+          test -n "$API_URL" -a -n "$PUB_KEY" || { echo "supabase status から API_URL と公開キーを取得できませんでした" >&2; exit 1; }
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$PUB_KEY"
+          export SUPABASE_TEST_URL="$API_URL"
+          export SUPABASE_TEST_PUBLISHABLE_KEY="$PUB_KEY"
+          export SUPABASE_TEST_ADMIN_PIN="$(openssl rand -hex 16)"
+          export SUPABASE_TEST_DEV_PIN="$(openssl rand -hex 16)"
+          node "$EVIDENCE_DIR/run-all.mjs"
+      - name: 結果の要約を表示
+        if: always()
+        run: |
+          if [ -f "$EVIDENCE_DIR/results/summary.json" ]; then cat "$EVIDENCE_DIR/results/summary.json"; else echo "summary.json がありません"; fi
+      - name: 証跡（結果 JSON とスクリーンショット）を回収
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2（deploy.yml には無いため、公式リポジトリの v7.0.2 のコミットSHAで固定）
+        with:
+          name: evidence-practice-simplify
+          path: |
+            ${{ env.EVIDENCE_DIR }}/results
+            ${{ env.EVIDENCE_DIR }}/shots
+          if-no-files-found: warn
+          retention-days: 14

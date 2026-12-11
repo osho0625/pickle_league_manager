@@ -1,8 +1,9 @@
 import { DomainValidationError } from '@/domain/errors/domain-errors';
 import type { Gender } from '@/domain/practice/gender';
 import { MemberId } from '@/domain/practice/member-id';
-import { addMember, cancelEditMember, pickGender, removeMember, saveMember, startEditMember, toggleParticipation } from '@/presentation/admin/handler-practice-roster';
-import { cancelSwap, pickSwap, redoRound, startRound, startSwap } from '@/presentation/admin/handler-practice-play';
+import { addMember, pickGender, removeMember, saveMember, startEditMember, toggleParticipation } from '@/presentation/admin/handler-practice-roster';
+import { closePracticeModal } from '@/presentation/admin/handler-practice-modal';
+import { pickSwap, startRound } from '@/presentation/admin/handler-practice-play';
 import {
   openMemberSettings,
   setFixedPartner,
@@ -108,9 +109,6 @@ function dispatchRoster(ctx: ActionContext, action: string, element: HTMLElement
     case 'practice-member-edit-start':
       withMember(element, (id) => startEditMember(ctx, id));
       return true;
-    case 'practice-member-edit-cancel':
-      cancelEditMember(ctx);
-      return true;
     case 'practice-member-remove':
       withMember(element, (id) => removeMember(ctx, id));
       return true;
@@ -124,17 +122,8 @@ function dispatchPlay(ctx: ActionContext, action: string, element: HTMLElement):
     case 'practice-round-start':
       startRound(ctx);
       return true;
-    case 'practice-redo':
-      redoRound(ctx);
-      return true;
-    case 'practice-swap-start':
-      startSwap(ctx);
-      return true;
     case 'practice-swap-pick':
       withMember(element, (id) => pickSwap(ctx, id));
-      return true;
-    case 'practice-swap-cancel':
-      cancelSwap(ctx);
       return true;
     default:
       return false;
@@ -203,8 +192,13 @@ export function dispatchPracticeAction(ctx: ActionContext, element: HTMLElement)
     const view = PRACTICE_VIEWS.find((candidate) => candidate === element.dataset['view']);
     if (view !== undefined) {
       ctx.ui.practice.view = view;
+      ctx.ui.practice.swapFirst = null;
       ctx.rerender();
     }
+    return true;
+  }
+  if (action === 'practice-modal-close') {
+    closePracticeModal(ctx);
     return true;
   }
   if (!dispatchRoster(ctx, action, element) && !dispatchPlay(ctx, action, element) && !dispatchSettings(ctx, action, element)) {

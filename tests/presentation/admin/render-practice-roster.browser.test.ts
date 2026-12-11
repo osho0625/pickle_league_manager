@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { MemberId } from '@/domain/practice/member-id';
-import { MemberSettingsBook } from '@/domain/practice/member-settings';
 import { PracticeMember } from '@/domain/practice/practice-member';
 import { PracticeMemberName } from '@/domain/practice/practice-member-name';
 import { PracticeRoster } from '@/domain/practice/practice-roster';
@@ -19,8 +18,8 @@ const A = member(ID_A, 'あさひ');
 const B = member(ID_B, 'ひろし');
 const C = member(ID_C, 'みゆき');
 
-function build(overrides: Partial<PracticeUiState> = {}, members: readonly PracticeMember[] = [A, B, C], settings: MemberSettingsBook = MemberSettingsBook.empty()): HTMLElement {
-  return renderRoster({ roster: PracticeRoster.restore(members), settings, ui: { ...createPracticeUiState(), ...overrides } });
+function build(overrides: Partial<PracticeUiState> = {}, members: readonly PracticeMember[] = [A, B, C]): HTMLElement {
+  return renderRoster({ roster: PracticeRoster.restore(members), ui: { ...createPracticeUiState(), ...overrides } });
 }
 
 describe('renderRoster', () => {
@@ -70,53 +69,55 @@ describe('renderRoster', () => {
     expect(root.querySelector('.practice-roster-count')?.textContent).toBe('0 / 100名（参加 0 名）');
   });
 
-  it('renderRoster_gearClosed_hasNoPanelAndExpandedFalse', () => {
+  it('renderRoster_gearAndPencil_haveHaspopupDialogAndNoExpanded_AC007', () => {
     const root = build();
-    expect(root.querySelector('.practice-member-setting')).toBeNull();
-    expect(root.querySelector(`#practice-member-gear-${ID_A}`)?.getAttribute('aria-expanded')).toBe('false');
+    for (const id of [ID_A, ID_B, ID_C]) {
+      for (const prefix of ['practice-member-gear', 'practice-member-edit']) {
+        const button = root.querySelector(`#${prefix}-${id}`);
+        expect(button?.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(button?.hasAttribute('aria-expanded')).toBe(false);
+      }
+      expect(root.querySelector(`#practice-member-remove-${id}`)?.hasAttribute('aria-haspopup')).toBe(false);
+    }
+    expect(root.querySelector(`#practice-member-gear-${ID_A}`)?.getAttribute('data-action')).toBe('practice-settings-open');
+    expect(root.querySelector(`#practice-member-edit-${ID_A}`)?.getAttribute('data-action')).toBe('practice-member-edit-start');
+    expect(root.querySelector(`#practice-member-gear-${ID_A}`)?.getAttribute('aria-label')).toBe('あさひの対戦設定');
+    expect(root.querySelector(`#practice-member-edit-${ID_A}`)?.getAttribute('aria-label')).toBe('あさひを修正');
   });
 
-  it('renderRoster_gearOpen_showsPanelBelowRowWithAllOthersAsCandidates_AC037_AC078', () => {
-    const root = build({ settingsMemberId: ID_A });
-    const item = root.querySelector('li.practice-member-item') as HTMLElement;
-    expect(item.children.length).toBe(2);
-    expect(item.children[0]?.className).toBe('practice-member');
-    expect(item.children[1]?.className).toBe('practice-member-setting');
-    expect(root.querySelectorAll('.practice-member-setting').length).toBe(1);
-    expect(root.querySelector(`#practice-member-gear-${ID_A}`)?.getAttribute('aria-expanded')).toBe('true');
-    expect(root.querySelector(`#practice-member-gear-${ID_B}`)?.getAttribute('aria-expanded')).toBe('false');
-    for (const prefix of ['practice-avoid-pair', 'practice-avoid-opponent', 'practice-fixed']) {
-      expect(root.querySelector(`#${prefix}-${ID_A}-${ID_B}`)?.textContent).toBe('ひろし');
-      expect(root.querySelector(`#${prefix}-${ID_A}-${ID_C}`)?.textContent).toBe('みゆき');
-      expect(root.querySelector(`#${prefix}-${ID_A}-${ID_A}`)).toBeNull();
+  it.each([
+    ['gearOpen', { settingsMemberId: ID_A }],
+    ['pencilOpen', { editingMemberId: ID_A, editNameInput: 'あさひ' }],
+    ['bothOpen', { settingsMemberId: ID_A, editingMemberId: ID_B }],
+  ] as const)('renderRoster_%s_rowsAreSameAsClosedAndNothingExpands_AC007_AC008', (_name, overrides) => {
+    const closed = build();
+    const opened = build({ ...overrides });
+    expect(opened.outerHTML).toBe(closed.outerHTML);
+    expect(opened.querySelector('.practice-member-setting')).toBeNull();
+    expect(opened.querySelector('li.practice-member.editing')).toBeNull();
+    expect(opened.querySelector('[data-form="practice-member-edit"]')).toBeNull();
+    expect(opened.querySelector('#practice-edit-save')).toBeNull();
+    expect(opened.querySelector('#practice-edit-cancel')).toBeNull();
+    const items = opened.querySelectorAll('ul.practice-member-list > li.practice-member-item');
+    expect(items.length).toBe(3);
+    for (const item of items) {
+      expect(item.children.length).toBe(1);
+      expect(item.children[0]?.className).toBe('practice-member');
     }
   });
 
-  it('renderRoster_gearOpenOnNonParticipant_stillListsEveryoneInRoster_AC078', () => {
-    const root = build({ settingsMemberId: ID_B }, [A.withParticipation('Participating'), B.withParticipation('Participating'), C]);
-    expect(root.querySelector(`#practice-avoid-pair-${ID_B}-${ID_C}`)?.textContent).toBe('みゆき');
-    expect(root.querySelector(`#practice-avoid-pair-${ID_B}-${ID_A}`)?.textContent).toBe('あさひ');
+  it('renderRoster_input_hasNoSettingsDependency_andRendersWithRosterAndUiOnly', () => {
+    const root = renderRoster({ roster: PracticeRoster.restore([A]), ui: createPracticeUiState() });
+    expect(root.querySelectorAll('li.practice-member-item').length).toBe(1);
   });
 
-  it('renderRoster_gearOpenWithError_showsAlertInsidePanel_AC040', () => {
-    const root = build({ settingsMemberId: ID_A, settingsError: { code: 'SELF_REFERENCE' } });
-    const alert = root.querySelector('.practice-member-setting #practice-settings-error');
-    expect(alert?.getAttribute('role')).toBe('alert');
-  });
-
-  it('renderRoster_settingsMemberNotInRoster_showsNoPanel', () => {
-    const root = build({ settingsMemberId: '99999999-9999-4999-8999-999999999999' });
-    expect(root.querySelector('.practice-member-setting')).toBeNull();
-  });
-
-  it('renderRoster_editingRow_keepsEditRowAndIdsOfOthers', () => {
-    const root = build({ editingMemberId: ID_A, editNameInput: 'あさひ' });
-    const editing = root.querySelector('li.practice-member.editing');
-    expect(editing).not.toBeNull();
-    expect(editing?.querySelector('#practice-edit-save')).not.toBeNull();
-    expect(root.querySelector(`#practice-member-edit-${ID_A}`)).toBeNull();
-    expect(root.querySelector(`#practice-member-edit-${ID_B}`)).not.toBeNull();
-    expect(root.querySelector(`#practice-member-remove-${ID_B}`)).not.toBeNull();
+  it('renderRoster_addForm_keepsDomOrderLabelInputGenderAddError_AC006', () => {
+    const root = build({ rosterError: { code: 'SELF_REFERENCE' } });
+    const form = root.querySelector('form.practice-add-form') as HTMLElement;
+    const order = [...form.children].map((child) => child.tagName.toLowerCase() + (child.id === '' ? '' : `#${child.id}`));
+    expect(order).toEqual(['label', 'input#practice-member-name', 'div', 'button#practice-member-add', 'p#practice-member-error']);
+    expect(form.children[2]?.getAttribute('data-gender-field')).toBe('add');
+    expect(form.querySelector('#practice-member-name')?.getAttribute('aria-describedby')).toBe('practice-member-error');
   });
 
   it('renderRoster_always_keepsAddFormImportAndCount', () => {

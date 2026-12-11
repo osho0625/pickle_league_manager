@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-08 18:00（変更WF 202612081030-admin-tabs-practice-ui の Step11 で PENDING-051〜053 を追加。既存の記述は変更なし）。以前: 2026-12-07 23:30（変更WF 202612071524-team-mode-redesign の Step11 差し戻し（T-144〜146）の再レビュー3回目の Low 指摘として PENDING-043〜046 を追加。既存の記述は変更なし）。以前: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-10 18:00（変更WF 202612081900-practice-simplify-header の Step11 で PENDING-054・055 を追加。既存の記述は変更なし）。以前: 2026-12-08 18:00（変更WF 202612081030-admin-tabs-practice-ui の Step11 で PENDING-051〜053 を追加。既存の記述は変更なし）。以前: 2026-12-07 23:30（変更WF 202612071524-team-mode-redesign の Step11 差し戻し（T-144〜146）の再レビュー3回目の Low 指摘として PENDING-043〜046 を追加。既存の記述は変更なし）。以前: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -760,3 +760,25 @@
 - 関連ファイル: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081030-admin-tabs-practice-ui/delta-design-ac-decisions.md（D-C1）、同 design-sync-log.md（DS-9）、pickle_league_manager/src/presentation/styles/admin.css
 - 推奨対応workflow: ユーザー判断のうえ変更
 - 対応状況: 未対応（ユーザーへ確認依頼）
+### PENDING-054: 実機・本番での確認が必要な未実施の動作確認（HDR-13 と、各試験書で「実機・本番未確認」とした部分）
+- 発生日時: 2026-12-10 18:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step11 動作確認・設計同期）
+- 発見元ドキュメントフォルダ: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081900-practice-simplify-header
+- 発見フェーズ: Step11（工程④ 動作確認の実行。CI run 48502413057。76項目中 OK 75・NG 0・未実施 1〔HDR-13〕）
+- 種別: 実機確認の未実施
+- 重要度: 中
+- 詳細: (1) HDR-13（test-admin-header-v2-test-plan.md）: 交流戦は現在のイベント「テスト」を使い続け、変更前から保存されている試合表・名簿・設定が残っていること。本番（GitHub Pages・kpc-yokohama）と別端末の公開ページが必要で、使い捨てのローカル環境では再現できず未実施。ローカルでは HDR-02・HDR-12 でイベント「テスト」入りのチームの交流戦5画面が開くことだけ確認した。(2) 各試験書の scope に「実機・本番未確認」とある主なもの: 指での押し間違い・タップの感触（HDR-05、PPP-18、ROM-02、ROM-04）、実機の小さいスマホでのヘッダー（HDR-03）、屋外の明るさでの見え方（ROM-14、REG-08）、実機の幅 360px・320px での名前ボタンの見え方（PPP-02、PPP-05、REG-01）、変更前の画面との見比べ（REG-02、VNR-04）、本番の kpc-yokohama の実際の結果入り記録が公開ページに出ないこと（VNR-02）、白黒表示（PPP-10）。いずれも CI の使い捨て環境と画面幅・タッチ・色の測定までの確認。(3) 名簿の追加フォームの重なりと、練習の「試合」の見切れが、本番の実機で解消したことの確認（本変更の C-1 で直した部分。CI では画面幅の再現まで）
+- 関連ファイル: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081900-practice-simplify-header/testing/test-admin-header-v2-test-plan.md、同 testing/test-practice-play-pairs-test-plan.md、同 testing/test-practice-roster-modal-test-plan.md、同 testing/test-regression-test-plan.md、同 testing/test-viewer-practice-no-result-test-plan.md、同 testing/evidence/README.md
+- 推奨対応workflow: ユーザーによる実機確認（変更ワークフロー完了後。結果が NG なら変更ワークフロー）
+- 対応状況: 未対応（ユーザーへ確認依頼）
+### PENDING-055: 練習の簡素化・ヘッダー変更のレビュー Low（4件）
+- 発生日時: 2026-12-10 18:00
+- 発見元ワークフロー: 変更ワークフロー（fs-change-phase2-impl。Step10 実装レビュー・Step11 動作確認）
+- 発見元ドキュメントフォルダ: pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081900-practice-simplify-header
+- 発見フェーズ: Step10 のレビュー（simp-w6-review2.md の L-1・L-2 ほか）、Step11 の切り分け（simp-tri1.md の副次的な所見・D-032 の記録）
+- 種別: 軽微な挙動・設計の不足
+- 重要度: 低
+- 詳細: (1) 名前を選ぶと画面が描き直され、開いていた過去ラウンドの `<details>` が閉じる。要件に規定がなく、試験側で吸収した（PPP-13）。開閉状態を描き直しで保持する改善候補。(2) 別端末が後から変えた結果は、`practice_save_round` がラウンド全体を delete → insert で置き換えるため、送った側の内容が後勝ちになる（D-032 の送信仕様の帰結。DS-005 に記録）。(3) `.sheet` の `border-top: 3px solid var(--accent)` が練習のモーダルにも残り、この3pxの枠を押す・離すと背景扱いでモーダルが閉じる。背景で押し始めて本文の中で離したときも閉じる（入力を壊さないため許容）。C-5 に border-top の扱いを一文足すか、枠を外すかを決める。(4) 未使用の `.practice-score` 規則が admin.css に残っている可能性（C-8 の不要な規則の整理の漏れ）。使われていなければ削除する
+- 関連ファイル: pickle_league_manager/src/presentation/admin/handlers.ts、src/presentation/admin/render-practice-round.ts、src/presentation/styles/admin.css、supabase/migrations/20261210100000_team_mode.sql（practice_save_round）、pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081900-practice-simplify-header/delta-design-css-layout.md（C-5・C-8）
+- 推奨対応workflow: 変更
+- 対応状況: 未対応
