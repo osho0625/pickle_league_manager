@@ -33,9 +33,9 @@ describe('renderModeToggle', () => {
 describe('PRACTICE_TAB_ITEMS', () => {
   it('practiceTabItems_matchPracticeViewsOrder_AC020', () => {
     expect(PRACTICE_TAB_ITEMS.map((item) => item.id)).toEqual([...PRACTICE_VIEWS]);
-    expect(PRACTICE_TAB_ITEMS.map((item) => item.id)).toEqual(['play', 'roster', 'settings']);
-    expect(PRACTICE_TAB_ITEMS.map((item) => item.text)).toEqual(['試合', '名簿', '対戦設定']);
-    expect(PRACTICE_TAB_ITEMS.map((item) => item.icon)).toEqual(['▶', '☰', '⇄']);
+    expect(PRACTICE_TAB_ITEMS.map((item) => item.id)).toEqual(['play', 'roster', 'settings', 'share']);
+    expect(PRACTICE_TAB_ITEMS.map((item) => item.text)).toEqual(['試合', '名簿', '対戦設定', 'QR']);
+    expect(PRACTICE_TAB_ITEMS.map((item) => item.icon)).toEqual(['▶', '☰', '⇄', '▣']);
     expect(PRACTICE_TAB_ITEMS.some((item) => item.text === '成績')).toBe(false);
   });
   it('practiceTabItems_areActionItemsWithDomIdAndControls_AC020', () => {
@@ -53,8 +53,20 @@ describe('PRACTICE_TAB_ITEMS', () => {
 describe('MATCH_TAB_ITEMS', () => {
   it('matchTabItems_areFiveLinksInOriginalOrderAndLabels_AC025', () => {
     expect(MATCH_TAB_ITEMS.map((item) => item.id)).toEqual([...ADMIN_TAB_ROUTES]);
-    expect(MATCH_TAB_ITEMS.map((item) => `${item.icon}${item.text}`)).toEqual(['▶進行', '✎編集', '⇪取込', '⚙設定', '▣共有']);
+    expect(MATCH_TAB_ITEMS.some((item) => item.text === '共有')).toBe(false);
+    expect(MATCH_TAB_ITEMS.map((item) => `${item.icon}${item.text}`)).toEqual(['▶進行', '✎編集', '⇪取込', '⚙設定', '▣QR']);
     expect(MATCH_TAB_ITEMS.map((item) => (item.kind === 'link' ? item.href : null))).toEqual(['#/progress', '#/edit', '#/import', '#/settings', '#/share']);
+  });
+});
+describe('renderBottomTabBar(練習のQR)', () => {
+  it('renderBottomTabBar_practiceShare_isQrTabWithShareViewAndPanelControl', () => {
+    const nav = renderBottomTabBar(PRACTICE_TAB_ITEMS, 'share', '練習メニュー');
+    const tab = nav.querySelector('#practice-tab-share');
+    expect(tab?.textContent).toBe('▣QR');
+    expect(tab?.getAttribute('data-view')).toBe('share');
+    expect(tab?.getAttribute('aria-controls')).toBe('practice-panel');
+    expect(tab?.getAttribute('aria-selected')).toBe('true');
+    expect(nav.getAttribute('role')).toBe('tablist');
   });
 });
 describe('renderBottomTabBar', () => {
@@ -75,14 +87,14 @@ describe('renderBottomTabBar', () => {
     const nav = renderBottomTabBar(PRACTICE_TAB_ITEMS, 'roster', '練習メニュー');
     expect(nav.getAttribute('aria-label')).toBe('練習メニュー');
     const tabs = [...nav.children] as HTMLElement[];
-    expect(tabs.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
-    expect(tabs.map((t) => t.id)).toEqual(['practice-tab-play', 'practice-tab-roster', 'practice-tab-settings']);
-    expect(tabs.map((t) => t.getAttribute('aria-controls'))).toEqual(Array(3).fill('practice-panel'));
-    expect(tabs.map((t) => t.getAttribute('data-action'))).toEqual(Array(3).fill('practice-view'));
+    expect(tabs.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON']);
+    expect(tabs.map((t) => t.id)).toEqual(['practice-tab-play', 'practice-tab-roster', 'practice-tab-settings', 'practice-tab-share']);
+    expect(tabs.map((t) => t.getAttribute('aria-controls'))).toEqual(Array(4).fill('practice-panel'));
+    expect(tabs.map((t) => t.getAttribute('data-action'))).toEqual(Array(4).fill('practice-view'));
     expect(tabs.map((t) => t.getAttribute('data-view'))).toEqual([...PRACTICE_VIEWS]);
-    expect(tabs.map((t) => t.getAttribute('type'))).toEqual(Array(3).fill('button'));
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
-    expect(tabs.map((t) => t.className)).toEqual(['', 'on', '']);
+    expect(tabs.map((t) => t.getAttribute('type'))).toEqual(Array(4).fill('button'));
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false']);
+    expect(tabs.map((t) => t.className)).toEqual(['', 'on', '', '']);
   });
   it('renderBottomTabBar_eachTab_hasHiddenIconAndText', () => {
     for (const items of [MATCH_TAB_ITEMS, PRACTICE_TAB_ITEMS]) {

@@ -1,7 +1,7 @@
 import type { Gender } from '@/domain/practice/gender';
 import type { PracticeError } from '@/domain/practice/practice-error';
-/** 練習の下部タブバーの並び（左から）。下部タブ・記憶の許可リスト・画面切替操作の許可リストの唯一の定義。 */
-export const PRACTICE_VIEWS = ['play', 'roster', 'settings'] as const;
+/** 練習の下部タブバーの並び（左から。4項目: 試合・名簿・対戦設定・QR）。下部タブ・記憶の許可リスト・画面切替操作の許可リストの唯一の定義。 */
+export const PRACTICE_VIEWS = ['play', 'roster', 'settings', 'share'] as const;
 /** 一時停止中の画面（画面から到達しない。コードは残し、再表示は PRACTICE_VIEWS に足す）。 */
 export const SUSPENDED_PRACTICE_VIEWS = ['standings'] as const;
 /** 練習の画面の中の切り替え（ハッシュは増やさず状態で持つ）。 */

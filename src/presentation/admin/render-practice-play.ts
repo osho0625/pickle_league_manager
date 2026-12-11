@@ -17,12 +17,10 @@ export const MAX_COURTS = 25;
 const COURT_FIELD_ID = 'practice-court-count';
 const SHORT_HINT = `参加者が${MIN_PARTICIPANTS}人未満のため、ラウンドを作れません`;
 const EMPTY_ROSTER_TEXT = '名簿の画面で人を追加し、参加にしてください';
-/** コート数の既定（参加者4人に1コート。1〜25）。 */
-export function defaultCourtCount(participantCount: number): number {
-  return Math.min(MAX_COURTS, Math.max(1, Math.floor(participantCount / MIN_PARTICIPANTS)));
-}
-/** コート数の入力欄。入力が空のときは参加者数からの既定を出す。 */
-function renderCourtCount(participantCount: number, ui: PracticeUiState): HTMLElement {
+/** コート数の初期値（参加者数に関わらず常に3。端末には保存しない）。 */
+export const DEFAULT_COURT_COUNT = 3;
+/** コート数の入力欄。入力が空のときは初期値（3）を出す。 */
+function renderCourtCount(ui: PracticeUiState): HTMLElement {
   return h('div', { class: 'field practice-court-count' }, [
     h('label', { class: 'field-label', text: 'コート数', attrs: { for: COURT_FIELD_ID } }),
     h('input', {
@@ -33,7 +31,7 @@ function renderCourtCount(participantCount: number, ui: PracticeUiState): HTMLEl
         min: '1',
         max: String(MAX_COURTS),
         'data-input': 'practice-court-count',
-        value: ui.courtCountInput === '' ? String(defaultCourtCount(participantCount)) : ui.courtCountInput,
+        value: ui.courtCountInput === '' ? String(DEFAULT_COURT_COUNT) : ui.courtCountInput,
       },
     }),
   ]);
@@ -63,7 +61,7 @@ export function renderPlay(input: PlayRenderInput): HTMLElement {
   const cards = rounds
     .map((round, index) => renderRoundCard({ round, roster: record.roster, formerNames: record.formerNames, isLatest: index === lastIndex, swapFirst: ui.swapFirst }))
     .reverse();
-  const parts: HTMLElement[] = [h('div', { class: 'practice-start' }, [renderCourtCount(participantCount, ui), ...renderStart(participantCount, ui)])];
+  const parts: HTMLElement[] = [h('div', { class: 'practice-start' }, [renderCourtCount(ui), ...renderStart(participantCount, ui)])];
   if (record.roster.members.length === 0) {
     parts.push(h('p', { class: 'practice-empty', text: EMPTY_ROSTER_TEXT, attrs: { role: 'status' } }));
   }

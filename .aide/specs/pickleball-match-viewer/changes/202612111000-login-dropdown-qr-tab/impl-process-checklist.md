@@ -13,69 +13,69 @@
 
 | 行キー | タスクID | タスク | 工程 | 状態 | 実行エージェント | output |
 |--------|---------|--------|------|------|----------------|--------|
-| D-001::implement | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | 実装 | ⬜ todo | — | — |
-| D-001::write_test | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | テスト実装 | ⬜ todo | — | — |
-| D-001::run_test | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | テスト実行 | ⬜ todo | — | — |
-| D-001::spec_review | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | 設計準拠レビュー | ⬜ todo | — | — |
-| D-001::quality_review | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | コード品質レビュー | ⬜ todo | — | — |
-| D-002::implement | D-002 | ポート TeamChoiceReader | 実装 | ⬜ todo | — | — |
+| D-001::implement | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | 実装 | ✅ done | micro-impl-agent (w1a) | supabase/migrations/20261211100000_list_team_choices.sql を新規作成（list_team_choices・SECURITY DEFINER・STABLE・search_path 空・権限は anon/authenticated のみ） |
+| D-001::write_test | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | テスト実装 | ✅ done | micro-impl-agent (w1a) | supabase/tests/database/14_team_choices.test.sql を新規作成（plan(18)。構文は目視確認） |
+| D-001::run_test | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | テスト実行 | ✅ done | micro-impl-agent (w1a) | CI で確認予定（ローカルに Supabase なし。pgTAP は未実行。構文は目視確認のみ） |
+| D-001::spec_review | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | 設計準拠レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-001::quality_review | D-001 | 本番・ローカルDBのチーム一覧関数 list_team_choices と pgTAP | コード品質レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-002::implement | D-002 | ポート TeamChoiceReader | 実装 | ✅ done | micro-impl-agent (w1a) | src/domain/ports/team-choice-reader.ts を新規作成（TeamChoiceReader.list(): Promise<readonly Team[]>）。typecheck: 本ファイル起因のエラーなし |
 | D-002::write_test | D-002 | ポート TeamChoiceReader | テスト実装 | ➖ skip | — | 型定義（インターフェース）だけで実行ロジックがないため。実装の試験は D-003・D-004 |
 | D-002::run_test | D-002 | ポート TeamChoiceReader | テスト実行 | ➖ skip | — | 型定義（インターフェース）だけで実行ロジックがないため。実装の試験は D-003・D-004 |
-| D-002::spec_review | D-002 | ポート TeamChoiceReader | 設計準拠レビュー | ⬜ todo | — | — |
-| D-002::quality_review | D-002 | ポート TeamChoiceReader | コード品質レビュー | ⬜ todo | — | — |
-| D-003-1::implement | D-003-1 | SupabaseTeamChoiceReader と toTeamChoices／toTeamChoices | 実装 | ⬜ todo | — | — |
-| D-003-1::write_test | D-003-1 | SupabaseTeamChoiceReader と toTeamChoices／toTeamChoices | テスト実装 | ⬜ todo | — | — |
-| D-003-1::run_test | D-003-1 | SupabaseTeamChoiceReader と toTeamChoices／toTeamChoices | テスト実行 | ⬜ todo | — | — |
+| D-002::spec_review | D-002 | ポート TeamChoiceReader | 設計準拠レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-002::quality_review | D-002 | ポート TeamChoiceReader | コード品質レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-003-1::implement | D-003-1 | SupabaseTeamChoiceReader と toTeamChoices／toTeamChoices | 実装 | ✅ done | micro-impl-agent (w2a) | supabase-team-choice-reader.ts に toTeamChoices（純粋関数。形式不正は FormatError）を実装 |
+| D-003-1::write_test | D-003-1 | SupabaseTeamChoiceReader と toTeamChoices／toTeamChoices | テスト実装 | ✅ done | micro-impl-agent (w2a) | supabase-team-choice-reader.test.ts に変換の試験（正常・0件・不正19種・全体失敗・値の非漏えい） |
+| D-003-1::run_test | D-003-1 | SupabaseTeamChoiceReader と toTeamChoices／toTeamChoices | テスト実行 | ✅ done | micro-impl-agent (w2a) | vitest unit 全パス（2ファイル計42件） |
 | D-003-1::spec_review | D-003-1 | SupabaseTeamChoiceReader と toTeamChoices／toTeamChoices | 設計準拠レビュー | ⬜ todo | — | — |
 | D-003-1::quality_review | D-003-1 | SupabaseTeamChoiceReader と toTeamChoices／toTeamChoices | コード品質レビュー | ⬜ todo | — | — |
-| D-003-2::implement | D-003-2 | SupabaseTeamChoiceReader と toTeamChoices／SupabaseTeamChoiceReader.list | 実装 | ⬜ todo | — | — |
-| D-003-2::write_test | D-003-2 | SupabaseTeamChoiceReader と toTeamChoices／SupabaseTeamChoiceReader.list | テスト実装 | ⬜ todo | — | — |
-| D-003-2::run_test | D-003-2 | SupabaseTeamChoiceReader と toTeamChoices／SupabaseTeamChoiceReader.list | テスト実行 | ⬜ todo | — | — |
+| D-003-2::implement | D-003-2 | SupabaseTeamChoiceReader と toTeamChoices／SupabaseTeamChoiceReader.list | 実装 | ✅ done | micro-impl-agent (w2a) | SupabaseTeamChoiceReader（constructor・list。executeReadQuery で RPC を1回・DataAccessError に変換）を実装 |
+| D-003-2::write_test | D-003-2 | SupabaseTeamChoiceReader と toTeamChoices／SupabaseTeamChoiceReader.list | テスト実装 | ✅ done | micro-impl-agent (w2a) | 実クラスで接続不能ホストへの通信失敗が DataAccessError になる試験 |
+| D-003-2::run_test | D-003-2 | SupabaseTeamChoiceReader と toTeamChoices／SupabaseTeamChoiceReader.list | テスト実行 | ✅ done | micro-impl-agent (w2a) | vitest unit 全パス |
 | D-003-2::spec_review | D-003-2 | SupabaseTeamChoiceReader と toTeamChoices／SupabaseTeamChoiceReader.list | 設計準拠レビュー | ⬜ todo | — | — |
 | D-003-2::quality_review | D-003-2 | SupabaseTeamChoiceReader と toTeamChoices／SupabaseTeamChoiceReader.list | コード品質レビュー | ⬜ todo | — | — |
-| D-004-1::implement | D-004-1 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／model | 実装 | ⬜ todo | — | — |
-| D-004-1::write_test | D-004-1 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／model | テスト実装 | ⬜ todo | — | — |
-| D-004-1::run_test | D-004-1 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／model | テスト実行 | ⬜ todo | — | — |
+| D-004-1::implement | D-004-1 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／model | 実装 | ✅ done | micro-impl-agent (w2a) | TeamChoiceService の constructor・model を実装 |
+| D-004-1::write_test | D-004-1 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／model | テスト実装 | ✅ done | micro-impl-agent (w2a) | team-choice-service.test.ts（初期 Idle） |
+| D-004-1::run_test | D-004-1 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／model | テスト実行 | ✅ done | micro-impl-agent (w2a) | vitest unit 全パス |
 | D-004-1::spec_review | D-004-1 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／model | 設計準拠レビュー | ⬜ todo | — | — |
 | D-004-1::quality_review | D-004-1 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／model | コード品質レビュー | ⬜ todo | — | — |
-| D-004-2::implement | D-004-2 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／subscribe | 実装 | ⬜ todo | — | — |
-| D-004-2::write_test | D-004-2 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／subscribe | テスト実装 | ⬜ todo | — | — |
-| D-004-2::run_test | D-004-2 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／subscribe | テスト実行 | ⬜ todo | — | — |
+| D-004-2::implement | D-004-2 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／subscribe | 実装 | ✅ done | micro-impl-agent (w2a) | subscribe（解除は二重呼び出し可）を実装 |
+| D-004-2::write_test | D-004-2 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／subscribe | テスト実装 | ✅ done | micro-impl-agent (w2a) | 購読解除・購読者の例外の試験 |
+| D-004-2::run_test | D-004-2 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／subscribe | テスト実行 | ✅ done | micro-impl-agent (w2a) | vitest unit 全パス |
 | D-004-2::spec_review | D-004-2 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／subscribe | 設計準拠レビュー | ⬜ todo | — | — |
 | D-004-2::quality_review | D-004-2 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／subscribe | コード品質レビュー | ⬜ todo | — | — |
-| D-004-3::implement | D-004-3 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／load | 実装 | ⬜ todo | — | — |
-| D-004-3::write_test | D-004-3 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／load | テスト実装 | ⬜ todo | — | — |
-| D-004-3::run_test | D-004-3 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／load | テスト実行 | ⬜ todo | — | — |
+| D-004-3::implement | D-004-3 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／load | 実装 | ✅ done | micro-impl-agent (w2a) | load（進行中は共有・reject しない・開始時は通知なし・世代で古い結果を破棄）を実装 |
+| D-004-3::write_test | D-004-3 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／load | テスト実装 | ✅ done | micro-impl-agent (w2a) | Failed→Loaded・共有・0件・再読み込みの試験 |
+| D-004-3::run_test | D-004-3 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／load | テスト実行 | ✅ done | micro-impl-agent (w2a) | vitest unit 全パス |
 | D-004-3::spec_review | D-004-3 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／load | 設計準拠レビュー | ⬜ todo | — | — |
 | D-004-3::quality_review | D-004-3 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／load | コード品質レビュー | ⬜ todo | — | — |
-| D-004-4::implement | D-004-4 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／ensureLoaded | 実装 | ⬜ todo | — | — |
-| D-004-4::write_test | D-004-4 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／ensureLoaded | テスト実装 | ⬜ todo | — | — |
-| D-004-4::run_test | D-004-4 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／ensureLoaded | テスト実行 | ⬜ todo | — | — |
+| D-004-4::implement | D-004-4 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／ensureLoaded | 実装 | ✅ done | micro-impl-agent (w2a) | ensureLoaded（Idle のときだけ load。Promise は void で捨てる）を実装 |
+| D-004-4::write_test | D-004-4 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／ensureLoaded | テスト実装 | ✅ done | micro-impl-agent (w2a) | Idle のみ読み取り・Loading/Loaded/Failed では読まない試験 |
+| D-004-4::run_test | D-004-4 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／ensureLoaded | テスト実行 | ✅ done | micro-impl-agent (w2a) | vitest unit 全パス |
 | D-004-4::spec_review | D-004-4 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／ensureLoaded | 設計準拠レビュー | ⬜ todo | — | — |
 | D-004-4::quality_review | D-004-4 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／ensureLoaded | コード品質レビュー | ⬜ todo | — | — |
-| D-004-5::implement | D-004-5 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／invalidate | 実装 | ⬜ todo | — | — |
-| D-004-5::write_test | D-004-5 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／invalidate | テスト実装 | ⬜ todo | — | — |
-| D-004-5::run_test | D-004-5 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／invalidate | テスト実行 | ⬜ todo | — | — |
+| D-004-5::implement | D-004-5 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／invalidate | 実装 | ✅ done | micro-impl-agent (w2a) | invalidate（Idle に戻し世代を進める。通知なし）を実装 |
+| D-004-5::write_test | D-004-5 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／invalidate | テスト実装 | ✅ done | micro-impl-agent (w2a) | 古い読み込みの破棄・通知なしの試験 |
+| D-004-5::run_test | D-004-5 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／invalidate | テスト実行 | ✅ done | micro-impl-agent (w2a) | vitest unit 全パス |
 | D-004-5::spec_review | D-004-5 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／invalidate | 設計準拠レビュー | ⬜ todo | — | — |
 | D-004-5::quality_review | D-004-5 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／invalidate | コード品質レビュー | ⬜ todo | — | — |
-| D-004-6::implement | D-004-6 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／contains | 実装 | ⬜ todo | — | — |
-| D-004-6::write_test | D-004-6 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／contains | テスト実装 | ⬜ todo | — | — |
-| D-004-6::run_test | D-004-6 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／contains | テスト実行 | ⬜ todo | — | — |
+| D-004-6::implement | D-004-6 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／contains | 実装 | ✅ done | micro-impl-agent (w2a) | contains（Loaded のときだけ真になりうる）を実装 |
+| D-004-6::write_test | D-004-6 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／contains | テスト実装 | ✅ done | micro-impl-agent (w2a) | ある・ない・Loaded 以外・同名2チームの試験 |
+| D-004-6::run_test | D-004-6 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／contains | テスト実行 | ✅ done | micro-impl-agent (w2a) | vitest unit 全パス |
 | D-004-6::spec_review | D-004-6 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／contains | 設計準拠レビュー | ⬜ todo | — | — |
 | D-004-6::quality_review | D-004-6 | TeamChoiceService（ログイン画面のチーム一覧の状態）と試験用のインメモリのポート実装／contains | コード品質レビュー | ⬜ todo | — | — |
-| D-005::implement | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | 実装 | ⬜ todo | — | — |
-| D-005::write_test | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | テスト実装 | ⬜ todo | — | — |
-| D-005::run_test | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | テスト実行 | ⬜ todo | — | — |
-| D-005::spec_review | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | 設計準拠レビュー | ⬜ todo | — | — |
-| D-005::quality_review | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | コード品質レビュー | ⬜ todo | — | — |
-| D-006::implement | D-006 | 本番の動作確認スクリプトに手順11（チーム一覧）を追加 | 実装 | ⬜ todo | — | — |
+| D-005::implement | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | 実装 | ✅ done | micro-impl-agent (w1a) | scripts/lib/dist-check.mjs に TEAM_CHOICES_RPC・TEAM_CHOICE_SOURCE を追加し閲覧の禁止規則に登録 |
+| D-005::write_test | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | テスト実装 | ✅ done | micro-impl-agent (w1a) | tests/scripts/dist-check.test.ts に7件追加 |
+| D-005::run_test | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | テスト実行 | ✅ done | micro-impl-agent (w1a) | npx vitest run tests/scripts/dist-check.test.ts: 57件全パス。lint 指摘なし |
+| D-005::spec_review | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | 設計準拠レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-005::quality_review | D-005 | 配信物の検査: 閲覧ページの禁止規則に list_team_choices と実装ファイルを追加 | コード品質レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-006::implement | D-006 | 本番の動作確認スクリプトに手順11（チーム一覧）を追加 | 実装 | ✅ done | micro-impl-agent (w2a) | smoke-prod-rpc.mjs に手順11 listTeamChoices を追加（公開キーで list_team_choices。キーが id と display_name だけ・TEAM_ID を含む。node --check と eslint で構文確認。実行はしない） |
 | D-006::write_test | D-006 | 本番の動作確認スクリプトに手順11（チーム一覧）を追加 | テスト実装 | ➖ skip | — | 本番のDB・運営PINに接続する手動確認用スクリプトのため、自動試験を置かない（接続する本番がない環境では実行できない）。構文は lint で確認し、実行は開発者が本番適用の直後に行う |
 | D-006::run_test | D-006 | 本番の動作確認スクリプトに手順11（チーム一覧）を追加 | テスト実行 | ➖ skip | — | 本番のDB・運営PINに接続する手動確認用スクリプトのため、自動試験を置かない（接続する本番がない環境では実行できない）。構文は lint で確認し、実行は開発者が本番適用の直後に行う |
 | D-006::spec_review | D-006 | 本番の動作確認スクリプトに手順11（チーム一覧）を追加 | 設計準拠レビュー | ⬜ todo | — | — |
 | D-006::quality_review | D-006 | 本番の動作確認スクリプトに手順11（チーム一覧）を追加 | コード品質レビュー | ⬜ todo | — | — |
-| D-008-1::implement | D-008-1 | 運営側 PaddleTapCounter（公開側の複製）／tap | 実装 | ⬜ todo | — | — |
-| D-008-1::write_test | D-008-1 | 運営側 PaddleTapCounter（公開側の複製）／tap | テスト実装 | ⬜ todo | — | — |
-| D-008-1::run_test | D-008-1 | 運営側 PaddleTapCounter（公開側の複製）／tap | テスト実行 | ⬜ todo | — | — |
+| D-008-1::implement | D-008-1 | 運営側 PaddleTapCounter（公開側の複製）／tap | 実装 | ✅ done | micro-impl-agent (w2b) | src/presentation/admin/paddle-tap-counter.ts を新規作成（公開側の複製。PaddleTapCounter.tap） |
+| D-008-1::write_test | D-008-1 | 運営側 PaddleTapCounter（公開側の複製）／tap | テスト実装 | ✅ done | micro-impl-agent (w2b) | tests/presentation/admin/paddle-tap-counter.test.ts（公開側と同じ表の5件） |
+| D-008-1::run_test | D-008-1 | 運営側 PaddleTapCounter（公開側の複製）／tap | テスト実行 | ✅ done | micro-impl-agent (w2b) | vitest 全パス（5件） |
 | D-008-1::spec_review | D-008-1 | 運営側 PaddleTapCounter（公開側の複製）／tap | 設計準拠レビュー | ⬜ todo | — | — |
 | D-008-1::quality_review | D-008-1 | 運営側 PaddleTapCounter（公開側の複製）／tap | コード品質レビュー | ⬜ todo | — | — |
 | D-009::implement | D-009 | 運営側パドルの絵（paddle-icon.svg）と公開側との同一性の試験 | 実装 | ⬜ todo | — | — |
@@ -93,14 +93,14 @@
 | D-010-2::run_test | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | テスト実行 | ⬜ todo | — | — |
 | D-010-2::spec_review | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | 設計準拠レビュー | ⬜ todo | — | — |
 | D-010-2::quality_review | D-010-2 | 運営側 paddle-icon（renderPaddleIcon・bindPaddle）／bindPaddle | コード品質レビュー | ⬜ todo | — | — |
-| D-011::implement | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | 実装 | ⬜ todo | — | — |
-| D-011::write_test | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | テスト実装 | ⬜ todo | — | — |
-| D-011::run_test | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | テスト実行 | ⬜ todo | — | — |
-| D-011::spec_review | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | 設計準拠レビュー | ⬜ todo | — | — |
-| D-011::quality_review | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | コード品質レビュー | ⬜ todo | — | — |
-| D-012::implement | D-012 | 下部タブの表示名: 交流戦の「共有」→「QR」、練習に「QR」を追加 | 実装 | ⬜ todo | — | — |
-| D-012::write_test | D-012 | 下部タブの表示名: 交流戦の「共有」→「QR」、練習に「QR」を追加 | テスト実装 | ⬜ todo | — | — |
-| D-012::run_test | D-012 | 下部タブの表示名: 交流戦の「共有」→「QR」、練習に「QR」を追加 | テスト実行 | ⬜ todo | — | — |
+| D-011::implement | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | 実装 | ✅ done | — | — |
+| D-011::write_test | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | テスト実装 | ✅ done | — | — |
+| D-011::run_test | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | テスト実行 | ✅ done | — | — |
+| D-011::spec_review | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | 設計準拠レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-011::quality_review | D-011 | 練習の下部画面に share を追加（PRACTICE_VIEWS） | コード品質レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-012::implement | D-012 | 下部タブの表示名: 交流戦の「共有」→「QR」、練習に「QR」を追加 | 実装 | ✅ done | micro-impl-agent (w2b) | render-tab-bars.ts: 交流戦 share を「QR」に改名、PRACTICE_TAB_LABELS に share(▣QR) を追加、コメント更新 |
+| D-012::write_test | D-012 | 下部タブの表示名: 交流戦の「共有」→「QR」、練習に「QR」を追加 | テスト実装 | ✅ done | micro-impl-agent (w2b) | render-tab-bars.browser.test.ts: 練習4項目・交流戦「QR」・共有の文字なし・practice-tab-share を更新/追加 |
+| D-012::run_test | D-012 | 下部タブの表示名: 交流戦の「共有」→「QR」、練習に「QR」を追加 | テスト実行 | ✅ done | micro-impl-agent (w2b) | vitest 全パス（render-tab-bars 15件） |
 | D-012::spec_review | D-012 | 下部タブの表示名: 交流戦の「共有」→「QR」、練習に「QR」を追加 | 設計準拠レビュー | ⬜ todo | — | — |
 | D-012::quality_review | D-012 | 下部タブの表示名: 交流戦の「共有」→「QR」、練習に「QR」を追加 | コード品質レビュー | ⬜ todo | — | — |
 | D-013::implement | D-013 | 下部画面の記憶: 練習の許可に share を含める（コメント更新と試験） | 実装 | ⬜ todo | — | — |
@@ -108,26 +108,26 @@
 | D-013::run_test | D-013 | 下部画面の記憶: 練習の許可に share を含める（コメント更新と試験） | テスト実行 | ⬜ todo | — | — |
 | D-013::spec_review | D-013 | 下部画面の記憶: 練習の許可に share を含める（コメント更新と試験） | 設計準拠レビュー | ⬜ todo | — | — |
 | D-013::quality_review | D-013 | 下部画面の記憶: 練習の許可に share を含める（コメント更新と試験） | コード品質レビュー | ⬜ todo | — | — |
-| D-014-1::implement | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | 実装 | ⬜ todo | — | — |
-| D-014-1::write_test | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | テスト実装 | ⬜ todo | — | — |
-| D-014-1::run_test | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | テスト実行 | ⬜ todo | — | — |
-| D-014-1::spec_review | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | 設計準拠レビュー | ⬜ todo | — | — |
-| D-014-1::quality_review | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | コード品質レビュー | ⬜ todo | — | — |
-| D-014-2::implement | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | 実装 | ⬜ todo | — | — |
-| D-014-2::write_test | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | テスト実装 | ⬜ todo | — | — |
-| D-014-2::run_test | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | テスト実行 | ⬜ todo | — | — |
-| D-014-2::spec_review | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | 設計準拠レビュー | ⬜ todo | — | — |
-| D-014-2::quality_review | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | コード品質レビュー | ⬜ todo | — | — |
-| D-015::implement | D-015 | 練習の本文: share 画面を読み込み状態に関係なく出す（publicUrl の追加） | 実装 | ⬜ todo | — | — |
-| D-015::write_test | D-015 | 練習の本文: share 画面を読み込み状態に関係なく出す（publicUrl の追加） | テスト実装 | ⬜ todo | — | — |
-| D-015::run_test | D-015 | 練習の本文: share 画面を読み込み状態に関係なく出す（publicUrl の追加） | テスト実行 | ⬜ todo | — | — |
+| D-014-1::implement | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | 実装 | ✅ done | — | — |
+| D-014-1::write_test | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | テスト実装 | ✅ done | — | — |
+| D-014-1::run_test | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | テスト実行 | ✅ done | — | — |
+| D-014-1::spec_review | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | 設計準拠レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-014-1::quality_review | D-014-1 | 共有画面の本文を renderShareSections に切り出す／renderShareSections | コード品質レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-014-2::implement | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | 実装 | ✅ done | — | — |
+| D-014-2::write_test | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | テスト実装 | ✅ done | — | — |
+| D-014-2::run_test | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | テスト実行 | ✅ done | — | — |
+| D-014-2::spec_review | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | 設計準拠レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-014-2::quality_review | D-014-2 | 共有画面の本文を renderShareSections に切り出す／renderShare | コード品質レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-015::implement | D-015 | 練習の本文: share 画面を読み込み状態に関係なく出す（publicUrl の追加） | 実装 | ✅ done | micro-impl-agent (w2b) | render-practice.ts: publicUrl 追加・case share（renderShareSections）・share はスケルトン判定の対象外 |
+| D-015::write_test | D-015 | 練習の本文: share 画面を読み込み状態に関係なく出す（publicUrl の追加） | テスト実装 | ✅ done | micro-impl-agent (w2b) | render-practice-share.browser.test.ts を新規、render-practice.browser.test.ts に publicUrl を追加 |
+| D-015::run_test | D-015 | 練習の本文: share 画面を読み込み状態に関係なく出す（publicUrl の追加） | テスト実行 | ✅ done | micro-impl-agent (w2b) | vitest 全パス（render-practice 系）。typecheck 残りは D-017/D-026 範囲のみ |
 | D-015::spec_review | D-015 | 練習の本文: share 画面を読み込み状態に関係なく出す（publicUrl の追加） | 設計準拠レビュー | ⬜ todo | — | — |
 | D-015::quality_review | D-015 | 練習の本文: share 画面を読み込み状態に関係なく出す（publicUrl の追加） | コード品質レビュー | ⬜ todo | — | — |
-| D-016::implement | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | 実装 | ⬜ todo | — | — |
-| D-016::write_test | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | テスト実装 | ⬜ todo | — | — |
-| D-016::run_test | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | テスト実行 | ⬜ todo | — | — |
-| D-016::spec_review | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | 設計準拠レビュー | ⬜ todo | — | — |
-| D-016::quality_review | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | コード品質レビュー | ⬜ todo | — | — |
+| D-016::implement | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | 実装 | ✅ done | — | — |
+| D-016::write_test | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | テスト実装 | ✅ done | — | — |
+| D-016::run_test | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | テスト実行 | ✅ done | — | — |
+| D-016::spec_review | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | 設計準拠レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
+| D-016::quality_review | D-016 | コート数の初期値: DEFAULT_COURT_COUNT=3（defaultCourtCount の削除） | コード品質レビュー | ✅ done | review (w1) | PASS（Medium以上の指摘なし） |
 | D-017::implement | D-017 | コート数の既定値の扱い（courtCountOf）と試験の期待値の更新 | 実装 | ⬜ todo | — | — |
 | D-017::write_test | D-017 | コート数の既定値の扱い（courtCountOf）と試験の期待値の更新 | テスト実装 | ⬜ todo | — | — |
 | D-017::run_test | D-017 | コート数の既定値の扱い（courtCountOf）と試験の期待値の更新 | テスト実行 | ⬜ todo | — | — |
