@@ -519,6 +519,17 @@ graph TD
   - 切替の選択中・未選択、名前ボタンの選択中の組み合わせが基準を満たす
   - 公開ページの試験（`#/total` を含む）が新しい仕様で成功する（AC-063）
 
+### タスク D-032: saveRound は結果をドメインの値のまま送る（Step11 動作確認 NG からの差し戻し）
+- 種別: 既存変更（不具合修正。Step11 動作確認で PPP-A4 が NG になり差し戻し。CI run 48495062864）
+- 対象ファイル: src/application/admin/practice/practice-change-factory.ts
+- テストファイル: tests/application/admin/practice/practice-change-factory.test.ts
+- 依存先: D-010
+- 設計参照: change-requirements.md の AC-042（人が変わらなかった試合の結果は変わらない）・U-1、delta-design-practice-play.md（保存の経路）、design-sync-log.md DS-004・DS-005
+- 内容: `case 'saveRound'` の `matches` が全試合を `score1: null, score2: null` で上書きして送っていたため、サーバーの `practice_save_round`（ラウンド全体を delete → insert）で、人が変わらない試合の点数まで消えていた。`matchArgs` の結果（ドメインの値。結果なしは null）をそのまま送る。関数コメントを更新する
+- テスト観点:
+  - 結果つきラウンドで人が変わらない試合は点数が送られ、人が変わった試合は null になる（AC-042）
+  - 結果なしの試合は null、結果ありの試合は点数のまま送られる
+  - 作り直し（replaceLatestRound）・新ラウンド（appendRound）の送信値は null のまま
 ## 網羅性チェック結果
 
 - チェック回数: 2回（1回目で「イリーガルな共有試験」を洗い出して D-030・D-031 を追加、2回目で漏れなしを確認）

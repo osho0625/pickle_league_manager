@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { QR_CANVAS_ID, QR_ERROR_MESSAGE, renderShare } from '@/presentation/admin/render-share';
+import { QR_CANVAS_ID, QR_ERROR_MESSAGE, renderShare, renderShareSections } from '@/presentation/admin/render-share';
 import { cleanupAdminDom, mountAdminRoot, noHorizontalOverflow, pick, sizeOf } from '../../support/admin-browser-dom';
 
 afterEach(() => {
@@ -55,6 +55,43 @@ describe('renderShare: 構成要素', () => {
     const root = mountAdminRoot();
     root.append(renderShare({ publicUrl: 'https://e.example/"><img src=x onerror=alert(1)>' }));
     expect(root.querySelector('img')).toBeNull();
+  });
+});
+
+describe('renderShare: DOM構造', () => {
+  it('renderShare_structure_isMainWithCardAndNoteSections', () => {
+    const main = draw().firstElementChild as HTMLElement;
+    expect(main.tagName).toBe('MAIN');
+    expect(main.classList.contains('admin-main')).toBe(true);
+    expect([...main.children].map((c) => `${c.tagName}.${c.className}`)).toEqual(['SECTION.card', 'SECTION.note']);
+    expect(pick(main, '.card h2').textContent).toBe('参加者へ案内する');
+    expect(main.querySelectorAll('#qr-canvas, #public-url, #copy-status, [data-qr-error]')).toHaveLength(4);
+    expect([...main.querySelectorAll('[data-action]')].map((e) => e.getAttribute('data-action'))).toEqual(['copy-url', 'save-qr']);
+  });
+});
+
+describe('renderShareSections', () => {
+  it('renderShareSections_returnsCardAndNote_andNoMain', () => {
+    const sections = renderShareSections({ publicUrl: URL_TEXT });
+    expect(sections.map((s) => `${s.tagName}.${s.className}`)).toEqual(['SECTION.card', 'SECTION.note']);
+    expect(sections.some((s) => s.querySelector('main') !== null)).toBe(false);
+  });
+
+  it('renderShareSections_insideOtherParent_keepsIdsActionsAndTexts', () => {
+    const root = mountAdminRoot();
+    const parent = document.createElement('div');
+    parent.className = 'practice-share';
+    parent.append(...renderShareSections({ publicUrl: URL_TEXT }));
+    root.append(parent);
+    expect(pick<HTMLCanvasElement>(root, `#${QR_CANVAS_ID}`).tagName).toBe('CANVAS');
+    expect(pick<HTMLInputElement>(root, '#public-url').value).toBe(URL_TEXT);
+    expect(pick(root, '#copy-status').getAttribute('role')).toBe('status');
+    expect(pick(root, '[data-qr-error]').hidden).toBe(true);
+    expect(pick(root, '[data-action="copy-url"]').textContent).toBe('コピー');
+    expect(pick(root, '[data-action="save-qr"]').textContent).toBe('QR画像を保存（PNG）');
+    expect(root.textContent).toContain('参加者へ案内する');
+    expect(root.textContent).toContain('前日確認');
+    expect(root.querySelector('main')).toBeNull();
   });
 });
 

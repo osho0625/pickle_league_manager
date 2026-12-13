@@ -13,7 +13,7 @@ async function loadedKit(): Promise<Kit> {
 }
 
 function draw(kit: Kit): HTMLElement {
-  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY });
+  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY, publicUrl: 'https://example.test/view/' });
   document.body.replaceChildren(root);
   return root;
 }

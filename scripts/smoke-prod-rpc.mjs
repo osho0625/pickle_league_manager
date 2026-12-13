@@ -370,6 +370,20 @@ async function compareWithBefore(ctx) {
   return '移行前後で、ラウンド数・コート数・名簿の人数・現在ラウンド・全試合の名前が一致しました';
 }
 // ---------------------------------------------------------------------
+// 手順11 チーム一覧（list_team_choices。公開キーだけで呼ぶ。失敗の説明にチームID・表示名・応答の本文を入れない）
+// ---------------------------------------------------------------------
+const TEAM_CHOICE_KEYS = ['display_name', 'id'];
+async function listTeamChoices(ctx) {
+  const data = expectOk('list_team_choices', await callRpc(ctx.client, 'list_team_choices', {}));
+  check(Array.isArray(data.teams), 'list_team_choices: teams が配列ではありません');
+  const keysOnlyIdAndName = data.teams.every(
+    (team) => team !== null && typeof team === 'object' && sameJson(Object.keys(team).sort(), TEAM_CHOICE_KEYS),
+  );
+  check(keysOnlyIdAndName, 'list_team_choices: 各要素のキーが id と display_name の2つだけではありません');
+  check(data.teams.some((team) => team.id === ctx.teamId), 'list_team_choices: TEAM_ID のチームが一覧に含まれていません');
+  return '公開キーだけで一覧を取得できました（各要素は id と display_name だけ・TEAM_ID のチームを含む）';
+}
+// ---------------------------------------------------------------------
 // D-058-9: 結果の表示と終了コード
 // ---------------------------------------------------------------------
 const STEPS = [
@@ -384,6 +398,7 @@ const STEPS = [
   { label: '手順8 ログアウト', run: logout },
   { label: '手順9 旧トークンでの書き込みの拒否', run: rejectOldToken },
   { label: '手順10 移行前後の一致', run: compareWithBefore },
+  { label: '手順11 チーム一覧（list_team_choices）', run: listTeamChoices },
 ];
 
 /** 成功/失敗の一覧と、試験用イベント ID・後片付けの削除 SQL を表示する（PIN・トークン・キー・名簿の名前は出さない）。 */

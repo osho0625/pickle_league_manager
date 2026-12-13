@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemberId } from '@/domain/practice/member-id';
 import { PracticeRecord } from '@/domain/practice/practice-record';
-import { MAX_COURTS, MIN_PARTICIPANTS, renderPlay } from '@/presentation/admin/render-practice-play';
+import { DEFAULT_COURT_COUNT, MAX_COURTS, MIN_PARTICIPANTS, renderPlay } from '@/presentation/admin/render-practice-play';
 import { createPracticeUiState, type PracticeUiState } from '@/presentation/admin/practice-ui-state';
 import { createPracticeHandlerKit } from '../../support/practice-handler-kit';
 import { PRACTICE_TEST_TODAY } from '../../support/practice-services-kit';
@@ -96,7 +96,37 @@ describe('renderPlay', () => {
     const courts = root.querySelector<HTMLInputElement>('#practice-court-count');
     expect(courts?.type).toBe('number');
     expect(courts?.max).toBe(String(MAX_COURTS));
-    expect(courts?.value).toBe('2');
+    expect(courts?.value).toBe('3');
+  });
+
+  it('renderPlay_courtCountInitialValue_isThreeForAnyParticipantCount_AC013', () => {
+    expect(DEFAULT_COURT_COUNT).toBe(3);
+    for (const count of [0, 1, 4, 8, 12, 30]) {
+      const root = draw(recordOf(count, true));
+      expect(root.querySelector<HTMLInputElement>('#practice-court-count')?.value).toBe('3');
+    }
+  });
+
+  it('renderPlay_courtCountInputEmptyAgain_showsThree_AC013', () => {
+    const root = draw(recordOf(20, true), { courtCountInput: '' });
+    expect(root.querySelector<HTMLInputElement>('#practice-court-count')?.value).toBe('3');
+  });
+
+  it('renderPlay_courtCountTypedValue_isNotResetToThreeOnRedraw_AC016', () => {
+    const record = recordOf(8, true);
+    const ui = { ...createPracticeUiState(), courtCountInput: '5' };
+    for (let i = 0; i < 2; i += 1) {
+      const root = renderPlay({ record, today: PRACTICE_TEST_TODAY, ui });
+      document.body.replaceChildren(root);
+      expect(root.querySelector<HTMLInputElement>('#practice-court-count')?.value).toBe('5');
+    }
+  });
+
+  it('renderPlay_courtCountFieldLimits_areUnchanged', () => {
+    const courts = draw(recordOf(8, true)).querySelector<HTMLInputElement>('#practice-court-count');
+    expect(courts?.min).toBe('1');
+    expect(courts?.max).toBe('25');
+    expect(MIN_PARTICIPANTS).toBe(4);
   });
 
   it('renderPlay_courtCountInput_usesTypedValueWhenPresent', () => {

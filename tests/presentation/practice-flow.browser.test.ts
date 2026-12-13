@@ -27,12 +27,12 @@ function press(kit: Kit, frame: HTMLElement, selector: string): void {
   expect(dispatchPracticeAction(kit.ctx, element as HTMLElement)).toBe(true);
 }
 
-/** 練習の画面と、下部タブバー（練習の3項目）を 360px 幅の枠に描く。⚙・✐が開いているときは練習用モーダルも開いて足す。 */
+/** 練習の画面と、下部タブバー（練習の4項目）を 360px 幅の枠に描く。⚙・✐が開いているときは練習用モーダルも開いて足す。 */
 function draw(kit: Kit): HTMLElement {
   const frame = document.createElement('div');
   frame.className = 'app';
   frame.style.width = '360px';
-  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY });
+  const root = renderPractice({ model: kit.practice.workspace.model(), ui: kit.ui.practice, today: PRACTICE_TEST_TODAY, publicUrl: 'https://example.test/view/' });
   frame.append(root, renderBottomTabBar(PRACTICE_TAB_ITEMS, kit.ui.practice.view, '練習メニュー'));
   document.body.replaceChildren(frame);
   const record = kit.practice.workspace.model().record;
@@ -118,7 +118,8 @@ describe('練習の一連の流れ（運営・360px）', () => {
     press(kit, draw(kit), '.tabbar #practice-tab-play');
     expect(kit.ui.practice.view).toBe('play');
     const play = draw(kit);
-    expect(play.querySelectorAll('.tabbar button')).toHaveLength(3);
+    expect(play.querySelectorAll('.tabbar button')).toHaveLength(4);
+    expect(Array.from(play.querySelectorAll('.tabbar button')).map((button) => button.getAttribute('data-view'))).toEqual(['play', 'roster', 'settings', 'share']);
     expect(play.querySelector('#practice-tab-standings')).toBeNull();
     expect(play.querySelector('.tabbar button.on')?.getAttribute('data-view')).toBe('play');
     handlePracticeInput(kit.ctx, 'practice-court-count', '2');

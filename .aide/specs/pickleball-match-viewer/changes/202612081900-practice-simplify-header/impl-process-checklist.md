@@ -175,6 +175,11 @@
 | D-031::spec_review | D-031 | テーマ・コントラストの試験の更新（試験のみ） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS（Medium 以上なし）。ヘッダー3部品・長い名前の省略・モーダル白背景・#/total で通算成績が出ないことを確認。比の基準（17.74・6.7・枠3:1）は変更なし（simp-w8-review.md） |
 | D-031::quality_review | D-031 | テーマ・コントラストの試験の更新（試験のみ） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS（Medium 以上なし）。追加試験は CSS の規則から値を取り出す既存方式。文字化けなし（simp-w8-review.md） |
 
+| D-032::implement | D-032 | practice-change-factory.ts: saveRound を結果つきで送る（Step11 差し戻し） | 実装 | ✅ done | micro-impl-agent | practice-change-factory.ts の saveRound が matchArgs の結果をそのまま送る。関数コメントを更新。他の経路（replayer・sync-service・serializer）は変更不要（simp-d032-record.md） |
+| D-032::write_test | D-032 | practice-change-factory.ts: saveRound を結果つきで送る（Step11 差し戻し） | テスト実装 | ✅ done | micro-impl-agent | 単体試験2件を追加。src を変えずに実行して2件失敗（score が 9/11 のはずが null）を確認（simp-d032-record.md） |
+| D-032::run_test | D-032 | practice-change-factory.ts: saveRound を結果つきで送る（Step11 差し戻し） | テスト実行 | ✅ done | micro-impl-agent | 修正後 7件パス。全体: typecheck 0件・lint 0件・npm test 149ファイル2643件・npm run test:browser 82ファイル1962件 全パス |
+| D-032::spec_review | D-032 | practice-change-factory.ts: saveRound を結果つきで送る（Step11 差し戻し） | 設計準拠レビュー | ✅ done | design-review-agent代行 | PASS（simp-d032-review.md） |
+| D-032::quality_review | D-032 | practice-change-factory.ts: saveRound を結果つきで送る（Step11 差し戻し） | コード品質レビュー | ✅ done | code-review-agent代行 | PASS（simp-d032-review.md） |
 ## 非プログラム成果物タスク
 
 なし（すべてのタスクが src／tests のコードまたは CSS。CSS も実ブラウザの寸法の試験で検証するため、プログラムコードタスクとして扱う）。

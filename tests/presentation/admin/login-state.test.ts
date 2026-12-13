@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
-import { describeLogin } from '@/presentation/admin/login-state';
+import { describeLogin, resolveSelectedTeamId } from '@/presentation/admin/login-state';
 
 const NOW = new Date('2026-12-05T10:00:00.000Z');
 const VALID_PIN = 'abcdefgh';
@@ -28,25 +28,54 @@ describe('describeLogin: 通常', () => {
   });
 });
 
-describe('describeLogin: チームID入力', () => {
+describe('describeLogin: チームの選択', () => {
   it.each([
-    ['有効なチームID', 'bay-team', true],
-    ['空', '', false],
-    ['短すぎる', 'ab', false],
-    ['大文字を含む', 'Bay-Team', false],
-    ['先頭がハイフン', '-bay', false],
-  ])('describeLogin_teamIdInput_%s_decidesCanSubmit', (_label, teamIdInput, expected) => {
-    expect(describeLogin(model(), NOW, VALID_PIN, false, { teamIdInput }).canSubmit).toBe(expected);
+    ['選んだチームが一覧にある', true, VALID_PIN, true],
+    ['選んでいない（案内の行・一覧にない）', false, VALID_PIN, false],
+    ['選んでいないとき PIN が正しくても', false, '12345678', false],
+    ['選んでいても PIN が7文字', true, 'abcdefg', false],
+  ])('describeLogin_teamSelected_%s_decidesCanSubmit', (_label, teamSelected, pin, expected) => {
+    expect(describeLogin(model(), NOW, pin, false, { teamSelected }).canSubmit).toBe(expected);
   });
 
-  it('describeLogin_withoutTeamIdInput_doesNotCheckTeamId', () => {
+  it('describeLogin_withoutTeamSelected_doesNotCheckTeam', () => {
     expect(describeLogin(model(), NOW, VALID_PIN, false).canSubmit).toBe(true);
+    expect(describeLogin(model(), NOW, VALID_PIN, false, {}).canSubmit).toBe(true);
+  });
+
+  it.each([
+    ['ロック', model({ state: 'Locked', lockedUntil: new Date(NOW.getTime() + 5000) })],
+    ['送信中', model({ state: 'Verifying' })],
+  ])('describeLogin_teamSelectedButSession%s_cannotSubmit', (_label, session) => {
+    expect(describeLogin(session, NOW, VALID_PIN, false, { teamSelected: true }).canSubmit).toBe(false);
+  });
+});
+
+describe('resolveSelectedTeamId', () => {
+  const ids = ['bay-team', 'kpc-yokohama', 'night-owl'];
+
+  it('resolveSelectedTeamId_inputInChoices_returnsInput', () => {
+    expect(resolveSelectedTeamId(ids, 'kpc-yokohama')).toBe('kpc-yokohama');
+  });
+
+  it('resolveSelectedTeamId_inputNotInChoices_returnsEmpty', () => {
+    expect(resolveSelectedTeamId(ids, 'deleted-team')).toBe('');
+    expect(resolveSelectedTeamId(ids, 'Bay-Team')).toBe('');
+  });
+
+  it('resolveSelectedTeamId_emptyInput_returnsEmpty', () => {
+    expect(resolveSelectedTeamId(ids, '')).toBe('');
+  });
+
+  it('resolveSelectedTeamId_emptyChoices_returnsEmpty', () => {
+    expect(resolveSelectedTeamId([], 'bay-team')).toBe('');
+    expect(resolveSelectedTeamId([], '')).toBe('');
   });
 });
 
 describe('describeLogin: 失敗・通知・通信エラー', () => {
   it('describeLogin_rejected_showsSameMessageWithoutRevealingTeamExistenceOrRemainingCount', () => {
-    const result = describeLogin(model(), NOW, VALID_PIN, false, { teamIdInput: 'bay-team', rejected: true });
+    const result = describeLogin(model(), NOW, VALID_PIN, false, { teamSelected: true, rejected: true });
     expect(result.message).toBe('チームIDまたはPINが正しくありません');
     expect(result.severity).toBe('error');
     expect(result.message).not.toMatch(/残り|あと\d+回/);

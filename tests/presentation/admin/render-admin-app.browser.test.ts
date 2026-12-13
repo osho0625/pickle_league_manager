@@ -14,6 +14,7 @@ import { settingsValuesOf } from '@/presentation/admin/settings-form';
 import type { AdminRoute } from '@/presentation/admin/routing';
 import { buildSnapshot, EVENT_ID } from '../../support/domain-builders';
 import { createServiceKit, disposeServiceKits } from '../../support/admin-service-kit';
+import { teamOf } from '../../support/in-memory-team-choice-reader';
 import { cleanupAdminDom, mountAdminRoot, noHorizontalOverflow, pick, sizeOf } from '../../support/admin-browser-dom';
 
 afterEach(async () => {
@@ -110,9 +111,9 @@ describe('renderAdminApp: 認証', () => {
 });
 
 describe('renderAdminApp: ヘッダー・タブバー', () => {
-  it('renderAdminApp_loggedIn_headerHasOnlyTeamNameToggleAndLogoutInThatOrder_AC043', () => {
+  it('renderAdminApp_loggedIn_headerHasOnlyPaddleTeamNameToggleAndLogoutInThatOrder_AC043_AC032', () => {
     const header = pick(draw({ teamName: 'ベイサイドPC' }), 'header.admin-header');
-    expect([...header.children].map((child) => child.className)).toEqual(['team-name', 'mode-toggle', 'icon-btn header-logout']);
+    expect([...header.children].map((child) => child.className)).toEqual(['paddle-icon', 'team-name', 'mode-toggle', 'icon-btn header-logout']);
   });
   it.each([
     ['progress', 'match'],
@@ -125,11 +126,11 @@ describe('renderAdminApp: ヘッダー・タブバー', () => {
     expect(header.textContent).not.toContain('運営');
     expect(header.textContent).not.toContain('モード切替');
     expect(header.textContent).not.toContain('現在ラウンド');
-    expect(header.querySelectorAll('button')).toHaveLength(3);
+    expect(header.querySelectorAll('button')).toHaveLength(4);
   });
-  it('renderAdminApp_loading_headerStillHasThreeParts_AC043', () => {
+  it('renderAdminApp_loading_headerStillHasFourParts_AC043_AC032', () => {
     const header = pick(draw({ workspace: workspaceOf({ snapshot: null, status: 'Loading' }), teamName: 'ベイサイドPC' }), 'header');
-    expect([...header.children].map((child) => child.className)).toEqual(['team-name', 'mode-toggle', 'icon-btn header-logout']);
+    expect([...header.children].map((child) => child.className)).toEqual(['paddle-icon', 'team-name', 'mode-toggle', 'icon-btn header-logout']);
   });
   it('renderAdminApp_logout_isIconButtonWithAriaLabelAndNoVisibleText_AC047', () => {
     const logout = pick(draw(), 'header [data-action="logout"]');
@@ -152,7 +153,7 @@ describe('renderAdminApp: ヘッダー・タブバー', () => {
   it.each([undefined, ''])('renderAdminApp_teamNameMissing_%s_showsNoTeamNameElement', (teamName) => {
     const header = pick(draw({ teamName }), 'header');
     expect(header.querySelector('.team-name')).toBeNull();
-    expect([...header.children].map((child) => child.className)).toEqual(['mode-toggle', 'icon-btn header-logout']);
+    expect([...header.children].map((child) => child.className)).toEqual(['paddle-icon', 'mode-toggle', 'icon-btn header-logout']);
   });
   it('renderAdminApp_teamName_isShownInPracticeAndUnresolvedScreensToo', () => {
     expect(pick(draw({ route: 'practice', mode: 'practice', teamName: 'ベイサイドPC' }), 'header .team-name').textContent).toBe('ベイサイドPC');
@@ -171,7 +172,7 @@ describe('renderAdminApp: ヘッダー・タブバー', () => {
   ] as const)('renderAdminApp_route_%s_marksTabIndex_%i_selected', (route, index) => {
     const root = draw({ route, ui: route === 'settings' ? settingsUi() : createAdminUiState() });
     const tabs = [...root.querySelectorAll<HTMLAnchorElement>('nav.tabbar a')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶進行', '✎編集', '⇪取込', '⚙設定', '▣共有']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶進行', '✎編集', '⇪取込', '⚙設定', '▣QR']);
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs.map((_, tabIndex) => String(tabIndex === index)));
     expect(tabs[index]?.classList.contains('on')).toBe(true);
     expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual(['#/progress', '#/edit', '#/import', '#/settings', '#/share']);
@@ -405,6 +406,16 @@ describe('renderAdminApp: QRコード', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
+
+  it('renderAdminApp_practiceShareView_drawsQrIntoCanvas_DDQR6', async () => {
+    const ui = createAdminUiState();
+    ui.practice.view = 'share';
+    const root = draw({ route: 'practice', mode: 'practice', ui });
+    const canvas = pick<HTMLCanvasElement>(root, '#qr-canvas');
+    await waitFor(() => nonBlank(canvas));
+    expect(nonBlank(canvas)).toBe(true);
+    expect(canvas.hidden).toBe(false);
+  });
 
   it('renderAdminApp_shareRoute_drawsQrIntoCanvas', async () => {
     const root = draw({ route: 'share' });
@@ -656,8 +667,8 @@ describe('renderAdminApp: 練習（ログイン必須。AC-035）', () => {
     expect(bar.getAttribute('role')).toBe('tablist');
     expect(bar.getAttribute('aria-label')).toBe('練習メニュー');
     const tabs = [...bar.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶試合', '☰名簿', '⇄対戦設定']);
-    expect(tabs.map((tab) => tab.dataset['view'])).toEqual(['play', 'roster', 'settings']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['▶試合', '☰名簿', '⇄対戦設定', '▣QR']);
+    expect(tabs.map((tab) => tab.dataset['view'])).toEqual(['play', 'roster', 'settings', 'share']);
     expect(tabs.every((tab) => tab.dataset['action'] === 'practice-view')).toBe(true);
     expect(getComputedStyle(bar).position).toBe('fixed');
     expect(pick(draw({ route: 'progress', mode: 'match' }), 'nav.tabbar').getAttribute('aria-label')).toBe('運営メニュー');
@@ -811,5 +822,88 @@ describe('renderAdminApp: 練習のモーダル（⚙・✐。AC-011〜014）', 
     expect(root.querySelector('.practice')).not.toBeNull();
     expect(root.querySelector('nav.tabbar')).not.toBeNull();
     expect(root.querySelector('header .mode-toggle')).not.toBeNull();
+  });
+});
+
+describe('renderAdminApp: パドル・QR の出し分け・ログインのチーム選択（D-026）', () => {
+  const TEAMS = {
+    status: 'Loaded',
+    choices: [teamOf('bay-team', 'ベイチーム'), teamOf('night-owl', 'ナイトオウル')],
+  } as const;
+
+  it('renderAdminApp_header_paddleIsFirstAndHasNameAndAction_AC032', () => {
+    const header = pick(draw({ teamName: 'ベイサイドPC' }), 'header.admin-header');
+    const paddle = header.children[0];
+    expect(paddle?.classList.contains('paddle-icon')).toBe(true);
+    expect(paddle?.getAttribute('aria-label')).toBe('ピックルボール');
+    expect(paddle?.getAttribute('data-action')).toBe('paddle-tap');
+  });
+
+  it('renderAdminApp_practiceHeader_alsoHasPaddleFirst_AC032', () => {
+    const header = pick(draw({ route: 'practice', mode: 'practice', teamName: 'ベイサイドPC' }), 'header.admin-header');
+    expect(header.children[0]?.classList.contains('paddle-icon')).toBe(true);
+  });
+
+  it('renderAdminApp_login_hasNoHeaderAndNoPaddle_AC038', () => {
+    const root = draw({ session: LOGGED_OUT });
+    expect(root.querySelector('.paddle-icon')).toBeNull();
+    expect(root.querySelector('header')).toBeNull();
+  });
+
+  it.each([
+    ['noEvent', { snapshot: null, status: 'Error', error: 'NoEvent' }],
+    ['loading', { snapshot: null, status: 'Loading', error: null }],
+    ['communicationError', { snapshot: null, status: 'Error', error: 'Communication' }],
+  ] as const)('renderAdminApp_shareRoute_%s_stillShowsQrAndUrl_AC020_AC021', (_label, workspace) => {
+    const root = draw({ route: 'share', workspace: workspaceOf(workspace) });
+    expect(pick<HTMLInputElement>(root, '#public-url').value).toBe('https://example.github.io/pickle_league_manager/');
+    expect(root.querySelector('#qr-canvas')).not.toBeNull();
+    expect(root.textContent).not.toContain('現在のイベントがありません');
+  });
+
+  it('renderAdminApp_progressRouteWithoutEvent_stillShowsNoEventMessage_AC022', () => {
+    const root = draw({ route: 'progress', workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'NoEvent' }) });
+    expect(root.textContent).toContain('現在のイベントがありません');
+    expect(root.querySelector('#public-url')).toBeNull();
+  });
+
+  it('renderAdminApp_practiceShareView_showsQrWithPublicUrlEvenWhileLoading_AC026_AC027', async () => {
+    const ui = createAdminUiState();
+    ui.practice.view = 'share';
+    const root = draw({ route: 'practice', mode: 'practice', ui, practice: practiceModelOf({ loadStatus: 'Loading' }) });
+    expect(pick<HTMLInputElement>(root, '#public-url').value).toBe('https://example.github.io/pickle_league_manager/');
+    expect(root.querySelector('.skeleton')).toBeNull();
+    expect(root.querySelectorAll('main')).toHaveLength(1);
+    expect(pick(root, '#practice-tab-share').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('renderAdminApp_loginWithTeamChoices_rendersSelectWithNamesAndSelection', () => {
+    const ui = createAdminUiState();
+    ui.teamIdInput = 'night-owl';
+    const root = draw({ session: LOGGED_OUT, ui, teamChoices: TEAMS });
+    const select = pick<HTMLSelectElement>(root, '#team-select');
+    expect([...select.options].map((option) => option.textContent)).toEqual(['チームを選んでください', 'ベイチーム', 'ナイトオウル']);
+    expect(select.value).toBe('night-owl');
+    expect(root.querySelector('#team-id-input')).toBeNull();
+    expect(pick<HTMLButtonElement>(root, '#login-submit').disabled).toBe(true);
+  });
+
+  it('renderAdminApp_loginSelectedTeamNotInList_fallsBackToPlaceholder', () => {
+    const ui = createAdminUiState();
+    ui.teamIdInput = 'deleted-team';
+    const root = draw({ session: LOGGED_OUT, ui, teamChoices: TEAMS });
+    expect(pick<HTMLSelectElement>(root, '#team-select').value).toBe('');
+  });
+
+  it('renderAdminApp_loginWithoutTeamChoices_isTreatedAsIdle', () => {
+    const root = draw({ session: LOGGED_OUT });
+    expect(pick<HTMLSelectElement>(root, '#team-select').disabled).toBe(true);
+    expect(pick(root, '#team-choice-status').textContent).toContain('読み込んでいます');
+  });
+
+  it('renderAdminApp_loginFailedChoices_showsReloadButton', () => {
+    const root = draw({ session: LOGGED_OUT, teamChoices: { status: 'Failed', choices: [] } });
+    expect(pick(root, '#team-choice-status').textContent).toBe('チームの一覧を読み込めませんでした');
+    expect(pick(root, '#team-choices-reload').getAttribute('data-action')).toBe('team-choices-reload');
   });
 });

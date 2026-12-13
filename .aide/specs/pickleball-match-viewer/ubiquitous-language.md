@@ -228,14 +228,14 @@
 
 | 用語 | 英語名 | コード上の名前 | 層 | 定義・注意 |
 |---|---|---|---|---|
-| 上部タブ | Top Tab | `renderTopTabs`・`data-action="switch-tab"`・`handler-tabs.ts` の `switchTab` | プレゼンテーション（admin） | 運営ページ上部の「練習」「交流戦」。選んだものはサーバーに保存される「モード」（`DisplayMode`）と同じ値で、公開ページの表示も決める。画面の状態を別に持たない（モードは「モードを選ぶ操作の見た目」が上部タブ） |
+| ~~上部タブ~~ → 練習／交流戦の切替 | ~~Top Tab~~ → Mode Toggle | ~~`renderTopTabs`~~ → `renderModeToggle`・`data-action="switch-tab"`・`handler-tabs.ts` の `switchTab` | プレゼンテーション（admin） | **「上部タブ」は変更WF 202612081900 で廃止**（独立した段をやめ、ヘッダーの中の部品にした）。**練習／交流戦の切替**＝ヘッダーの中の「練習」「交流戦」の2つ並びのボタン（`aria-pressed`）。選んだものはサーバーに保存される「モード」（`DisplayMode`）と同じ値で、公開ページの表示も決める。画面の状態を別に持たない（モードは「モードを選ぶ操作の見た目」が練習／交流戦の切替）。詳細は末尾の「練習画面の簡素化・名簿のモーダル化・ヘッダーの簡素化（変更WF 202612081900）」の章 |
 | 下部タブバー | Bottom Tab Bar | `renderBottomTabBar`・`BottomTabItem`・`MATCH_TAB_ITEMS`・`PRACTICE_TAB_ITEMS` | プレゼンテーション（admin） | 画面下部の切替。交流戦は進行・編集・取込・設定・共有（`#/…` のハッシュ）、練習は試合・名簿・対戦設定・成績（画面の状態。ハッシュなし）。1つの関数が項目の一覧だけを変えて作る |
-| 下部画面 | Bottom Screen | `MatchScreenRoute`・`PracticeView`（`PRACTICE_VIEWS`） | プレゼンテーション（admin） | 下部タブバーの1項目が表す画面。上部タブごとに1つが「開いている」状態になる。運営の `PracticeView` と、公開ページ（閲覧側）の練習の本文を表す `PracticeView` は**別の型** |
+| 下部画面 | Bottom Screen | `MatchScreenRoute`・`PracticeView`（`PRACTICE_VIEWS`） | プレゼンテーション（admin） | 下部タブバーの1項目が表す画面。上部タブごとに1つが「開いている」状態になる。運営の `PracticeView` と、公開ページ（閲覧側）の練習の本文を表す `PracticeView` は**別の型**。変更WF 202612081900 で練習の下部画面は試合・名簿・対戦設定の3つ（`PRACTICE_VIEWS`）になり、成績は一時停止中の画面（`SUSPENDED_PRACTICE_VIEWS`）として型に残る |
 | 下部画面の記憶 | Bottom Screen Memory | `BottomScreenMemory`（ポート）・`LocalStorageBottomScreenMemory`・`rememberedMatchScreen`・`rememberedPracticeView`・`rememberScreens`（`screen-memory.ts`） | アプリケーション（ポート）／インフラ（admin）／プレゼンテーション | タブごとに最後に開いていた下部画面の名前を、チームごと・端末ごとに覚える。保存先はその端末の localStorage（`pickle.admin.bottomScreen.v1`）だけ。入力途中の文字・スクロール位置は対象外。別の端末へは引き継がない。許可リスト外の値は記憶なしとして既定（交流戦は進行、練習は試合）に戻す |
 | 初回の自動選択 | Initial Mode Selection | `ModeService.selectInitial` | アプリケーション（admin） | モードがサーバーで「未選択」と確認できたときだけ、運営の初回ログインで「練習」を選ぶこと。確認できなかったとき（取得の失敗）は行わない |
 | 保存待ちのモード | Unsynced Mode | `ModeService.hasUnsynced`・`flush` | アプリケーション（admin） | 画面では切り替わっているが、通信できずサーバーへ保存できていないモード。通信が戻る（`online`・15秒ごと）と保存し直す |
 | モードの取得結果 | Restore Result | `RestoreResult`（`Restored`・`ConfirmedUnselected`・`Unchanged`・`Failed`） | アプリケーション（admin） | 再読み込み時にサーバーのモードを取り直した結果。`ConfirmedUnselected` のときだけ初回の自動選択を行う |
-| アイコンボタン | Icon Button | `renderIconButton`・`IconKind`（`gear`・`pencil`・`trash`） | プレゼンテーション（admin） | 見える文字を持たず、読み上げ名（`aria-label`）だけを持つボタン。絵は線だけのインライン SVG。名簿の行の⚙（対戦設定）・✐（修正）・ゴミ箱（削除）に使う |
+| アイコンボタン | Icon Button | `renderIconButton`・`IconKind`（`gear`・`pencil`・`trash`・`logout`） | プレゼンテーション（admin） | 見える文字を持たず、読み上げ名（`aria-label`）だけを持つボタン。絵は線だけのインライン SVG。名簿の行の⚙（対戦設定）・✐（修正）・ゴミ箱（削除）とヘッダーのログアウト（`logout`。変更WF 202612081900）に使う。⚙・✐は `haspopup: 'dialog'`（モーダルを開く）で、`aria-haspopup="dialog"` を付ける |
 | 名前の控え | Former Name | `PracticeRecord.formerNames` | ドメイン（practice） | 名簿から削除した人（ラウンドには ID が残る）の名前の控え。サーバーの試合・休みの名前のスナップショットに当たる。表示・成績・サーバーへの送信の名前は `displayNameOf` が引く |
 | 表示用の名前 | Display Name Of | `PracticeRecord.displayNameOf(id)`・`REMOVED_MEMBER_NAME` | ドメイン（practice） | 名簿 → 名前の控え → 「（削除した人）」の順で名前を返す。例外を投げない。ID の文字列は画面に出さない |
 | 合成 ID | Synthetic Member ID | `practice-state-mapper` の内部（先頭 `ffffffff` の uuid） | インフラ（admin） | 名簿にいない名前（削除した人）に、名前から決まる ID を割り当てたもの（FNV-1a。同じ名前なら同じ ID）。サーバーには送らない。サーバーが振る行 ID と区別するため先頭を `ffffffff` に固定する |
@@ -254,6 +254,40 @@
 | 「参加」「不参加」の文字入れ替えのトグル（`参加／不参加` のラベル） | **変更**（つまみの位置と ✓ で状態を示す。属性 `role="switch"`・`aria-checked`・`aria-label` は維持） |
 
 ### 用語の整合チェック結果（変更WF 202612081030）
-- 「タブ」は、公開ページから廃止済みのタブ（上の廃止表）とは別。運営ページの「上部タブ」「下部タブバー」だけを指す。
-- 「モード」は `DisplayMode` のまま。上部タブは「モードを選ぶ操作の見た目」で、状態を二重に持たない。
+- 「タブ」は、公開ページから廃止済みのタブ（上の廃止表）とは別。運営ページの「下部タブバー」だけを指す（「上部タブ」は変更WF 202612081900 で廃止し、「練習／交流戦の切替」に置き換えた）。
+- 「モード」は `DisplayMode` のまま。練習／交流戦の切替は「モードを選ぶ操作の見た目」で、状態を二重に持たない。
 - 「下部画面の記憶」は、ログアウトしても端末に残る（消さない）。PIN・トークンは保存しない。
+
+---
+
+## 練習画面の簡素化・名簿のモーダル化・ヘッダーの簡素化（変更WF 202612081900-practice-simplify-header で反映）
+
+> 差分設計（delta-ddd-modeling.md）の反映。影響はプレゼンテーション層（画面の見せ方と操作の入口）だけで、ドメイン層（`PracticeRecord`・`PracticeRound`・`PracticeMatch`・ペア決め）の型・不変条件の変更はない。`swapInLatestRound`（最新のラウンド内の入れ替え。人が変わった試合の結果を「結果なし」に戻す）の振る舞いも変えない。レイヤー構成・依存ルール・DDD 採用判断は変更なし（運営ページ・閲覧ページのプレゼンテーション層は関数構成。新規の `render-practice-modal.ts`・`handler-practice-modal.ts` も関数構成〔クラス化部分なし〕と判定）。
+
+### 追加・変更した用語
+
+| 用語 | 英語名 | コード上の名前 | 層 | 定義・注意 |
+|---|---|---|---|---|
+| 練習／交流戦の切替 | Mode Toggle | `renderModeToggle`・`MODE_TOGGLE_OPTIONS`・`data-action="switch-tab"`・`data-mode` | プレゼンテーション（admin） | ヘッダーの中の「練習」「交流戦」の2つ並びのボタン。選択中は `aria-pressed`。表示モード（`DisplayMode`）を変える操作の入口。旧「上部タブ」（独立した段）を置き換えた。旧「モード切替」（モード選択画面への入口。変更WF 202612081030 で廃止済み）とは別物なので混ぜない |
+| モーダル（練習用モーダル） | Practice Modal | `renderPracticeModal`・`PRACTICE_MODAL_ID`・`PracticeModal`・`activePracticeModal`・`closePracticeModal`・`closeMemberSettings` | プレゼンテーション（admin） | 画面の上に重ねて表示し、背景の操作を止める `<dialog>`（`showModal()`）。名簿の⚙（個人設定）と✐（名前の修正）に使う。同時に開くのは1つだけ。確認ダイアログ（DLG-n。`ui.dialog`・`render-dialog.ts`）とは別の部品。`PracticeModal` は画面の状態の用語で、ドメイン層には置かない |
+| 名前の選択（選択状態） | Selected Name | `PracticeUiState.swapFirst`・`pickSwap`・`renderName`（`aria-pressed`） | プレゼンテーション（admin） | 試合の画面で、最新のラウンドの名前をタップして選んだ状態。同時に1つだけ。旧「入れ替えの1人目（入れ替えの途中だけ）」を置き換えた。同じ名前をもう一度タップで解除。練習の下部画面の切替・他画面への移動・次の試合を組んだときに解除する |
+| 入れ替え | Swap | `pickSwap`・`PracticeRecord.swapInLatestRound` | プレゼンテーション・ドメイン | 試合の画面で名前をタップして選び、次に別の名前をタップして、2人の位置を入れ替えること（最新のラウンド内。別コート・休みの人・同じペアの相手とも可）。旧: 「入れ替え」ボタンから始める手順。人が変わった試合の結果は「結果なし」に戻る。取り消しは設けない（もう一度入れ替える） |
+| 作り直し | Redo Round | `redoRound`（関数は残る） | プレゼンテーション | 最新のラウンドを同じ参加者・条件で別の組み合わせにすること。**運営ページに操作を設けない**（廃止。ボタン `practice-redo` を削除）。関数・`PracticeRecordRoundService.redoLatest` は残す |
+| 一時停止中の画面・機能 | Suspended Screen | `SUSPENDED_PRACTICE_VIEWS`（成績）・`renderDrum`・`renderOperations`（結果入力・作り直し／入れ替えボタン）・`renderEvents`（イベント管理）・公開ページの `viewToggle`・`renderTotal` | プレゼンテーション | 運営ページ（および公開ページの練習）の画面からは到達できない画面・機能で、コードを残して再表示に備えているもの: 成績・結果入力・イベント管理（入口は `#/events`・ヘッダーのイベント名ボタン・NoEvent のリンク）・公開ページの通算成績。型検査・lint のため、非公開だった関数には `export` を付け「一時停止中（画面から呼ばない）」と書く。「廃止」（コードも削除）とは区別する |
+| ヘッダーの切替・チーム名・ログアウトのアイコン | Admin Header | `header(ctx)`（render-admin-app.ts）・`renderModeToggle`・`renderIconButton({ icon: 'logout' })` | プレゼンテーション（admin） | ヘッダーは「チーム名」「練習／交流戦の切替」「ログアウトのアイコン」の3部品・1段だけ。状態表示（現在ラウンド・試合表更新）とイベント名ボタンは廃止 |
+
+### 廃止・変更した用語
+
+| 用語 | 扱い |
+|---|---|
+| 上部タブ（`renderTopTabs`・`TOP_TAB_MODES`・`.top-tabs`・`role="tablist"`） | **廃止**（練習／交流戦の切替に置き換え。属性は `role="tab"`・`aria-selected` から `aria-pressed` に変わるが、`data-action="switch-tab"`・`data-mode` は同じ） |
+| 名簿の行内展開（`renderEditRow`・⚙のパネルの行下展開・`expanded`） | **廃止**（練習用モーダルに置き換え。⚙・✐は `haspopup: 'dialog'`） |
+| 「作り直し」「入れ替え」「取消」ボタン（`practice-redo`・`practice-swap-start`・`practice-swap-cancel`）・入れ替えのモード（`swapMode`。画面は読まない） | **廃止**（名前のタップで選んで入れ替える。`swapMode` は一時停止中の方式の状態として型に残す） |
+| 成績（運営ページの練習の下部タブ）・結果入力（ドラムロール）・イベント管理への入口 | **一時停止**（上表。コードは残す） |
+| 公開ページの練習の「結果」の列・「結果」の行・「今日の試合／通算成績」の切替 | **廃止**（組み合わせと休みだけを出す。通算成績のコードは一時停止として残す） |
+
+### 用語の整合チェック結果（変更WF 202612081900）
+- 「選択状態」「入れ替えの1人目」は「選択状態（名前）」に統一する。画面に出す文言（ユーザーに見せる文字）は変えない（「入れ替え」のボタンの文字は廃止）。
+- 「モード切替」（旧・廃止済みのモード選択画面への入口）と「練習／交流戦の切替」は別。「タブ」は運営ページの「下部タブバー」だけを指す。
+- 「モーダル」は練習用モーダル（⚙・✐）を指し、確認ダイアログ（DLG-n）は「ダイアログ」と呼んで区別する。
+- 「一時停止」（コードを残す）と「廃止」（コードも削除）を区別する。

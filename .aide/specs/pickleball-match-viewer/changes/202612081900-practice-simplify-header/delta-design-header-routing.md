@@ -66,7 +66,7 @@ AC-011〜013（モーダルの描画・フォーカス復帰）。描き直し�
 - `PRACTICE_TAB_LABELS: Record<PracticeView, …>`（4項目）、`PRACTICE_TAB_ITEMS = PRACTICE_VIEWS.map(…)`（4項目）。
 
 ### after
-- `renderModeToggle(mode: DisplayMode): HTMLElement`: `div.mode-toggle[role=group][aria-label="表示の切替"]` の中に `button.mode-toggle-option[type=button][aria-pressed][data-action=switch-tab][data-mode]` を2つ（練習・交流戦）。`mode` が `unselected` のときはどちらも `aria-pressed="false"`。`renderTopTabs`・`TOP_TAB_MODES` は削除する。
+- `renderModeToggle(mode: DisplayMode): HTMLElement`（2つのボタンは、非公開の定数 `MODE_TOGGLE_OPTIONS`〔`{ mode: 'practice', text: '練習' }`・`{ mode: 'match', text: '交流戦' }`〕から `map` で作る）: `div.mode-toggle[role=group][aria-label="表示の切替"]` の中に `button.mode-toggle-option[type=button][aria-pressed][data-action=switch-tab][data-mode]` を2つ（練習・交流戦）。`mode` が `unselected` のときはどちらも `aria-pressed="false"`。`renderTopTabs`・`TOP_TAB_MODES` は削除する。
 - `PRACTICE_TAB_LABELS` は `Record<PracticeView, …>` のまま（`standings` の項目も残す。一時停止中の画面の再表示に備える）。`PRACTICE_TAB_ITEMS` は `PRACTICE_VIEWS`（3つ）から作るため3項目になる（コード変更なし。JSDoc の「4項目」を「3項目」に直す）。
 - `MATCH_TAB_ITEMS`・`renderBottomTabBar` は変更なし。
 

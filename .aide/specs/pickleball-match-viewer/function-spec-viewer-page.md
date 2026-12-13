@@ -9,6 +9,7 @@
 - 上流成果物（設計入力）: gui-design.md（V-HOME・V-ROUND〔旧 V-ALL。変更WF 202612041255〕・V-PICK・V-STATE、共通レイアウト、イベント制御表3.3、共通UIルール4章）、usecases（UC-001〜009）
 - 採用プラットフォーム規定構成: Vite（TypeScript, vanilla-ts）。エントリは `index.html`（`<div id="app">` と `main.ts` の読み込み）。ハッシュルーティング（`#/`・`#/round`。`#/all` は `#/round` の別名）、`base=/pickle_league_manager/`。配置先（確定はphase10）: `src/presentation/viewer/`。
 - 変更WF 202612071524-team-mode-redesign の反映: URL の `?team=<チームID>` でチームを決め、運営が選んだモード（交流戦／練習）に従って本文を切り替える。タブを廃止し、共通ヘッダー（パドルのアイコン・チーム表示名）を全画面に置いた。練習の表示は「今日の試合／通算成績」の2ビュー（ハッシュ `#/today`・`#/total`）。詳細は末尾の「チーム対応と練習の表示（変更WF 202612071524）」の章。
+- 変更WF 202612081900-practice-simplify-header の反映（AC-063）: 公開ページの練習から、結果の列・「結果」の行・「今日の試合／通算成績」の切替と通算成績の表示を外した。`parseHash` は練習で常に `today`、`renderPracticeMain` は `route` を取らない。通算成績の関数（`viewToggle`・`renderTotal`・`renderStandingsTable`）は一時停止として残す。末尾の「公開ページの練習（結果と通算成績を出さない。変更WF 202612081900）」の章を参照。交流戦の表示・取得するデータ・サーバーは変更しない。
 - 設計時の考慮事項（仕様拡張の可能性）: 画面追加（例: 過去イベント閲覧）は、ルート定義と描画関数の追加で足りる。表示文言は `messages` モジュールに集約し、文言変更が描画関数に波及しない。
 - 方針:
   - **判断・変換と描画の分離**: 「どう表示するか」を決める純粋関数（`parseHash`・`describeFailure`・`footerTexts`・`slotText`・`describeRoundEntry`・`formatRoundPosition`。アプリケーション層の `resolveRoundNavigation`・`settlePinnedRound` も同じ純粋関数）と、DOMを操作する描画・ハンドラ関数を分ける。純粋関数はDOMなしで単体試験できる。
@@ -63,6 +64,7 @@
 - **引数**: `hash: string`（例 `#/round`）。**戻り値**: `'home' | 'round'`。`#/round` と `#/all`（従来の保存済みリンクを壊さない別名。変更WF 202612041255。旧は `'home' | 'all'` で `#/all` のみ `all`）が `round`、それ以外（空・`#/`・不明）は `home`。**副作用**: なし。**例外**: なし。**依存**: なし。
 - **テスト観点**: `''`・`#/`・`#/round`・`#/all`・`#/all/`・`#/ALL`・`#all`・`#/x`。
 - **変更WF 202612071524（これが正）**: 引数 `(hash: string, family: ViewerFamily = 'match')`、戻り値 `ViewerRoute = 'home' | 'round' | 'today' | 'total'`。`family === 'match'`（交流戦）は従来どおり（`#/round`・`#/all` → `round`、他は `home`）。`family === 'practice'`（練習）は `#/total` → `total`、それ以外（空・不明・`#/round` など）は `today`。表示モードに合わないハッシュは、そのモードの既定ビューにする（AC-019）。旧 `#/practice` と練習日の詳細のルートは廃止（モードで決まる）。`PRACTICE_HASHES = { today: '#/today', total: '#/total' }`。
+- **変更WF 202612081900（これが正。AC-063）**: `family === 'practice'`（練習）は**常に `'today'`**（`#/total` を開いても今日の試合。旧: `#/total` → `total`）。`family === 'match'` の分岐は変更なし。`ViewerRoute` の `'total'`・`PRACTICE_HASHES`・`TOTAL_HASH` は残す（通算成績のコードを残す方針）。呼び出し元（`handlers.ts`・`main.ts`）の呼び方は同じ。テスト観点（`routing.test.ts`・`handlers.integration`）: 練習で `#/total` も `today`、交流戦の既存の表は変わらない。
 
 ### 3. `describeFailure`
 - **引数**: `reason: FailureReason`。**戻り値**: `{ title: string; detail: string; showReload: boolean }`。gui-design.md 2.5の表に従う。`NoCurrentEvent`→「現在表示できる交流戦がありません」「運営が交流戦を選択すると表示されます」、`FetchFailed`→「試合表を取得できませんでした」「電波の良い場所で再読み込みしてください」、`ServiceSuspected`→「サービスが一時停止している可能性があります。運営にお知らせください」。3種とも `showReload=true`。
@@ -200,14 +202,14 @@
 
 | 関数 | 内容 |
 |---|---|
-| `renderPracticeMain(model: PracticeViewerModel, route: ViewerRoute): HTMLElement`（`render-practice.ts`） | `<main class="viewer-main practice-main">`。上から「今日の試合」「通算成績」の切替（`<nav>`。タブではなく `aria-current` で示すリンク `#/today`・`#/total`）、名前選択のボタン（未選択は「名前を選ぶ」、選択済みは「{名前}さん　名前を変更」）、本文（`route === 'total'` なら通算成績、それ以外は今日の試合）。**更新ボタン・練習日の一覧・日別・「← 一覧へ」は持たない**（自動更新のみ。30秒以内に反映。AC-037・075・080） |
-| `renderPracticeToday(model: PracticeViewerModel): HTMLElement`（`render-practice-today.ts`） | 名前を選んでいれば先頭に自分のカード（`role="status"`）: 自分の試合なら「コートN　パートナー: …」「相手: …」「結果: 11 − 9」、休みなら「休み」、そのラウンドに出ていなければ「このラウンドには出ていません」、不参加なら「今日は不参加です」。続けて最新ラウンドの見出し「ラウンド N」、コートの表（`<table class="practice-round-table">`。列: コート・ペア1・結果・ペア2。結果は「11 − 9」、結果なしは「—」。選択した名前は `data-self="true"` で強調）、休みの人（「休み: A、B」）。今日の試合が未開始なら「今日の試合はまだ始まっていません」（`role="status"`。AC-140）。名前は `textContent` で入れる |
-| `renderStandingsTable(rows: readonly PlayerStanding[], caption: string): HTMLElement`（`render-practice-standings.ts`） | 順位・名前・勝・敗・分・得点・失点・得失点差（`STANDINGS_COLUMNS`。サーバー集計の全期間。得失点差は `formatPointDiff`＝「+3」「0」「−2」）。注記「名前は完全一致で合算します（全角と半角・空白の違う名前は、別の人として数えます）」（`totalNote`）。結果が入っている試合だけを数える（AC-075〜079・131・132） |
+| `renderPracticeMain(model: PracticeViewerModel): HTMLElement`（`render-practice.ts`。**変更WF 202612081900: 旧 `(model, route)` から `route` を外した**） | `<main class="viewer-main practice-main">`。上から名前選択のボタン（未選択は「名前を選ぶ」、選択済みは「{名前}さん　名前を変更」）、本文（今日の試合 `renderPracticeToday`）だけ。**「今日の試合」「通算成績」の切替・通算成績の本文は描かない**（AC-063。旧: 切替の `<nav>`〔`#/today`・`#/total`〕と、`route === 'total'` のときの通算成績）。**更新ボタン・練習日の一覧・日別・「← 一覧へ」は持たない**（自動更新のみ。30秒以内に反映。AC-037・075・080）。一時停止して `export` で残す関数（呼び出し元が無く、非公開のままだと未使用エラーになるため。JSDoc に「一時停止中（画面から呼ばない）。再表示するときは `renderPracticeMain` から呼ぶ」）: `export function viewToggle(route: ViewerRoute): HTMLElement`（「今日の試合」「通算成績」のリンク）・`export function renderTotal(model: PracticeViewerModel): HTMLElement`（`renderStandingsTable`＋注記）。呼び出し元 `render-app.ts` は `renderPracticeMain(practice)`（`deps.route` は交流戦の `'round'` 判定にだけ使う）。`PRACTICE_HASHES`・`ViewerRoute` の import は `viewToggle` が使うため残す。`renderPracticePicker` は変更なし |
+| `renderPracticeToday(model: PracticeViewerModel): HTMLElement`（`render-practice-today.ts`。**変更WF 202612081900: 結果を出さない**） | 名前を選んでいれば先頭に自分のカード（`role="status"`）: 自分の試合なら「コートN　パートナー: …」「相手: …」の2行（**旧の「結果: 11 − 9」の行を出さない**。`own`・`other` の計算を削除）、休みなら「休み」、そのラウンドに出ていなければ「このラウンドには出ていません」、不参加なら「今日は不参加です」（休み・不参加・出ていないときの表示は変えない）。続けて最新ラウンドの見出し「ラウンド N」、コートの表（`<table class="practice-round-table">`。**列: コート・ペア1・ペア2 の3列**〔`matchRow` は `th.practice-court`・`td`（ペアA）・`td`（ペアB）。旧: 結果の列「11 − 9」・結果なしは「—」〕。選択した名前は `data-self="true"` で強調）、休みの人（「休み: A、B」）。`formatScore` の import を外す（`practice-view-text.ts` の `formatScore`・`MESSAGES.result`・`MESSAGES.unrecorded` は定義のまま残す）。今日の試合が未開始なら「今日の試合はまだ始まっていません」（`role="status"`。AC-140）。名前は `textContent` で入れる |
+| `renderStandingsTable(rows: readonly PlayerStanding[], caption: string): HTMLElement`（`render-practice-standings.ts`。**一時停止中（変更WF 202612081900）: 公開ページの練習から通算成績を外したため `renderTotal` 経由では呼ばれない。コードは残す**） | 順位・名前・勝・敗・分・得点・失点・得失点差（`STANDINGS_COLUMNS`。サーバー集計の全期間。得失点差は `formatPointDiff`＝「+3」「0」「−2」）。注記「名前は完全一致で合算します（全角と半角・空白の違う名前は、別の人として数えます）」（`totalNote`）。結果が入っている試合だけを数える（AC-075〜079・131・132） |
 | `renderPracticePicker(model: PracticeViewerModel): HTMLElement`（`render-practice.ts`） | 名前選択のボトムシート（`<dialog class="sheet">`）。**候補は練習の名簿の全員**で、不参加の人には「（不参加）」を付ける（AC-139）。名簿が空なら「名簿が登録されていません」。選択中は「✓ 」を前置、`aria-pressed`。名前は `data-action="pick-name"`・`data-name` |
 | `formatRoundTitle(n)`・`formatCourtLabel(n)`・`formatScore(a, b)`・`formatPointDiff(diff)`（`practice-view-text.ts`） | 「ラウンド N」・「コートN」・結果（`null` は「—」）・符号付きの得失点差。文言は `PRACTICE_VIEWER_MESSAGES` に集約 |
 
 - `PracticeViewerService.build(view, selected): PracticeViewerModel`（純粋な変換）と `reconcileSelection(view, selection): boolean`（練習の名簿にいない選択名を外す）はアプリケーション層。
-- テスト観点: 自分の試合・休み・不参加・未開始の4状態、結果あり／なしの表示、通算成績の注記、不参加の人の候補表示、日付が変わると前日の試合が出ない（日本時間）。
+- テスト観点: 自分の試合・休み・不参加・未開始の4状態、**結果の列・「結果」の行・通算成績の切替が出ないこと（変更WF 202612081900。`render-practice-no-result.browser.test.ts`）**、不参加の人の候補表示、日付が変わると前日の試合が出ない（日本時間）。`renderStandingsTable` と通算成績の注記は一時停止中（画面から呼ばない。コードは残す）。
 
 ### 4. 既存関数の変更の補足
 
@@ -226,3 +228,27 @@
 |---|---|
 | 外部連携 | なし（DOM・標準ブラウザAPIのみ。`get_team`・`get_practice_view`・`get_snapshot` はインフラ層が呼ぶ。閲覧バンドルは `admin_*`・`dev_*`・`team_login`・`practice_*` の書き込み RPC 名を含めない） |
 | 未確認事項 | postgres_changes の `filter` が主キー付け替え後の `app_state` で動くこと（実機確認。delta-design.md の懸念事項） |
+
+---
+
+## 公開ページの練習（結果と通算成績を出さない。変更WF 202612081900-practice-simplify-header）
+
+> 差分設計 delta-design-viewer.md（V-1〜V-4）を実装（`src/presentation/viewer/`）に合わせて反映した。交流戦の公開ページ・取得するデータ（`practice-viewer-service.ts`・`practice-viewer-model.ts`・`supabase-practice-view-reader.ts`）・サーバーは変更しない。上の各項の注記と本章が食い違うときは本章が正。
+
+### 変更・一時停止するシンボル（before → after）
+
+| ファイル | シンボル | 区分 | before → after |
+|---|---|---|---|
+| `render-practice-today.ts` | `matchRow`（非公開） | 変更 | 4列（コート・ペアA・結果「11 − 9」・ペアB）→ 3列（`th.practice-court`・`td` ペアA・`td` ペアB）。`score` の計算と結果の `td` を削除 |
+| `render-practice-today.ts` | `roundTable`（非公開） | 変更 | 見出し行「コート」「ペア1」「結果」「ペア2」→「コート」「ペア1」「ペア2」 |
+| `render-practice-today.ts` | `selfCard`（非公開） | 変更 | 試合に出ている人の3行（コートN・パートナー・相手＋「結果: 〜」）→ 2行（「結果」の行を出さない）。`own`・`other` の計算を削除。休み・不参加・出ていないときの表示は変えない。`formatScore` の import を外す |
+| `render-practice.ts` | `renderPracticeMain` | 変更 | `renderPracticeMain(model, route)` → `renderPracticeMain(model: PracticeViewerModel)`。`selectButton(model)`・`renderPracticeToday(model)` だけを `main.viewer-main.practice-main` に置く（旧: `viewToggle`・`total ? renderTotal(model) : renderPracticeToday(model)`） |
+| `render-practice.ts` | `viewToggle(route: ViewerRoute): HTMLElement`・`renderTotal(model: PracticeViewerModel): HTMLElement` | 変更（呼ばない） | 非公開 → `export`（一時停止中。JSDoc に「画面から呼ばない。再表示するときは `renderPracticeMain` から呼ぶ」）。`PRACTICE_HASHES`・`ViewerRoute` の import は残す |
+| `render-practice.ts` | `renderPracticePicker` | 変更なし | — |
+| `routing.ts`（viewer） | `parseHash(hash, family)` | 変更 | 練習で `#/total` → `'total'` を、常に `'today'` に。交流戦（`'match'`）の分岐は変更なし。`ViewerRoute` の `'total'`・`PRACTICE_HASHES`・`TOTAL_HASH` は残す |
+| `render-app.ts` | `renderApp` の練習の本文 | 変更 | `renderPracticeMain(practice, deps.route)` → `renderPracticeMain(practice)`。`deps.route` は交流戦の `deps.route === 'round'` の判定にだけ使う |
+
+### 影響を受けない・残すもの
+- `render-practice-standings.ts`（`renderStandingsTable`）・`practice-view-text.ts` の通算成績の文言（`formatScore`・`MESSAGES.result`・`MESSAGES.unrecorded` ほか）・`viewer.css` の `.practice-toggles`・`.practice-score`・`.practice-total*` の規則: 変更しない（呼ばれなくなるだけ）。
+- 公開ページの練習の「名前を選ぶ」ボタン・名前選択のシート（`renderPracticePicker`）・休み・不参加・「今日の試合はまだ始まっていません」・自動更新（取得の間隔）・ヘッダー・フッター: 変更しない。
+- インターフェース影響: `renderPracticeMain` は呼び出し元が `render-app.ts` だけ（試験は `renderApp` 経由で間接に使う）。`parseHash` の戻り値が変わる（呼び出し元 `handlers.ts`・`main.ts`。試験 `routing.test.ts`・`handlers.integration` を更新）。公開 API・RPC・DB は変更なし。

@@ -36,6 +36,8 @@ const DEV_RPC = {
 };
 /** チームのログイン・ログアウト RPC 名（運営ページだけが使う）。 */
 const TEAM_AUTH_RPC = { id: 'team_auth_rpc', description: 'チームのログイン・ログアウト RPC 名（team_login・team_logout）', pattern: /\bteam_(?:login|logout)\b/ };
+/** チーム一覧の取得 RPC 名（運営ページのログイン画面だけが使う）。 */
+const TEAM_CHOICES_RPC = { id: 'team_choices_rpc', description: 'チーム一覧の取得 RPC 名（list_team_choices。運営ページだけが使う）', pattern: /\blist_team_choices\b/ };
 /** 練習の書き込み RPC 名と運営専用の読み取り（practice_get_state）。閲覧が読む practice_revision・get_practice_view は含めない。 */
 const PRACTICE_WRITE_RPC = {
   id: 'practice_write_rpc',
@@ -56,15 +58,20 @@ const DEV_SOURCE = {
   description: '開発者ページのコード',
   pattern: /^dev\/|(?:presentation|application|infrastructure)\/dev\//i,
 };
+const TEAM_CHOICE_SOURCE = {
+  id: 'team_choice_source',
+  description: 'チーム一覧の読み取り実装（運営ページだけが使う）',
+  pattern: /supabase-team-choice-reader|team-choice-service/i,
+};
 const VIEWER_SOURCE = {
   id: 'viewer_source',
   description: '閲覧ページのコード',
   pattern: /(?:presentation|application|infrastructure)\/viewer\//i,
 };
 /** 閲覧ページから静的にたどれるチャンクに含めてはならない内容。 */
-export const VIEWER_FORBIDDEN_CONTENT = [ADMIN_RPC, DEV_RPC, TEAM_AUTH_RPC, PRACTICE_WRITE_RPC, SHEETJS_CONTENT];
+export const VIEWER_FORBIDDEN_CONTENT = [ADMIN_RPC, DEV_RPC, TEAM_AUTH_RPC, TEAM_CHOICES_RPC, PRACTICE_WRITE_RPC, SHEETJS_CONTENT];
 /** 閲覧ページから静的にたどれるチャンクに含めてはならない元ファイル（マニフェストの src）。 */
-export const VIEWER_FORBIDDEN_SOURCES = [SHEETJS_SOURCE, QRCODE_SOURCE, ADMIN_SOURCE, DEV_SOURCE];
+export const VIEWER_FORBIDDEN_SOURCES = [SHEETJS_SOURCE, QRCODE_SOURCE, ADMIN_SOURCE, DEV_SOURCE, TEAM_CHOICE_SOURCE];
 /** 運営ページの静的チャンクに含めてはならない内容（開発者用 RPC 名）。 */
 export const ADMIN_FORBIDDEN_CONTENT = [DEV_RPC];
 /** 運営ページの静的チャンクに含めてはならない元ファイル（開発者のコード）。 */

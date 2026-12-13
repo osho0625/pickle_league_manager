@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { confirmDialog, dispatchAction } from '@/presentation/admin/handler-dispatch';
 import { newSettingsState } from '@/presentation/admin/handler-forms';
 import { openDialog } from '@/presentation/admin/handler-support';
@@ -269,5 +269,64 @@ describe('dispatchAction（練習の振り分け。D-084）', () => {
     dispatchAction(ctx, elementOf({ action: 'toggle-pin' }), () => undefined);
     expect(ctx.ui.showPin).toBe(true);
     expect(renders.count).toBe(1);
+  });
+});
+
+describe('dispatchAction（チーム一覧の再読み込み。D-023）', () => {
+  it('dispatchAction_teamChoicesReload_startsLoadRerendersAndEndsLoadedWhenReaderSucceeds', async () => {
+    const { ctx, services, teamChoiceReader, teamChoicesReady, renders } = createHandlerKit('test/dispatch');
+    await teamChoicesReady;
+    expect(services.teamChoices.model().status).toBe('Loaded');
+    expect(teamChoiceReader.calls).toBe(1);
+    dispatchAction(ctx, elementOf({ action: 'team-choices-reload' }), () => undefined);
+    // 同期の時点で読み込みを始め、「読み込み中」を描いている
+    expect(services.teamChoices.model().status).toBe('Loading');
+    expect(renders.count).toBe(1);
+    expect(teamChoiceReader.calls).toBe(2);
+    await vi.waitFor(() => expect(services.teamChoices.model().status).toBe('Loaded'));
+    expect(services.teamChoices.model().choices).toHaveLength(2);
+  });
+
+  it('dispatchAction_teamChoicesReload_afterFailure_recoversToLoaded', async () => {
+    const { ctx, services, teamChoiceReader, teamChoicesReady } = createHandlerKit('test/dispatch');
+    await teamChoicesReady;
+    teamChoiceReader.setFailing(true);
+    dispatchAction(ctx, elementOf({ action: 'team-choices-reload' }), () => undefined);
+    await vi.waitFor(() => expect(services.teamChoices.model().status).toBe('Failed'));
+    teamChoiceReader.setFailing(false);
+    dispatchAction(ctx, elementOf({ action: 'team-choices-reload' }), () => undefined);
+    await vi.waitFor(() => expect(services.teamChoices.model().status).toBe('Loaded'));
+    expect(teamChoiceReader.calls).toBe(3);
+  });
+
+  it('dispatchAction_teamChoicesReload_doesNotTouchOtherState', async () => {
+    const { ctx, ui, services, hashes, notices, teamChoicesReady } = createHandlerKit('test/dispatch');
+    await teamChoicesReady;
+    ui.teamIdInput = 'bay-team';
+    ui.pinInput = 'x'.repeat(8);
+    dispatchAction(ctx, elementOf({ action: 'team-choices-reload' }), () => undefined);
+    await vi.waitFor(() => expect(services.teamChoices.model().status).toBe('Loaded'));
+    expect(ui.showPin).toBe(false);
+    expect(ui.teamIdInput).toBe('bay-team');
+    expect(ui.pinInput).toBe('x'.repeat(8));
+    expect(hashes).toEqual([]);
+    expect(notices).toEqual([]);
+  });
+
+  it.each(['team-choices-reloads', 'TEAM-CHOICES-RELOAD', 'team-reload'])('dispatchAction_similarAction_%j_isIgnoredAndDoesNotReload', async (action) => {
+    const { ctx, renders, teamChoiceReader, teamChoicesReady } = createHandlerKit('test/dispatch');
+    await teamChoicesReady;
+    dispatchAction(ctx, elementOf({ action }), () => undefined);
+    expect(renders.count).toBe(0);
+    expect(teamChoiceReader.calls).toBe(1);
+  });
+
+  it('dispatchAction_paddleTap_isIgnoredBecauseBindPaddleOwnsIt', async () => {
+    const { ctx, renders, hashes, notices, teamChoicesReady } = createHandlerKit('test/dispatch');
+    await teamChoicesReady;
+    dispatchAction(ctx, elementOf({ action: 'paddle-tap' }), () => undefined);
+    expect(renders.count).toBe(0);
+    expect(hashes).toEqual([]);
+    expect(notices).toEqual([]);
   });
 });
