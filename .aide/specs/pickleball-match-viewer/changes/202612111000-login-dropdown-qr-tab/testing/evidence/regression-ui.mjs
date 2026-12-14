@@ -8,7 +8,7 @@ import { seedMatchEvent, setMode } from './lib/db.mjs';
 import {
   MATCH_BOTTOM, addMember, bottomLabels, confirmDialogText, isLoginScreen, isModalOpen, latestRoundSnapshot, loginAndSettle, logout,
   openAdmin, openBottom, openGear, saveStatusText, selectedMode, startRound, switchMode, swapByTapping, timeUntilViewer, viewerState, waitSaved,
-  closeModalByEsc, clickLogout, openViewer,
+  closeModalByEsc, clickLogout, openViewer, matchStepNext, matchRenameSlot, matchImportCsv, matchSaveMinutes,
 } from './lib/admin-ui.mjs';
 import { TEN_MEMBERS, openPractice } from './lib/play-ui.mjs';
 
@@ -145,15 +145,38 @@ try {
     await page.click('header.admin-header .mode-toggle-option[data-mode=practice]');
     await sleep(600);
     const switchDialog = await confirmDialogText(page);
-    it.check(switchDialog !== null, `切替で確認ダイアログが出る（${switchDialog?.slice(0, 60)}）`);
+    it.check(switchDialog !== null && switchDialog.includes('保存していない変更があります') && switchDialog.includes('とどまる'), `切替で確認ダイアログ「保存していない変更があります」（「とどまる」「破棄して移動」）が出る（${switchDialog?.slice(0, 60)}）`);
     it.check((await selectedMode(page)) === 'match', '確認が出ている間はモードが変わらない');
     await it.shot(page, '切替の確認ダイアログ');
-    await page.keyboard.press('Escape');
+    // DLG-8 に「キャンセル」は無い。「とどまる」を押すと、モードも画面も変わらず入力値が残る
+    await page.locator('#admin-dialog[open]').getByRole('button', { name: 'とどまる' }).click();
     await sleep(400);
+    it.check((await selectedMode(page)) === 'match' && (await confirmDialogText(page)) === null, '「とどまる」でダイアログが閉じ、モードは交流戦のまま');
+    it.check((await page.inputValue('#field-eventName')) === '回帰イベント（未保存の変更）', '「とどまる」のあとも入力値が残っている');
     await clickLogout(page);
+    // 既存仕様（gui-design.md 2.14 DLG-10・function-spec-admin-page.md）: ログアウトの確認は「未送信の練習の変更が1件以上あるときだけ」。
+    // 交流戦の設定タブの未保存入力ではログアウトに確認は出ない（試験書の「未保存でログアウトも確認」とは食い違う。スクリプトは既存仕様に合わせる）。
     const logoutDialog = await confirmDialogText(page);
-    it.check(logoutDialog !== null, `ログアウトでも確認ダイアログが出る（${logoutDialog?.slice(0, 60)}）`);
-    await it.shot(page, 'ログアウトの確認ダイアログ');
+    it.check(logoutDialog === null, `既存仕様: 交流戦の設定タブの未保存だけではログアウトに確認が出ない（実際: ${logoutDialog?.slice(0, 60) ?? '出ない'}）`);
+    await page.waitForSelector('#login-submit', { timeout: 15000 }).catch(() => undefined);
+    it.check(await isLoginScreen(page), 'そのままログアウトしてログイン画面に戻る');
+    await it.shot(page, 'ログアウト（確認なし）');
+    // 未送信の練習の変更があるときは DLG-10 が出て、キャンセルでログイン中のまま
+    const practice = await openPractice(env, 'rg2c', { members: TEN_MEMBERS });
+    it.watch(practice.page);
+    await openBottom(practice.page, '名簿');
+    await waitSaved(practice.page);
+    await practice.ctx.setOffline(true);
+    await addMember(practice.page, '未送信追加', '女');
+    await waitUntil(async () => (await saveStatusText(practice.page)) !== null, { timeout: 30000, description: '保存状態バーの表示（未送信）' });
+    await clickLogout(practice.page);
+    const pending = await confirmDialogText(practice.page);
+    it.check(pending !== null && /未送信/.test(pending), `未送信の練習の変更があるとログアウトで確認(DLG-10)が出る（${pending?.slice(0, 80)}）`);
+    await it.shot(practice.page, '未送信ありのログアウト確認(DLG-10)');
+    await practice.page.keyboard.press('Escape');
+    await sleep(400);
+    it.check(!(await isLoginScreen(practice.page)), 'キャンセルするとログイン中のまま');
+    await practice.ctx.setOffline(false);
   });
 
   /* ---------- REG-02-d: 通信を切った練習の保存状態 ---------- */
@@ -187,9 +210,38 @@ try {
       await openBottom(page, tab);
       it.check(true, `「${tab}」タブが開く`);
     }
-    it.scope('タブが開くことだけを確認した。得点入力・編集・取込・設定変更の操作は画面操作では行っていない（REG-03 のブラウザ試験・統合試験で担保される範囲）');
+    // 進行（試験書の「得点入力」に当たる交流戦の進行操作。交流戦の運営画面に得点を入れる欄はなく、進行は「次へ」でラウンドを進める）
+    const step = await matchStepNext(page);
+    it.check(step.before !== step.after, `進行: 「次へ」で現在ラウンドが進む（${step.before} → ${step.after}）`);
+    await it.shot(page, '進行（次へ後）');
+    it.scope('試験書の「得点入力」は、現行の交流戦の運営画面に得点を入れる欄がないため、進行の「次へ」（現在ラウンドの更新）で代表した');
   });
-  rec.skip('REG-02-f', '交流戦の得点入力・編集・取込・設定変更の操作', '画面操作は自動化していない（時間の制約）。REG-03 のブラウザ試験・統合試験の結果で代替する');
+
+  /* ---------- REG-02-f: 交流戦の編集・取込・設定変更 ---------- */
+  await rec.item('REG-02-f', '交流戦の編集・取込・設定変更の画面操作', async (it) => {
+    const team = await createFreshTeam(seed.devPin, 'rg2f');
+    await seedMatchEvent(team.teamId, '回帰イベント');
+    const ctx = await newDevice(browser, 'pc');
+    env.contexts.push(ctx);
+    const page = await ctx.newPage();
+    it.watch(page);
+    await openAdmin(page);
+    await loginAndSettle(page, team.teamId, team.operatorPin);
+    // 編集: 1ラウンド目コートAの先頭の枠の名前を変更
+    const slotText = await matchRenameSlot(page, { round: 1, court: 'A', position: 0, newName: '回帰太郎' });
+    it.check(slotText.includes('回帰太郎'), `編集: 枠の名前を変更できる（枠の表示: ${slotText}）`);
+    await it.shot(page, '編集（名前変更後）');
+    // 取込: 試合表 CSV
+    const done = await matchImportCsv(page);
+    it.check(done !== '', `取込: 試合表 CSV を取り込める（完了表示: ${done}）`);
+    await it.shot(page, '取込（完了）');
+    // 設定変更: 1試合の長さ
+    await matchSaveMinutes(page, 12);
+    await openBottom(page, '設定');
+    const saved = await page.inputValue('#field-matchMinutes');
+    it.check(saved === '12', `設定: 1試合の長さを変更して保存できる（${saved}）`);
+    await it.shot(page, '設定（保存後）');
+  });
 } finally {
   const body = rec.finish();
   for (const ctx of env.contexts) {

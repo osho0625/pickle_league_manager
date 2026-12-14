@@ -2,11 +2,11 @@
 // 実行: run-all.mjs から（環境変数 EV_* を子プロセスへ渡す）。結果は results/LTS-xx.json、スクリーンショットは shots/LTS-xx-*.png。
 // PIN は記録しない（harness の伏せ字）。1項目で例外が出ても次の項目へ進む。
 import {
-  adminUrl, devUrl, launchBrowser, newDevice, oldAdminUrl, record, redact, registerSecret, saveShot, sleep, waitUntil,
+  adminUrl, launchBrowser, newDevice, oldAdminUrl, record, redact, saveShot, sleep, waitUntil,
 } from './lib/harness.mjs';
 import {
   contrastRatio, hasHorizontalScroll, isAdminScreen, isLoginScreen, loginLegacy, loginMessage, loginWithSelect, logout,
-  openBottom, openAdmin, reloadAdmin, rosterNames, selectedMode, settle, switchMode, addMember, bodyText, mainText,
+  openBottom, openAdmin, reloadAdmin, rosterNames, selectedMode, settle, switchMode, addMember, mainText, matchStepNext, openViewer, viewerState,
 } from './lib/admin-ui.mjs';
 import {
   addPracticeRoster, connect, countAdminTokens, countPracticeMembers, createFreshTeam, createTeam, randomPin, randomTeamId,
@@ -90,6 +90,12 @@ async function waitLoaded(page) {
   });
 }
 const readOptions = (page) => select(page).locator('option').evaluateAll((os) => os.map((o) => ({ value: o.value, text: o.textContent ?? '' })));
+/** QRタブの URL 欄(#public-url)を読み、?team= の値を返す（qr-tab.mjs と同じ読み方）。 */
+async function qrTeam(page) {
+  await page.waitForSelector('#public-url', { timeout: 15000 });
+  const url = await page.locator('#public-url').inputValue();
+  return new URL(url).searchParams.get('team');
+}
 const submitEnabled = (page) => page.locator('#login-submit').isEnabled();
 
 async function sql(text, params = []) {
@@ -242,8 +248,8 @@ async function main() {
     it.note(`ヘッダーのチーム名: ${(await page.locator('header.admin-header .team-name').textContent().catch(() => '(なし)'))?.trim()}`);
     try {
       await openBottom(page, 'QR');
-      const m = /team=([a-z0-9-]+)/.exec(await bodyText(page));
-      it.check(m?.[1] === bId, `QRタブのURLの team の値が B のID（実際: ${m?.[1] ?? '見つからない'}）`);
+      const got = await qrTeam(page);
+      it.check(got === bId, `QRタブのURLの team の値が B のID（実際: ${got ?? '見つからない'}）`);
     } catch (e) {
       it.note(`QRタブの確認は DB のトークン増加で代替（${String(e.message).split('\n')[0]}）`);
     }
@@ -257,8 +263,8 @@ async function main() {
     it.check(tokensA2 > tokensA1, `A のトークンが増える（${tokensA1}→${tokensA2}）`);
     try {
       await openBottom(page, 'QR');
-      const m = /team=([a-z0-9-]+)/.exec(await bodyText(page));
-      it.check(m?.[1] === aId, `QRタブのURLの team の値が A のID（実際: ${m?.[1] ?? '見つからない'}）`);
+      const got = await qrTeam(page);
+      it.check(got === aId, `QRタブのURLの team の値が A のID（実際: ${got ?? '見つからない'}）`);
     } catch (e) {
       it.note(`QRタブの確認は DB のトークン増加で代替（${String(e.message).split('\n')[0]}）`);
     }
@@ -287,14 +293,13 @@ async function main() {
     const first = await loginWithSelect(page, { teamId: x.teamId, pin: wrong });
     it.check(!first.ok && first.message === MSG_REJECTED, `1回目の誤PIN: 「${MSG_REJECTED}」（実際: ${first.message}）`);
     await it.shot(page, 'wrong-1');
-    let last = first;
     for (let i = 2; i <= 5; i += 1) {
-      last = await loginWithSelect(page, { teamId: x.teamId, pin: wrong });
+      await loginWithSelect(page, { teamId: x.teamId, pin: wrong });
     }
     let lockMsg = await loginMessage(page);
     if (!/再試行/.test(lockMsg ?? '') && (await submitEnabled(page))) {
       it.note('5回目の直後にはロックの案内が出なかったため、もう1回誤りを試す');
-      last = await loginWithSelect(page, { teamId: x.teamId, pin: wrong });
+      await loginWithSelect(page, { teamId: x.teamId, pin: wrong });
       lockMsg = await loginMessage(page);
     }
     const sec = Number(/(\d+)秒後に再試行/.exec(lockMsg ?? '')?.[1] ?? NaN);
@@ -570,8 +575,8 @@ async function main() {
   await run('LTS-10', browser, async (it) => {
     const t = await createFreshTeam(devPin, 'l10');
     await addPracticeRoster(t.teamId, 5);
+    await seedMatchEvent(t.teamId); // mode を match にするため、先に呼ぶ
     await setMode(t.teamId, 'practice');
-    await seedMatchEvent(t.teamId);
     const rosterBefore = await countPracticeMembers(t.teamId);
     // (a) 新版で同じチームにログインし、名簿・交流戦の表示を残す
     const page = await it.page('pc');
@@ -617,7 +622,27 @@ async function main() {
     const rosterAfter = await countPracticeMembers(t.teamId);
     it.check(rosterAfter === rosterBefore + 1, `(c) 旧版の画面で名簿に1人追加して保存できる（DB ${rosterBefore}→${rosterAfter}）`);
     await it.shot(old, 'old-added');
-    it.note('(c) 交流戦の得点入力と別ブラウザの公開ページでの反映は、旧版の画面の操作が環境依存のため自動化していない（名簿追加のDB反映のみ確認）');
+    // (c) 手順5: 交流戦の進行（旧版の画面。交流戦に得点入力の画面はないため、進行の「次へ」で現在ラウンドを進める）と、別ブラウザの公開ページでの反映
+    await switchMode(old, 'match');
+    const viewer = await it.page('phone');
+    const viewerBody = async () => ((await viewer.evaluate(() => document.body.innerText)) ?? '').replace(/\s+/g, ' ');
+    await openViewer(viewer, t.teamId);
+    await waitUntil(async () => (await viewerState(viewer)) === 'match', { timeout: 60000, interval: 1000, description: '公開ページが交流戦の表示' });
+    const viewerBefore = await viewerBody();
+    await it.shot(viewer, 'viewer-before');
+    const step = await matchStepNext(old);
+    it.check(step.before !== step.after, `(c) 旧版の画面の進行で現在ラウンドが進む（${step.before} → ${step.after}）`);
+    await it.shot(old, 'old-progress');
+    let changed = false;
+    for (let k = 0; k < 6 && !changed; k += 1) {
+      await openViewer(viewer, t.teamId);
+      await waitUntil(async () => (await viewerState(viewer)) === 'match', { timeout: 60000, interval: 1000, description: '公開ページが交流戦の表示' });
+      changed = (await viewerBody()) !== viewerBefore;
+      if (!changed) await sleep(10000);
+    }
+    it.check(changed, '(c) 別ブラウザの公開ページに、進行の変更が反映される（表示の文字が変わる）');
+    await it.shot(viewer, 'viewer-after');
+    it.note('(c) 交流戦には得点入力の画面がない（得点は練習側にあるが結果入力は廃止済み）ため、進行の「次へ」を交流戦の代表操作とした');
   });
 
   await browser.close();

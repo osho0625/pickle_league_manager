@@ -876,3 +876,71 @@ export async function viewerHasModeSwitch(page) {
     return controls.some((el) => ['練習', '交流戦'].includes(el.textContent.trim().replace(/^✓\s*/, '')));
   });
 }
+
+/* ================= 交流戦: 進行・編集・取込・設定の操作（再実行用に追加。画面は変更前後で同じ） ================= */
+
+const MATCH_CSV_ROWS = [
+  ['1', 'A', '山田・佐藤', '田中・伊藤'],
+  ['1', 'B', '鈴木・高橋', '渡辺・中村'],
+  ['2', 'A', '山田・鈴木', '田中・渡辺'],
+  ['2', 'B', '佐藤・高橋', '伊藤・中村'],
+];
+/** 進行タブの現在ラウンド表示（「未開始」「R1」…）。 */
+export async function matchCurrentRound(page) {
+  await openBottom(page, '進行');
+  await page.waitForSelector('.current-card output.big', { timeout: 20000 });
+  return ((await page.locator('.current-card output.big').textContent()) ?? '').trim();
+}
+/** 進行タブで「次へ」を押し、表示が変わるまで待つ。戻り値は { before, after }。 */
+export async function matchStepNext(page) {
+  const before = await matchCurrentRound(page);
+  await page.click('button[data-action=next-round]:not([disabled])');
+  await waitUntil(async () => ((await page.locator('.current-card output.big').textContent()) ?? '').trim() !== before, { timeout: 15000, description: `現在ラウンドの切替（${before} から）` });
+  return { before, after: ((await page.locator('.current-card output.big').textContent()) ?? '').trim() };
+}
+/** 編集タブで枠（ラウンド・コート・位置 0〜3）の名前を変更する（この枠だけ）。 */
+export async function matchRenameSlot(page, { round, court, position, newName }) {
+  await openBottom(page, '編集');
+  await page.waitForSelector('button[data-action=select-edit-round]', { timeout: 20000 });
+  await page.click(`button[data-action=select-edit-round][data-round="${round}"]`);
+  const slot = `button.slot[data-round="${round}"][data-court="${court}"][data-position="${position}"]`;
+  await page.click(slot);
+  await page.click('dialog#admin-dialog button[data-action=slot-rename]');
+  await page.fill('#dialog-input', newName);
+  await page.click('dialog#admin-dialog button[data-action=dialog-confirm]');
+  await waitUntil(
+    async () => (await page.locator('dialog#admin-dialog button[data-action=rename-scope]').count()) > 0 || (await page.locator('dialog#admin-dialog[open]').count()) === 0,
+    { timeout: 15000, description: '名前変更の保存または範囲の確認' },
+  );
+  if ((await page.locator('dialog#admin-dialog button[data-action=rename-scope]').count()) > 0) {
+    await page.click('dialog#admin-dialog button[data-action=rename-scope][data-scope=SLOT]');
+  }
+  await waitUntil(async () => (await page.locator('dialog#admin-dialog[open]').count()) === 0, { timeout: 15000, description: 'ダイアログが閉じる' });
+  await sleep(500);
+  return ((await page.locator(slot).first().innerText()) ?? '').trim();
+}
+/** 取込タブで試合表 CSV（4試合）を選んで確定する（上書き確認が出れば確定側を押す）。完了表示の文言を返す。 */
+export async function matchImportCsv(page) {
+  await openBottom(page, '取込');
+  const lines = ['ラウンド,コート,ペア1,ペア2', ...MATCH_CSV_ROWS.map((row) => row.join(','))];
+  const buffer = Buffer.from(`\uFEFF${lines.join('\r\n')}\r\n`, 'utf8');
+  await page.setInputFiles('#import-file', { name: '試合表.csv', mimeType: 'text/csv', buffer });
+  await page.waitForSelector('dl.summary', { timeout: 20000 });
+  await waitUntil(async () => !(await page.locator('button[data-action=commit-import]').isDisabled()), { timeout: 20000, description: '取込の確定ボタンが押せる' });
+  await page.click('button[data-action=commit-import]');
+  const confirm = page.locator('dialog#admin-dialog[open] button[data-action=dialog-confirm]');
+  await sleep(600);
+  if ((await confirm.count()) > 0) {
+    await confirm.click();
+  }
+  await page.waitForSelector('.done-box', { timeout: 30000 });
+  return ((await page.locator('.done-box .ok').textContent()) ?? '').trim();
+}
+/** 設定タブで1試合の長さ（分）を変更して保存し、「保存しました」を待つ。 */
+export async function matchSaveMinutes(page, minutes) {
+  await openBottom(page, '設定');
+  await page.waitForSelector('#field-matchMinutes', { timeout: 20000 });
+  await page.fill('#field-matchMinutes', String(minutes));
+  await page.click('form[data-form=settings] button[type=submit]');
+  await waitUntil(async () => ((await page.locator('.sticky-actions p.ok').textContent()) ?? '').includes('保存しました'), { timeout: 15000, description: '設定の保存完了表示' });
+}

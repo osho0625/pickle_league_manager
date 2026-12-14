@@ -1,7 +1,7 @@
-// 試験書 test-qr-tab-test-plan.md（QRT-01〜08）の自動化。結果は results/test-qr-tab-test-plan.json、スクリーンショットは shots/QRT-xx-n.png。
+﻿// 試験書 test-qr-tab-test-plan.md（QRT-01〜08）の自動化。結果は results/test-qr-tab-test-plan.json、スクリーンショットは shots/QRT-xx-n.png。
 // 1項目で例外が出ても次へ進む（createRecorder.item が NG として記録する）。PIN は書かない・出さない（環境変数と DB 経由でだけ扱う）。
 import { readFileSync } from 'node:fs';
-import { BASE_URL, adminUrl, createRecorder, launchBrowser, newDevice, sleep, waitUntil } from './lib/harness.mjs';
+import { BASE_URL, createRecorder, launchBrowser, newDevice, sleep, waitUntil } from './lib/harness.mjs';
 import { readFixturesFromEnv, readSeedFromEnv, createFreshTeam } from './lib/seed.mjs';
 import { countPracticeMatches, seedMatchEvent } from './lib/db.mjs';
 import {
