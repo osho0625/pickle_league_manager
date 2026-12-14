@@ -614,6 +614,10 @@ async function main() {
     it.check(legacy.ok, '(c) 旧版の画面でチームIDを手で入力して従来どおりログインできる');
     await settle(old).catch((e) => it.note(`旧版の settle: ${String(e.message).split('\n')[0]}`));
     await it.shot(old, 'old-admin');
+    // 旧版の切替（同じ .mode-toggle-option[data-mode]）で練習モードへ。名簿は練習側の下部タブにある
+    if ((await selectedMode(old)) !== 'practice') {
+      await switchMode(old, 'practice').catch((e) => it.note(`旧版の練習への切替: ${String(e.message).split('\n')[0]}`));
+    }
     await openBottom(old, '名簿');
     const namesOld = await rosterNames(old);
     it.check(JSON.stringify(namesOld) === JSON.stringify(namesNew), `(a/c) 旧版と新版の名簿が同じ表示（旧${namesOld.length}人/新${namesNew.length}人）`);
