@@ -1,0 +1,30 @@
+{
+  "planId": "LTS-05",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "LTS-05",
+      "title": "LTS-05",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 試験用チームBでログインできる",
+        "確認: 再読み込み後、B が選ばれている（一致）",
+        "選択中の表示: 証跡 l5",
+        "確認: B を削除後は案内行が選ばれる（実際: チームを選んでください）",
+        "確認: 削除後はログインボタンが押せない"
+      ],
+      "shots": [
+        "shots/LTS-05-remembered.png",
+        "shots/LTS-05-after-delete.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-14T02:12:21.558Z",
+      "finishedAt": "2026-12-14T02:12:21.558Z"
+    }
+  ]
+}

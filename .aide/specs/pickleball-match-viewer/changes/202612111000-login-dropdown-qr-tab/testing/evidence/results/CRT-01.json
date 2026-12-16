@@ -1,0 +1,39 @@
+{
+  "planId": "CRT-01",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "CRT-01",
+      "title": "CRT-01",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 5人: 「試合」を開いた直後のコート数の入力欄 = 3（期待 3）",
+        "確認: 5人: 再読み込み後 = 3（期待 3）",
+        "確認: 5人: ログアウト→再ログイン後 = 3（期待 3）",
+        "確認: 8人: 「試合」を開いた直後のコート数の入力欄 = 3（期待 3）",
+        "確認: 8人: 再読み込み後 = 3（期待 3）",
+        "確認: 8人: ログアウト→再ログイン後 = 3（期待 3）",
+        "確認: 16人: 「試合」を開いた直後のコート数の入力欄 = 3（期待 3）",
+        "確認: 16人: 再読み込み後 = 3（期待 3）",
+        "確認: 16人: ログアウト→再ログイン後 = 3（期待 3）",
+        "手段: 名簿 5/8/16 人の試験用チーム（r5・r8・r16）で、入力欄 #practice-court-count の値を読んだ"
+      ],
+      "shots": [
+        "shots/CRT-01-5people-1-open.png",
+        "shots/CRT-01-5people-2-relogin.png",
+        "shots/CRT-01-8people-1-open.png",
+        "shots/CRT-01-8people-2-relogin.png",
+        "shots/CRT-01-16people-1-open.png",
+        "shots/CRT-01-16people-2-relogin.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-14T02:13:00.478Z",
+      "finishedAt": "2026-12-14T02:13:00.478Z"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "planId": "LTS-04",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "LTS-04",
+      "title": "LTS-04",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 1回目の誤PIN: 「チームIDまたはPINが正しくありません」（実際: チームIDまたはPINが正しくありません）",
+        "確認: 連続の誤りでロックされ、60秒前後の案内が出る（実際: PINの入力に複数回失敗したため、60秒後に再試行してください）",
+        "確認: ロック中はログインボタンが押せない",
+        "確認: ロック中のチームは正しいPINでも入れない（team_login の code=LOCKED）",
+        "確認: 別チーム(Y)は正しいPINでログインできる（ロックはチームごと）"
+      ],
+      "shots": [
+        "shots/LTS-04-wrong-1.png",
+        "shots/LTS-04-locked.png",
+        "shots/LTS-04-other-team-ok.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-14T02:12:20.310Z",
+      "finishedAt": "2026-12-14T02:12:20.310Z"
+    }
+  ]
+}

@@ -5,6 +5,8 @@ import { ModeService } from '@/application/admin/mode-service';
 import type { GatewayResult, LoginResult } from '@/application/admin/ports/admin-command-gateway';
 import type { AdminToken } from '@/application/admin/ports/admin-login';
 import { RestoreRoundOperation } from '@/application/admin/undo/restore-round-operation';
+import { EventAdminService } from '@/application/admin/event-admin-service';
+import type { EventId } from '@/domain/names/event-id';
 import { MemberId } from '@/domain/practice/member-id';
 import { PracticeRecord } from '@/domain/practice/practice-record';
 import { CurrentRound } from '@/domain/schedule/current-round';
@@ -825,6 +827,116 @@ describe('新規イベント作成（DLG-7）', () => {
     await createEvent(ctx);
     expect(notices).toEqual([]);
   });
+});
+
+/** `createEvent`・`setCurrentEvent` だけを制御できる、本物のゲートウェイ実装。`gate` を渡すと、その解決まで作成の応答を待たせる。 */
+class CreateFlowGateway extends SupabaseAdminCommandGateway {
+  readonly calls: string[] = [];
+  gate: Promise<void> | null = null;
+  setCurrentResults: GatewayResult<void>[] = [];
+
+  override async createEvent(_token: AdminToken, eventId: EventId): Promise<GatewayResult<void>> {
+    this.calls.push(`create:${eventId.value}`);
+    if (this.gate !== null) {
+      await this.gate;
+    }
+    return { ok: true, value: undefined };
+  }
+
+  override async setCurrentEvent(_token: AdminToken, eventId: EventId): Promise<GatewayResult<void>> {
+    this.calls.push(`setCurrent:${eventId.value}`);
+    return this.setCurrentResults.shift() ?? { ok: true, value: undefined };
+  }
+}
+
+/** 作成→現在化の応答を制御できる実ゲートウェイの `EventAdminService` を差し込んだ操作部品を作り、DLG-7 を名前入力済みで開く。 */
+function createFlowKit(name = '2027春 交流戦'): ReturnType<typeof createHandlerKit> & { readonly gateway: CreateFlowGateway; readonly dialogEventId: string } {
+  const base = createHandlerKit('test/actions-create');
+  const gateway = new CreateFlowGateway(
+    base.kit.client,
+    new AdminRpcPayloadSerializer(),
+    new AdminRpcResultMapper(),
+    new SupabaseErrorTranslator(),
+    base.kit.logger,
+    { requestTimeoutMs: UNREACHABLE_TIMEOUT_MS },
+  );
+  const services = { ...base.services, eventAdmin: new EventAdminService(base.kit.repository, gateway, base.kit.executor, base.kit.logger) };
+  const ctx = { ...base.ctx, services };
+  openCreateEventDialog(ctx, button({ action: 'new-event' }));
+  changeDialogText(ctx, name);
+  const dialogEventId = base.ui.dialogContext?.kind === 'create-event' ? base.ui.dialogContext.eventId : '';
+  return { ...base, services, ctx, gateway, dialogEventId };
+}
+
+describe('新規イベント作成（DLG-7）: 作成→現在化（NoEvent からの作成）', () => {
+  it('createEvent_success_createsThenSetsCurrentThenClosesDialogAndMovesToSettings', async () => {
+    const { ctx, ui, hashes, gateway, dialogEventId } = createFlowKit();
+    await createEvent(ctx);
+    expect(gateway.calls).toEqual([`create:${dialogEventId}`, `setCurrent:${dialogEventId}`]);
+    expect(ui.dialog).toBeNull();
+    expect(ui.dialogContext).toBeNull();
+    expect(hashes).toEqual(['#/settings']);
+  }, 30_000);
+
+  it('createEvent_invalidName_doesNotCallAnyRpcAndKeepsDialogOpenWithoutBusy', async () => {
+    const { ctx, ui, gateway } = createFlowKit('   ');
+    await createEvent(ctx);
+    expect(gateway.calls).toEqual([]);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-7', busy: false, error: '入力してください' });
+  });
+
+  it('createEvent_setCurrentFails_keepsDialogOpenWithErrorAndNotBusyThenRetryWithSameIdSucceeds', async () => {
+    const { ctx, ui, hashes, gateway, dialogEventId } = createFlowKit();
+    gateway.setCurrentResults = [{ ok: false, code: 'COMMUNICATION' }];
+    await createEvent(ctx);
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-7', busy: false, error: COMMUNICATION_TEXT });
+    expect(ui.dialogContext).toEqual({ kind: 'create-event', eventId: dialogEventId });
+    expect(hashes).toEqual([]);
+    await createEvent(ctx);
+    expect(gateway.calls).toEqual([`create:${dialogEventId}`, `setCurrent:${dialogEventId}`, `create:${dialogEventId}`, `setCurrent:${dialogEventId}`]);
+    expect(ui.dialog).toBeNull();
+    expect(hashes).toEqual(['#/settings']);
+  }, 30_000);
+
+  it('createEvent_setCurrentConflict_closesDialogWithoutMovingToSettings', async () => {
+    const { ctx, ui, hashes, gateway } = createFlowKit();
+    gateway.setCurrentResults = [{ ok: false, code: 'NOT_FOUND' }];
+    await createEvent(ctx);
+    expect(ui.dialog).toBeNull();
+    expect(hashes).toEqual([]);
+  }, 30_000);
+
+  it('createEvent_whileProcessing_marksDialogBusyAndCallsEachRpcOnce', async () => {
+    const { ctx, ui, gateway } = createFlowKit();
+    let release: () => void = () => undefined;
+    gateway.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending = createEvent(ctx);
+    await settle();
+    expect(ui.dialog).toMatchObject({ kind: 'DLG-7', busy: true });
+    expect(ui.busy).toBe(true);
+    release();
+    await pending;
+    expect(gateway.calls.filter((call) => call.startsWith('create:'))).toHaveLength(1);
+    expect(gateway.calls.filter((call) => call.startsWith('setCurrent:'))).toHaveLength(1);
+  }, 30_000);
+
+  it('createEvent_cancelledWhileProcessing_doesNotMoveToSettingsOrTouchDialog', async () => {
+    const { ctx, ui, hashes, gateway } = createFlowKit();
+    let release: () => void = () => undefined;
+    gateway.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending = createEvent(ctx);
+    await settle();
+    closeDialog(ctx);
+    release();
+    await pending;
+    expect(hashes).toEqual([]);
+    expect(ui.dialog).toBeNull();
+    expect(ui.dialogContext).toBeNull();
+  }, 30_000);
 });
 
 describe('現在イベントの切替（DLG-3）・過去イベントの閲覧', () => {

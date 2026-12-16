@@ -1,0 +1,4 @@
+list_team_choices の検索（dist/ 配下。件数のみ）
+公開ページのファイル群 4 個: 0 件
+運営ページのファイル群 7 個: 6 件
+検索対象（公開）: index.html, assets/main-DXvnRQZ5.js, assets/display-mode-C85fbajj.js, assets/format-clock-Cdn2AV3S.js

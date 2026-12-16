@@ -635,11 +635,31 @@ describe('renderAdminApp: 切替・モード未確定（AC-001・004・006・045
     expect(root.querySelector('header a[href="#/events"]')).toBeNull();
     expect(root.querySelector('a[href="#/events"]')).toBeNull();
   });
-  it('renderAdminApp_noEvent_showsMessageWithoutEventManagementLink_AC053', () => {
-    const root = draw({ workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'NoEvent' }) });
+  it.each(['progress', 'edit', 'import', 'settings'] as const)('renderAdminApp_noEvent_route_%s_showsCreateEventButtonWithoutEventManagementLink_AC053', (route) => {
+    const root = draw({ route, mode: 'match', workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'NoEvent' }) });
     expect(pick(root, 'main p.warn').textContent).toBe('現在のイベントがありません');
     expect(root.querySelector('main a')).toBeNull();
-    expect(root.querySelector('main button')).toBeNull();
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('main button')];
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.dataset['action']).toBe('new-event');
+    expect(buttons[0]?.textContent).toBe('イベントを作る');
+  });
+  it('renderAdminApp_noEvent_defaultRoute_showsCreateEventButton', () => {
+    const root = draw({ workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'NoEvent' }) });
+    expect(root.querySelectorAll('main [data-action="new-event"]')).toHaveLength(1);
+    expect(root.querySelector('main a')).toBeNull();
+  });
+  it('renderAdminApp_communicationError_showsReloadButtonOnlyWithoutCreateEvent', () => {
+    const root = draw({ mode: 'match', workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'Communication' }) });
+    expect(root.querySelector('main [data-action="reload"]')).not.toBeNull();
+    expect(root.querySelector('[data-action="new-event"]')).toBeNull();
+  });
+  it('renderAdminApp_eventExists_hasNoCreateEventEntry', () => {
+    for (const route of ['progress', 'edit', 'import', 'settings', 'share'] as const) {
+      expect(draw({ route, mode: 'match' }).querySelector('[data-action="new-event"]')).toBeNull();
+    }
+    expect(draw({ route: 'practice', mode: 'practice' }).querySelector('[data-action="new-event"]')).toBeNull();
+    expect(draw({ mode: 'unselected' }).querySelector('[data-action="new-event"]')).toBeNull();
   });
   it('renderAdminApp_noEventWithModeUnselected_showsNoEventsLink', () => {
     const root = draw({ mode: 'unselected', workspace: workspaceOf({ snapshot: null, status: 'Error', error: 'NoEvent' }) });

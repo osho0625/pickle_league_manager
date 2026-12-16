@@ -1,0 +1,31 @@
+{
+  "planId": "LTS-02",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "LTS-02",
+      "title": "LTS-02",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 案内行のまま8文字以上のPIN: ボタンが押せない",
+        "確認: チームを選ぶと押せる",
+        "確認: PIN 7文字: 押せない",
+        "確認: PIN 8文字: 押せる",
+        "確認: 案内行で Enter: ログインの通信が出ない（0件）",
+        "確認: ログイン画面のまま"
+      ],
+      "shots": [
+        "shots/LTS-02-enabled.png",
+        "shots/LTS-02-enter-blocked.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-14T02:12:13.843Z",
+      "finishedAt": "2026-12-14T02:12:13.843Z"
+    }
+  ]
+}

@@ -444,6 +444,11 @@ describe('運営ページ（実Supabase）: イベント管理（handler-actions
       await createEvent(ctx);
       expect(navigated).toEqual(['#/settings']);
       await waitUntil(() => (mounted.services.workspace.model().snapshot?.event.name.value ?? '').startsWith('統合試験 新規'), '新イベントの読込', WAIT_MS);
+      // 作成と同時に現在のイベントになる（イベントが無いチームの NoEvent からの作成。参加者の表示も新イベントになる）。
+      const model = mounted.services.workspace.model();
+      expect(model.currentEventId?.value).toBe(model.snapshot?.event.id.value);
+      expect(model.currentEventId?.value).not.toBe(eventId);
+      expect(mounted.ui.dialog).toBeNull();
     } finally {
       await context.seeder.setCurrentEvent(eventId);
     }
