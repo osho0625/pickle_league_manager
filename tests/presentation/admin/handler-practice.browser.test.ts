@@ -58,6 +58,14 @@ describe('dispatchPracticeAction（D-026）', () => {
     }
   });
 
+  it('practiceView_share_isAcceptedAndStandingsIsIgnored_AC025', async () => {
+    const { kit } = await kitWithMembers();
+    expect(dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-view', view: 'share' }))).toBe(true);
+    expect(kit.ui.practice.view).toBe('share');
+    expect(dispatchPracticeAction(kit.practiceCtx, button({ action: 'practice-view', view: 'standings' }))).toBe(true);
+    expect(kit.ui.practice.view).toBe('share');
+  });
+
   it('practiceView_invalidView_isIgnored', async () => {
     const { kit } = await kitWithMembers();
     const before = kit.renders.count;

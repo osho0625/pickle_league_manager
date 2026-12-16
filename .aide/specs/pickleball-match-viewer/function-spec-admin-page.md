@@ -9,6 +9,7 @@
 - 変更WF 202612071524-team-mode-redesign（チーム対応と運営・公開ページの作り直し）の反映: 認可を PIN からトークンに置き換え、ログインをチームID＋運営PINにし、モード選択（A-MODE）を足し、練習の画面を「名簿・試合・対戦設定・成績」の4切替と保存状態バーに作り直した。**本書の 1〜23 の各仕様のうち、`main`・`parseAdminHash`・`describeLogin`・`messageOfOperationError`・`buildPublicViewerUrl`・`renderAdminApp`・`renderLogin`・`renderShare`・`bindAdminHandlers` は、各項の「変更WF 202612071524」の注記が正である。** 練習の画面と操作（旧「練習機能の追加（変更WF 202612051511）」の章）は廃止し、末尾の「チーム対応と練習の作り直し（変更WF 202612071524）」の章に置き換えた。
 - 変更WF 202612081030-admin-tabs-practice-ui（運営ページの上部タブ化と練習の画面の整理）の反映: モード選択画面（A-MODE）を廃止して上部タブ「練習」「交流戦」に置き換え、`parseAdminHash` の引数・戻り値を変え、練習の画面内の切替ボタン列を下部タブバーへ、名簿の行をトグル＋名前＋3つのアイコンボタンへ、結果入力を5部品の1行へ、保存状態バーを成功時に何も出さない形に変えた。**下の「上部タブ化と練習の画面の整理（変更WF 202612081030）」の章が正で、本書の旧い記述のうち、`renderModeSelect`・A-MODE・`#/mode`・練習の切替ボタン列・全員参加/不参加・結果を消す・練習の記録の全消去の画面入口は廃止済みである**（各所に廃止と明記した）。
 - 変更WF 202612081900-practice-simplify-header（練習画面の簡素化・名簿のモーダル化・ヘッダーの簡素化）の反映: ヘッダーを「チーム名・練習／交流戦の切替・ログアウトのアイコン」の3部品・1段にし（上部タブ `renderTopTabs` を `renderModeToggle` に置き換え、状態表示・イベント名ボタン・イベント管理の入口 `#/events` を廃止）、名簿の⚙・✐を行の展開から練習用モーダル（`<dialog>`。`render-practice-modal.ts`・`handler-practice-modal.ts`）に変え、練習の下部画面から成績を外し（`PRACTICE_VIEWS` は3値。`standings` は `SUSPENDED_PRACTICE_VIEWS` に残す）、試合の画面を組み合わせの表示だけにして（結果入力・「作り直し」「入れ替え」のボタンを廃止）名前のタップで選んで入れ替える形にし、公開ページの練習から結果と通算成績を外した。**末尾の「練習画面の簡素化・名簿のモーダル化・ヘッダーの簡素化（変更WF 202612081900）」の章が正で、本書の旧い記述のうち、`renderTopTabs`・`TOP_TAB_MODES`・イベント名ボタン・ヘッダーの状態表示（`headerStatusText`）・`#/events`・名簿の行内展開（`renderEditRow`・⚙のパネル展開）・成績の下部タブ・「作り直し」「入れ替え」ボタン・ドラムロールによる結果入力の画面入口は廃止（一時停止）済みである**（各所に廃止・一時停止と明記した。ドメイン・アプリケーション・インフラ・DB の変更はない。例外: D-032 で `practice-change-factory.ts` の `saveRound` を1件修正）。
+- 変更WF 202612111000-login-dropdown-qr-tab（ログインのチーム選択・練習のコート数の初期値・QRタブ・運営ヘッダーのパドル）の反映: ログインの「チームID」入力欄をチームのドロップダウン（一覧は `TeamChoiceService`）に置き換え、画面名・タブ名「共有」を「QR」に改めて練習の下部タブにも「QR」（`PRACTICE_VIEWS` は4値）を足し、運営ヘッダーの先頭にパドル（10回タップで開発者ページ）を置き、練習のコート数の初期値を常に3（`DEFAULT_COURT_COUNT`）にした。**下の「ログインのチーム選択・QRタブ・運営ヘッダーのパドル（変更WF 202612111000）」の章が正**（各所に注記した）。
 - 上流成果物（設計入力）: gui-design.md（A-LOGIN〜A-EVENTS・A-DLG・イベント制御表3.3・共通UIルール4章）、usecases（UC-011〜039）
 - 採用プラットフォーム規定構成: Vite（TypeScript, vanilla-ts）。エントリは `admin/index.html`。ハッシュルーティング。qrcode は運営ページのみ（QR描画関数が動的importで読み込む）。配置先（確定はphase10）: `src/presentation/admin/`。
 - 設計時の考慮事項（仕様拡張の可能性）: 画面（タブ）の追加はルート定義＋描画関数の追加。文言は `messages` に集約。Undo対象が増えてもトースト表示関数は `UndoRegistry.pending` の結果を描くだけで変更不要。
@@ -20,7 +21,7 @@
 |---|---|---|---|
 | 1 | `main` | 起動 | コンポジションルート。旧キーを削除し、トークンを復元し、チームの範囲でワークスペース・練習の同期を組み立てて描画する（変更WF 202612071524） |
 | 2 | `parseAdminHash` | 純粋 | ハッシュ・認証状態・モード・記憶した交流戦の下部画面から表示画面を決める（未認証は常にA-LOGIN。反対側のモードの画面を指すハッシュはモード側の画面に直す。変更WF 202612081030） |
-| 3 | `describeLogin` | 純粋 | A-LOGINの状態（エラー文言・ロック秒・ボタン有効）を決める。チームIDの形式も検査する |
+| 3 | `describeLogin` | 純粋 | A-LOGINの状態（エラー文言・ロック秒・ボタン有効）を決める。選んだチームが一覧にあるかも送信可否に含める（変更WF 202612111000） |
 | 4 | `messageOfOperationError` | 純粋 | `AdminOperationError` を利用者向けの日本語メッセージにする |
 | 5 | `messageOfIssue` | 純粋 | `ValidationIssue` を欄ごとのエラー文言にする（UC-033） |
 | 6 | `messageOfImportIssue` | 純粋 | `ImportIssue` を「N行目: 〜」形式の文言にする（UC-015） |
@@ -30,12 +31,12 @@
 | 10 | `buildPublicViewerUrl` | 純粋 | 公開ページのルートURLを現在のURLから組み立てる。チーム別の `?team=` は `ShareLinkBuilder` が付ける（UR-025・UR-066） |
 | 11 | `h` | DOM補助 | 要素を `textContent`・属性で安全に作る（`innerHTML` を使わない） |
 | 12 | `renderAdminApp` | 描画 | ヘッダー・ステータス行・タブバー・本文・トーストを描き直す |
-| 13 | `renderLogin` | 描画 | A-LOGIN（チームID・運営PIN入力・表示切替・エラー・ロックのカウントダウン） |
+| 13 | `renderLogin` | 描画 | A-LOGIN（チームの選択欄・運営PIN入力・表示切替・エラー・ロックのカウントダウン。変更WF 202612111000） |
 | 14 | `renderProgress` | 描画 | A-PROGRESS（現在ラウンド・前へ/次へ・ラウンドチップ・組み合わせ） |
 | 15 | `renderEdit` | 描画 | A-EDIT（ラウンドチップ・コートカード・名前枠・OPEN枠・休憩者行） |
 | 16 | `renderImport` | 描画 | A-IMPORT（ファイル選択・雛形・サマリ・出場者数・注記・エラー/警告（名簿に無い名前の警告は廃止）・プレビュー・確定ボタン・上書きバナー） |
 | 17 | `renderSettings` | 描画 | A-SETTINGS（設定入力・時刻プレビュー・保存。名簿入力は変更WF 202612021415 で廃止） |
-| 18 | `renderShare` | 描画 | A-SHARE（チーム別のQR・URL・コピー・PNG保存・前日確認ガイド） |
+| 18 | `renderShare` | 描画 | QR画面（A-SHARE。チーム別のQR・URL・コピー・PNG保存・前日確認ガイド。本文は `renderShareSections`。変更WF 202612111000） |
 | 19 | `renderEvents` | 描画 | A-EVENTS（イベント一覧・現在イベント・新規作成・閲覧） |
 | 20 | `renderDialog` | 描画 | DLG-1〜DLG-9（確認・入力・範囲選択ダイアログ）を種別で描く（DLG-9 は変更WF 202612042124 で追加） |
 | 21 | `renderUndoToast` | 描画 | 「元に戻す」トースト（5秒/10秒）を描く |
@@ -113,7 +114,7 @@ elogin\ とする（\TOKEN_INVALID\。端末のトークンを破棄してA-LOGI
 
 | 関数 | 引数 | 戻り値 | 副作用 | 例外 | 依存 |
 |---|---|---|---|---|---|
-| `renderAdminApp` | `root`、`ctx: {session: AdminSessionModel; workspace: WorkspaceModel; route; pending: {label; remainingMs} \| null; uiState}` | `void` | `root` を置き換える（フォーカス・スクロール位置を保持）。未認証はA-LOGINのみ。認証済みはヘッダー（チーム名・練習／交流戦の切替・ログアウトのアイコンの3部品・1段。**旧: イベント名▼・ステータス行〔「現在ラウンド: R3 19:41 ・ 試合表更新 HH:MM」〕は廃止。変更WF 202612081900**）・本文・下部タブバー（`role="tablist"`）・トースト。練習の画面ではさらに、開いている練習用モーダルを `<dialog>` で描いて `showModal()` する | 描画例外は捕捉してERRORログ、エラー表示で代替 | 各描画関数、`formatClock`、`TimeOfDay.format` |
+| `renderAdminApp` | `root`、`ctx: {session: AdminSessionModel; workspace: WorkspaceModel; route; pending: {label; remainingMs} \| null; uiState}` | `void` | `root` を置き換える（フォーカス・スクロール位置を保持）。未認証はA-LOGINのみ。認証済みはヘッダー（チーム名・練習／交流戦の切替・ログアウトのアイコンに先頭のパドルを加えた4部品・1段〔変更WF 202612111000〕。**旧: イベント名▼・ステータス行〔「現在ラウンド: R3 19:41 ・ 試合表更新 HH:MM」〕は廃止。変更WF 202612081900**）・本文・下部タブバー（`role="tablist"`）・トースト。練習の画面ではさらに、開いている練習用モーダルを `<dialog>` で描いて `showModal()` する | 描画例外は捕捉してERRORログ、エラー表示で代替 | 各描画関数、`formatClock`、`TimeOfDay.format` |
 | `renderLogin` | `desc: ReturnType<describeLogin>`、`handlers` | `HTMLElement` | なし | なし | `h` |
 | `renderProgress` | `snapshot: EventSnapshot`、`overview: RoundOverview \| null`、`handlers`、`busy: boolean` | `HTMLElement` | なし。端のボタンは `disabled`。保存中はスピナーと無効化 | なし | `h` |
 | `renderEdit` | `snapshot`、`selectedRound: number`、`handlers`、`busyRef: SlotRef \| null` | `HTMLElement` | なし | なし | `RoundOverviewBuilder` の結果を表示。試合表なしは「試合表がありません。取込タブから登録してください」 |
@@ -209,15 +210,15 @@ elogin\ とする（\TOKEN_INVALID\。端末のトークンを破棄してA-LOGI
 ### 2. ログインとモード選択
 
 #### 2.1 `renderLogin(props: LoginProps): HTMLElement`
-- 変更WF 202612071524: 要素の ID は `TEAM_ID_INPUT_ID`（`team-id-input`）・`PIN_INPUT_ID`（`pin-input`）・`LOGIN_SUBMIT_ID`（`login-submit`）。「チームID」欄の初期値は、直近にログインしたチームID（localStorage `pickle.admin.lastTeamId.v1`。PIN は復元しない）。失敗は `role="alert"`「チームIDまたはPINが正しくありません」（残り回数・チームの有無は出さない）。ロック中は秒数のカウントダウンだけ。PIN の「表示」「隠す」と「参加者向けページへ戻る」は維持。「練習（PINなしで使えます）」リンクは削除（AC-023・035）。
-- テスト観点: 失敗文言・ロック文言の完全一致、チームIDの形式不正で送信不可、PIN の値が DOM の属性・文字列に残らない。
+- 変更WF 202612071524: **変更WF 202612111000: 「チームID」入力欄をチームのドロップダウンに置き換えた（旧 `TEAM_ID_INPUT_ID`＝`team-id-input` は削除。下記末尾の節）。** 要素の ID は `TEAM_SELECT_ID`（`team-select`）・`PIN_INPUT_ID`（`pin-input`）・`LOGIN_SUBMIT_ID`（`login-submit`）。選択の初期値は、直近にログインしたチームID（localStorage `pickle.admin.lastTeamId.v1`。PIN は復元しない）。失敗は `role="alert"`「チームIDまたはPINが正しくありません」（残り回数・チームの有無は出さない）。ロック中は秒数のカウントダウンだけ。PIN の「表示」「隠す」と「参加者向けページへ戻る」は維持。「練習（PINなしで使えます）」リンクは削除（AC-023・035）。
+- テスト観点: 失敗文言・ロック文言の完全一致、選んだチームが一覧にないとき送信不可（変更WF 202612111000。旧: チームIDの形式不正）、PIN の値が DOM の属性・文字列に残らない。
 
 #### 2.2 `renderModeSelect`（**廃止**。変更WF 202612081030）
 - A-MODE（「練習」「交流戦」の大きなボタン2つ・選択中バッジ・保存中表示）は廃止した。`render-mode-select.ts`・`renderModeSelect`・`SELECTED_BADGE_TEXT`・`SAVING_TEXT`・`MODE_NOTE_TEXT`・`AdminUiState.modeSaving`・`modeError`・`data-action="select-mode"`・ハンドラ `selectMode` を削除した。モードの選択は練習／交流戦の切替（下記 `renderModeToggle`・`switchTab`。変更WF 202612081030 では上部タブ `renderTopTabs`）に置き換えた（AC-001〜019）。
 - 再読み込み時のモードの復元は `ModeService.restoreFromServer(teamReader, teamId)` が `get_team` の `mode` で行う（取得中に運営が自分でモードを選んだ場合・ログアウトした場合は上書きしない。AC-125）。結果は `RestoreResult`（`object-design-admin-page-application.md`）。
 
 #### 2.3 `renderAdminApp(root, ctx)` の変更
-- ヘッダー（変更WF 202612081900 が正）: `header(ctx)` は 3部品だけを1段に並べる: チーム表示名（`div.team-name`。`ModeService.teamName()` が空でないときだけ。`title`・`aria-label` に全文）・**練習／交流戦の切替**（`renderModeToggle(ctx.mode ?? 'unselected')`。旧: 上部タブ `renderTopTabs`、さらにその前は「モード切替」リンク）・ログアウトのアイコンボタン（`renderIconButton({ icon: 'logout', label: 'ログアウト', id: 'admin-logout', action: 'logout', data: {} })` に `header-logout` を足す）。**イベント名ボタン（A-EVENTS への入口。旧 `showEventEntry`）・ステータス行（旧 `headerStatusText`）は廃止**（`formatClock` の import も削除）。下部タブバーは交流戦が5項目（進行・編集・取込・設定・共有）、練習が3項目（試合・名簿・対戦設定。変更WF 202612081900。旧: 成績を含む4項目）で、同じ `renderBottomTabBar` が項目の一覧だけを変えて作る（AC-021）。
+- ヘッダー（変更WF 202612081900 が正。**変更WF 202612111000 で先頭にパドル `renderPaddleIcon()` を加えた4部品になった**。下記末尾の節）: `header(ctx)` は（パドルを除く）3部品を1段に並べる: チーム表示名（`div.team-name`。`ModeService.teamName()` が空でないときだけ。`title`・`aria-label` に全文）・**練習／交流戦の切替**（`renderModeToggle(ctx.mode ?? 'unselected')`。旧: 上部タブ `renderTopTabs`、さらにその前は「モード切替」リンク）・ログアウトのアイコンボタン（`renderIconButton({ icon: 'logout', label: 'ログアウト', id: 'admin-logout', action: 'logout', data: {} })` に `header-logout` を足す）。**イベント名ボタン（A-EVENTS への入口。旧 `showEventEntry`）・ステータス行（旧 `headerStatusText`）は廃止**（`formatClock` の import も削除）。下部タブバーは交流戦が5項目（進行・編集・取込・設定・共有）、練習が3項目（試合・名簿・対戦設定。変更WF 202612081900。旧: 成績を含む4項目）で、同じ `renderBottomTabBar` が項目の一覧だけを変えて作る（AC-021）。
 - モードが未確定（`ctx.mode` が `undefined` または `'unselected'`）の間は、下部タブバーを出さず本文は読み込み中（`ctx.modeLoadFailed === true` のときは「現在の表示を確認できませんでした。上のタブから「練習」か「交流戦」を選んでください」）。モードが決まる前に練習の画面を描かない（`isModeUnresolved`）。
 - ルート `practice` は `renderPractice`、他は従来の交流戦の画面（変更なし。AC-100・102）。再描画でフォーカス・入力欄の選択範囲・スクロール位置を維持する点は従来どおり。ダイアログは `ctx.ui.dialog !== null && (!isPractice || ctx.ui.dialog.kind === 'DLG-10')` のときだけ出す（練習の全消去の確認の分岐は廃止）。
 - **練習用モーダルの描画（変更WF 202612081900）**: 練習の画面（`isPractice`）では、本文を描いたあと `showPracticeModal(root, ctx, scrollTop)`（非公開）が `renderPracticeModal({ roster: record.roster, settings: record.settings, ui: ctx.ui.practice })` を呼び、`dialog` が返れば `root.append(dialog)`・`dialog.showModal()`・`.practice-modal-body` の `scrollTop` を戻す。描き直す前に `practiceModalScrollTop(root)`（`.practice-modal-body` の `scrollTop`。なければ 0）で位置を覚える（再描画で先頭に戻さない。AC-014）。`restoreFocus` の第4引数（オーバーレイが開いているか）は `ctx.ui.dialog !== null || モーダルを描いたか`。`restoreFocus` のあと、練習の画面（`isPracticeScreen(ctx)`）で確認ダイアログもモーダルも開いていなければ `ctx.ui.returnFocusKey = null`（フォーカス復帰は1回で使い切る。残すと、あとの描き直しで⚙・✐へフォーカスが勝手に戻る）。DLG-10 とモーダルは同時に開かない。
@@ -230,7 +231,8 @@ elogin\ とする（\TOKEN_INVALID\。端末のトークンを破棄してA-LOGI
 - **処理**: ログイン成功 → `AdminWorkspace.start(teamId)`・練習のワークスペース `start()`・`PracticeSyncService.restore(teamId)`・`ModeService.restoreFromServer`。ログアウト／トークン無効／別チームへの切替 → `UndoRegistry.clear()`・`ModeService.reset()`（変更WF 202612081030。旧: `restore('unselected')`。`deps.mode` は `Pick<ModeService, 'reset'>`）・`AdminWorkspace.stop()`・練習のワークスペースの停止・成績の定期更新の停止・画面状態（取込・設定入力・ダイアログ・練習の入力）の初期化。**練習の未送信キューも、下部画面の記憶も消さない**（トークン無効のとき。AC-013・041）。別チームの旧トークンは破棄する。
 - 副作用: 上記の開始・停止。例外: 外へ送出しない（ERRORログ）。テスト観点: ログアウトと再ログインで前のチームの Undo・ワークスペースが残らない。
 
-### 3. 共有（A-SHARE）
+### 3. QR（A-SHARE。旧「共有」。変更WF 202612111000）
+- 画面名・タブ名は「QR」（画面ID `A-SHARE`・`#/share`・`renderShare`・内部名 `share` は維持）。本文は `renderShareSections(props: ShareProps): HTMLElement[]`（`renderShare` はこれを包む）で、練習の「QR」タブからも使う。イベントの有無・試合表や練習の記録の読み込み状態に関係なく出す。
 - `renderShare(props: ShareProps)`: `publicUrl` はログイン中のチームの `ShareLinkBuilder.publicUrl(teamId, buildPublicViewerUrl(location.href))`（`?team=<チームID>` つき）。QR（`QR_CANVAS_ID`）・URL のテキスト・コピー・「QR画像を保存（PNG）」・前日確認ガイドは従来どおり。QR の生成失敗は `QR_ERROR_MESSAGE` を出して URL 表示を継続（従来どおり）。AC-094・095。
 
 ### 4. 練習の画面（`render-practice.ts` ほか）
@@ -268,7 +270,7 @@ elogin\ とする（\TOKEN_INVALID\。端末のトークンを破棄してA-LOGI
 - 操作（`handler-practice-roster.ts`）: `addMember(ctx)`・`importCsv(ctx, file)`・`startEditMember`・`saveMember`・`cancelEditMember`・`removeMember`・`toggleParticipation(ctx, id)`・`pickGender(ctx, field, gender)`。**`setAllParticipation(ctx, participating)`（全員の参加/不参加の画面入口）は廃止**（ドメイン・同期・RPC は残る）。いずれも `PracticeRecordWorkspace.apply(...)` の結果が失敗なら `rosterError` に入れて再描画（AC-072・074）。人の ID は安全な整数だけ受け付ける。削除は確認なし（名簿から外すだけ。過去のラウンドの表示は残る）。`removeMember` は、削除した人の⚙のモーダルが開いていれば閉じる（`practice.settingsMemberId === id.value` なら null にし、`settingsError` も null。変更WF 202612081030）。`startEditMember`・`saveMember`・`cancelEditMember` の変更は章「変更WF 202612081900」の 2.3 を参照（✐はモーダルで開く）。
 
 #### 4.5 試合 `renderPlay`・`renderRoundCard`・`handler-practice-play.ts`
-- `renderPlay(input: PlayRenderInput)`（`PlayRenderInput = { record, today, ui }`。**変更WF 202612081900: 旧 `onScore`・`reducedMotion` を削除**。`renderRoundCard({ round, roster, formerNames, isLatest, swapFirst: ui.swapFirst })` を呼ぶ）: 「次の試合を組む」ボタン（最初の試合も同じ。AC-119）、その横のコート数入力（1〜`MAX_COURTS`=25。既定値は `defaultCourtCount(participantCount)`）。参加者が `MIN_PARTICIPANTS`=4 人未満のときは理由「参加者が4人未満のため、ラウンドを作れません」。**参加者パネルは廃止**（参加者は名簿のトグルで決める）。今日（日本時間）のラウンドを新しい順に表示し、最新のラウンドは展開、過去は `<details>`（閉じた状態）。不参加の人は休みに出さない。
+- `renderPlay(input: PlayRenderInput)`（`PlayRenderInput = { record, today, ui }`。**変更WF 202612081900: 旧 `onScore`・`reducedMotion` を削除**。`renderRoundCard({ round, roster, formerNames, isLatest, swapFirst: ui.swapFirst })` を呼ぶ）: 「次の試合を組む」ボタン（最初の試合も同じ。AC-119）、その横のコート数入力（1〜`MAX_COURTS`=25。初期値は定数 `DEFAULT_COURT_COUNT`（3）。参加者の人数によらず常に3で、端末には保存しない。空欄は初期値として扱う。**旧: `defaultCourtCount(participantCount)` は削除。変更WF 202612111000**。運営が入れた値は画面の描き直しでは戻らない。**記録される `court_count` は組んだ試合数**〔`practice-change-factory.ts` の `op.round.matches.length`。入力した数は `PairingPlanner` が使うコート数の上限にだけ使い、記録には使わない〕）。参加者が `MIN_PARTICIPANTS`=4 人未満のときは理由「参加者が4人未満のため、ラウンドを作れません」。**参加者パネルは廃止**（参加者は名簿のトグルで決める）。今日（日本時間）のラウンドを新しい順に表示し、最新のラウンドは展開、過去は `<details>`（閉じた状態）。不参加の人は休みに出さない。
 - `renderRoundCard(input: RoundCardInput)`（**変更WF 202612081900 が正**。`RoundCardInput = { round, roster, formerNames?, isLatest, swapFirst }`。**旧 `swapMode`・`onScore`・`reducedMotion` を削除**）: 最新のラウンドは `section.practice-round.latest`［`h3.card-title`「ラウンド N」, 各コートのカード, 休みの人］、過去のラウンドは閉じた `details.practice-round.past`（名前は文字のみ）。**各コートのカードは組み合わせだけ**: `div.card.practice-match.court-card[data-match-court]` の中に `div.practice-match-head`［`span.court-badge`］と `div.practice-pairs`［`div.practice-side[data-side="A"][aria-label=ペアの読み上げ名]` > `div.practice-pair`（各人を縦2行）, `p.practice-vs`「vs」, `div.practice-side[data-side="B"]`］を縦に並べる（旧・変更WF 202612081030: `div.practice-score-row` の1行に `[ペアA, ペアAのドラムロール, 「vs」, ペアBのドラムロール, ペアB]` を置いていた。結果に関する文字〔点数・勝敗・「結果あり」「結果なし」〕とドラムロールは出さない。AC-022〜025）。**`renderName(input, id)`**: `isLatest` なら常に `button.name-button[type=button][id=practice-swap-r<ラウンド番号>-m<id>][data-action=practice-swap-pick][data-member=<id>][aria-pressed=(swapFirst===id.value)]`、そうでなければ `span.practice-name`（AC-033・036）。休みの人（`renderResting`）の名前も `renderName` を使う。**ボタンの振り分けの廃止**: 最新ラウンドの「作り直し」「入れ替え」「取消」ボタンと、入れ替え中だけ名前をボタンにする方式を廃止した（AC-030・031）。**一時停止して `export` で残す関数**（呼び出し元が無くなり、非公開のままだと `noUnusedLocals` と lint が失敗するため。JSDoc に「一時停止中（画面から呼ばない）。再表示するときは `renderMatch`・`renderRoundCard` から呼ぶ」）: `export function renderDrum(input: DrumInput, match: PracticeMatch, side: 'A' | 'B'): HTMLElement | null`（`DrumInput = { onScore: ScoreCommit; reducedMotion: boolean }`。`match.id` が null なら null）・`export function renderOperations(input: OperationsInput): HTMLElement`（`OperationsInput = { swapMode: boolean; swapFirst: string | null }`。`swapMode` なら案内文＋「取消」、そうでなければ「作り直し」「入れ替え」）。`export type ScoreCommit` は残す（`commitScore`・`renderDrum` が使う）。名前の表示は **名簿 → `formerNames`（名前の控え）→「（削除した人）」** の順（`RoundCardInput` に任意の `formerNames` を足し、`render-practice-play.ts` が `record.formerNames` を渡す。`displayName(roster, id)`。ID〔UUID・合成 ID〕は画面に出さない。休みの人・名前ボタンも同じ関数。DS-1・DS-4）。補助関数 `present`（null 除去。非公開。DS-15）は `render-practice-play.ts` に残る。ドラムロール（`drum-roll.ts`）の内部・入力方式・確定・保存は変更しない（一時停止中。AC-054）。点数の確定は `ScoreCommit = (matchId, side, value) => void`（型は変更なし）。
 - 操作: `startRound(ctx)`（`PracticeRecordRoundService.createNextRound(courtCount)`。失敗は `roundError`。AC-078）・`pickSwap(ctx, id)`（**変更WF 202612081900: 名前のタップで選んで入れ替える**。`swapMode` を見ない。`swapFirst === null` なら選ぶ〔`swapFirst = id.value`・`roundError = null`〕、同じ名前なら解除〔`swapFirst = null`〕、別の名前なら `workspace.apply` で `record.swapInLatestRound(first, id)` を `{ kind: 'saveRound', round: 最新のラウンド }` の保存の経路で適用し、`roundError` に失敗を入れる〔成功なら null〕、成否にかかわらず `swapFirst = null`、成功なら `resetSwap`。再描画する。最新でないラウンドの名前は画面がボタンにしないため `pickSwap` に最新判定は持たせない。AC-033〜037・039）・`commitScore(workspace, matchId, side, value)`。**一時停止（画面から呼ばない。関数は残す）**: `redoRound`（`redoLatest`）・`startSwap`・`cancelSwap`・`commitScore`（変更なし）。`dispatchPlay` は `practice-round-start` と `practice-swap-pick` だけを扱い、`practice-redo`・`practice-swap-start`・`practice-swap-cancel`（書き換えられた属性を含む）は何も変えずに無視する（AC-030・031）。**保存の経路（D-032。AC-042）**: `practice-change-factory.ts` の `saveRound` は、ドメインの各試合の結果をそのまま送る（結果なしは `score1`・`score2` とも null。人が変わった試合だけが `swapInLatestRound` で結果なしになる）。サーバーの `practice_save_round` はラウンド全体を置き換えるため、別端末が後から変えた結果は全体置換で送った側が後勝ちになる。保存状態の表示（拒否時の理由・破棄・読み込み直し）は変更しない。選択状態は `startRound` の成功・`practice-view`・`refresh()`（練習以外の画面、または下部画面が試合以外）で解除する（AC-040）。**`clearResult(ctx, matchId)`（結果を消す。画面入口）は廃止**（ドメインの `PracticeRecord.clearResult`・旧種別の未送信の再送は残る。AC-056。変更WF 202612081030）。ペア決めの入力（名簿の登録順の添字を数値キーにして従来のアルゴリズムへ渡す。履歴は今日のラウンドだけ）は application 層の `PairingContextBuilder` が行う（D-T09）。
 - テスト観点: 参加者4人未満の理由、コート数の範囲、最新ラウンドだけ名前がボタン（`aria-pressed`・48px以上）、名前のタップの選択・解除・入れ替え（別コート・休み・同じペア）、保存の失敗で選択解除、人が変わらない試合の結果が残り、変わった試合だけ結果なしに戻る（`practice-change-factory` の `saveRound` の送信内容）、結果・ドラムロール・「作り直し」「入れ替え」ボタンが画面に無い。
@@ -445,3 +447,53 @@ elogin\ とする（\TOKEN_INVALID\。端末のトークンを破棄してA-LOGI
 
 ### 7. 技術的実装情報（ブラウザ標準 API）
 練習用モーダルは、既存の確認ダイアログ（`render-dialog.ts`・`renderAdminApp`）と同じ作法で `<dialog>` を作り `showModal()` で開く。`showModal()` は、ダイアログの外側を操作不能にし、`autofocus` を持つ要素（なければ最初のフォーカス可能な要素）へフォーカスを移し、Esc で `cancel` イベントを発生させる。暗い背景（`::backdrop`）へのクリックは dialog 要素自身を target とする `click` になる（dialog の余白を 0 にして内側のクリックと区別する）。再描画のたびに新しい `<dialog>` を作って `showModal()` する運用は確認ダイアログと同じ（スクロール位置とフォーカスだけを引き継ぐ）。DLG-n（`ui.dialog`・`render-dialog.ts`）の分岐は増やさず、別部品にした（OCP）。参考: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog 、 https://developer.mozilla.org/en-US/docs/Web/API/HTMLDialogElement/showModal 、 https://developer.mozilla.org/en-US/docs/Web/API/HTMLDialogElement/cancel_event 、 https://developer.mozilla.org/en-US/docs/Web/CSS/::backdrop
+
+## ログインのチーム選択・QRタブ・運営ヘッダーのパドル（変更WF 202612111000-login-dropdown-qr-tab）
+> 差分設計（changes/202612111000-login-dropdown-qr-tab/ の delta-design.md と分割ファイル delta-design-login-screen.md・delta-design-qr-tabs.md・delta-design-court-default.md・delta-design-header-paddle.md・delta-design-team-choice-layers.md）と実装（`src/presentation/admin/`）に合わせて反映した。上の各項の注記と本章が食い違うときは、本章が正。ドメイン・アプリケーション層の追加は `TeamChoiceReader`・`TeamChoiceService`（object-design-shared-logic-domain.md・object-design-admin-page-application.md）だけで、既存のポート・コマンドは変更しない。
+
+### 1. 変更・追加・削除するシンボル（before → after）
+| ファイル | シンボル | 区分 | before → after |
+|---|---|---|---|
+| `login-state.ts` | `resolveSelectedTeamId(choiceIds: readonly string[], input: string): string` | 追加 | 純粋。`input` が一覧にあればそれ、なければ空文字（案内の行）を返す |
+| `login-state.ts` | `describeLogin`／`LoginExtra` | 変更 | `LoginExtra.teamIdInput?`（形式が不正なら送信不可）→ `teamSelected?: boolean`（選んだチームが一覧にないとき送信不可。省略時は true）。`TeamId` の import を削除 |
+| `render-login.ts` | `renderLogin`／`LoginProps` | 変更 | `teamIdInput?` → `teams: { status: TeamChoiceStatus; options: readonly LoginTeamOption[] }`・`selectedTeamId: string`。チームIDのテキスト入力 → `select` と、読み込み中・失敗（`role="alert"`＋「再読み込み」）・0件の文言、「選択中: 表示名」の行 |
+| `render-login.ts` | `TEAM_ID_INPUT_ID` | 削除 | `team-id-input` → `TEAM_SELECT_ID`（`team-select`）・`TEAM_CHOICE_STATUS_ID`・`TEAM_CHOICES_RELOAD_ID`・`TEAM_SELECTED_ID` |
+| `render-login.ts` | `LoginTeamOption`（型） | 追加 | `{ id: string; name: string }`（値はチームID、見える文字は表示名だけ） |
+| `handler-login.ts`（新規） | `updateLoginSubmit(ctx)` | 追加 | 送信ボタンの有効・無効と「選択中」の行を、再描画せずに更新する（PIN 欄の入力・フォーカスを保つ） |
+| `handler-login.ts` | `selectTeam(ctx, value)` | 追加 | 空か一覧にある値だけを `ui.teamIdInput` に入れる（属性が書き換えられても送れない）。`updateLoginSubmit` を呼ぶ |
+| `handler-login.ts` | `reloadTeamChoices(ctx): Promise<void>` | 追加 | `teamChoices.load()` を始め、読み込み中の画面を描いて完了を待つ（完了の通知で描き直される） |
+| `handler-dispatch.ts` | `team-choices-reload` | 追加 | `dispatchSessionAndEditAction` に分岐を足し、`reloadTeamChoices` を呼ぶ |
+| `handler-actions.ts` | `login` | 変更 | 選んだチームが一覧にない（未選択・未読込を含む）ときは送らず再描画する（Enter キーでの送信の経路を塞ぐ） |
+| `handler-support.ts` | `AdminServices` | 変更 | `teamChoices: TeamChoiceService` を追加 |
+| `handlers.ts` | `bindAdminHandlers` の内部（`onInput`・`onChange`・`refresh`・購読） | 変更 | `onInput` は `pin` のみ（`team-id` を削除）。`onChange` に `select[data-input="team-id"]` の分岐（`selectTeam`）。`refresh()` で未ログインなら `ensureLoaded()`、ログイン中から未ログインになった最初の描き直しで `invalidate()`。`teamChoices.subscribe(() => refresh())` で購読し、解除は終了処理に含める。再読み込みを押した後、失敗してボタンが戻ったらフォーカスを返す |
+| `render-admin-app.ts` | `AdminRenderContext` | 変更 | `teamChoices?: TeamChoiceModel`（省略時は Idle）を追加 |
+| `render-admin-app.ts` | `header(ctx)` | 変更 | 3部品（チーム名・`renderModeToggle`・ログアウト）→ 先頭に `renderPaddleIcon()` を加えた4部品の1段 |
+| `render-admin-app.ts` | `body`・`loginScreen`・`practiceScreen`・`drawQrIfShown` | 変更 | `body`: `route === 'share'` を先頭で判定し、イベントの有無・試合表の読み込み状態に関係なく `renderShare` を出す。`loginScreen`: 一覧から選択肢と `selectedTeamId` を作り `renderLogin` に渡す。`practiceScreen`: `renderPractice` に `publicUrl` を渡す。`drawQrIfShown`: 練習でも QR を描く（練習を除外する条件を外す） |
+| `render-share.ts` | `renderShareSections(props: ShareProps): HTMLElement[]` | 追加 | QR のカードと前日確認ガイド（2つの `section`）を返す。`renderShare` は `<main class="admin-main">` で包むだけ |
+| `render-share.ts` | `renderShare` | 変更 | 本文を `renderShareSections` に切り出した（見た目・`data-action` は変更なし） |
+| `render-practice.ts` | `renderPractice`／`PracticeRenderInput` | 変更 | `publicUrl: string` を追加。`view === 'share'` は `div.practice-share` に `renderShareSections` を出し、読み込み状態（Idle・Loading）のスケルトンの対象外にする（QR は端末内の計算だけで出せる） |
+| `practice-ui-state.ts` | `PRACTICE_VIEWS` | 変更 | `['play','roster','settings']` → `['play','roster','settings','share']`（`SUSPENDED_PRACTICE_VIEWS` は変更なし） |
+| `render-tab-bars.ts` | ラベル・項目 | 変更 | `share` のラベル「共有」→「QR」。練習の下部タブは3項目 → 4項目（試合・名簿・対戦設定・QR）。交流戦の5項目の最後も「QR」 |
+| `render-practice-play.ts` | `DEFAULT_COURT_COUNT` | 追加 | 定数 3（`defaultCourtCount(participantCount)` を置き換え） |
+| `render-practice-play.ts` | `defaultCourtCount` | 削除 | 参加者の人数から初期値を決める関数 → 廃止（初期値は人数によらず常に3） |
+| `handler-practice-play.ts` | `courtCountOf` | 変更 | 空欄のときの値を `DEFAULT_COURT_COUNT` にする（旧: `defaultCourtCount(参加者数)`） |
+| `paddle-icon.ts`（新規） | `renderPaddleIcon(): HTMLElement` | 追加 | `button.paddle-icon[data-action="paddle-tap"]`（`aria-label`＝「ピックルボール」・48px以上）に同梱の SVG を入れて返す。視覚的なフィードバックはない |
+| `paddle-icon.ts` | `bindPaddle(root, options: PaddleOptions): () => void` | 追加 | `root` でクリックを委譲して受け、`PaddleTapCounter.tap` が true なら `options.devUrl` へ移動する（`navigate`・`nowMs` は差し替え口。既定は `location.assign`・`Date.now`）。登録を解除する関数を返す。運営のログイン状態には触れない |
+| `paddle-icon.ts` | `PADDLE_ACTION`（定数） | 追加 | `'paddle-tap'` |
+| `paddle-tap-counter.ts`（新規） | `PaddleTapCounter.tap(nowMs: number): boolean` | 追加 | 最初のタップから5秒以内の10回目で true（成功後は数え直す。5秒を超えたらそのタップを最初として数え直す）。公開ページの同名の部品と同じ振る舞い（ページ間で import しないための複製） |
+| `main.ts` | 組み立て | 変更 | `TeamChoiceService`（`SupabaseTeamChoiceReader`・`logger`）を作って `AdminServices` と描画の入力に渡す。`bindPaddle` を `BASE_URL` 配下の `dev/` を開発者ページの URL として登録する（環境変数を読むのはこの `main.ts` だけ） |
+| `screen-memory.ts`・`ui-state.ts` | コメント | 変更 | コメントのみ（`screen-memory.ts` は記憶に `share` を含む旨、`ui-state.ts` は `teamIdInput` が選んだチームIDを持つ旨） |
+
+### 2. ログイン（A-LOGIN）の振る舞い
+- 画面を開いたとき（未ログイン）に `ensureLoaded()` で一覧を読む。ログアウト・失効の後の最初の描き直しでは `invalidate()` して取り直す。チームIDの形式検査は画面に持たない。
+- 選択肢は先頭に案内の行（値は空。文言は状態で変わる: 「チームの一覧を読み込み中…」「チームを選べません」「選べるチームがありません」「チームを選んでください」）を置き、`Loaded` で1件以上あるときだけチームが選べる。値はチームID、見える文字は表示名だけ（チームIDは画面に出さない）。表示名は `textContent` で入れる。
+- 失敗時は「チームの一覧を読み込めませんでした」（`role="alert"`）と「再読み込み」ボタン。自動の再試行はしない。0件は「選べるチームがありません」。
+- 送信できる条件: PIN の形式が正しい・選んだチームが一覧にある・`Verifying`／`Locked` でない。誤った PIN の文言・ロックは従来どおり。
+
+### 3. 練習の「試合」のコート数
+- 入力欄の初期値は常に `DEFAULT_COURT_COUNT`（3）。端末には保存しない。空欄は初期値として扱う。運営が変えた値は画面の描き直しでは戻らない。**記録される `court_count` は組んだ試合数**（`practice-change-factory.ts` の `op.round.matches.length`）で、入力した数は `PairingPlanner` が使うコート数の上限にだけ使う（差分設計 DD-CT-2 の「入力した数が記録される」は実装と異なるため採らない）。
+
+### 4. インターフェース影響サマリ
+- 呼び出し元を同時に更新した変更: `describeLogin` の `LoginExtra`、`renderLogin` の `LoginProps`、`AdminServices`（`teamChoices` の追加）、`AdminRenderContext`、`PracticeRenderInput`（`publicUrl`）、`PRACTICE_VIEWS`（3→4値）・練習の下部タブの項目。
+- 削除: `TEAM_ID_INPUT_ID`・`defaultCourtCount`（`src/presentation/admin/` に参照が残っていないことを検索で確認）。
+- 変更なし: ドメインの既存のポート、`AdminSession` と各コマンド、公開（閲覧）ページ。

@@ -782,3 +782,41 @@
 - 関連ファイル: pickle_league_manager/src/presentation/admin/handlers.ts、src/presentation/admin/render-practice-round.ts、src/presentation/styles/admin.css、supabase/migrations/20261210100000_team_mode.sql（practice_save_round）、pickle_league_manager/.aide/specs/pickleball-match-viewer/changes/202612081900-practice-simplify-header/delta-design-css-layout.md（C-5・C-8）
 - 推奨対応workflow: 変更
 - 対応状況: 未対応
+
+### PENDING-056: プロダクト仕様書（deliverable-specs）が無い
+- 発生日時: 2026-12-16 10:02
+- 発見元ワークフロー: 変更WF（202612111000-login-dropdown-qr-tab）
+- 発見元ドキュメントフォルダ: changes/202612111000-login-dropdown-qr-tab
+- 発見フェーズ: Phase2 Step11（ai-verification）・Step13（manual-test-plan）
+- 種別: 設計書訂正追加
+- 重要度: 中
+- 詳細: ai-verification と manual-test-plan はプロダクト仕様書を根拠にするため BLOCKED となる。今回はユーザー承認により AI用動作確認試験書を変更要求の AC-001〜047 を根拠に作成し、確認手順書の更新は見送った。
+- 関連ファイル: pickleball-match-viewer/deliverable-specs/（不在）, pickleball-match-viewer/testing/
+- 推奨対応ワークフロー: 設計逆引き（fs-reverse-phase4-user-req の Step2）
+- 対応状況: 未対応
+- 備考: PENDING-057 の前提
+
+### PENDING-057: 確認手順書（manual-test-plan.md）に今回の変更が未反映
+- 発生日時: 2026-12-16 10:02
+- 発見元ワークフロー: 変更WF（202612111000-login-dropdown-qr-tab）
+- 発見元ドキュメントフォルダ: changes/202612111000-login-dropdown-qr-tab
+- 発見フェーズ: Phase2 Step13
+- 種別: 設計書訂正追加
+- 重要度: 中
+- 詳細: ログインのチーム選択（ドロップダウン）、運営ページの「共有」→「QR」と練習のQRタブ、イベント無しでもQR表示、練習コート数の初期値3、運営ヘッダーのパドル（10回/5秒で開発者ページ）の確認項目が入っていない。PENDING-056 の解消後に manual-test-plan スキルで差分の更新を行う。
+- 関連ファイル: pickleball-match-viewer/testing/manual-test-plan.md
+- 推奨対応ワークフロー: 変更
+- 対応状況: 未対応
+- 備考: PENDING-056 に依存
+
+### PENDING-058: 参加者ページ（公開ページ）の表示改善の要望
+- 発生日時: 2026-12-16 10:02
+- 発見元ワークフロー: 変更WF（202612111000-login-dropdown-qr-tab）
+- 発見元ドキュメントフォルダ: changes/202612111000-login-dropdown-qr-tab
+- 発見フェーズ: Phase2 Step10 実行中
+- 種別: 機能変更
+- 重要度: 中
+- 詳細: ユーザー要望（2026-12 の会話で受領。今回WFの本番リリース後に新しい変更WFで行うことをユーザーが選択）。①「〇〇さん　名前を変更」のボタンの文言を「〇〇 さんの試合を表示中」に変える（練習モード src/presentation/viewer/render-practice.ts の selectButton、交流戦モード render-home.ts の selected-name と changeName。どちらに適用するかは変更WFで確認）。② 次の試合の情報を見やすく: 「〇コート」「ペア：▼▼」「相手：◇◇・◆◆」のような縦並び（練習 render-practice-today.ts の selfCard、交流戦 render-home.ts の matchBody）。
+- 関連ファイル: src/presentation/viewer/render-practice.ts, render-home.ts, render-practice-today.ts, view-text.ts, practice-view-text.ts, styles/viewer.css, gui-design.md
+- 推奨対応ワークフロー: 変更
+- 対応状況: 未対応

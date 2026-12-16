@@ -7,8 +7,8 @@ import { handlePracticeInput, stopStandingsRefresh, submitPracticeForm, syncStan
 import { importCsv } from '@/presentation/admin/handler-practice-roster';
 import { closeDialog, openDialog, type ActionContext, type AdminServices } from '@/presentation/admin/handler-support';
 import { retryModeSync } from '@/presentation/admin/handler-tabs';
-import { describeLogin } from '@/presentation/admin/login-state';
-import { LOGIN_SUBMIT_ID } from '@/presentation/admin/render-login';
+import { selectTeam, updateLoginSubmit } from '@/presentation/admin/handler-login';
+import { TEAM_CHOICES_RELOAD_ID } from '@/presentation/admin/render-login';
 import { PRACTICE_MODAL_ID } from '@/presentation/admin/render-practice-modal';
 import { rememberedMatchScreen, rememberedPracticeView, rememberScreens } from '@/presentation/admin/screen-memory';
 import { ADMIN_TAB_ROUTES, hashOfRoute, isKnownAdminHash, parseAdminHash, type AdminRoute } from '@/presentation/admin/routing';
@@ -77,6 +77,8 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
   /** 練習の下部画面を記憶から復元済みのチーム（未ログイン・未復元は null）。 */
   let restoredFor: string | null = null;
   let tickCount = 0;
+  /** 「再読み込み」を押した直後で、描き直しのあとにボタンへフォーカスを返す必要があるか。 */
+  let reloadFocusPending = false;
   const teamIdOrNull = (): string | null => services.session.current()?.teamId.value ?? null;
   const currentRoute = (): AdminRoute =>
     parseAdminHash(
@@ -100,6 +102,11 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
     try {
       const teamId = teamIdOrNull();
       if (teamId === null) {
+        if (restoredFor !== null) {
+          // ログイン中だった状態から未ログインになった最初の描き直しでは、次のログイン画面で一覧を取り直す（AC-012）。
+          services.teamChoices.invalidate();
+        }
+        services.teamChoices.ensureLoaded();
         restoredFor = null;
         ui.practice.view = 'play';
       } else if (restoredFor !== teamId) {
@@ -123,8 +130,26 @@ export function bindAdminHandlers(ctx: AdminHandlerContext): Unbind {
       }
       syncSettingsDraft(actionContext, route);
       ctx.render(route);
+      restoreReloadFocus();
     } catch (cause) {
       logger.error('画面の更新で例外が発生しました', cause);
+    }
+  };
+
+  /**
+   * 「再読み込み」を押したあと、読み込み中は押したボタンが消えるため、再び失敗してボタンが戻ったらそこへフォーカスを返す。
+   * 読み込みが終わった（Loading 以外になった）時点で役目を終える。
+   */
+  const restoreReloadFocus = (): void => {
+    if (!reloadFocusPending) {
+      return;
+    }
+    const button = document.getElementById(TEAM_CHOICES_RELOAD_ID);
+    if (button instanceof HTMLElement) {
+      button.focus();
+    }
+    if (services.teamChoices.model().status !== 'Loading') {
+      reloadFocusPending = false;
     }
   };
 
@@ -221,6 +246,9 @@ edraw が true のときに行う。 */
     if (element === null || !root.contains(element)) {
       return;
     }
+    if (element.dataset['action'] === 'team-choices-reload') {
+      reloadFocusPending = true;
+    }
     run(() => dispatchAction(actionContext, element, () => navigate(lastTabHash)));
   };
 
@@ -257,19 +285,9 @@ edraw が true のときに行う。 */
     }
     const field = target.dataset['input'] ?? '';
     run(() => {
-      if (field === 'pin' || field === 'team-id') {
-        if (field === 'pin') {
-          ui.pinInput = target.value;
-        } else {
-          ui.teamIdInput = target.value;
-        }
-        const button = document.getElementById(LOGIN_SUBMIT_ID);
-        if (button instanceof HTMLButtonElement) {
-          button.disabled = !describeLogin(services.session.model(), now(), ui.pinInput, ui.loginCommunicationError, {
-            teamIdInput: ui.teamIdInput,
-            rejected: ui.loginRejected,
-          }).canSubmit;
-        }
+      if (field === 'pin') {
+        ui.pinInput = target.value;
+        updateLoginSubmit(actionContext);
       } else if (field === 'dialog-text') {
         changeDialogText(actionContext, target.value);
       } else if (SETTINGS_FIELDS.has(field)) {
@@ -282,6 +300,11 @@ edraw が true のときに行う。 */
 
   const onChange = (event: Event): void => {
     const target = event.target;
+    if (target instanceof HTMLSelectElement && target.dataset['input'] === 'team-id') {
+      const value = target.value;
+      run(() => selectTeam(actionContext, value));
+      return;
+    }
     if (target instanceof HTMLInputElement && target.dataset['input'] === 'import-file' && target.files?.[0] !== undefined) {
       const file = target.files[0];
       run(() => analyzeImport(actionContext, file));
@@ -378,6 +401,7 @@ edraw が true のときに行う。 */
   const unsubscribeSession = services.session.subscribe(() => refresh());
   const unsubscribeWorkspace = services.workspace.subscribe(() => refresh());
   const unsubscribePractice = services.practice.workspace.subscribe(() => refresh());
+  const unsubscribeTeamChoices = services.teamChoices.subscribe(() => refresh());
   const tickTimer = setInterval(onTick, MILLISECONDS_PER_SECOND);
   refresh();
 
@@ -385,6 +409,7 @@ edraw が true のときに行う。 */
     unsubscribeSession();
     unsubscribeWorkspace();
     unsubscribePractice();
+    unsubscribeTeamChoices();
     clearInterval(tickTimer);
     stopStandingsRefresh();
     if (noticeTimer !== null) {

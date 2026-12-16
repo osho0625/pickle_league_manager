@@ -24,22 +24,23 @@ const MATCH_TAB_LABELS: Readonly<Record<MatchScreenRoute, { icon: string; text: 
   edit: { icon: '✎', text: '編集' },
   import: { icon: '⇪', text: '取込' },
   settings: { icon: '⚙', text: '設定' },
-  share: { icon: '▣', text: '共有' },
+  share: { icon: '▣', text: 'QR' },
 };
 const PRACTICE_TAB_LABELS: Readonly<Record<PracticeView, { icon: string; text: string }>> = {
   play: { icon: '▶', text: '試合' },
   roster: { icon: '☰', text: '名簿' },
   settings: { icon: '⇄', text: '対戦設定' },
   standings: { icon: '★', text: '成績' },
+  share: { icon: '▣', text: 'QR' },
 };
-/** 交流戦の5項目（進行・編集・取込・設定・共有）。 */
+/** 交流戦の5項目（進行・編集・取込・設定・QR）。 */
 export const MATCH_TAB_ITEMS: readonly BottomTabItem[] = ADMIN_TAB_ROUTES.map((route) => ({
   id: route,
   ...MATCH_TAB_LABELS[route],
   kind: 'link' as const,
   href: `#/${route}`,
 }));
-/** 練習の3項目（試合・名簿・対戦設定）。並びは `PRACTICE_VIEWS` に従う。 */
+/** 練習の4項目（試合・名簿・対戦設定・QR）。並びは `PRACTICE_VIEWS` に従う。 */
 export const PRACTICE_TAB_ITEMS: readonly BottomTabItem[] = PRACTICE_VIEWS.map((view) => ({
   id: view,
   ...PRACTICE_TAB_LABELS[view],

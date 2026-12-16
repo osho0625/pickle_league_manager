@@ -426,3 +426,45 @@ describe('ヘッダーの切替・アイコンボタン・トグル・下部タ�
     expect(ratio).toBeGreaterThanOrEqual(PART_MIN);
   });
 });
+
+describe('ログインのチーム選択欄とヘッダーのパドル（admin.css。D-020・AC-010・039）', () => {
+  it('contrastRatio_teamSelectEnabled_textOnWhiteWithControlBorderMeetsThreshold', () => {
+    const declarations = declarationsOf(readStyle('admin'), '.team-select');
+    expect(declarations.get('background')).toBe('var(--bg)');
+    expect(declarations.get('color')).toBe('var(--text)');
+    expect(declarations.get('border')).toBe('2px solid var(--ctl)');
+    expect(declarations.get('min-height')).toBe('56px');
+    expect(rounded(ratioOf(colorOf('--text'), colorOf('--bg')))).toBe(17.74);
+    expect(ratioOf(colorOf('--ctl'), colorOf('--bg'))).toBeGreaterThanOrEqual(PART_MIN);
+  });
+
+  it('contrastRatio_teamSelectDisabled_keepsTextColorAtFullOpacityOnSurfaceAndMeetsThreshold', () => {
+    const declarations = declarationsOf(readStyle('admin'), '.team-select:disabled');
+    expect(declarations.get('background')).toBe('var(--surface)');
+    expect(declarations.get('color')).toBe('var(--text)');
+    // iOS Safari は無効の選択欄の文字を既定で薄くする。不透明度 1 と -webkit-text-fill-color で打ち消す。
+    expect(declarations.get('opacity')).toBe('1');
+    expect(declarations.get('-webkit-text-fill-color')).toBe('var(--text)');
+    const ratio = ratioOf(colorOf('--text'), colorOf('--surface'));
+    expect(rounded(ratio)).toBe(16.24);
+    expect(ratio).toBeGreaterThanOrEqual(TEXT_MIN);
+    expect(ratioOf(colorOf('--ctl'), colorOf('--surface'))).toBeGreaterThanOrEqual(PART_MIN);
+  });
+
+  it('contrastRatio_teamSelected_usesDefaultTextColorOnWhite', () => {
+    const declarations = declarationsOf(readStyle('admin'), '.team-selected');
+    expect(declarations.has('color')).toBe(false);
+    expect(ratioOf(colorOf('--text'), colorOf('--bg'))).toBeGreaterThanOrEqual(BODY_TARGET);
+  });
+
+  it('contrastRatio_headerPaddle_linesUseTextColorOnTheWhiteHeaderAndTheButtonIsTransparent', () => {
+    const declarations = declarationsOf(readStyle('admin'), '.admin-header .paddle-icon');
+    expect(declarations.get('color')).toBe('var(--text)');
+    expect(declarations.get('background')).toBe('transparent');
+    expect(declarations.get('border')).toBe('0');
+    expect(declarations.get('min-width')).toBe('48px');
+    expect(declarations.get('min-height')).toBe('48px');
+    expect(declarationsOf(readStyle('admin'), '.admin-header').get('background')).toBe('var(--bg)');
+    expect(ratioOf(colorOf('--text'), colorOf('--bg'))).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+});

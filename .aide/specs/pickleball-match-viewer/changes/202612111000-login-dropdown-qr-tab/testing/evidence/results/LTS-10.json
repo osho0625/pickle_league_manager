@@ -1,0 +1,44 @@
+{
+  "planId": "LTS-10",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "LTS-10",
+      "title": "LTS-10",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: (a) 新版の選択欄でログインできる",
+        "確認: (a) 新版の名簿が DB の人数と同じ表示（5/5人）",
+        "(a) 新版の交流戦画面（冒頭）: 現在ラウンド R1 19:25 ◀ 前へ 次へ ▶ ラウンドを直接選ぶ 未開始 1● 2 このラウンドの組み合わせ（読み取り） A 山田・佐藤 VS 鈴木・高橋 B 田中・伊藤 VS 渡辺・中村 休憩 なし",
+        "(a) 変更適用「前」のDBは使い捨て環境にないため、適用前後の比較ではなく、適用後DBでの新版・旧版の表示の同一性で代替した",
+        "確認: (b) ログアウトで運営画面のアドレスを直接開くとログイン画面",
+        "確認: (b) 誤PINは「チームIDまたはPINが正しくありません」で拒否（実際: チームIDまたはPINが正しくありません）",
+        "確認: (c) 旧版の画面でチームIDを手で入力して従来どおりログインできる",
+        "確認: (a/c) 旧版と新版の名簿が同じ表示（旧5人/新5人）",
+        "確認: (c) 旧版の画面で名簿に1人追加して保存できる（DB 5→6）",
+        "確認: (c) 旧版の画面の進行で現在ラウンドが進む（R1 → R2）",
+        "確認: (c) 別ブラウザの公開ページに、進行の変更が反映される（表示の文字が変わる）",
+        "(c) 交流戦には得点入力の画面がない（得点は練習側にあるが結果入力は廃止済み）ため、進行の「次へ」を交流戦の代表操作とした"
+      ],
+      "shots": [
+        "shots/LTS-10-new-roster.png",
+        "shots/LTS-10-new-match.png",
+        "shots/LTS-10-anon.png",
+        "shots/LTS-10-old-login.png",
+        "shots/LTS-10-old-admin.png",
+        "shots/LTS-10-old-added.png",
+        "shots/LTS-10-viewer-before.png",
+        "shots/LTS-10-old-progress.png",
+        "shots/LTS-10-viewer-after.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-14T02:12:52.065Z",
+      "finishedAt": "2026-12-14T02:12:52.065Z"
+    }
+  ]
+}

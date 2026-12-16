@@ -8,7 +8,7 @@
 
 - 責務: ドメイン層が定義したポート（`EventRepository`・`MatchTableRepository`・`EventChangeNotifier`・`TeamReader`・`PracticeViewReader`）を、Supabaseの公開キー（RLSでSELECTのみ可能）で実装する。チームの範囲（変更WF 202612071524-team-mode-redesign）は、ポートの先頭引数 `TeamId`（形式検証済みの値だけ。M-8）で表し、RPC の `p_team_id`・テーブルの `team_id` 条件・Realtime のフィルタに渡す。DB行・JSONとドメインオブジェクトの変換はここで行い、ORM型・DB列名・supabase-jsの型をドメイン・アプリケーションへ持ち込まない（`DataAccessError` に変換する）。
 - 接続と変換の分離（テスタビリティ）: 接続を伴うクラス（`SupabaseClientFactory`・各Repository・Notifier）と、純粋な変換・判定のクラス（`SnapshotMapper`・`SupabaseErrorTranslator`）を分ける。変換・判定は実サービスなしで単体テストできる。接続を伴うクラスは試験用Supabase環境の実サービスで試験する（スタブ・ダミーは作らない）。
-- このクラス群は参加者の公開キーで動作する（運営のトークン付きRPCは admin-page 固有のインフラ層 `SupabaseAdminCommandGateway`・`SupabasePracticeCommandGateway`、開発者のRPCは dev-page 固有の `SupabaseDevGateway` が担当）。
+- このクラス群は参加者の公開キーで動作する（ただし `SupabaseTeamChoiceReader` は運営ページのログイン画面だけが使う。運営のトークン付きRPCは admin-page 固有のインフラ層 `SupabaseAdminCommandGateway`・`SupabasePracticeCommandGateway`、開発者のRPCは dev-page 固有の `SupabaseDevGateway` が担当）。
 - 使用するRPC・テーブルの契約は infra-interface-design.md（phase9）に定義する。本書は呼び出し側のクラス設計のみを定める（契約の要点: `get_snapshot(p_team_id text, p_event_id uuid)` が整合した読み取りを1回で返す。`get_team(p_team_id)`・`get_practice_view(p_team_id)` も公開の読み取り）。
 
 ### 設計時の考慮事項（拡張性）
@@ -26,6 +26,7 @@
 | `SupabaseEventRepository` | チームの現在イベント・指定イベントの整合した読み取りとイベント一覧の取得 | `EventRepository` | `client: SupabaseClient`、`mapper: SnapshotMapper`、`translator: SupabaseErrorTranslator`、`options: {requestTimeoutMs: number}` |
 | `SupabaseMatchTableRepository` | 試合表のみの読み取り | `MatchTableRepository` | 同上 |
 | `SupabaseTeamReader`（`supabase-team-reader.ts`。新規） | チームの存在確認とモード・版数の読み取り（`get_team`）。公開ページのチーム決定・同期の起点 | `TeamReader` | `client`、`translator`、`options: {requestTimeoutMs}` |
+| `SupabaseTeamChoiceReader`（`supabase-team-choice-reader.ts`。変更WF 202612111000 で新規。運営ページだけが使う） | ログイン画面の選択肢のためのチームの一覧の読み取り（`list_team_choices`） | `TeamChoiceReader` | `client`、`translator`、`options: {requestTimeoutMs}` |
 | `SupabasePracticeViewReader`（`supabase-practice-view-reader.ts`。新規） | 公開用の練習データ（今日の試合・名簿・全期間の成績）の読み取り（`get_practice_view`） | `PracticeViewReader`（`src/domain/ports/`） | 同上 |
 | `SupabaseEventChangeNotifier` | チームのイベント・現在イベント・モード・練習の変更をRealtimeで購読し、ChangeSignalと接続状態をリスナーへ通知する | `EventChangeNotifier` | `client: SupabaseClient`、`options: {channelName: string}` |
 | `SnapshotMapper` | `get_snapshot` のJSONおよび一覧行を、ドメインオブジェクトへ変換・検証する（純粋。`team_id` は読み飛ばす） | 変換 | なし |
@@ -150,8 +151,13 @@
 ### `SupabaseTeamReader`（`supabase-team-reader.ts`）— `TeamReader` の実装
 - `constructor(client: SupabaseClient, translator: SupabaseErrorTranslator, options: { requestTimeoutMs: number })`
 - `find(id: TeamId): Promise<TeamSummary | null>`: `client.rpc('get_team', { p_team_id: id.value })` を `executeReadQuery` で実行し、`toTeamSummary(data)`（純粋な変換。公開）で変換する。応答の `team` が null（存在しない・削除済み）なら null。`team` が `{ id, displayName, mode, currentEventId, revision, practiceRevision }` に読めなければ `DataAccessError('Unexpected')`。`mode` は `DisplayMode.fromServer`（`practice`・`match`・未選択）。通信失敗は `DataAccessError`（reject）。
-- 設計判断（D-T14）: `teams` は匿名に直接 SELECT させず、`get_team`（SECURITY DEFINER）だけを公開する。チームIDは秘密ではない（公開ページの URL・QR に載る）。チームの一覧を返す RPC・`teams` の直接読み取りを作らない。
+- 設計判断（D-T14）: `teams` は匿名に直接 SELECT させず、`get_team`（SECURITY DEFINER）だけを公開する。チームIDは秘密ではない（公開ページの URL・QR に載る）。`teams` の直接読み取りを作らない。チームの一覧は、返す列をチームIDと表示名に固定した専用の `list_team_choices` だけで返す（下の `SupabaseTeamChoiceReader`。変更WF 202612111000）。
 
+### `SupabaseTeamChoiceReader`（`supabase-team-choice-reader.ts`）— `TeamChoiceReader` の実装（変更WF 202612111000）
+- `constructor(client: SupabaseClient, translator: SupabaseErrorTranslator, options: { requestTimeoutMs: number })`
+- `list(): Promise<readonly Team[]>`: `client.rpc('list_team_choices')` を `executeReadQuery`（タイムアウトは `requestTimeoutMs`）で1回実行し、`toTeamChoices(data: unknown)`（純粋な変換。公開）で `Team`（`TeamId.tryCreate`・`TeamDisplayName.create` で写す）の配列にする。応答は `{ ok: true, teams: [{ id, display_name }] }`。並びはサーバーのまま（作成日時の昇順）で、0件は空の配列。
+- 失敗: `ok` が true でない・`teams` が配列でない・要素の `id`／`display_name` が形式不正のときは `FormatError` を `DataAccessError('Unexpected')`（原因に `FormatError`）に包む。1件でも不正なら全体を失敗にする（部分的な一覧は誤った選択につながるため）。通信・タイムアウトの失敗は `DataAccessError`（reject）。
+- 運営ページだけが使う。閲覧ページの配信物には含めない（RPC 名 `list_team_choices` と元ファイル名は `check:dist` の禁止対象）。
 ### `SupabasePracticeViewReader`（`supabase-practice-view-reader.ts`）— `PracticeViewReader` の実装
 - `constructor`: `SupabaseTeamReader` と同じ形。`read(team: TeamId): Promise<PracticeView>`: `client.rpc('get_practice_view', { p_team_id: team.value })` → `toPracticeView(data)`（純粋な変換。公開）。応答 `{ ok: true, api_version: 1, today, members, current_round, today_rounds, standings }`（DS-16・DS-17）。`ok: false`（`NOT_FOUND`）は `DataAccessError`。`PracticeView` は `today: PlayDate`・`members[{name, gender, participating}]`・`currentRound`・`todayRounds`・`standings`（`PlayerStanding`。`draws` を含む。サーバーが全期間で集計）。**今日（JST）の試合の4名は名前のスナップショット**で、名簿から外れた人の名前も残る。範囲外の点数など不正な行は変換で例外にし（閲覧は全体を失敗にする。運営側の写し込みは未入力扱いにする点が違う。DS-89）、`DataAccessError('Unexpected')` に包む。
 - 変換の部品は `practice-row-mapper.ts`（`genderOfCode`・`matchResultOfRow`・`matchNamesOfRow`・`standingOfRow`）に置き、閲覧バンドルだけが使う（運営側の `practice-state-mapper.ts` は同じ変換を自前で持つ。閲覧バンドルに運営のコードを入れない）。

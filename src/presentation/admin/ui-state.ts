@@ -39,7 +39,10 @@ export type DialogContext =
 
 /** 運営ページの画面の状態。描画の入力になり、ハンドラが更新する。 */
 export interface AdminUiState {
-  /** 入力中のチームID（ログイン画面）。 */
+  /**
+   * ログイン画面で選んでいるチームのID（空は案内の行）。
+   * 直近にログインしたチームのIDを初期値にし、一覧にあるときだけ選択状態として使う。
+   */
   teamIdInput: string;
   pinInput: string;
   showPin: boolean;

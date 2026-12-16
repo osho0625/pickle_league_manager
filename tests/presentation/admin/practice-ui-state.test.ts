@@ -8,8 +8,8 @@ import {
 } from '@/presentation/admin/practice-ui-state';
 
 describe('PRACTICE_VIEWS', () => {
-  it('PRACTICE_VIEWS_listsPlayRosterSettingsInOrder_AC017', () => {
-    expect([...PRACTICE_VIEWS]).toEqual(['play', 'roster', 'settings']);
+  it('PRACTICE_VIEWS_listsPlayRosterSettingsShareInOrder_AC017_AC025', () => {
+    expect([...PRACTICE_VIEWS]).toEqual(['play', 'roster', 'settings', 'share']);
   });
   it('PRACTICE_VIEWS_hasNoDuplicates', () => {
     expect(new Set(PRACTICE_VIEWS).size).toBe(PRACTICE_VIEWS.length);
@@ -22,9 +22,11 @@ describe('PRACTICE_VIEWS', () => {
   });
   it('PracticeView_acceptsEveryListedViewAndStandings', () => {
     const views: readonly PracticeView[] = [...PRACTICE_VIEWS, ...SUSPENDED_PRACTICE_VIEWS];
-    expect(views).toEqual(['play', 'roster', 'settings', 'standings']);
+    expect(views).toEqual(['play', 'roster', 'settings', 'share', 'standings']);
     const standings: PracticeView = 'standings';
     expect(standings).toBe('standings');
+    const share: PracticeView = 'share';
+    expect(share).toBe('share');
   });
 });
 

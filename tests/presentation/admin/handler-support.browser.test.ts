@@ -281,3 +281,25 @@ describe('downloadBlob', () => {
     expect(document.querySelector('a[download]')).toBeNull();
   });
 });
+describe('AdminServices.teamChoices（D-021）', () => {
+  it('createHandlerKit_defaultServices_hasTeamChoicesLoadedWithTwoTeams', async () => {
+    const { services, teamChoicesReady } = createHandlerKit('test/handler-support-team-choices');
+    await teamChoicesReady;
+    const model = services.teamChoices.model();
+    expect(model.status).toBe('Loaded');
+    expect(model.choices.map((team) => team.id.value)).toEqual(['bay-team', 'night-owl']);
+    expect(model.choices.map((team) => team.displayName.value)).toEqual(['ベイチーム', 'ナイトオウル']);
+    expect(services.teamChoices.contains('bay-team')).toBe(true);
+    expect(services.teamChoices.contains('unknown-team')).toBe(false);
+  });
+
+  it('createHandlerKit_teamChoiceReader_isTheOneTheServiceReads', async () => {
+    const { services, teamChoiceReader, teamChoicesReady } = createHandlerKit('test/handler-support-team-choices-reader');
+    await teamChoicesReady;
+    expect(teamChoiceReader.calls).toBe(1);
+    teamChoiceReader.setFailing(true);
+    await services.teamChoices.load();
+    expect(services.teamChoices.model().status).toBe('Failed');
+    expect(teamChoiceReader.calls).toBe(2);
+  });
+});

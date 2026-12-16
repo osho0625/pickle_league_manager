@@ -8,6 +8,7 @@ import type { ModeService } from '@/application/admin/mode-service';
 import type { MatchTableImportService } from '@/application/admin/match-table-import-service';
 import type { PracticeRecordServices } from '@/application/admin/practice/practice-record-services';
 import type { RoundSwitchService } from '@/application/admin/round-switch-service';
+import type { TeamChoiceService } from '@/application/admin/team-choice-service';
 import type { UndoRegistry } from '@/application/admin/undo/undo-registry';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import { CourtId } from '@/domain/schedule/court-id';
@@ -34,6 +35,8 @@ export interface AdminServices {
   readonly practice: PracticeRecordServices;
   /** 下部画面の記憶（端末だけ。チームごと）。 */
   readonly screenMemory: BottomScreenMemory;
+  /** ログイン画面のチーム一覧と読み込み状態。 */
+  readonly teamChoices: TeamChoiceService;
 }
 
 /** 各操作（アクション）が使う部品。 */

@@ -1,6 +1,5 @@
 import type { AdminSessionModel } from '@/application/admin/admin-session-model';
 import { isValidPinFormat } from '@/application/admin/pin-format';
-import { TeamId } from '@/domain/team/team-id';
 
 /** A-LOGIN の表示状態。 */
 export interface LoginDescription {
@@ -16,8 +15,8 @@ export interface LoginDescription {
 
 /** `describeLogin` の追加の入力。 */
 export interface LoginExtra {
-  /** 入力中のチームID。指定があれば形式を検査して送信可否に含める。 */
-  readonly teamIdInput?: string;
+  /** 選んだチームが一覧にあるか。指定があれば送信可否に含める（false なら押せない）。指定がなければ検査しない。 */
+  readonly teamSelected?: boolean;
   /** 直前のログインがチームID・PINの不一致で拒否されたか。 */
   readonly rejected?: boolean;
 }
@@ -71,8 +70,18 @@ export function describeLogin(
 ): LoginDescription {
   const lockSeconds = lockSecondsOf(model, now);
   const { message, severity } = messageOf(model, lockSeconds, communicationError, extra.rejected ?? false);
-  // チームIDの入力欄があるときだけ形式を検査する（欄がなければ検査しない）。
-  const teamIdIsValid = extra.teamIdInput === undefined || TeamId.tryCreate(extra.teamIdInput) !== null;
-  const canSubmit = model.state !== 'Verifying' && model.state !== 'Locked' && isValidPinFormat(pinInput) && teamIdIsValid;
+  // チームの選択状態が渡されたときだけ検査する（渡されなければ検査しない）。
+  const teamIsSelected = extra.teamSelected ?? true;
+  const canSubmit = model.state !== 'Verifying' && model.state !== 'Locked' && isValidPinFormat(pinInput) && teamIsSelected;
   return { message, severity, lockSeconds, canSubmit };
+}
+
+/**
+ * ログイン画面で選んでいるチームIDを決める（選択状態の決め方を1か所にまとめ、描画と送信可否で食い違わないようにする）。
+ * @param choiceIds 一覧にあるチームIDの並び
+ * @param input 選んでいる（または直近にログインした）チームID。空は案内の行
+ * @returns `input` が一覧にあればそれ、なければ空文字
+ */
+export function resolveSelectedTeamId(choiceIds: readonly string[], input: string): string {
+  return choiceIds.includes(input) ? input : '';
 }

@@ -2,6 +2,7 @@ import type { AdminSessionModel } from '@/application/admin/admin-session-model'
 import type { WorkspaceModel } from '@/application/admin/admin-workspace-model';
 import type { SchedulePreview } from '@/application/admin/event-admin-service';
 import type { PracticeRecordWorkspaceModel } from '@/application/admin/practice/practice-record-workspace-model';
+import type { TeamChoiceModel } from '@/application/admin/team-choice-service';
 import type { PendingUndo } from '@/application/admin/undo/undo-registry';
 import type { EventSnapshot } from '@/domain/event/event-snapshot';
 import type { DisplayMode } from '@/domain/team/display-mode';
@@ -11,7 +12,8 @@ import { PlayDate } from '@/domain/practice/play-date';
 import { createLogger } from '@/shared/logger';
 import { h } from '@/presentation/admin/dom';
 import { renderIconButton } from '@/presentation/admin/icon-button';
-import { describeLogin } from '@/presentation/admin/login-state';
+import { describeLogin, resolveSelectedTeamId } from '@/presentation/admin/login-state';
+import { renderPaddleIcon } from '@/presentation/admin/paddle-icon';
 import { captureFocus, restoreFocus } from '@/presentation/admin/focus-memory';
 import { renderDialog } from '@/presentation/admin/render-dialog';
 import { renderEdit } from '@/presentation/admin/render-edit';
@@ -47,6 +49,8 @@ export interface AdminRenderContext {
   readonly practiceActions?: { readonly today: string };
   /** 閲覧ページの固定URL（A-SHARE）。 */
   readonly publicUrl: string;
+  /** ログイン画面のチーム一覧と読み込み状態。省略時は未読み込み（Idle）として描く。 */
+  readonly teamChoices?: TeamChoiceModel;
   /** 時刻プレビューの計算（`EventAdminService.previewSchedule`）。 */
   readonly previewSchedule: (draft: { startTime: string; matchMinutes: string }, roundCount: number) => SchedulePreview;
   /** QRコードを描く（`renderQrCode`。コンポジションルートから注入する）。 */
@@ -56,9 +60,10 @@ export interface AdminRenderContext {
 const logger = createLogger('presentation/admin-render-app');
 const overviewBuilder = new RoundOverviewBuilder();
 const MILLISECONDS_PER_SECOND = 1000;
+const IDLE_TEAM_CHOICES: TeamChoiceModel = { status: 'Idle', choices: [] };
 
 /**
- * 共通ヘッダー。チーム名・練習/交流戦の切替・ログアウトのアイコンの3部品だけを、この順に並べる（AC-043）。
+ * 共通ヘッダー。パドル・チーム名・練習/交流戦の切替・ログアウトのアイコンの4部品だけを、この順に並べる（AC-043・AC-032）。
  * チーム名は長いと CSS で1行に省略するため、全文を `title` と `aria-label` に持たせる。空のときは要素を作らない（AC-044）。
  */
 function header(ctx: AdminRenderContext): HTMLElement {
@@ -66,6 +71,7 @@ function header(ctx: AdminRenderContext): HTMLElement {
   const logout = renderIconButton({ icon: 'logout', label: 'ログアウト', id: 'admin-logout', action: 'logout', data: {} });
   logout.classList.add('header-logout');
   return h('header', { class: 'admin-header' }, [
+    renderPaddleIcon(),
     ...(teamName === '' ? [] : [h('div', { class: 'team-name', text: teamName, attrs: { title: teamName, 'aria-label': teamName } })]),
     renderModeToggle(ctx.mode ?? 'unselected'),
     logout,
@@ -140,8 +146,6 @@ function snapshotBody(ctx: AdminRenderContext, snapshot: EventSnapshot): HTMLEle
         statusText: ui.settings.statusText,
       });
     }
-    case 'share':
-      return renderShare({ publicUrl: ctx.publicUrl });
     default: {
       const current = snapshot.event.currentRound.roundNumber();
       const overview = current === null || snapshot.matchTable === null ? null : overviewBuilder.buildRound(snapshot, current);
@@ -151,6 +155,10 @@ function snapshotBody(ctx: AdminRenderContext, snapshot: EventSnapshot): HTMLEle
 }
 
 function body(ctx: AdminRenderContext): HTMLElement {
+  if (ctx.route === 'share') {
+    // QR と URL はチームIDだけから作れるため、イベントの有無・試合表の読み込み状態に関係なく出す（DD-QR-3）。
+    return renderShare({ publicUrl: ctx.publicUrl });
+  }
   if (ctx.route === 'events') {
     return renderEvents({ summaries: ctx.workspace.summaries, reviewing: ctx.ui.reviewing, targetEventId: ctx.workspace.targetEventId, busy: ctx.ui.busy });
   }
@@ -172,11 +180,26 @@ function body(ctx: AdminRenderContext): HTMLElement {
 }
 
 function loginScreen(ctx: AdminRenderContext): HTMLElement[] {
+  const choices = ctx.teamChoices ?? IDLE_TEAM_CHOICES;
+  const options = choices.choices.map((team) => ({ id: team.id.value, name: team.displayName.value }));
+  const selectedTeamId = resolveSelectedTeamId(
+    options.map((option) => option.id),
+    ctx.ui.teamIdInput,
+  );
   const description = describeLogin(ctx.session, ctx.now, ctx.ui.pinInput, ctx.ui.loginCommunicationError, {
-    teamIdInput: ctx.ui.teamIdInput,
+    teamSelected: selectedTeamId !== '',
     rejected: ctx.ui.loginRejected,
   });
-  return [renderLogin({ description, teamIdInput: ctx.ui.teamIdInput, pinInput: ctx.ui.pinInput, showPin: ctx.ui.showPin, verifying: ctx.session.state === 'Verifying' })];
+  return [
+    renderLogin({
+      description,
+      teams: { status: choices.status, options },
+      selectedTeamId,
+      pinInput: ctx.ui.pinInput,
+      showPin: ctx.ui.showPin,
+      verifying: ctx.session.state === 'Verifying',
+    }),
+  ];
 }
 
 function isModeUnresolved(ctx: AdminRenderContext): boolean {
@@ -200,7 +223,7 @@ function appScreen(ctx: AdminRenderContext): HTMLElement[] {
  * 練習の画面（練習モード）。ヘッダー・トースト・練習の下部タブバーを付ける（ログイン必須。AC-035）。
  */
 function practiceScreen(ctx: AdminRenderContext): HTMLElement[] {
-  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? PlayDate.fromInstant(ctx.now).value })]);
+  const main = h('main', { class: 'admin-main' }, [renderPractice({ model: ctx.practice, ui: ctx.ui.practice, today: ctx.practiceActions?.today ?? PlayDate.fromInstant(ctx.now).value, publicUrl: ctx.publicUrl })]);
   const toast = renderUndoToast(ctx.pending);
   return [header(ctx), noticeElement(ctx.ui.notice), main, ...(toast === null ? [] : [toast]), renderBottomTabBar(PRACTICE_TAB_ITEMS, ctx.ui.practice.view, '練習メニュー')];
 }
@@ -276,7 +299,7 @@ export function renderAdminApp(root: HTMLElement, ctx: AdminRenderContext): void
     if (isPractice) {
       modalShown = showPracticeModal(root, ctx, modalScrollTop);
     }
-    if (loggedIn && !isPractice) {
+    if (loggedIn) {
       drawQrIfShown(root, ctx);
     }
   } catch (cause) {
