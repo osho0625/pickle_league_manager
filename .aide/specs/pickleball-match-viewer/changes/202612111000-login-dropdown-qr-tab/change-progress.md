@@ -3,8 +3,8 @@
 | # | フェーズ | 状態 | 完了日時 |
 |---|---|---|---|
 | 1 | 分析・計画 | ✅ 完了 | 2026-12-11 11:50 |
-| 2 | 設計・実装・完了処理 | ⬜ 未着手 | — |
-| 3 | 完全性チェック | ⬜ 未着手 | — |
+| 2 | 設計・実装・完了処理 | ✅ 完了 | 2026-12-16 10:05 |
+| 3 | 完全性チェック | ✅ 完了 | 2026-12-16 10:12 |
 
 ## フェーズ1: 分析・計画
 - スキル: `fs-change-phase1-analysis`
@@ -26,3 +26,21 @@
 - 設計で確認する事項: ヘッダーの4部品の幅（320px）・同じ表示名のチームの扱い・モード未確定の画面に QR の入口がないこと（I-9・C-3）・新しい関数の名前・`AdminServices` への一覧サービスの足し方（試験の部品への波及）・一覧の読み込みを始めるタイミング
 - フェーズ2で確認が必要な運用: 本番DBへの適用（`supabase db push --db-url`）に必要な `PROD_DB_URL` を、公開まで進める担当が使えるか
 - phase-report-check(write) は progress-updater を起動できず、フェーズスキル実行者が代行して本ファイルを作成した（違反履歴 #312 に自己申告）
+
+## フェーズ2: 設計・実装・完了処理
+- スキル: `fs-change-phase2-impl`
+- 状態: ✅ 完了
+- 完了日時: 2026-12-16 10:05
+### 成果物
+| 成果物 | 作成者(skill/agent) | レビュアー(skill/agent) | レビュー結果 |
+|---|---|---|---|
+| delta-design.md（索引）＋ delta-design-*.md 7本 | fs-change-phase2-impl Step2（実行者が代行。サブエージェント不在） | design-qa-dispatch 相当（実行者が代行。2回目 APPROVED）／ユーザーの事前承認（質問25の選択1） | APPROVED |
+| impact-analysis.md（更新版） | fs-change-phase2-impl Step6（実行者が代行） | ユーザーの事前承認（質問25の選択1） | APPROVED |
+| delta-task-list.md（D-001〜D-028）・impl-process-checklist.md | fs-change-phase2-impl Step8（実行者が代行）・coding-test-2review（Step10） | design-review-agent／code-review-agent（coding-test-2review 内。全タスク PASS）／ユーザーの事前承認 | APPROVED |
+| 実装コード（src/・supabase/・scripts/）・テストコード（tests/・supabase/tests/） | coding-test-2review（micro-impl-agent） | design-review-agent／code-review-agent | PASS（unit 2714・browser 2134・typecheck/lint 0・DB系 CI success） |
+| testing/ 配下の AI用動作確認試験書6本（test-function-list.md ほか） | ai-verification（Step11） | ai-verification 内レビュー（7回目 APPROVED）／ユーザー承認（Step11） | APPROVED（29/29 合格） |
+| history.md | doc-sync（Step12） | design-qa-dispatch（doc-sync-verify。領域別QA 全 APPROVED） | APPROVED |
+### 補足
+- 確認手順書（manual-test-plan.md）の更新は見送り（プロダクト仕様書不在で BLOCKED、ユーザー承認。PENDING-056〜058）
+- 正式な AI用動作確認試験書は無い案件のため作成せず（SKIPPED）
+- phase-report-check(write) は progress-updater を起動できず、フェーズスキル実行者が代行して本ファイルを更新した（違反履歴に自己申告）

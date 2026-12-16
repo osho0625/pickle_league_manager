@@ -8,7 +8,7 @@
 ## 設計方針
 
 - 責務: 運営ユースケース UC-011〜039 のうち運営操作の手順（認証状態・取込・枠編集・ラウンド切替・イベント管理・Undo・他端末変更の反映）と、チーム対応（変更WF 202612071524-team-mode-redesign）で加わったモード選択（`ModeService`）・練習の記録の自動保存と同期（`PracticeRecordWorkspace`・`PracticeSyncService` ほか。末尾の「練習（チーム対応後）」章）。
-- 認可はトークン方式（チーム対応で PIN 方式から置換）: 運営はチームIDと運営PINでログインし、サーバーが発行した `AdminToken` を端末に保存して以降の操作に付ける。PIN は保存しない。チームの範囲はトークンからサーバーが決める（コマンドの引数に `TeamId` は加えない。読み取りのリポジトリには `TeamId` を渡す）。認可の差し替え点は `AdminSession`・`AuthorizedCommandExecutor`・`AdminCommandGateway`・`AdminTokenStore` の4か所に集約し、サービス・Undo は署名の追従だけにとどめた（OCP。O-1）。
+- 認可はトークン方式（チーム対応で PIN 方式から置換）: 運営はログイン画面で選んだチーム（一覧は `TeamChoiceService`。変更WF 202612111000）のIDと運営PINでログインし、サーバーが発行した `AdminToken` を端末に保存して以降の操作に付ける。PIN は保存しない。チームの範囲はトークンからサーバーが決める（コマンドの引数に `TeamId` は加えない。読み取りのリポジトリには `TeamId` を渡す）。認可の差し替え点は `AdminSession`・`AuthorizedCommandExecutor`・`AdminCommandGateway`・`AdminTokenStore` の4か所に集約し、サービス・Undo は署名の追従だけにとどめた（OCP。O-1）。
 - 書き込みはすべて `AdminCommandGateway`（トークン付きRPC）経由の1操作=1RPC（原子的。UC-032・035）。読み取りは `EventRepository`・`MatchTableRepository`（ドメインのポート。先頭引数に `TeamId`）。
 - 入力検証の二重防御（UC-033）: 画面入力はまずドメインの値オブジェクトで検証（保存前に拒否）し、同じルールをRPC側でも検証する。
 - 同時編集は後勝ち（phase5申し送り4・UC-034 AF-1）。楽観ロック（期待値付き更新）は導入しない（確定事項。AI判断として、競合はエラーコード `SLOT_NOT_OPEN`/`NOT_REST_PLAYER` による検出に限る）。
@@ -28,6 +28,7 @@
 | `AdminSession` | 認証状態（LoggedOut/Verifying/LoggedIn/Locked）とログイン（チームID＋PIN→トークン）の保持・破棄を管理する | `gateway: AdminCommandGateway`、`tokenStore: AdminTokenStore`、`logger` |
 | `AuthorizedCommandExecutor` | 保持トークンを付けてRPCを呼び、結果を `AdminOperationError` へ分類し、トークン無効をセッションへ反映する | `session: AdminSession`、`logger`、`now?: () => Date` |
 | `ModeService`（`mode-service.ts`） | 運営の上部タブの選択と同じ1つの値＝モード（練習／交流戦）と共通ヘッダーのチーム表示名を保持する。選択は画面のモードを先に切り替え、サーバーへの保存は並行して行い、保存できなかった選択は保存待ちとして残して再試行する（変更WF 202612081030-admin-tabs-practice-ui） | `gateway: AdminCommandGateway`、`executor: AuthorizedCommandExecutor`、`logger` |
+| `TeamChoiceService`（`team-choice-service.ts`。変更WF 202612111000 で新規） | ログイン画面が選ぶチームの一覧と読み込み状態（Idle／Loading／Loaded／Failed）を保持する。ログイン後の処理・PIN・トークンには関与しない | `reader: TeamChoiceReader`、`logger: Logger` |
 | `BottomScreenMemory`（ポート。`ports/bottom-screen-memory.ts`。新規。変更WF 202612081030） | 「練習」「交流戦」それぞれで最後に開いていた下部画面の名前を、チームごとに端末へ保存・読み出す窓口 | 実装はインフラ層 `LocalStorageBottomScreenMemory`（`object-design-admin-page-infrastructure.md`） |
 | `AdminWorkspace` | 編集対象イベントのスナップショットとイベント一覧をチームの範囲で保持し、他端末の変更を検知して再取得する | `eventRepository`、`notifier: EventChangeNotifier`、`logger`、`config?: {pollIntervalMs}`、`now` |
 | `MatchTableImportService` | ファイル解析→検証→保存の取込手順と、上書き前の試合表・名簿・欠席者の保持（Undo） | `parser: MatchTableFileParser`、`validator: MatchTableImportValidator`、`eventRepository`（旧 `matchTableRepository` を置換）、`gateway`、`executor`、`undo: UndoRegistry`、`logger` |
@@ -103,6 +104,25 @@
 - 変更理由: モード選択画面（A-MODE。旧 `selectMode`・`renderModeSelect`）の廃止と上部タブ化（REQ-C-001・002・004・AC-076）。モードを上部タブと同じ1つの値にし、通信できなくても画面は切り替わり、サーバーへの反映は通信回復後に行う。初回のモード確認に失敗したときに自動選択すると本番の交流戦を練習で上書きするおそれがあるため、確認できたとき（`ConfirmedUnselected` またはログイン応答が `unselected`）だけ自動選択する。`AdminWorkspace` にモードを持たせず、サービスに分けた（DS-113）。開発者が表示名を変えたときの運営ページへの反映は、次回の復元・再ログイン時（DS-114）。
 - 呼び出し元: `select` は `handler-tabs.ts` の `switchTab`（旧 `handler-actions.ts` の `selectMode` は廃止）、`reset` は `session-lifecycle.ts` と `handler-actions.ts` の `performLogout`、`restoreFromServer`・`loadFailed` は `main.ts`、`selectInitial` は `handler-actions.ts` の `login` と `main.ts` の `onTeamLoggedIn`、`flush`・`hasUnsynced` は `handler-tabs.ts` の `retryModeSync`。`SessionLifecycleDeps.mode` は `Pick<ModeService, 'reset'>`（旧 `Pick<ModeService, 'restore'>`）。
 - テスト観点（`mode-service.browser.test.ts`。`AdminCommandGateway` は `setMode` を成功・失敗・遅延させられる本物の実装クラス）: ①`select` は保存の完了を待たずに `current()` が変わる ②保存失敗でも `current()` は戻らず `hasUnsynced()` が true ③`flush` で再保存し成功すると false ④保存中に別のタブを選ぶと最後の選択だけが保存される ⑤`reset`・`restore` で保存待ちが消え、遅れて終わった保存が結果を反映しない ⑥`selectInitial` は未選択のときだけ練習を選び、選択済みなら null ⑦`restoreFromServer` の4結果 ⑧取得失敗のとき `loadFailed()` が true で `selectInitial` を呼ばない限り `unselected` のまま ⑨トークン無効のとき例外を出さず `ok: false`。
+
+## `TeamChoiceService`（`team-choice-service.ts`。変更WF 202612111000 で新規）
+
+- 役割: 運営ページのログイン画面が選択肢に出すチームの一覧（`Team`。表示名とチームIDだけ）と、その読み込み状態を保持する。入力: `TeamChoiceReader`（ドメインのポート）・`Logger`。出力: 状態（購読者へ通知）。
+- 責務外: ログイン・PIN の扱い（`AdminSession`）、直近にログインしたチームの記憶（画面側）、選択肢の描画（プレゼンテーション層）。
+- 型: `TeamChoiceStatus = 'Idle' | 'Loading' | 'Loaded' | 'Failed'`、`TeamChoiceModel = { status: TeamChoiceStatus; choices: readonly Team[] }`、`TeamChoiceListener = () => void`。
+
+| メソッド | 引数 | 戻り値 | 処理概要 |
+|---|---|---|---|
+| `model` | `()` | `TeamChoiceModel` | 現在の状態と一覧を返す |
+| `subscribe` | `(listener: TeamChoiceListener)` | `Unsubscribe` | 読み込みの完了（`Loaded`・`Failed`）を通知する購読を登録する。通知先の例外は握りつぶして記録し、他の購読者を止めない。解除は二重に呼んでも無害 |
+| `ensureLoaded` | `()` | `void` | `Idle` のときだけ `load` を始める。それ以外は何もしない。開始時は通知しない |
+| `load` | `()` | `Promise<void>` | 一覧を読み込み直す。`Loading` 中は進行中の読み込みを共有する。開始時は `Loading`・一覧は空にし、通知しない。完了で `Loaded` または `Failed` にして通知する。reject しない |
+| `invalidate` | `()` | `void` | `Idle` に戻して一覧を捨てる。進行中の読み込みの結果は捨てる。通知しない |
+| `contains` | `(teamId: string)` | `boolean` | `Loaded` で、そのチームIDが一覧にあるときだけ true |
+
+- 不変条件: `Loaded` 以外では `choices` は空。通知は読み込みの完了のときだけ。`load`・`invalidate` のたびに世代番号を進め、世代が変わった後に返った古い結果は捨てる。自動の再試行はしない（再読み込みは利用者の操作で `load` を呼ぶ）。
+- エラーハンドリング: `reader.list` の失敗は例外にせず `Failed` で表す。ログには応答の中身（チームID・表示名）を入れず、原因の種類だけを出す。
+- テスト観点（`team-choice-service.test.ts`。`TeamChoiceReader` は試験用の本物の実装 `InMemoryTeamChoiceReader`）: `Idle` → `Loading` → `Loaded`／`Failed`、`ensureLoaded` が `Idle` でだけ読む、`Loading` 中の `load` が読み込みを共有する、`invalidate` 後に古い結果が反映されない、`Failed` から `load` で回復する、`contains`、購読の解除と通知先の例外。
 
 ## `BottomScreenMemory`（ポート。`ports/bottom-screen-memory.ts`。新規。変更WF 202612081030）
 

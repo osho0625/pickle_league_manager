@@ -1,0 +1,38 @@
+{
+  "planId": "LTS-03",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "LTS-03",
+      "title": "LTS-03",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 同じ表示名の行が2つ以上ある（2件）",
+        "確認: 2行目に相当する B が同名の行に含まれる",
+        "確認: B を選んでログインできる",
+        "確認: ログイントークンが B にだけ増える（B 0→1 / A 0→0）",
+        "ヘッダーのチーム名: 同名クラブ",
+        "確認: QRタブのURLの team の値が B のID（実際: ev-dupb-a85d81）",
+        "確認: A を選んでログインできる",
+        "確認: A のトークンが増える（0→1）",
+        "確認: QRタブのURLの team の値が A のID（実際: ev-dupa-ff16f6）",
+        "確認: 交流戦にして再読み込み → 交流戦のまま",
+        "確認: 練習にして再読み込み → 練習のまま"
+      ],
+      "shots": [
+        "shots/LTS-03-login-b.png",
+        "shots/LTS-03-login-a.png",
+        "shots/LTS-03-reload-match.png",
+        "shots/LTS-03-reload-practice.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-14T02:12:17.363Z",
+      "finishedAt": "2026-12-14T02:12:17.363Z"
+    }
+  ]
+}

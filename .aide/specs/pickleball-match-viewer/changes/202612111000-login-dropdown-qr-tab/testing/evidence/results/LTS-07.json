@@ -1,0 +1,30 @@
+{
+  "planId": "LTS-07",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "LTS-07",
+      "title": "LTS-07",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "確認: 操作前: 試験用の2チームが選択肢にある",
+        "開いたままの画面（自動では変わらなくてよい）: 追加が出ている=false",
+        "確認: 再読み込み後: 追加したチームが現れる",
+        "確認: 再読み込み後: 新しい表示名になっている",
+        "確認: 再読み込み後: 削除したチームが消えている"
+      ],
+      "shots": [
+        "shots/LTS-07-before-reload.png",
+        "shots/LTS-07-after-reload.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-14T02:12:41.541Z",
+      "finishedAt": "2026-12-14T02:12:41.541Z"
+    }
+  ]
+}

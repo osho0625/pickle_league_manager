@@ -1,0 +1,162 @@
+{
+  "startedAt": "2026-12-14T02:12:07.876Z",
+  "finishedAt": "2026-12-14T02:19:40.446Z",
+  "runs": [
+    {
+      "script": "login-team-select.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "practice-court-default.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "qr-tab.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "admin-header-paddle.mjs",
+      "exitCode": 0
+    },
+    {
+      "script": "regression-ui.mjs",
+      "exitCode": 0
+    }
+  ],
+  "plans": [
+    {
+      "planId": "CRT-01",
+      "file": "CRT-01.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "CRT-02",
+      "file": "CRT-02.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "CRT-03",
+      "file": "CRT-03.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-01",
+      "file": "LTS-01.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-02",
+      "file": "LTS-02.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-03",
+      "file": "LTS-03.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-04",
+      "file": "LTS-04.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-05",
+      "file": "LTS-05.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-06",
+      "file": "LTS-06.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-07",
+      "file": "LTS-07.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-08",
+      "file": "LTS-08.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-09",
+      "file": "LTS-09.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "LTS-10",
+      "file": "LTS-10.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "admin-header-paddle",
+      "file": "admin-header-paddle.json",
+      "total": 4,
+      "ok": 4,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "regression",
+      "file": "regression.json",
+      "total": 4,
+      "ok": 4,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "test-qr-tab-test-plan",
+      "file": "test-qr-tab-test-plan.json",
+      "total": 8,
+      "ok": 8,
+      "ng": 0,
+      "notRun": 0
+    }
+  ],
+  "totals": {
+    "total": 29,
+    "ok": 29,
+    "ng": 0,
+    "notRun": 0
+  }
+}

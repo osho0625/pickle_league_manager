@@ -131,7 +131,7 @@ DB試験（`npm run test:db`）と統合試験（`npm run test:integration`）�
 ### 10.3 手順（試験を実行する PC で）
 
 1. `npx supabase start` でローカルの Supabase を起動する（初回はイメージの取得に時間がかかる）。
-2. `npx supabase db reset` で `supabase/migrations/` の全件（11本。変更WF 202612021415 で `20261202100000`・`20261202100100` の2本、変更WF 202612042124 で `20261204220000` の1本、変更WF 202612051511 で `20261205200000_practice_sessions.sql` の1本を追加し、変更WF 202612071524 で切替用の `20261210100000_team_mode.sql` の1本〔1ファイル・1トランザクション〕を追加した）を適用してDBを作り直す。試験の前に毎回実行してよい（PIN も消える）。
+2. `npx supabase db reset` で `supabase/migrations/` の全件（12本。変更WF 202612021415 で `20261202100000`・`20261202100100` の2本、変更WF 202612042124 で `20261204220000` の1本、変更WF 202612051511 で `20261205200000_practice_sessions.sql` の1本を追加し、変更WF 202612071524 で切替用の `20261210100000_team_mode.sql` の1本〔1ファイル・1トランザクション〕、変更WF 202612111000 で `20261211100000_list_team_choices.sql` の1本を追加した）を適用してDBを作り直す。試験の前に毎回実行してよい（PIN も消える）。
 3. `npx supabase status` を実行し、次を控える（ファイルやチャットに貼らない）。
    - DB URL（`postgresql://postgres:postgres@127.0.0.1:54322/postgres` の形。TLS 不要）
    - API URL（`http://127.0.0.1:54321` の形）と公開キー（`sb_publishable_...`。表示名は Publishable key）
@@ -144,7 +144,7 @@ DB試験（`npm run test:db`）と統合試験（`npm run test:integration`）�
 5. `.env.test.local`（gitignore対象）の `SUPABASE_TEST_URL` と `SUPABASE_TEST_PUBLISHABLE_KEY` を、手順3のローカルの値に差し替える。`SUPABASE_TEST_TEAM_ID`・`SUPABASE_TEST_ADMIN_PIN` に手順4のチームIDと PIN を記入する（開発者RPCの統合試験が必要なときだけ `SUPABASE_TEST_DEV_PIN` も記入する。本番の値と別の値にする）。
 6. 環境変数 `SUPABASE_TEST_DB_URL` に手順3の DB URL を設定する（現在のシェルのみ）。
 7. 試験を実行する。
-   - `npm run test:db`（pgTAP。`scripts/run-db-tests.mjs`）。`npm run test:db -- 03` でファイル名に `03` を含むものだけ実行。ファイルは01〜08（更新）と10〜13（新規）の計12ファイル（`09_rpc_practice_sessions` は廃止。変更WF 202612071524）。
+   - `npm run test:db`（pgTAP。`scripts/run-db-tests.mjs`）。`npm run test:db -- 03` でファイル名に `03` を含むものだけ実行。ファイルは01〜08（更新）と10〜14（新規）の計13ファイル（`09_rpc_practice_sessions` は廃止。変更WF 202612071524。`14_team_choices.test.sql` は変更WF 202612111000 で追加）。
    - `npm run verify:db-concurrency`（2接続の同時実行の確認）。
    - `npm run test:integration`（統合試験。`--no-file-parallelism` で直列実行。誤PINのロック試験は60秒かかる）。
    - `node scripts/rehearse-migration.mjs`（移行リハーサル。旧スキーマ＋本番相当のシードに切替用マイグレーションを適用して前後を検証する。DB を作り直すため最後に実行する）。
@@ -162,7 +162,7 @@ DB試験（`npm run test:db`）と統合試験（`npm run test:integration`）�
 | 本番への適用 | 従来どおり手動（`supabase db push --db-url`。`docs/operations-checklist.md`。切替の全体手順は `docs/release-team-cutover.md`）。本番のプーラーのホストは `aws-1-ap-northeast-1.pooler.supabase.com` |
 
 ## 変更WF 202612051511（練習機能）による追記
-- （履歴。変更WF 202612071524 で置き換え済み）マイグレーションは10本（10本目 `20261205200000_practice_sessions.sql`）、pgTAP は9ファイルだった。現在はマイグレーション11本・pgTAP 12ファイル（下の「変更WF 202612071524」の追記を参照）。
+- （履歴。変更WF 202612071524 で置き換え済み）マイグレーションは10本（10本目 `20261205200000_practice_sessions.sql`）、pgTAP は9ファイルだった。現在はマイグレーション12本・pgTAP 13ファイル（上の手順と、下の「変更WF 202612071524」の追記を参照）。
 - 新しい外部パッケージ・環境変数・外部サービスの追加はない（CSV は標準の `TextDecoder`、乱数は `Math.random`、日付は標準の `Date`）。
 - 試験の追加: `tests/domain/practice/`（単体）・`tests/application/`（練習のサービス）・`tests/infrastructure/`・`tests/presentation/{admin,viewer}/practice-*`（実ブラウザ）・統合試験（練習のアップロード・読み込み・削除。変更WF 202612071524 でアップロード系は廃止し、練習 v2 の自動保存の試験に置き換えた）。ペア決めの性能の試験は壁時計の上限を粗い安全網（2000ms。試験の制限時間60秒）とし、評価回数の上限の試験で主に保証する（DS-23・DS-26）。
 

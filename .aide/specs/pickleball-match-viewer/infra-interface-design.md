@@ -9,7 +9,7 @@
 
 | # | 種別 | 対象 | 該当 | 設計箇所 |
 |---|---|---|---|---|
-| 1 | API（RPC） | Supabase の RPC。**運営用**: ログイン・ログアウト `team_login`・`team_logout`、`admin_*` 11本（交流戦10＋`admin_set_mode`。トークン認可）、練習の書き込み `practice_*` 11本（W19〜W29）。**開発者用**: `dev_*` 6本（開発者PIN）。**読み取り**: `get_snapshot(p_team_id, p_event_id)`・`get_team`・`get_practice_view`・`practice_get_state`（トークン認可）。旧 `admin_verify_pin`・`admin_replace_roster`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`・`admin_upload_practice_session`・`admin_delete_practice_session`・`list_practice_sessions`・`get_practice_session`・`get_practice_records` は**削除済み**（変更WF 202612071524。経緯は 1.1・8章の旧記録） | 該当 | 1章・末尾「チーム制・練習 v2 の反映」 |
+| 1 | API（RPC） | Supabase の RPC。**運営用**: ログイン・ログアウト `team_login`・`team_logout`、`admin_*` 11本（交流戦10＋`admin_set_mode`。トークン認可）、練習の書き込み `practice_*` 11本（W19〜W29）。**開発者用**: `dev_*` 6本（開発者PIN）。**読み取り**: `get_snapshot(p_team_id, p_event_id)`・`get_team`・`list_team_choices`（運営ページのログイン画面の選択肢。引数なし）・`get_practice_view`・`practice_get_state`（トークン認可）。旧 `admin_verify_pin`・`admin_replace_roster`・`admin_replace_match_table`・`admin_rename_slot`・`admin_open_slot`・`admin_upload_practice_session`・`admin_delete_practice_session`・`list_practice_sessions`・`get_practice_session`・`get_practice_records` は**削除済み**（変更WF 202612071524。経緯は 1.1・8章の旧記録） | 該当 | 1章・末尾「チーム制・練習 v2 の反映」 |
 | 2 | API（テーブル直接読み取り） | `events`・`app_state` の SELECT（一覧用。`team_id` で絞る）、公開キーは SELECT のみ。**`teams` と練習の4テーブルは直接読ませない**（SECURITY DEFINER の RPC 経由） | 該当 | 1.1・2.4 |
 | 3 | データストア（RDB） | Supabase PostgreSQL（`teams`・`events`（列 `team_id` を追加）・`roster_members`（列 `absent_from_round`）・`matches`・`app_state`（チームごとに1行へ作り替え）・練習の4テーブル〔`practice_members`・`practice_settings`・`practice_rounds`・`practice_matches`〕・`private.team_pin`・`private.dev_pin`・`private.admin_token`）。`private.admin_pin`・`practice_sessions` は廃止 | 該当 | 2章 |
 | 4 | データストア（ブラウザ） | localStorage（覚えているチームID・参加者の選択名・運営のトークンとチームID・練習の未送信キュー・練習のサーバー状態の写し・直近のログインのチームID・運営の下部画面の記憶）。sessionStorage は使わない（旧 PIN の保存は廃止）。サーバーへ送らない端末内のみ | 該当（小） | 2.8 |
@@ -18,7 +18,7 @@
 | 7 | GUI（イベントインターフェース） | UIイベントとアプリケーション層の呼び出し対応 | 該当 | 1.1（UIイベント対応表） |
 | 8 | CLI | なし | 非該当 | — |
 | 9 | 独自REST API | なし（BaaSのため独自サーバーを持たない） | 非該当 | — |
-| 10 | リポジトリ具象実装 | `SupabaseEventRepository`・`SupabaseMatchTableRepository`（チーム引数）・`SupabaseEventChangeNotifier`（チームでフィルタ）・`SupabaseAdminCommandGateway`（トークン）・`SupabaseTeamReader`・`SupabasePracticeViewReader`・`SupabasePracticeStateReader`・`SupabasePracticeCommandGateway`・`SupabaseDevGateway`・`LocalStorage*`（トークン・チーム・未送信キュー・状態の写し） | 該当 | 4章 |
+| 10 | リポジトリ具象実装 | `SupabaseEventRepository`・`SupabaseMatchTableRepository`（チーム引数）・`SupabaseEventChangeNotifier`（チームでフィルタ）・`SupabaseAdminCommandGateway`（トークン）・`SupabaseTeamReader`・`SupabaseTeamChoiceReader`（運営のログイン画面の選択肢）・`SupabasePracticeViewReader`・`SupabasePracticeStateReader`・`SupabasePracticeCommandGateway`・`SupabaseDevGateway`・`LocalStorage*`（トークン・チーム・未送信キュー・状態の写し） | 該当 | 4章 |
 
 確認事項（ユーザー合意として扱った判断）: 外部サービス連携は Supabase のみ／データストアはSupabase PostgreSQL＋ブラウザ保存領域／インターフェースはRPC（独自サーバーなし）＋GUI。system-requirements.md で決定済みの範囲から新しいデータストア・外部サービスは追加していない。
 
@@ -39,6 +39,7 @@
 | R2 | `events` のSELECT（列限定） | テーブル読み取り | 公開キー（RLSのSELECT） | イベント一覧（A-EVENTS）。`team_id` で絞る | `SupabaseEventRepository.listSummaries(team)` |
 | R3 | `app_state` のSELECT | テーブル読み取り | 同上 | 現在イベントID（`team_id` で絞る） | 同上 |
 | R3b | `get_team(p_team_id text)` | RPC（SECURITY DEFINER） | 公開キー | チームの存在確認と公開情報。戻り `{"ok": true, "team": null \| {"id", "display_name", "mode": "practice"\|"match"\|null, "current_event_id", "revision", "practice_revision"}}`。存在しないチームは `team: null`（エラーにしない）。`teams` には anon の権限を付けない。引数は形式検証済みの TeamId だけを渡す | `SupabaseTeamReader` |
+| R3c | `list_team_choices()` | RPC（SECURITY DEFINER・STABLE） | 公開キー | 運営ページのログイン画面の選択肢となるチームの一覧（チームIDと表示名だけ）。引数なし・読み取り専用。呼び出し元は運営ページのログイン画面（A-LOGIN の表示と「再読み込み」）だけで、閲覧ページと開発者ページは呼ばない | `SupabaseTeamChoiceReader` |
 | R4 | `get_practice_view(p_team_id text)` | RPC（SECURITY DEFINER） | 公開キー | 公開ページの練習の表示（名簿・今日の試合・全期間の通算成績）。契約は末尾の4章 | `SupabasePracticeViewReader` |
 | R5 | `practice_get_state(p_token text)` | RPC（SECURITY DEFINER） | トークン | 運営の練習画面用の状態（名簿・設定・今日のラウンド・成績） | `SupabasePracticeStateReader`（運営） |
 
@@ -92,7 +93,8 @@
 | 練習モードの表示（今日の試合・通算成績） | `ViewerSyncService`→`PracticeViewReader` | R4 |
 | V-PICK 名前タップ | `ParticipantSelection.select` | なし（localStorageのみ） |
 | 開発者ページへの入口（パドルのアイコンを5秒以内に10回タップ） | `PaddleTapCounter`→`dev/` へ遷移 | なし |
-| A-LOGIN ログイン（チームID＋PIN） | `AdminSession.login` | W1 |
+| A-LOGIN の表示・「再読み込み」（チームの選択肢の取得） | `TeamChoiceService.ensureLoaded`・`load` | R3c |
+| A-LOGIN ログイン（選んだチーム＋PIN） | `AdminSession.login` | W1 |
 | A-LOGOUT ログアウト | `AdminSession.logout` | W1b |
 | 上部タブ（交流戦／練習）の切替（旧 A-MODE モード選択画面は廃止。変更WF 202612081030） | `ModeService.select`（画面を先に切り替え、保存は並行）・`flush`（`online`・15秒ごとの再試行）・`restoreFromServer`・`selectInitial`。下部画面の記憶は `BottomScreenMemory`（端末のみ。サーバーへ送らない） | W18／R3b（復元）。RPC の追加・変更なし |
 | A-PROGRESS 次へ/前へ/ラウンドチップ/元に戻す | `RoundSwitchService.next/previous/jumpTo`、`UndoRegistry.undoLast` | W6 |
@@ -117,6 +119,11 @@ JSON Schema形式（要点）。`uuid` は小文字ハイフン付き36文字。
 
 #### R3b `get_team`
 - リクエスト: `{ "p_team_id": string }`／レスポンス: `{"ok": true, "team": null | {"id", "display_name", "mode": "practice"|"match"|null, "current_event_id": uuid|null, "revision": n, "practice_revision": n}}`。存在しないチームは `team: null`。
+
+#### R3c `list_team_choices`
+- リクエスト: 引数なし。
+- レスポンス: 成功 `{"ok": true, "teams": [ {"id": string, "display_name": string} ]}`。並びは作成日時の昇順、同じなら `id` の昇順。チームがなければ `teams` は `[]`（null にしない）。作成日時は並べ替えにだけ使い、応答に含めない。PIN・ハッシュ・ログインの鍵・失敗回数・ロック・モード・イベント・練習のデータは含めない。
+- 失敗: 業務上の失敗コードはない。通信・サーバーの失敗はクライアントが `DataAccessError` に分類する（1.3）。
 
 #### W1 `team_login`（旧 `admin_verify_pin` を置き換え）
 - リクエスト: `{ "p_team_id": string(3〜30。形式は 2.1 の `teams.id`), "p_pin": string(1〜64) }`
@@ -211,14 +218,15 @@ JSON Schema形式（要点）。`uuid` は小文字ハイフン付き36文字。
 | タイムアウト（読み取り10秒・書き込み15秒） | `TIMEOUT` | 同上。書き込みが実行済みの可能性があるため冪等な再送が前提 |
 | HTTP 502・503・504、スキーマキャッシュ未準備 | `SERVICE_UNAVAILABLE` | 連続すると「サービスが一時停止している可能性」を併記（3回以上） |
 | HTTP 400（型変換エラー等）、404の `PGRST202`（関数が見つからない＝DB側のマイグレーション未適用の疑い）、401/403（キー不正） | `UNEXPECTED` | ERRORログ（コードのみ）。`PGRST202` はログに「RPC未適用の可能性」と記録 |
+- チームの選択肢の取得（R3c）の失敗は、ログイン画面の「チームの一覧を読み込めませんでした」の表示と「再読み込み」で扱う。自動の再試行はしない。PIN の失敗回数・ロックには影響しない。
 - 内部コード・スタックトレース・SQLエラー文はユーザーに見せない（system-requirements.md 6.4）。サーバーも失敗エンベロープにSQLエラー文を含めない。
 
 ### 1.4 認証・認可
 
 | 項目 | 内容 |
 |---|---|
-| 参加者 | 認証なし。公開キー（`anon` ロール）でSELECTのみ（確定事項。UR-004）。チームは URL の `?team=<チームID>`（または端末の記憶）で決める。**チームIDは秘密ではない**（公開ページの URL・QR に載り、`app_state` と `events` から匿名で列挙できる）。列挙の抑止は目的としない。目的は PIN の総当たり耐性と、チーム一覧を返す RPC・`teams` の直接読み取りを作らないこと |
-| 運営 | チームIDと運営PIN（合言葉）で `team_login` を呼び、サーバーが発行するトークンを以降の第1引数 `p_token` で検証する（Supabase Authは採用しない。system-requirements.md 4.1） |
+| 参加者 | 認証なし。公開キー（`anon` ロール）でSELECTのみ（確定事項。UR-004）。チームは URL の `?team=<チームID>`（または端末の記憶）で決める。**チームIDは秘密ではない**（公開ページの URL・QR に載り、`app_state` と `events` から匿名で列挙できる）。列挙の抑止は目的としない。目的は PIN の総当たり耐性と、`teams` の直接読み取りを作らないこと。運営ページのログイン画面の選択肢には、チームIDと表示名だけを返す `list_team_choices`（R3c）を使う（変更WF 202612111000。チームIDを秘密情報として扱わない前提の追認。PIN・ハッシュ・ログインの鍵・失敗回数・ロック・モードなどは返さない）。ログインの失敗ロックは従来どおりチームごと |
+| 運営 | 運営ページのログイン画面で選んだチーム（チームID）と運営PIN（合言葉）で `team_login` を呼び、サーバーが発行するトークンを以降の第1引数 `p_token` で検証する（Supabase Authは採用しない。system-requirements.md 4.1） |
 | 運営PINの形式 | 8〜64文字（制御文字なし）。推奨は英数字8文字以上。設定は開発者が開発者ページから（`dev_create_team`・`dev_reset_operator_pin`）。PIN自体・実行SQLをリポジトリに入れない |
 | トークン | 32バイトの乱数（`gen_random_bytes(32)` の16進）。DB には SHA-256 のハッシュだけを `private.admin_token` に保存し、平文は `team_login` の応答に1回だけ現れる。**有効期限なし**。ログアウト（`team_logout`）・運営PIN再設定（`dev_reset_operator_pin` がそのチームの全トークンを削除）・チーム削除（cascade）で失効する。別のチームへのログイン成功時、端末は先のトークンを破棄しサーバーでも失効を試みる（失敗は無視） |
 | ハッシュ | pgcryptoのbcrypt（`crypt(pin, gen_salt('bf', 10))`）。`private.team_pin`（チームごと）・`private.dev_pin`（開発者。形式 `$2a$`・`$2y$`）にのみ保存し、APIに公開しない |
@@ -405,6 +413,7 @@ erDiagram
 | 9 | `rpc_rename_member` | 補助関数 `private.rewrite_roster` と RPC2本（W14・W15）。`20261204220000_rpc_rename_member.sql` |
 | 10 | `practice_sessions` | 旧・練習会（`practice_sessions`・旧RPC）。`20261205200000_practice_sessions.sql`。**11 で削除済み** |
 | 11 | `team_mode` | **`20261210100000_team_mode.sql`（変更WF 202612071524。チーム制・トークン認可・開発者PIN・練習 v2 への切替の1本）** |
+| 12 | `list_team_choices` | **`20261211100000_list_team_choices.sql`（変更WF 202612111000。RPC `list_team_choices()` の追加のみ。前進のみ・1ファイル・1トランザクション〔`begin;`〜`commit;`〕。既存の表・列・ポリシー・関数は変更しない。実行権限は `revoke all … from public, anon, authenticated` のうえ `grant execute … to anon, authenticated`）** |
 
 - **11本目 `20261210100000_team_mode.sql` は1ファイル・全体が1トランザクション**（先頭 `begin;`・末尾 `commit;`。途中で失敗しても部分適用が残らない）。節の構成:
   | 節 | 内容 |
@@ -421,16 +430,17 @@ erDiagram
   | J | W19〜W29・`practice_get_state`・`get_practice_view` と実行権限 |
   | K | 末尾検査（`_mig_before` との比較。件数・ハッシュの一致） |
 - **適用順序は DB を先、フロントを後**（既存方針）だが、今回は署名の変わる RPC を置き換えるため、DB 適用から配信完了まで旧フロントは動かない。停止の見積もりは「配信完了＋最大約10分（Pages のキャッシュ）」。本番への適用は**全段階の完了後に1回**、PR で全検査（CI の `db-test` を含む）が緑になってからバックアップ→DB 適用→開発者PIN投入→`main` へマージ→スモークの順で行う（途中の段階を単独で本番に適用しない）。
-- 変更WF 202612021415 のマイグレーション7・8は、既存6本を編集せず追加した（追加のみ互換）。変更WF 202612042124（9本目）・202612051511（10本目）も同様。**11本目だけは後方互換のない切替**（旧署名の RPC・`practice_sessions`・`private.admin_pin` を削除）。変更WF 202612021415 では例外として、ローカル Supabase での試験なしに本番へ適用したが、今回は CI の `db-test` で試験してから適用する（PENDING-001 の解消）。
+- **12本目 `20261211100000_list_team_choices.sql` は追加のみの互換変更**（旧画面は `list_team_choices` を呼ばないため、先に本番へ適用しても動作は変わらない。公開の順序は DB 先行→画面公開。旧画面は新関数を使わないため DB 先行でも動く）。CI の `db-test` は12本を空DBへ適用して検証する。
+- 変更WF 202612021415 のマイグレーション7・8は、既存6本を編集せず追加した（追加のみ互換）。変更WF 202612042124（9本目）・202612051511（10本目）も同様。**11本目だけは後方互換のない切替**（12本目は追加のみ。旧署名の RPC・`practice_sessions`・`private.admin_pin` を削除）。変更WF 202612021415 では例外として、ローカル Supabase での試験なしに本番へ適用したが、今回は CI の `db-test` で試験してから適用する（PENDING-001 の解消）。
 
-- テスト: `supabase/tests/` にpgTAPのテストを置く（実行はローカル Supabase（`supabase start`）に対して、`supabase test db` または、1ファイルずつ `begin … rollback` で実行する `npm run test:db`（`scripts/run-db-tests.mjs`。ディレクトリの `*.test.sql` を読むため一覧の更新は不要）。pgTAP 拡張はローカルDBにだけ有効化する（本番には入れない）。dev-environment.md 10章）。許可と拒否の両方を検証する。テストデータはテスト内のトランザクションで作成し終了時にロールバックする。**`seed.sql` は作らない**（PIN・実データをリポジトリに含めないため。UC-039）。pgTAP の構成: 01・03〜08 を新署名・チーム分離に更新、02 をチームPIN・開発者PIN・トークンの試験に書き換え、09（練習会）を廃止して練習 v2 の試験（`13_practice_v2` ほか）に置換、新規に「チーム分離（2チーム）」「トークンの発行・失効・チーム越え拒否」「開発者RPC（運営トークンでの拒否）」「移行の前後一致」「練習のRPC（行単位上書き・1万試合の古い順削除・結果の範囲・冪等）」。
+- テスト: `supabase/tests/` にpgTAPのテストを置く（実行はローカル Supabase（`supabase start`）に対して、`supabase test db` または、1ファイルずつ `begin … rollback` で実行する `npm run test:db`（`scripts/run-db-tests.mjs`。ディレクトリの `*.test.sql` を読むため一覧の更新は不要）。pgTAP 拡張はローカルDBにだけ有効化する（本番には入れない）。dev-environment.md 10章）。許可と拒否の両方を検証する。テストデータはテスト内のトランザクションで作成し終了時にロールバックする。**`seed.sql` は作らない**（PIN・実データをリポジトリに含めないため。UC-039）。pgTAP の構成（変更WF 202612111000 で `14_team_choices.test.sql`〔18 tests〕を追加し、`supabase/tests/database/` は13ファイル。`list_team_choices` の存在・SECURITY DEFINER・STABLE・空の search_path・anon／authenticated の実行権限・PUBLIC に権限なし・`teams` の直接読み取りの拒否・戻りの形（`id`・`display_name` だけ、PIN 等の語を含まない）・並び〔作成日時→id〕・空配列を検証）: 01・03〜08 を新署名・チーム分離に更新、02 をチームPIN・開発者PIN・トークンの試験に書き換え、09（練習会）を廃止して練習 v2 の試験（`13_practice_v2` ほか）に置換、新規に「チーム分離（2チーム）」「トークンの発行・失効・チーム越え拒否」「開発者RPC（運営トークンでの拒否）」「移行の前後一致」「練習のRPC（行単位上書き・1万試合の古い順削除・結果の範囲・冪等）」。
 - 試験環境: CI の `db-test` ジョブ（使い捨てのローカル Supabase）で pgTAP・統合試験・移行リハーサルを実行し、`deploy` はその成功を待つ。本番の資格情報は CI に渡さない。
 
 #### 適用手順と、フロントエンド・DBマイグレーションの適用順序（phase7申し送り・UC-037の決定。AI判断）
 | 項目 | 方針 |
 |---|---|
 | 適用の実行者 | 開発者が手動で `supabase db push`（または SQL Editor）を実行する。CI（GitHub Actions）には本番DBの資格情報・開発者PINを渡さない（秘密情報をリポジトリ・Actionsに置かない方針。UR-022） |
-| 適用順序（追加のみの変更） | **DB（試験環境→本番）を先に適用し、その後にフロントエンドを `main` へマージして配信する**。ただし 11本目は署名変更のため、上記のとおり DB 適用〜配信完了を連続して行う |
+| 適用順序（追加のみの変更） | **DB（試験環境→本番）を先に適用し、その後にフロントエンドを `main` へマージして配信する**（12本目 `list_team_choices` も DB 先行→画面公開。画面が先に出ると選択肢を読み込めずログインできなくなるため、順序を守る）。ただし 11本目は署名変更のため、上記のとおり DB 適用〜配信完了を連続して行う |
 | 互換のルール | 変更は原則「追加のみ」: 新しい列はNULL可または既定値付き、新しい引数は既定値付き、新しい戻りフィールドの追加。`get_snapshot` の戻りフィールドの追加は `api_version` を上げない。**11本目は例外（互換なし）** |
 | 破壊的変更（引数の変更・削除・意味の変更・列削除） | 原則2段階（新名のRPCを追加→旧を削除）。11本目は、署名変更を伴う全面切替のため1段階で行った（旧フロントが動かない期間を手順書に明記して許容。ユーザー判断） |
 | 旧フロントの残存 | 参加者のタブは開いたままの場合がある。再読込まで旧版が動く。11本目の適用後は旧版の RPC 呼び出しが失敗する。クライアントは `api_version` が自分の想定と異なるとき（未知のメジャー版）は「ページを再読み込みしてください」を表示し、取得失敗として扱う（`SnapshotMapper`） |
@@ -449,15 +459,15 @@ erDiagram
 | 対象 | 設定 |
 |---|---|
 | RLS有効化 | `teams`・`events`・`roster_members`・`matches`・`app_state`・練習の4テーブル・`private` の3表（`team_pin`・`dev_pin`・`admin_token`）の全テーブルで有効（ポリシーのないテーブルは全拒否） |
-| SELECTポリシー | `events`・`roster_members`・`matches`・`app_state` は `for select to anon, authenticated using (true)`（閲覧は認証で絞らない確定事項）。**`teams` には付けない**（RLS 有効・ポリシーなし・anon の権限なし。公開側の読み取りは SECURITY DEFINER の `get_team` だけ。チーム一覧を返す RPC・`teams` の直接読み取りを作らない） |
+| SELECTポリシー | `events`・`roster_members`・`matches`・`app_state` は `for select to anon, authenticated using (true)`（閲覧は認証で絞らない確定事項）。**`teams` には付けない**（RLS 有効・ポリシーなし・anon の権限なし。公開側の読み取りは SECURITY DEFINER の `get_team` と `list_team_choices`〔チームIDと表示名の2列だけ〕。`teams` の直接読み取りは作らない） |
 | 練習の4テーブル | RLS 有効・ポリシーなし・**anon・authenticated の権限なし**（全権限を剥奪）。読み取りは SECURITY DEFINER の `get_practice_view`（公開）・`practice_get_state`（トークン）だけ。チームの範囲で絞る |
 | INSERT/UPDATE/DELETEポリシー | **作らない**（公開キーからの書き込みは全て拒否） |
 | テーブルの権限（GRANT） | `anon`・`authenticated` から全権限を剥奪（`revoke all`）したうえで、`events`・`roster_members`・`matches`・`app_state` の4テーブルに `grant select` のみ付与。RLSに加えて権限の面でも書き込みを塞ぐ（二重防御） |
 | 既定権限 | `public` スキーマの今後作られるテーブルが自動で公開されないよう、`alter default privileges in schema public revoke all on tables from anon, authenticated` を設定（新規テーブルの権限付与忘れによる公開を防ぐ）。シーケンス・関数にも同じ設定を行い、`private` スキーマにも適用する |
-| 関数の実行権限 | 全関数で `revoke execute from public` のうえ、次の公開 RPC だけ `anon`・`authenticated` に `grant execute`: `get_snapshot`・`get_team`・`get_practice_view`・`team_login`・`team_logout`・`admin_*` 11本（10本＋`admin_set_mode`）・`practice_*` 11本と `practice_get_state`・`dev_*` 6本。`private` の関数（`check_token`・`check_team_pin`・`check_dev_pin`・`set_team_pin`・`set_team_pin_hash`・`set_dev_pin_hash`・`operator_pin_issue`・`event_of_team`・`practice_*` の補助関数・`match_table_issues`・`roster_names_of_matches`・`rewrite_roster`・`touch_event`・`name_issue` ほか）は付与しない |
+| 関数の実行権限 | 全関数で `revoke execute from public` のうえ、次の公開 RPC だけ `anon`・`authenticated` に `grant execute`: `get_snapshot`・`get_team`・`list_team_choices`・`get_practice_view`・`team_login`・`team_logout`・`admin_*` 11本（10本＋`admin_set_mode`）・`practice_*` 11本と `practice_get_state`・`dev_*` 6本。`private` の関数（`check_token`・`check_team_pin`・`check_dev_pin`・`set_team_pin`・`set_team_pin_hash`・`set_dev_pin_hash`・`operator_pin_issue`・`event_of_team`・`practice_*` の補助関数・`match_table_issues`・`roster_names_of_matches`・`rewrite_roster`・`touch_event`・`name_issue` ほか）は付与しない |
 | `private` スキーマ | API公開しない（Supabaseの公開スキーマ設定 `api.schemas` は `public` のみ。`config.toml` で明示）。`anon`・`authenticated` から `usage` と全権限を剥奪。公開キーのHTTPで `Accept-Profile: private` が PGRST106 になり到達不能であることを確認済み |
 | `get_snapshot` | `SECURITY INVOKER`（公開キーの権限＝RLSのSELECTで動作。`teams` には anon の権限がないため参照しない） |
-| `get_team`・`get_practice_view` | `SECURITY DEFINER`＋`set search_path = ''`。`get_practice_view` の戻りに含めるのは公開情報（名簿の名前・性別・参加/不参加・今日の試合・通算成績）だけで、人ごとの設定・`member_id`・トークンは含めない |
+| `get_team`・`list_team_choices`・`get_practice_view` | `SECURITY DEFINER`＋`set search_path = ''`（`list_team_choices` は `STABLE`・引数なし・`language sql`）。`list_team_choices` の戻りは `id`・`display_name` の2列だけ（作成日時は並べ替えにだけ使う）。`get_practice_view` の戻りに含めるのは公開情報（名簿の名前・性別・参加/不参加・今日の試合・通算成績）だけで、人ごとの設定・`member_id`・トークンは含めない |
 | `admin_*`・`team_*`・`practice_*`・`dev_*` | `SECURITY DEFINER`＋`set search_path = ''`（関数内の参照は `public.`・`private.`・`extensions.` を明示） |
 | 検証 | pgTAPで、`anon` による全テーブルへのINSERT/UPDATE/DELETE・練習のテーブルの SELECT が拒否されること、`private` のテーブル・関数に到達できないこと、トークンなし・誤PINのRPCが書き込まないこと、運営トークンで `dev_*` が拒否されること、チームAのトークンでチームBのイベント・練習が操作できないことを検証する（必須。UC-038） |
 
@@ -524,7 +534,7 @@ erDiagram
 | 置いてはいけない情報 | secretキー（`sb_secret_...`）、`service_role` キー、データベース接続文字列、**開発者PIN・運営PINの平文とハッシュ**、運営トークンの値、PIN設定SQL（`set_dev_pin_hash` を含む）。リポジトリ・Actions Secrets・配信物のいずれにも置かない（UR-022）。開発者PINは環境変数 `DEV_PIN_VALUE` としてローカルだけで扱い、`.env.example` には変数名だけを書く |
 | 旧形式キーの扱い | 旧 `anon` キー（JWT）は使わず、新方式の `sb_publishable_` を最初から使う（R8対策。2027年初頭の旧キー非推奨化に備える）。`SupabaseClientFactory` が起動時に形式を検証し、秘密キー形式（`sb_secret_`・`service_role` のJWT）を拒否する（深層防御） |
 | `.env` | `.env.local` 等は `.gitignore`。リポジトリには値を含まない `.env.example` のみ |
-| 混入の自動検査（UC-039の決定。実施はphase10の構成設計・実装WF） | (1) CIで、リポジトリに対し秘密情報スキャン（gitleaks または Trivy の secret スキャナ）を実行。(2) ビルド後の `dist/` に対し、禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・`admin_token`・`dev_pin`・`team_pin`・`token_hash`・`/private\.(admin_token|team_pin|dev_pin|check_|set_)/`・JWT形式 `eyJ...`）を検索して見つかればCI失敗とする。**（設計同期: 実装WFフェーズ8）`sb_secret_`・`service_role` は、公開キー検証コードと伏字処理が語として正当に持つため、語ではなく秘密の値の形（`sb_secret_` に続く英数字16文字以上、`"role":"service_role"` の定義）で検出する。詳細は program-structure.md 9章。**(3) 閲覧・運営・開発者の3バンドルの分離検査（`check:dist`。閲覧に `admin_*`・`dev_*`・`team_login`・`team_logout`・`practice_*`〔書き込み系の RPC 名を列挙〕・SheetJS・qrcode を含めない。運営に `dev_*` と開発者のコードを含めない。**閲覧が使う読み取り RPC の `get_team`・`get_practice_view`・`get_snapshot` と応答の項目名 `practice_revision` は許可**。広い語〔`practice_`・`set_`・単純な `private.`〕はライブラリの文字列や項目名を誤検出するため禁止語にしない）。(4) リリース前のローカル検査 `scripts/check-secret-leak.mjs`（環境変数の `DEV_PIN_VALUE`・`ADMIN_PIN_VALUE` の文字列が `dist/`・リポジトリ・ビルドログに含まれないことを確認。値は表示・保存しない。CI 非対象）。(5) 検査が通らない限りGitHub Pagesへ配信しない |
+| 混入の自動検査（UC-039の決定。実施はphase10の構成設計・実装WF） | (1) CIで、リポジトリに対し秘密情報スキャン（gitleaks または Trivy の secret スキャナ）を実行。(2) ビルド後の `dist/` に対し、禁止パターン（`sb_secret_`・`service_role`・`-----BEGIN`・`pin_hash`・`set_admin_pin`・`admin_pin`・`admin_token`・`dev_pin`・`team_pin`・`token_hash`・`/private\.(admin_token|team_pin|dev_pin|check_|set_)/`・JWT形式 `eyJ...`）を検索して見つかればCI失敗とする。**（設計同期: 実装WFフェーズ8）`sb_secret_`・`service_role` は、公開キー検証コードと伏字処理が語として正当に持つため、語ではなく秘密の値の形（`sb_secret_` に続く英数字16文字以上、`"role":"service_role"` の定義）で検出する。詳細は program-structure.md 9章。**(3) 閲覧・運営・開発者の3バンドルの分離検査（`check:dist`。閲覧に `admin_*`・`dev_*`・`team_login`・`team_logout`・`practice_*`〔書き込み系の RPC 名を列挙〕・SheetJS・qrcode を含めない。運営に `dev_*` と開発者のコードを含めない。**閲覧の禁止語・禁止元ファイルに、運営ページだけが使う `list_team_choices`〔`team_choices_rpc`〕と `supabase-team-choice-reader`・`team-choice-service`〔`team_choice_source`〕を追加した（変更WF 202612111000。`scripts/lib/dist-check.mjs`）。****閲覧が使う読み取り RPC の `get_team`・`get_practice_view`・`get_snapshot` と応答の項目名 `practice_revision` は許可**。広い語〔`practice_`・`set_`・単純な `private.`〕はライブラリの文字列や項目名を誤検出するため禁止語にしない）。(4) リリース前のローカル検査 `scripts/check-secret-leak.mjs`（環境変数の `DEV_PIN_VALUE`・`ADMIN_PIN_VALUE` の文字列が `dist/`・リポジトリ・ビルドログに含まれないことを確認。値は表示・保存しない。CI 非対象）。(5) 検査が通らない限りGitHub Pagesへ配信しない |
 | 漏えい時の対応 | secretキーが混入したら直ちにダッシュボードで再発行し、履歴の除去を行う（UC-039 AF-1）。公開キーの再発行時は再ビルド・再配信 |
 | 参考 | https://supabase.com/docs/guides/api/api-keys （公開キーとsecretキーの扱い。企画WFで参照済み。この環境での再確認は実施していない） |
 
@@ -562,7 +572,7 @@ erDiagram
 
 | 外部 | ラッパー（ポート）| 実装（インフラ層） | 漏洩させない型 |
 |---|---|---|---|
-| supabase-js（読み取り） | `EventRepository`・`MatchTableRepository`（ドメイン。メソッドの先頭に `TeamId`）・`TeamReader`・`PracticeViewReader`（ドメイン `src/domain/ports/`） | `SupabaseEventRepository`・`SupabaseMatchTableRepository`・`SupabaseTeamReader`・`SupabasePracticeViewReader`（`src/infrastructure/supabase/`。閲覧・運営の共用） | `PostgrestError`・`SupabaseClient`・JSON行 |
+| supabase-js（読み取り） | `EventRepository`・`MatchTableRepository`（ドメイン。メソッドの先頭に `TeamId`）・`TeamReader`・`PracticeViewReader`（ドメイン `src/domain/ports/`）・`TeamChoiceReader`（運営のログイン画面の選択肢。`src/domain/ports/team-choice-reader.ts`） | `SupabaseEventRepository`・`SupabaseMatchTableRepository`・`SupabaseTeamReader`・`SupabasePracticeViewReader`（`src/infrastructure/supabase/`。閲覧・運営の共用）・`SupabaseTeamChoiceReader`（運営だけが使う） | `PostgrestError`・`SupabaseClient`・JSON行 |
 | supabase-js（運営の練習の読み取り） | `PracticeStateReader`（`src/application/admin/ports/`） | `SupabasePracticeStateReader`（`src/infrastructure/admin/`。トークンを送る運営専用） | 同上 |
 | supabase-js（Realtime） | `EventChangeNotifier`（ドメイン。`start(team, listener)`） | `SupabaseEventChangeNotifier`（チームでフィルタ） | `RealtimeChannel`・ペイロード |
 | supabase-js（書き込みRPC） | `AdminCommandGateway`（13操作・第1引数 `AdminToken`）・`PracticeCommandGateway`（アプリ。`src/application/admin/ports/`） | `SupabaseAdminCommandGateway`・`SupabasePracticeCommandGateway`（`src/infrastructure/admin/`。RPC 名を含む書き込み系は閲覧バンドルに入れない） | 同上 |
@@ -596,6 +606,7 @@ erDiagram
 | `EventChangeNotifier.start(team, listener) / connectionState` | `SupabaseEventChangeNotifier` | 2.6の購読（チームでフィルタ）。`events` 変更→`EventUpdated`、`app_state` 変更→`CurrentEventChanged`・`ModeChanged`・`PracticeChanged`。状態は `SUBSCRIBED`→`Connected` ほか |
 | `AdminCommandGateway`（全13メソッド・第1引数 `AdminToken`） | `SupabaseAdminCommandGateway` | `login`（W1）・`logout`（W1b）・`setMode`（W18）・`createEvent`（W2）・`setCurrentEvent`（W3）・`updateEventSettings`（W4）・`setCurrentRound`（W6）・`importMatchTable`（W11）・`openSlotFromRound`（W12）・`restoreOpenSlots`（W13）・`renameMember`（W14）・`restoreRenameMember`（W15）・`assignRestPlayer`（W10）を1対1で呼ぶ。**`renameSlot`・`replaceRoster`・`replaceMatchTable`・`openSlot` は削除した**（対応する RPC を削除）。引数はドメインオブジェクトから `AdminRpcPayloadSerializer` で変換。戻りは `AdminRpcResultMapper` で `GatewayResult` に変換 |
 | `TeamReader.find(team)` | `SupabaseTeamReader` | R3b（`get_team`）。`team: null` は「存在しない」（エラーにしない） |
+| `TeamChoiceReader.list()` | `SupabaseTeamChoiceReader` | R3c（`list_team_choices`）。`toTeamChoices` で `TeamId.tryCreate`・`TeamDisplayName.create` に写す。タイムアウト10秒。一部でも不正な要素があれば全体を失敗（`DataAccessError`）にする |
 | `PracticeViewReader.load(team)` | `SupabasePracticeViewReader` | R4（`get_practice_view`）→ `PracticeView`（行変換は `practice-row-mapper.ts`。閲覧・運営の共用） |
 | `PracticeStateReader.read(token)` | `SupabasePracticeStateReader`（運営） | R5（`practice_get_state`）。戻りは `GatewayResult<PracticeState>`（インフラ層はアプリ層のエラー型を import できないため）。通信系の失敗のときだけ端末の写し（`fromCache: true`）を返す |
 | `PracticeCommandGateway`（W19〜W29） | `SupabasePracticeCommandGateway` | メソッドは `(token, args)` の共通形。RPC 引数名への変換は `PracticeRpcSerializer`、戻りは `PracticeRpcResultMapper`（`AdminRpcResultMapper` に委譲）。共通送信口 `PracticeRpcTransport`（RPC 1回呼び・タイムアウト・通信失敗の `GatewayResult` 化） |
@@ -685,7 +696,7 @@ DDD採用のため、ドメインオブジェクトと永続化スキーマ（DB
 ### 5.4 phase10（プログラム構成）への申し送り
 | # | 事項 |
 |---|---|
-| 1 | `supabase/migrations/`・`supabase/tests/`・`supabase/config.toml` の配置（2.3の11ファイルの命名）。`config.toml` で公開スキーマを `public` のみにする |
+| 1 | `supabase/migrations/`・`supabase/tests/`・`supabase/config.toml` の配置（2.3の12ファイルの命名）。`config.toml` で公開スキーマを `public` のみにする |
 | 2 | 秘密情報スキャン・`dist/` 禁止パターン検索のCI構成（2.7）。DBマイグレーションは**本番へはCIで自動適用しない**（手動。2.3）。CI の `db-test` ジョブ（使い捨てのローカル Supabase）で pgTAP・統合試験・移行リハーサルを実行し、`deploy` はその成功を待つ |
 | 3 | 層の依存方向を守る静的検査（import制限のlint等。layered-architecture.md 申し送り5） |
 
@@ -776,7 +787,7 @@ DDD採用のため、ドメインオブジェクトと永続化スキーマ（DB
 ### 6. 本番切替・開発者PINの投入（2.3 の補足）
 
 1. 切替前: `scripts/snapshot-prod-before.mjs`（旧スキーマの件数・内容の記録）と `scripts/backup-prod-json.mjs`（REST の JSON と DB 接続での全テーブル行の JSON。秘密ファイルとして Temp に保存し、切替確認後に削除）。
-2. DB 適用（`20261210100000_team_mode.sql`。1ファイル・1トランザクション。失敗時は何も適用されない）→ 開発者PINの投入 → `main` へマージしてフロント配信 → `scripts/smoke-prod-rpc.mjs`（`team_login` でトークンを取り `p_token` で呼ぶ。環境変数 `ADMIN_PIN_VALUE`・`TEAM_ID`。移行の前後一致を検査）。DB 適用から配信完了まで旧フロントは動かない（停止の見積もりは配信完了＋最大約10分）。手順書は `docs/release-team-cutover.md`。
+2. DB 適用（`20261210100000_team_mode.sql`。1ファイル・1トランザクション。失敗時は何も適用されない）→ 開発者PINの投入 → `main` へマージしてフロント配信 → `scripts/smoke-prod-rpc.mjs`（`team_login` でトークンを取り `p_token` で呼ぶ。環境変数 `ADMIN_PIN_VALUE`・`TEAM_ID`。移行の前後一致を検査）。DB 適用から配信完了まで旧フロントは動かない（停止の見積もりは配信完了＋最大約10分）。変更WF 202612111000 の12本目の適用時は、スモークに「手順11 チーム一覧」（公開キーだけで `list_team_choices` を呼び、`teams` が配列・各要素のキーが `id` と `display_name` の2つだけ・`TEAM_ID` のチームを含む）を追加した。手順書は `docs/release-team-cutover.md`。
 3. **開発者PINの投入**（値をどのファイルにも書かない）: 環境変数 `DEV_PIN_VALUE` を設定 → `node scripts/print-set-dev-pin-sql.mjs`（手元で bcrypt `$2a$`・cost 10 のハッシュを作り、`select private.set_dev_pin_hash('<ハッシュ>');` だけを標準出力へ。`--operator <チームID>` で `private.set_team_pin_hash` の SQL も出せる）→ SQL Editor に貼って実行 → 履歴・保存済みクエリから削除。投入前はチームを作れない（`DEV_PIN_NOT_SET`）。既存の運営PINは `kpc-yokohama` へハッシュのまま移送されるため再設定は不要。
 4. ロールバック: 適用の途中で失敗したら何も変わらない。適用後の問題は前進の修正マイグレーションで直す（ダウンマイグレーションは作らない）。
 5. 試験: DB 試験・統合試験・移行リハーサル（`scripts/rehearse-migration.mjs`。旧10本適用後に本番相当のシードを投入して新マイグレーションを適用し、前後の件数・PIN 照合・RPC を検証）は CI の `db-test` ジョブ（使い捨てのローカル Supabase）で実行し、`deploy` はその成功を待つ。本番の資格情報・開発者PINは CI に渡さない。PENDING-001 はこれで解消する。

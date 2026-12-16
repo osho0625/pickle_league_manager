@@ -11,13 +11,13 @@
 - 設計モデル: 関数部分（PL/pgSQL関数・SQL定義の集合）
 - 上流成果物（設計入力）: system-architecture.md（Supabaseバックエンド定義）、system-requirements.md 3.2・4章、tech-investigation/admin-pin-protection.md、gui-design.md（申し送り1〜5）、usecases（UC-011・012・014〜026・031〜035・038）。変更WF 202612071524 の差分設計（changes/202612071524-team-mode-redesign/ の delta-infra-interface.md・delta-design-db-migration.md・delta-design-team-auth.md・delta-design-practice-v2.md・delta-design-dev-page.md）
 - 採用プラットフォーム規定構成: Supabase CLI の規約ディレクトリ `supabase/migrations/`・`supabase/config.toml`・`supabase/tests/`（pgTAP）。
-- 設計時の考慮事項（仕様拡張の可能性）: 拡張はマイグレーションの追加で行う（既存マイグレーションは編集しない。前進のみでダウンマイグレーションは作らない）。互換方針: 本変更は署名が変わるため**後方互換はない**（DB 適用から配信完了まで旧フロントは動かない。infra-interface-design.md 2.3・6章）。
+- 設計時の考慮事項（仕様拡張の可能性）: 拡張はマイグレーションの追加で行う（既存マイグレーションは編集しない。前進のみでダウンマイグレーションは作らない）。互換方針: 変更WF 202612071524 は署名が変わるため**後方互換はない**（DB 適用から配信完了まで旧フロントは動かない。infra-interface-design.md 2.3・6章）。変更WF 202612111000 の `list_team_choices`（12本目）は追加のみの互換変更（DB 先行→画面公開）。
 
 ## 共通規約（全RPC）
 
-- 実行主体・権限: すべての `public` の RPC は、運営用・ログイン・開発者用・練習の書き込み・`get_team`・`get_practice_view`・`practice_get_state` が `SECURITY DEFINER`、`get_snapshot` のみ `SECURITY INVOKER`。いずれも `set search_path = ''`（スキーマ名を明示して関数ハイジャックを防ぐ）。`revoke all ... from public, anon, authenticated` のうえ、対象の RPC だけ `anon`・`authenticated` に `grant execute` する（`get_snapshot`・`get_team`・`team_login`・`team_logout`・`admin_*` 11本・`dev_*` 6本・`practice_*` 12本・`get_practice_view`）。`private` スキーマの関数・テーブルは API に公開しない（`private` を公開スキーマ設定に含めない。`private` の関数には `anon`・`authenticated`・PUBLIC に実行権限を付けない）。**`teams`・練習の4テーブル・`private.team_pin`・`private.dev_pin`・`private.admin_token` は RLS 有効・ポリシーなし・anon／authenticated に権限なし**（直接の SELECT/INSERT/UPDATE/DELETE は不可。読み取りは `get_team`・`get_practice_view`・`practice_get_state` の SECURITY DEFINER 経由だけ）。
+- 実行主体・権限: すべての `public` の RPC は、運営用・ログイン・開発者用・練習の書き込み・`get_team`・`list_team_choices`・`get_practice_view`・`practice_get_state` が `SECURITY DEFINER`、`get_snapshot` のみ `SECURITY INVOKER`。いずれも `set search_path = ''`（スキーマ名を明示して関数ハイジャックを防ぐ）。`revoke all ... from public, anon, authenticated` のうえ、対象の RPC だけ `anon`・`authenticated` に `grant execute` する（`get_snapshot`・`get_team`・`list_team_choices`・`team_login`・`team_logout`・`admin_*` 11本・`dev_*` 6本・`practice_*` 12本・`get_practice_view`）。`private` スキーマの関数・テーブルは API に公開しない（`private` を公開スキーマ設定に含めない。`private` の関数には `anon`・`authenticated`・PUBLIC に実行権限を付けない）。**`teams`・練習の4テーブル・`private.team_pin`・`private.dev_pin`・`private.admin_token` は RLS 有効・ポリシーなし・anon／authenticated に権限なし**（直接の SELECT/INSERT/UPDATE/DELETE は不可。読み取りは `get_team`・`get_practice_view`・`practice_get_state` の SECURITY DEFINER 経由だけ）。
 - 拡張関数の参照: `search_path` を空にするため、pgcrypto の `crypt`・`gen_salt`・`digest`・`gen_random_bytes` は `extensions.crypt` のように**スキーマ名つきで呼ぶ**（実装で確認済み。CI の `db-test`〔使い捨てのローカル Supabase〕で動作を検証）。
-- 戻り値（エンベロープ）: すべての書き込み RPC・ログイン・開発者 RPC・`get_team`・`get_practice_view`・`practice_get_state` は `jsonb` を返す。成功は `{"ok": true, ...}`、期待される失敗は `{"ok": false, "code": "...", ...}`。**例外（`raise`）は期待される失敗には使わない。** 理由: PL/pgSQLで例外を送出するとトランザクションがロールバックされ、PIN検証失敗時に記録した「失敗回数」も取り消されてしまい、総当たり対策が無効になるため（AI判断。重要）。想定外の異常のみ例外とする（クライアントは `UNEXPECTED`）。
+- 戻り値（エンベロープ）: すべての書き込み RPC・ログイン・開発者 RPC・`get_team`・`list_team_choices`・`get_practice_view`・`practice_get_state` は `jsonb` を返す。成功は `{"ok": true, ...}`、期待される失敗は `{"ok": false, "code": "...", ...}`。**例外（`raise`）は期待される失敗には使わない。** 理由: PL/pgSQLで例外を送出するとトランザクションがロールバックされ、PIN検証失敗時に記録した「失敗回数」も取り消されてしまい、総当たり対策が無効になるため（AI判断。重要）。想定外の異常のみ例外とする（クライアントは `UNEXPECTED`）。
 - 失敗コード（`code`）:
   - 認可（運営）: `TOKEN_INVALID`（トークンが無い・不正・失効。**運営の書き込み RPC・`practice_get_state` すべて**）。ログイン `team_login` の失敗は `PIN_INVALID`（**`remaining_attempts` を含めない**。チームの不在・`private.team_pin` の行なし・PIN 誤りは同じ形）・`LOCKED`（`retry_after_seconds: int`。1〜60）・`VALIDATION`（`field: "teamId"`／`"pin"`、`INVALID_FORMAT`）。旧 `PIN_NOT_SET` は運営側では返さない（廃止）。
   - 認可（開発者）: `DEV_PIN_INVALID`（残り回数は返さない）・`DEV_LOCKED`（`retry_after_seconds: int`。1〜600）・`DEV_PIN_NOT_SET`。
@@ -30,7 +30,7 @@
   - **運営の書き込み RPC・`practice_get_state`**: 最初に `private.check_token(p_token)` を呼ぶ。`NULL` なら `{"ok": false, "code": "TOKEN_INVALID"}` を返し、以降の処理を行わない。戻り値のチームID（以降 `v_team`）を、**以降のすべての読み書きの範囲**にする。`event_id` を受ける RPC は `events.team_id = v_team` を検査し（`private.event_of_team` または `where id = … and team_id = v_team`）、不一致は `NOT_FOUND`。
   - **`team_login`**: 形式検査（`teamId`・`pin`）のあと `private.check_team_pin(p_team_id, p_pin)` を呼び、nullでなければその値をそのまま返す。
   - **`dev_*`**: 最初に `private.check_dev_pin(p_pin)`。nullでなければその値をそのまま返す。
-  - `get_snapshot`・`get_team`・`get_practice_view`: 認可なし（公開キー）。
+  - `get_snapshot`・`get_team`・`list_team_choices`・`get_practice_view`: 認可なし（公開キー）。
 - 原子性: 1つのRPC呼び出し＝1トランザクション。途中で失敗すれば何も書き込まない（UC-032・035）。**検査は書き込みの前にすべて終える**（`return` で返しても、先に書いた内容はコミットされるため）。
 - 直列化（ロック順序。デッドロックを避けるため固定）: トークン検証は読み取りのみでロックしない。交流戦の運営 RPC（`admin_create_event`・`admin_set_mode`・`team_login`・`dev_*` を除く）は「トークン検証→対象イベントの `events` 行を `FOR UPDATE`→（`admin_set_current_event` のみ）`app_state` 行を更新」の順。**`practice_*`（`practice_get_state` を除く）と `admin_set_mode` は先頭でチームの `app_state` 行を `FOR UPDATE`**（`private.practice_lock`。`events`→`app_state` の順を逆にしない）。`team_login` はチームの `private.team_pin` 行、`dev_*` は `private.dev_pin` 行を `FOR UPDATE`（並列の総当たりで失敗回数を数え損なわない）。`dev_delete_team` は dev_pin 行→そのチームの `events` 行（`id` 昇順）→`app_state` 行の順に明示ロックしてから `teams` を削除する（cascade の暗黙ロックが運営 RPC の順序と逆にならないように）。`practice_get_state`・`get_practice_view` はロックを取らない。
 - 冪等性: 同じ引数での再送は結果が変わらない（通信断後の再送に備える。UC-032）。`practice_*` は対象が無いとき `{"ok": true, "applied": false}`（`practice_revision` を増やさない）を返し、未送信キューを詰まらせない。
@@ -86,6 +86,7 @@
 | 35 | `public.admin_restore_rename_member` | 運営RPC（署名変更） | トークン | 名前変更の取り消し |
 | 36 | `public.practice_upsert_member` ほか `practice_*` 書き込み11本 | 練習RPC（新規） | トークン | 練習の名簿・参加状態・対戦設定・ラウンド・結果を行単位で書く（一覧は「練習 v2」章） |
 | 37 | `public.dev_login`・`dev_list_teams`・`dev_create_team`・`dev_rename_team`・`dev_reset_operator_pin`・`dev_delete_team` | 開発者RPC（新規） | 開発者PIN | チームの作成・表示名変更・運営PIN再設定・削除 |
+| 38 | `public.list_team_choices` | 読み取りRPC（新規。変更WF 202612111000） | 公開キー | 運営ページのログイン画面の選択肢（チームIDと表示名だけ）を作成日時→ID の順で返す |
 
 ## 各関数の仕様
 
@@ -219,6 +220,13 @@
 - **共通**: 失敗は `check_dev_pin` の失敗コード（`DEV_PIN_INVALID`・`DEV_LOCKED`・`DEV_PIN_NOT_SET`）または上表。応答・例外に入力値（PIN・チームID以外のパラメータ）を含めない。**運営トークンでは `dev_*` を呼べない**（認可が別。トークンを渡す引数がない）。
 - **テスト観点（pgTAP 12）**: 各 RPC の PIN 検証（誤・ロック・行なし）、作成の検査順、予約語34語、重複、削除の確認文字列の不一致、削除の cascade（他チームのデータが残る）、PIN 再設定でトークンが消える・ロックが解除される、権限（anon が実行可能・`private` は不可）。
 
+### 37b. `public.list_team_choices() returns jsonb`（新規。変更WF 202612111000）
+- **役割**: 運営ページのログイン画面の選択肢（チームIDと表示名の一覧。`SupabaseTeamChoiceReader.list`）。`teams` には anon の権限を付けないため `SECURITY DEFINER`（`get_team` と同じ作り）。
+- **署名・属性**: 引数なし。`language sql`・`stable`・`security definer`・`set search_path = ''`。実行権限は `revoke all … from public, anon, authenticated` のうえ `grant execute … to anon, authenticated`。認可なし（公開キー）。
+- **戻り値**: `{"ok": true, "teams": [ {"id": text, "display_name": text} ]}`。並びは `created_at` の昇順、同じなら `id` の昇順。チームが0件なら `teams` は `[]`（null にしない。`coalesce`）。`created_at` は並べ替えにだけ使い応答に含めない。PIN・ハッシュ・ログインの鍵・失敗回数・ロック・モード・イベント・練習のデータは含めない。失敗の業務コードはない。
+- **副作用**: なし（読み取り専用）。**適用**: 12本目のマイグレーション `20261211100000_list_team_choices.sql`（追加のみ・1ファイル・1トランザクション）。公開の順序は DB 先行→画面公開（旧画面はこの関数を呼ばないので DB 先行でも動く）。
+- **テスト観点（pgTAP 14）**: 上記 pgTAP 表の `14_team_choices.test.sql`（18 tests）。
+
 ## 練習 v2（チーム別・行単位。変更WF 202612071524）
 
 > 旧「練習機能の追加（変更WF 202612051511-practice-pairing）」の章（`practice_sessions`・`private.practice_payload_issue`・`list_practice_sessions`・`get_practice_session`・`get_practice_records`・`admin_upload_practice_session`・`admin_delete_practice_session`・約70件の pgTAP `09_rpc_practice_sessions`）は**廃止**した。マイグレーション `20261210100000_team_mode.sql` の節 I で `drop function`・`drop table` 済み（A 節の前提検査で `practice_sessions` に行があれば移行を中断する）。契約は infra-interface-design.md「チーム制・練習 v2 の反映」1〜4章と同一。
@@ -289,7 +297,7 @@
 | 14 | トークン | 平文は `team_login` の応答に1回だけ現れる。DB は SHA-256 のハッシュだけ（`private.admin_token`）。期限なし。失効はログアウト・`dev_reset_operator_pin`（そのチームの全トークン）・チーム削除（cascade） | AC-113 |
 | 15 | 未確認（実機・本番で確認） | postgres_changes の `filter` が主キー付け替え後の `app_state` で動くこと、`team_login` の応答時間の一定性、1万試合の `standings` 集計時間、SQL Editor の履歴削除手順（infra-interface-design.md 7章） | 本番でのみ確認できる |
 
-## pgTAP（`supabase/tests/database/`。変更WF 202612071524 後）
+## pgTAP（`supabase/tests/database/`。変更WF 202612111000 後は13ファイル）
 
 | ファイル | 内容 | plan |
 |---|---|---|
@@ -305,5 +313,6 @@
 | `11_token_and_team_scope.test.sql` | `team_login`・`team_logout`・トークンの有効性・チーム越えの拒否 | 67 |
 | `12_dev_rpc.test.sql` | `dev_*` 6本 | 93 |
 | `13_practice_v2.test.sql` | `practice_*` 12本・`get_practice_view`・保持（1万試合）・版数・チーム分離 | 171 |
+| `14_team_choices.test.sql` | `list_team_choices`（変更WF 202612111000）: 引数なし・SECURITY DEFINER・STABLE・search_path 空、anon／authenticated だけ実行可（PUBLIC なし）、`teams` の直接 SELECT 拒否、戻りの形（`ok`・`teams` 配列・要素のキーは `id` と `display_name` だけ）、並び（作成日時→`id`）、`kpc-yokohama` を含む、秘密情報の語を含まない、改名・削除の反映、全削除で `[]` | 18 |
 
 - 旧 `09_rpc_practice_sessions.test.sql`（練習会）は廃止（欠番）。試験は `begin … rollback` で実行し、試験用PINは試験内だけ（リポジトリに実PINを入れない）。
