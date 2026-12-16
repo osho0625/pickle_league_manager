@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AdminOperationError } from '@/application/admin/admin-operation-error';
 import { EventAdminService, type SettingsDraft } from '@/application/admin/event-admin-service';
+import type { GatewayResult } from '@/application/admin/ports/admin-command-gateway';
+import type { AdminToken } from '@/application/admin/ports/admin-login';
 import { EventId } from '@/domain/names/event-id';
+import { AdminRpcPayloadSerializer } from '@/infrastructure/admin/admin-rpc-payload-serializer';
+import { AdminRpcResultMapper } from '@/infrastructure/admin/admin-rpc-result-mapper';
+import { SupabaseAdminCommandGateway } from '@/infrastructure/admin/supabase-admin-command-gateway';
+import { SupabaseErrorTranslator } from '@/infrastructure/supabase/supabase-error-translator';
+import { UNREACHABLE_TIMEOUT_MS } from '../../support/admin-unreachable';
 import { createServiceKit, disposeServiceKits, type ServiceKit } from '../../support/admin-service-kit';
 import { buildSnapshot } from '../../support/domain-builders';
 import { TeamId } from '@/domain/team/team-id';
@@ -62,6 +69,81 @@ describe('EventAdminService.createEvent', () => {
   it('createEvent_whenLoggedOut_throwsNotLoggedIn', async () => {
     const kit = createServiceKit('test/event-admin', false);
     expect((await errorOf(newService(kit).createEvent(NEW_EVENT_ID, '秋の交流戦'))).kind).toBe('NotLoggedIn');
+  });
+});
+
+/** `createEvent`・`setCurrentEvent` だけを制御して呼び出しを記録する、本物のゲートウェイ実装（成功系の実RPCは integration 試験で確かめる）。 */
+class RecordingGateway extends SupabaseAdminCommandGateway {
+  readonly calls: string[] = [];
+  createResult: GatewayResult<void> = { ok: true, value: undefined };
+  setCurrentResults: GatewayResult<void>[] = [];
+
+  override async createEvent(_token: AdminToken, eventId: EventId): Promise<GatewayResult<void>> {
+    this.calls.push(`create:${eventId.value}`);
+    return this.createResult;
+  }
+
+  override async setCurrentEvent(_token: AdminToken, eventId: EventId): Promise<GatewayResult<void>> {
+    this.calls.push(`setCurrent:${eventId.value}`);
+    return this.setCurrentResults.shift() ?? { ok: true, value: undefined };
+  }
+}
+
+function recordingServiceOf(kit: ServiceKit): { readonly service: EventAdminService; readonly gateway: RecordingGateway } {
+  const gateway = new RecordingGateway(
+    kit.client,
+    new AdminRpcPayloadSerializer(),
+    new AdminRpcResultMapper(),
+    new SupabaseErrorTranslator(),
+    kit.logger,
+    { requestTimeoutMs: UNREACHABLE_TIMEOUT_MS },
+  );
+  return { service: new EventAdminService(kit.repository, gateway, kit.executor, kit.logger), gateway };
+}
+
+describe('EventAdminService.createAsCurrentEvent', () => {
+  it('createAsCurrentEvent_validName_createsThenSetsCurrentInOrderAndReturnsEventId', async () => {
+    const { service, gateway } = recordingServiceOf(createServiceKit('test/event-admin'));
+    expect((await service.createAsCurrentEvent(NEW_EVENT_ID, '秋の交流戦')).value).toBe(NEW_EVENT_ID.value);
+    expect(gateway.calls).toEqual([`create:${NEW_EVENT_ID.value}`, `setCurrent:${NEW_EVENT_ID.value}`]);
+  });
+
+  it.each(['', '   ', 'あ'.repeat(41)])('createAsCurrentEvent_invalidName_%j_throwsValidationAndSkipsBothRpcs', async (input) => {
+    const { service, gateway } = recordingServiceOf(createServiceKit('test/event-admin'));
+    const error = await errorOf(service.createAsCurrentEvent(NEW_EVENT_ID, input));
+    expect(error.kind).toBe('Validation');
+    expect(gateway.calls).toEqual([]);
+  });
+
+  it('createAsCurrentEvent_createFails_throwsAndDoesNotSetCurrent', async () => {
+    const { service, gateway } = recordingServiceOf(createServiceKit('test/event-admin'));
+    gateway.createResult = { ok: false, code: 'COMMUNICATION' };
+    expect((await errorOf(service.createAsCurrentEvent(NEW_EVENT_ID, '秋の交流戦'))).kind).toBe('Communication');
+    expect(gateway.calls).toEqual([`create:${NEW_EVENT_ID.value}`]);
+  });
+
+  it('createAsCurrentEvent_createFailsAgainstUnreachableHost_throwsCommunication', async () => {
+    const kit = createServiceKit('test/event-admin');
+    expect((await errorOf(newService(kit).createAsCurrentEvent(NEW_EVENT_ID, '秋の交流戦'))).kind).toBe('Communication');
+  }, 30_000);
+
+  it('createAsCurrentEvent_setCurrentFailsThenSameIdRetried_succeedsAndKeepsSameId', async () => {
+    const { service, gateway } = recordingServiceOf(createServiceKit('test/event-admin'));
+    gateway.setCurrentResults = [{ ok: false, code: 'COMMUNICATION' }];
+    expect((await errorOf(service.createAsCurrentEvent(NEW_EVENT_ID, '秋の交流戦'))).kind).toBe('Communication');
+    expect((await service.createAsCurrentEvent(NEW_EVENT_ID, '秋の交流戦')).value).toBe(NEW_EVENT_ID.value);
+    expect(gateway.calls).toEqual([
+      `create:${NEW_EVENT_ID.value}`,
+      `setCurrent:${NEW_EVENT_ID.value}`,
+      `create:${NEW_EVENT_ID.value}`,
+      `setCurrent:${NEW_EVENT_ID.value}`,
+    ]);
+  });
+
+  it('createEvent_afterChange_stillDoesNotSetCurrent_UC025', async () => {
+    const { service, gateway } = recordingServiceOf(createServiceKit('test/event-admin'));
+    await service.createEvent(NEW_EVENT_ID, '秋の交流戦');
+    expect(gateway.calls).toEqual([`create:${NEW_EVENT_ID.value}`]);
   });
 });
 

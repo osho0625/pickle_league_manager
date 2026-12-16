@@ -77,6 +77,20 @@ export class EventAdminService {
   }
 
   /**
+   * イベントを作って、そのチームの現在のイベントにする（イベントが無いチームの NoEvent 画面からの作成）。
+   * 作成と現在化の2回のRPCを順に呼ぶ非原子の操作。途中で失敗しても、同じ `eventId` で再度呼べば回復する（作成は冪等）。
+   * @param eventId 作成ダイアログを開いたときに採番した識別子（再試行でも同じ値を渡す）
+   * @param rawName 入力されたイベント名
+   * @returns 作成して現在のイベントにしたイベントの識別子
+   * @throws {AdminOperationError} 名前が不正（Validation）、保存失敗、現在化の競合（Conflict）
+   */
+  async createAsCurrentEvent(eventId: EventId, rawName: string): Promise<EventId> {
+    await this.createEvent(eventId, rawName);
+    await this.setCurrentEvent(eventId);
+    return eventId;
+  }
+
+  /**
    * 現在イベント（参加者に表示するイベント）を選ぶ。確認はプレゼンテーション層のDLG-3。
    * @throws {AdminOperationError} 存在しないイベント（Conflict）、保存失敗
    */

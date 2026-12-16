@@ -1,0 +1,66 @@
+{
+  "startedAt": "2026-12-16T04:14:12.319Z",
+  "finishedAt": "2026-12-16T04:14:37.277Z",
+  "runs": [
+    {
+      "script": "no-event-create.mjs",
+      "exitCode": 0
+    }
+  ],
+  "plans": [
+    {
+      "planId": "NE-01",
+      "file": "NE-01.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NE-02",
+      "file": "NE-02.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NE-03",
+      "file": "NE-03.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NE-04",
+      "file": "NE-04.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NE-05",
+      "file": "NE-05.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NE-06",
+      "file": "NE-06.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    }
+  ],
+  "totals": {
+    "total": 6,
+    "ok": 6,
+    "ng": 0,
+    "notRun": 0
+  }
+}

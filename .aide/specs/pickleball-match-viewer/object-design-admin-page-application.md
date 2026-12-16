@@ -9,7 +9,7 @@
 
 - 責務: 運営ユースケース UC-011〜039 のうち運営操作の手順（認証状態・取込・枠編集・ラウンド切替・イベント管理・Undo・他端末変更の反映）と、チーム対応（変更WF 202612071524-team-mode-redesign）で加わったモード選択（`ModeService`）・練習の記録の自動保存と同期（`PracticeRecordWorkspace`・`PracticeSyncService` ほか。末尾の「練習（チーム対応後）」章）。
 - 認可はトークン方式（チーム対応で PIN 方式から置換）: 運営はログイン画面で選んだチーム（一覧は `TeamChoiceService`。変更WF 202612111000）のIDと運営PINでログインし、サーバーが発行した `AdminToken` を端末に保存して以降の操作に付ける。PIN は保存しない。チームの範囲はトークンからサーバーが決める（コマンドの引数に `TeamId` は加えない。読み取りのリポジトリには `TeamId` を渡す）。認可の差し替え点は `AdminSession`・`AuthorizedCommandExecutor`・`AdminCommandGateway`・`AdminTokenStore` の4か所に集約し、サービス・Undo は署名の追従だけにとどめた（OCP。O-1）。
-- 書き込みはすべて `AdminCommandGateway`（トークン付きRPC）経由の1操作=1RPC（原子的。UC-032・035）。読み取りは `EventRepository`・`MatchTableRepository`（ドメインのポート。先頭引数に `TeamId`）。
+- 書き込みはすべて `AdminCommandGateway`（トークン付きRPC）経由の1操作=1RPC（原子的。UC-032・035）。読み取りは `EventRepository`・`MatchTableRepository`（ドメインのポート。先頭引数に `TeamId`）。**例外（バグ修正WF 202612161123-no-event-create-entry）: `EventAdminService.createAsCurrentEvent` は作成と現在化の2回のRPCを順に呼ぶ非原子の操作である。作成は同じ `eventId` なら作成済みとして成功する（冪等）ため、途中で失敗しても同じ `eventId` で再度呼べば回復する。ゲートウェイの各メソッドは1RPCのまま。**
 - 入力検証の二重防御（UC-033）: 画面入力はまずドメインの値オブジェクトで検証（保存前に拒否）し、同じルールをRPC側でも検証する。
 - 同時編集は後勝ち（phase5申し送り4・UC-034 AF-1）。楽観ロック（期待値付き更新）は導入しない（確定事項。AI判断として、競合はエラーコード `SLOT_NOT_OPEN`/`NOT_REST_PLAYER` による検出に限る）。
 - 設計時の考慮事項:
@@ -200,6 +200,7 @@ export interface BottomScreenMemory {
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
 | `createEvent` | `(eventId: EventId, rawName: string)` | `Promise<EventId>` | `EventName.parse`→`gateway.createEvent(token, eventId, name)`（チームはトークンからサーバーが決める）。`eventId` は「新規イベント名入力ダイアログ（DLG-7）を開いたとき」にプレゼンテーション層が採番し、再試行でも同じ値を渡す（冪等）。作成しただけでは参加者の表示は変わらない（UC-025） | RPC | `AdminOperationError` |
+| `createAsCurrentEvent` | `(eventId: EventId, rawName: string)` | `Promise<EventId>` | `this.createEvent(eventId, rawName)` を呼び、成功したら `this.setCurrentEvent(eventId)` を呼んで `eventId` を返す（バグ修正WF 202612161123-no-event-create-entry）。`createEvent` の失敗（名前不正は Validation、保存失敗）はそのまま送出し、`setCurrentEvent` は呼ばない。`setCurrentEvent` の失敗（Conflict・保存失敗）もそのまま送出する。呼び出し側は同じ `eventId` で再度呼べる（作成は冪等なので、現在化だけがやり直せる）。事後条件: 成功時は、そのチームの現在のイベントが `eventId` になっている。作成済みのイベントの名前は再呼び出しで変わらない。呼び出し元は、現在のイベントが無いチームの交流戦の本文から開く DLG-7 の確定（`handler-actions.ts` の `createEvent`）だけ | RPC×2（非原子） | `AdminOperationError` |
 | `setCurrentEvent` | `(id: EventId)` | `Promise<void>` | `gateway.setCurrentEvent`（確認はプレゼンテーション層のDLG-3） | RPC | 同上 |
 | `saveSettings` | `(snapshot, draft: SettingsDraft)` | `Promise<void>` | `SettingsDraft = {eventName, team1Name, team2Name, startTime, matchMinutes, courtCount}`（すべて文字列）。各値オブジェクトで検証し、全ての問題を `issues` にまとめて `Validation` で返す（欄ごとの表示。UC-033）。`event.changeSettings(settings, table?.highestUsedCourt())` で使用中コート超過を検出→欄 `courtCount` の問題へ変換。通過したら `gateway.updateEventSettings` | RPC | 同上 |
 | `previewSchedule` | `(draft: {startTime: string; matchMinutes: string}, roundCount: number)` | `{ times: string[] } \| { issues: ValidationIssue[] }` | A-SETTINGSの時刻プレビュー（`RoundSchedule.timesFor(max(roundCount, 3))`）。純粋で保存しない | なし | なし |

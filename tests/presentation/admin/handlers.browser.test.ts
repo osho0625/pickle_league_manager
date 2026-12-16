@@ -1,5 +1,12 @@
 ﻿import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { AdminWorkspace } from '@/application/admin/admin-workspace';
+import { EventAdminService } from '@/application/admin/event-admin-service';
+import type { EventSnapshot } from '@/domain/event/event-snapshot';
+import type { EventSummary } from '@/domain/event/event-summary';
+import type { EventRepository } from '@/domain/ports/event-repository';
+import { TeamId } from '@/domain/team/team-id';
+import { buildSnapshot } from '../../support/domain-builders';
 import { ModeService } from '@/application/admin/mode-service';
 import type { GatewayResult } from '@/application/admin/ports/admin-command-gateway';
 import type { AdminToken } from '@/application/admin/ports/admin-login';
@@ -24,6 +31,54 @@ import { cleanupAdminDom, mountAdminRoot, pick } from '../../support/admin-brows
 
 const unbinders: Unbind[] = [];
 
+/** 現在のイベントが無いチームの読み取りを再現する、実装の入ったインメモリのリポジトリ（作成と現在化のあとに新イベントを返す）。 */
+class InMemoryNoEventRepository implements EventRepository {
+  current: EventSnapshot | null = null;
+  created = false;
+
+  loadCurrent(): Promise<EventSnapshot | null> {
+    return Promise.resolve(this.current);
+  }
+
+  loadById(): Promise<EventSnapshot | null> {
+    return Promise.resolve(this.created ? buildSnapshot() : null);
+  }
+
+  listSummaries(): Promise<EventSummary[]> {
+    return Promise.resolve([]);
+  }
+}
+
+/** `createEvent`・`setCurrentEvent` を、インメモリのリポジトリの状態を変えて成功させる本物のゲートウェイ実装。 */
+class NoEventCreateGateway extends SupabaseAdminCommandGateway {
+  readonly calls: string[] = [];
+
+  constructor(
+    ...args: [
+      ...ConstructorParameters<typeof SupabaseAdminCommandGateway>,
+      repository: InMemoryNoEventRepository,
+    ]
+  ) {
+    const [client, serializer, mapper, translator, logger, options, repository] = args;
+    super(client, serializer, mapper, translator, logger, options);
+    this.repository = repository;
+  }
+
+  private readonly repository: InMemoryNoEventRepository;
+
+  override createEvent(): Promise<GatewayResult<void>> {
+    this.calls.push('create');
+    this.repository.created = true;
+    return Promise.resolve({ ok: true, value: undefined });
+  }
+
+  override setCurrentEvent(): Promise<GatewayResult<void>> {
+    this.calls.push('setCurrent');
+    this.repository.current = buildSnapshot();
+    return Promise.resolve({ ok: true, value: undefined });
+  }
+}
+
 afterEach(async () => {
   for (const unbind of unbinders.splice(0)) {
     unbind();
@@ -47,6 +102,8 @@ interface MountOptions {
   readonly memory?: { readonly tab: 'match' | 'practice'; readonly screen: string };
   /** モードの保存先を制御できるサービスに差し替える。 */
   readonly modeService?: ModeService;
+  /** 作業場・イベント管理のサービスを差し替える（現在のイベントの有無を制御する試験用）。 */
+  readonly eventServices?: { readonly workspace: AdminWorkspace; readonly eventAdmin: EventAdminService };
 }
 /** 記憶の試験で使うチームID（試験キットのログイン状態のチーム）。 */
 const KIT_TEAM_ID = 'service-kit';
@@ -56,7 +113,11 @@ function mount(options: MountOptions): Mounted {
   window.location.hash = '';
   const kit = createPracticeHandlerKit('test/handlers', { loggedIn: options.loggedIn });
   const root = mountAdminRoot();
-  const services = options.modeService === undefined ? kit.practiceCtx.services : { ...kit.practiceCtx.services, mode: options.modeService };
+  const services = {
+    ...kit.practiceCtx.services,
+    ...(options.modeService === undefined ? {} : { mode: options.modeService }),
+    ...(options.eventServices ?? {}),
+  };
   if (options.memory !== undefined) {
     services.screenMemory.save(KIT_TEAM_ID, options.memory.tab, options.memory.screen);
   }
@@ -69,7 +130,7 @@ function mount(options: MountOptions): Mounted {
     render: (route) =>
       renderAdminApp(root, {
         session: kit.services.session.model(),
-        workspace: kit.services.workspace.model(),
+        workspace: services.workspace.model(),
         route,
         mode: services.mode.current(),
         now: new Date(),
@@ -78,7 +139,7 @@ function mount(options: MountOptions): Mounted {
         practice: kit.practice.workspace.model(),
         publicUrl: 'https://example.github.io/pickle_league_manager/',
         teamChoices: services.teamChoices.model(),
-        previewSchedule: (draft, roundCount) => kit.services.eventAdmin.previewSchedule(draft, roundCount),
+        previewSchedule: (draft, roundCount) => services.eventAdmin.previewSchedule(draft, roundCount),
         drawQr: renderQrCode,
       }),
   });
@@ -183,6 +244,42 @@ describe('bindAdminHandlers: ログイン後の画面移動', () => {
     expect(pick(root, 'nav.tabbar a[aria-selected="true"]').textContent).toBe('▶進行');
     expect(parseAdminHash('#/events', true, 'match')).toBe('progress');
   });
+
+  it('bindAdminHandlers_noEventTeam_createFromNoEventScreen_becomesCurrentAndOpensSettings', async () => {
+    const repository = new InMemoryNoEventRepository();
+    const base = createPracticeHandlerKit('test/handlers-no-event', { loggedIn: true });
+    const gateway = new NoEventCreateGateway(
+      base.kit.client,
+      new AdminRpcPayloadSerializer(),
+      new AdminRpcResultMapper(),
+      new SupabaseErrorTranslator(),
+      base.kit.logger,
+      { requestTimeoutMs: UNREACHABLE_TIMEOUT_MS },
+      repository,
+    );
+    const workspace = new AdminWorkspace(repository, base.kit.notifier, base.kit.logger);
+    const { root, ui } = mount({
+      loggedIn: true,
+      mode: 'match',
+      eventServices: { workspace, eventAdmin: new EventAdminService(repository, gateway, base.kit.executor, base.kit.logger) },
+    });
+    // 作業場の開始は本番では main.ts のセッション購読が行う。ここでは同じチームで直接始める。
+    workspace.start(TeamId.create(KIT_TEAM_ID));
+    await waitFor(() => root.querySelector('main [data-action="new-event"]') !== null);
+    expect(pick(root, 'main p.warn').textContent).toBe('現在のイベントがありません');
+    pick<HTMLButtonElement>(root, 'main [data-action="new-event"]').click();
+    await waitFor(() => root.querySelector('dialog') !== null);
+    await userEvent.type(pick(root, '#dialog-input'), '2027春 交流戦');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => window.location.hash === '#/settings' && repository.current !== null && root.querySelector('main [data-action="new-event"]') === null);
+    expect(gateway.calls).toEqual(['create', 'setCurrent']);
+    expect(window.location.hash).toBe('#/settings');
+    expect(ui.dialog).toBeNull();
+    expect(root.querySelector('dialog')).toBeNull();
+    expect(root.querySelector('main [data-action="new-event"]')).toBeNull();
+    expect(root.textContent).not.toContain('現在のイベントがありません');
+    workspace.stop();
+  }, 30_000);
 
   it('bindAdminHandlers_dataScreensWithoutSnapshot_showLoadingInsteadOfBlank', async () => {
     const { root } = mount({ loggedIn: true });

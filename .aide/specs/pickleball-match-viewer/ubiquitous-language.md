@@ -65,6 +65,7 @@
 | 名簿を置き換える | replace roster | Event.replaceRoster | Event | ドメイン操作として残る。運営の「名簿を保存する」操作は廃止（名簿は取込で作られる。変更WF 202612021415） |
 | 名簿を作る | create roster | RosterExtractor.extract（クライアントの件数表示・上限検証）／DB の `admin_import_match_table`（保存の正） | RosterExtractor | 運営の操作ではなく、取込の副作用（新規） |
 | 現在イベントにする | set current event | EventAdminService.setCurrentEvent | EventAdminService | 参加者に表示するイベントの選択（UC-026） |
+| イベントを作って現在のイベントにする | create as current event | EventAdminService.createAsCurrentEvent | EventAdminService | 新しいイベントを作り、続けてそのチームの現在のイベントにする。現在のイベントが無いチームの交流戦の本文の「イベントを作る」から使う（バグ修正WF 202612161123-no-event-create-entry）。作成だけの `createEvent`（UC-025）、選ぶだけの `setCurrentEvent`（UC-026）とは別の操作 |
 | 名前を選ぶ（参加者） | choose my name | ParticipantNameStore.save（`save(teamId, name)`） | ParticipantNameStore | 端末内のみ保持（UC-001）。チームごとに保存し、別チームに変わると捨てる（変更WF 202612071524。AC-127） |
 | ログインする／ログアウトする | log in / log out | AdminSession.login / logout | AdminSession | UC-011・013。変更WF 202612071524 で、引数が「チームID・PIN」に変わり（変更WF 202612111000 で、チームIDは運営がチームの表示名から選んだもの〔「チームの選択（ログイン）」〕）、保持するのは PIN でなくトークン（`AdminToken`）。`logout` は非同期（サーバーのトークンを失効し、端末のトークンは必ず消す） |
 | 元に戻す | undo | UndoRegistry.undoLast | UndoRegistry | ラウンド切替・名前の変更（`RestoreRenameOperation`。変更WF 202612042124）・OPEN化（伝播した枠と欠席者の記録をまとめて戻す。`RestoreOpenSlotsOperation`）・取込上書き（試合表と、上書き前の名簿・欠席者の記録を戻す。`RestoreMatchTableOperation`）（UC-016・019・020） |

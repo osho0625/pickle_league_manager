@@ -272,8 +272,18 @@ export async function createEvent(ctx: ActionContext): Promise<void> {
     return;
   }
   const { eventId } = dialogContext;
-  const result = await withBusy(ctx, null, () => ctx.services.eventAdmin.createEvent(EventId.of(eventId), dialog.draft));
+  // 処理中は確定ボタンを無効にする（二重送信の防止）。
+  ctx.ui.dialog = { ...dialog, busy: true };
+  const result = await withBusy(ctx, null, () => ctx.services.eventAdmin.createAsCurrentEvent(EventId.of(eventId), dialog.draft));
+  // 処理中にキャンセル・別ダイアログへの切替があったときは、ダイアログにも画面遷移にも触れない。
+  if (!isSameCreateEventDialog(ctx, eventId)) {
+    return;
+  }
   if (!result.ok) {
+    const current = ctx.ui.dialog;
+    if (current?.kind === 'DLG-7') {
+      ctx.ui.dialog = { ...current, busy: false };
+    }
     settleInputDialog(ctx, result.error, 'イベント名');
     return;
   }
@@ -281,6 +291,12 @@ export async function createEvent(ctx: ActionContext): Promise<void> {
   ctx.ui.settings = null;
   await ctx.services.workspace.openEvent(result.value);
   ctx.navigate('#/settings');
+}
+
+/** 画面上のダイアログが、同じ `eventId` の新規イベント名ダイアログ（DLG-7）のままかを返す。 */
+function isSameCreateEventDialog(ctx: ActionContext, eventId: string): boolean {
+  const { dialog, dialogContext } = ctx.ui;
+  return dialog?.kind === 'DLG-7' && dialogContext?.kind === 'create-event' && dialogContext.eventId === eventId;
 }
 
 /** 「現在イベントにする」。確認ダイアログ（DLG-3）を開く。 */
