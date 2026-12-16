@@ -1,8 +1,8 @@
-# 動作確認試験（変更WF 202612111000-login-dropdown-qr-tab）の証跡取得。一時ブランチ evidence/team-mode にだけ置く（main には入れない）。
-# ローカルの使い捨て Supabase（supabase start）を起動し、新版・旧版（main 027a438）をビルド・配信して、Playwright で画面操作し、
+# 動作確認試験（バグ修正WF 202612161123-no-event-create-entry）の証跡取得。一時ブランチ evidence/team-mode にだけ置く（main には入れない）。
+# ローカルの使い捨て Supabase（supabase start）を起動し、修正版（fix/no-event-create-entry）をビルド・配信して、Playwright で画面操作し、
 # スクリーンショットと結果 JSON を artifact として回収する。本番の DB・秘密情報には一切触れない。
 # PIN は run-all.mjs が実行時に乱数で作り、環境変数・メモリだけで扱う（ファイル・ログに出さない）。
-name: evidence-login-dropdown-qr
+name: evidence-no-event-create
 on:
   push:
     branches: [evidence/team-mode]
@@ -14,24 +14,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 170
     env:
-      EVIDENCE_DIR: .aide/specs/pickleball-match-viewer/changes/202612111000-login-dropdown-qr-tab/testing/evidence
+      EVIDENCE_DIR: .aide/specs/pickleball-match-viewer/bugfix/202612161123-no-event-create-entry/testing/evidence
       # ローカルの supabase start が使う既定の接続先（使い捨て。本番の値ではない）
       SUPABASE_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
       BASE_URL: http://127.0.0.1:4173
-      OLD_BASE_URL: http://127.0.0.1:4174
-      OLD_COMMIT: 027a438
     steps:
-      - name: チェックアウト（旧版の worktree 作成と差分確認のため、全履歴を取得する）
+      - name: チェックアウト
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Node.js の準備
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-      - name: 依存パッケージの導入（新版）
+      - name: 依存パッケージの導入
         run: npm ci
       - name: Playwright のブラウザ（Chromium）の導入
         run: npx playwright install --with-deps chromium
@@ -62,31 +60,6 @@ jobs:
           echo "新版の vite preview が起動しませんでした" >&2
           cat "$RUNNER_TEMP/preview-new.log" >&2
           exit 1
-      - name: 旧版（main 027a438）の worktree を作る
-        run: git worktree add ../old "$OLD_COMMIT"
-      - name: 旧版をビルド（同じローカル Supabase を向ける）
-        working-directory: ../old
-        run: |
-          npm ci
-          cd "$GITHUB_WORKSPACE"
-          eval "$(supabase status -o env | sed 's/^/export /')"
-          PUB_KEY="${PUBLISHABLE_KEY:-${ANON_KEY:-}}"
-          test -n "$API_URL" -a -n "$PUB_KEY" || { echo "supabase status から API_URL と公開キーを取得できませんでした" >&2; exit 1; }
-          export VITE_SUPABASE_URL="$API_URL"
-          export VITE_SUPABASE_PUBLISHABLE_KEY="$PUB_KEY"
-          cd ../old
-          npm run build
-      - name: 旧版を配信（vite preview 4174 をバックグラウンドで起動）
-        working-directory: ../old
-        run: |
-          nohup npx vite preview --host 127.0.0.1 --port 4174 --strictPort > "$RUNNER_TEMP/preview-old.log" 2>&1 &
-          for i in $(seq 1 60); do
-            if curl -fsS -o /dev/null "$OLD_BASE_URL/pickle_league_manager/admin/index.html"; then echo "旧版 preview 起動"; exit 0; fi
-            sleep 1
-          done
-          echo "旧版の vite preview が起動しませんでした" >&2
-          cat "$RUNNER_TEMP/preview-old.log" >&2
-          exit 1
       - name: 試験を実行（seed → 各試験スクリプト → summary.json）
         run: |
           # 使い捨てのローカル DB のもの（本番の値ではない）。試験用 PIN は実行ごとに乱数で作り、ログに出さない
@@ -100,38 +73,6 @@ jobs:
           export SUPABASE_TEST_ADMIN_PIN="$(openssl rand -hex 16)"
           export SUPABASE_TEST_DEV_PIN="$(openssl rand -hex 16)"
           node "$EVIDENCE_DIR/run-all.mjs"
-      - name: 既存の自動試験（REG）を実行（失敗しても続行し、ログを results/ に保存）
-        if: always()
-        continue-on-error: true
-        run: |
-          mkdir -p "$EVIDENCE_DIR/results"
-          # test:db は空の DB を前提とするため、DB を作り直してから pgTAP 拡張を作る
-          supabase db reset > "$EVIDENCE_DIR/results/reg-db-reset.log" 2>&1 || true
-          node -e "const pg=require('pg');(async()=>{const c=new pg.Client({connectionString:process.env.SUPABASE_TEST_DB_URL});await c.connect();await c.query('create extension if not exists pgtap with schema extensions');await c.end();})().catch(e=>{console.error(e.message);process.exit(1);})" > "$EVIDENCE_DIR/results/reg-pgtap-ext.log" 2>&1 || true
-          eval "$(supabase status -o env | sed 's/^/export /')"
-          PUB_KEY="${PUBLISHABLE_KEY:-${ANON_KEY:-}}"
-          export VITE_SUPABASE_URL="$API_URL"
-          export VITE_SUPABASE_PUBLISHABLE_KEY="$PUB_KEY"
-          export SUPABASE_TEST_URL="$API_URL"
-          export SUPABASE_TEST_PUBLISHABLE_KEY="$PUB_KEY"
-          for name in typecheck lint test test:browser check:dist test:db; do
-            safe="${name//:/-}"
-            echo "=== npm run $name ==="
-            set +e
-            npm run "$name" > "$EVIDENCE_DIR/results/reg-$safe.log" 2>&1
-            code=$?
-            set -e
-            echo "$name exit=$code" | tee -a "$EVIDENCE_DIR/results/reg-exit-codes.txt"
-          done
-      - name: 回帰確認（REG-01〜04）の判定（REG のログ・終了コードを読み取る。コマンドは実行しない）
-        if: always()
-        continue-on-error: true
-        # EV_*・SUPABASE_TEST_*_PIN は run-all.mjs が GITHUB_ENV へ書いたもの（マスク済み。PIN の値の検索件数を数えるためだけに使う）
-        run: node "$EVIDENCE_DIR/regression.mjs"
-      - name: 結果の再集計（regression.mjs の結果を summary.json に取り込む）
-        if: always()
-        continue-on-error: true
-        run: node "$EVIDENCE_DIR/run-all.mjs" --summary-only
       - name: 結果の要約を表示
         if: always()
         run: |
@@ -140,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2（deploy.yml には無いため、公式リポジトリの v7.0.2 のコミットSHAで固定）
         with:
-          name: evidence-login-dropdown-qr
+          name: evidence-no-event-create
           path: |
             ${{ env.EVIDENCE_DIR }}/results
             ${{ env.EVIDENCE_DIR }}/shots
