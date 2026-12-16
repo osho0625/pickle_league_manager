@@ -1,0 +1,33 @@
+{
+  "planId": "NE-06",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "NE-06",
+      "title": "NE-06",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "1回目の失敗後のエラー表示: 保存できませんでした。もう一度お試しください",
+        "確認: 1回目の失敗ではダイアログが閉じない",
+        "確認: 1回目は設定タブへ移らない",
+        "画面: 1回目の失敗",
+        "確認: 現在化の呼び出しは2回（2回）",
+        "確認: DB の events はそのチームで1件（1件）",
+        "確認: 2回目の成功後は NoEvent が消える",
+        "画面: 2回目の成功"
+      ],
+      "shots": [
+        "shots/NE-06-1.png",
+        "shots/NE-06-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-16T04:14:37.231Z",
+      "finishedAt": "2026-12-16T04:14:37.231Z"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "planId": "NE-02",
+  "method": "実動作確認",
+  "means": "ブラウザ操作(Playwright)",
+  "items": [
+    {
+      "id": "NE-02",
+      "title": "NE-02",
+      "method": "実動作確認",
+      "means": "ブラウザ操作(Playwright)",
+      "result": "OK",
+      "reason": null,
+      "scope": null,
+      "observed": [
+        "画面: 新規イベントのダイアログ",
+        "確認: 「現在のイベントがありません」が消えた",
+        "確認: 設定にイベント名「検証イベント」が表示される",
+        "画面: 設定タブ"
+      ],
+      "shots": [
+        "shots/NE-02-1.png",
+        "shots/NE-02-2.png"
+      ],
+      "error": null,
+      "startedAt": "2026-12-16T04:14:21.666Z",
+      "finishedAt": "2026-12-16T04:14:21.666Z"
+    }
+  ]
+}
