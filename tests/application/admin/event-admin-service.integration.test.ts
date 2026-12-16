@@ -68,6 +68,25 @@ describe('EventAdminService.createEvent / setCurrentEvent（試験用Supabase）
     await expect(service.createEvent(EventId.of(crypto.randomUUID()), '   ')).rejects.toMatchObject({ kind: 'Validation' });
   }, 60_000);
 
+  it('createAsCurrentEvent_newEvent_becomesTheOnlyCurrentEvent', async () => {
+    const { service } = await prepare();
+    const id = EventId.of(crypto.randomUUID());
+    expect(await service.createAsCurrentEvent(id, '統合試験 作成して現在化')).toBe(id);
+    const summaries = await service.listEvents(TEAM);
+    expect(summaries.filter((summary) => summary.isCurrent).map((summary) => summary.id.value)).toEqual([id.value]);
+    expect((await reload(await prepare(), id)).event.name.value).toBe('統合試験 作成して現在化');
+  }, 60_000);
+
+  it('createAsCurrentEvent_sameIdTwice_succeedsAndDoesNotDuplicateTheEvent', async () => {
+    const { service } = await prepare();
+    const id = EventId.of(crypto.randomUUID());
+    await service.createAsCurrentEvent(id, '統合試験 現在化の再試行');
+    await expect(service.createAsCurrentEvent(id, '統合試験 現在化の再試行')).resolves.toBe(id);
+    const summaries = await service.listEvents(TEAM);
+    expect(summaries.filter((summary) => summary.id.equals(id))).toHaveLength(1);
+    expect(summaries.find((summary) => summary.id.equals(id))?.isCurrent).toBe(true);
+  }, 60_000);
+
   it('setCurrentEvent_existingEvent_marksOnlyThatEventAsCurrent', async () => {
     const { service } = await prepare();
     const id = EventId.of(await seedEvent(context, '統合試験 現在イベント', true));

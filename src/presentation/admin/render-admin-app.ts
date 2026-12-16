@@ -104,10 +104,20 @@ function noticeElement(notice: AdminNotice | null): HTMLElement {
   return element;
 }
 
-type MessageAction = 'reload' | 'none';
+type MessageAction = 'reload' | 'create-event' | 'none';
+
+function messageActionElements(action: MessageAction): HTMLElement[] {
+  if (action === 'reload') {
+    return [h('button', { class: 'btn secondary', text: '再読み込み', attrs: { type: 'button', 'data-action': 'reload' } })];
+  }
+  if (action === 'create-event') {
+    return [h('button', { class: 'btn', text: 'イベントを作る', attrs: { type: 'button', 'data-action': 'new-event' } })];
+  }
+  return [];
+}
 
 function messageScreen(text: string, action: MessageAction): HTMLElement {
-  const actionElement = action === 'reload' ? [h('button', { class: 'btn secondary', text: '再読み込み', attrs: { type: 'button', 'data-action': 'reload' } })] : [];
+  const actionElement = messageActionElements(action);
   return h('main', { class: 'admin-main' }, [h('section', { class: 'card' }, [h('p', { class: 'warn', text, attrs: { role: 'status' } }), ...actionElement])]);
 }
 
@@ -171,7 +181,7 @@ function body(ctx: AdminRenderContext): HTMLElement {
     return main;
   }
   if (status === 'Error' && error === 'NoEvent') {
-    return messageScreen('現在のイベントがありません', 'none');
+    return messageScreen('現在のイベントがありません', 'create-event');
   }
   if (status === 'Error') {
     return messageScreen('試合表を取得できませんでした。通信を確認して再読み込みしてください', 'reload');
