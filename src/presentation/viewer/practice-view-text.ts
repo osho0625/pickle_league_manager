@@ -14,11 +14,12 @@ export const PRACTICE_VIEWER_MESSAGES = {
   notInRound: 'このラウンドには出ていません',
   unrecorded: '—',
   versus: 'vs',
-  partner: 'パートナー',
-  opponents: '相手',
+  /** 選択名ボタンの末尾。名前と「さん」の間は半角スペース1つ。 */
+  viewingSuffix: ' さんの試合を表示中',
+  pairLabel: 'ペア：',
+  opponentsLabel: '相手：',
   result: '結果',
   selectButton: '名前を選ぶ',
-  changeName: '名前を変更',
   selectPrompt: '自分の名前を選んでください',
   notParticipatingBadge: '（不参加）',
   rosterEmpty: '名簿が登録されていません',
@@ -33,6 +34,11 @@ export function formatRoundTitle(roundNumber: number): string {
 /** コートの表示（例: 「コート1」）。 */
 export function formatCourtLabel(courtNumber: number): string {
   return `コート${courtNumber}`;
+}
+
+/** 自分のカードのコート行（例: 「1コート」）。 */
+export function formatSelfCourtLabel(courtNumber: number): string {
+  return `${courtNumber}コート`;
 }
 
 /** 成績の表の見出し（左から順位・名前・勝・敗・分・得点・失点・得失点差）。 */

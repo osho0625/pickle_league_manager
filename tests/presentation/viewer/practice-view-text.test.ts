@@ -4,6 +4,7 @@ import {
   formatPointDiff,
   formatRoundTitle,
   formatScore,
+  formatSelfCourtLabel,
   PRACTICE_VIEWER_MESSAGES,
   STANDINGS_COLUMNS,
 } from '@/presentation/viewer/practice-view-text';
@@ -14,6 +15,18 @@ describe('practice-view-text', () => {
   });
   it('formatCourtLabel_withNumber_returnsLabel', () => {
     expect(formatCourtLabel(1)).toBe('コート1');
+  });
+  it('formatSelfCourtLabel_withNumber_returnsNumberThenCourt', () => {
+    expect(formatSelfCourtLabel(3)).toBe('3コート');
+    expect(formatSelfCourtLabel(1)).toBe('1コート');
+  });
+  it('messages_viewingSuffixAndLabels_matchSpec', () => {
+    expect(PRACTICE_VIEWER_MESSAGES.viewingSuffix).toBe(' さんの試合を表示中');
+    expect(PRACTICE_VIEWER_MESSAGES.pairLabel).toBe('ペア：');
+    expect(PRACTICE_VIEWER_MESSAGES.opponentsLabel).toBe('相手：');
+  });
+  it.each(['partner', 'opponents', 'changeName'])('%s_always_isRemoved', (key) => {
+    expect(Object.keys(PRACTICE_VIEWER_MESSAGES)).not.toContain(key);
   });
   it.each([
     [0, '0'],

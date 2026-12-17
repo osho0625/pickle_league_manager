@@ -22,8 +22,8 @@ export function viewToggle(route: ViewerRoute): HTMLElement {
 
 function selectButton(model: PracticeViewerModel): HTMLElement {
   const me = model.selected;
-  const text = me === null ? MESSAGES.selectButton : `${me.value}さん　${MESSAGES.changeName}`;
-  return h('button', { class: 'btn', text, attrs: { type: 'button', id: 'open-picker', 'data-action': 'open-picker' } });
+  const text = me === null ? MESSAGES.selectButton : `${me.value}${MESSAGES.viewingSuffix}`;
+  return h('button', { class: me === null ? 'btn' : 'btn selected-name-button', text, attrs: { type: 'button', id: 'open-picker', 'data-action': 'open-picker' } });
 }
 
 /**

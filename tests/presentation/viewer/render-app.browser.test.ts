@@ -8,6 +8,7 @@ import { NextMatchFinder } from '@/domain/query/next-match-finder';
 import { RoundOverviewBuilder } from '@/domain/query/round-overview-builder';
 import { LocalStorageNameStore } from '@/infrastructure/viewer/local-storage-name-store';
 import { renderApp, renderConfigError, renderStaleBanner, type RenderDeps } from '@/presentation/viewer/render-app';
+import { parseHash } from '@/presentation/viewer/routing';
 import { createLogger } from '@/shared/logger';
 import { buildSnapshot, name } from '../../support/domain-builders';
 import { samplePracticeView } from '../../support/practice-view-fixture';
@@ -89,11 +90,11 @@ describe('renderApp: 固定表示・ラウンド切替・フォーカス', () =>
     expect(must(root, '#round-nav-back').textContent).toBe('現在ラウンドに戻る');
   });
 
-  it('renderApp_withHomePin_showsRoundCardOfPinnedRound', () => {
-    const root = draw(round2(), depsOf({ selection: selectionOf('中村'), pinned: { home: 2, round: null } }));
+  it('renderApp_withHomePin_ignoresItAndShowsBaseRoundCardWithoutNavigation', () => {
+    const root = draw(round2(), depsOf({ selection: selectionOf('中村'), pinned: { home: 3, round: null } }));
     const card = must(root, 'section.round-card');
     expect(card.dataset['round']).toBe('2');
-    expect(must(card, '.card-title').firstElementChild?.textContent).toBe('ラウンドの予定');
+    expect(root.querySelector('.round-nav')).toBeNull();
   });
 
   it('renderApp_withPinOfOtherScreen_doesNotAffectThisScreen', () => {
@@ -101,7 +102,7 @@ describe('renderApp: 固定表示・ラウンド切替・フォーカス', () =>
     expect(must(roundRoute, 'section.round-view').dataset['round']).toBe('2');
     cleanupDom();
     const homeRoute = draw(round2(), depsOf({ selection: selectionOf('中村'), pinned: { home: null, round: 1 } }));
-    expect(must(homeRoute, 'section.round-card').dataset['round']).toBe('3');
+    expect(must(homeRoute, 'section.round-card').dataset['round']).toBe('2');
   });
 
   it('renderApp_whenRouteIsRound_showsCurrentRoundWithNavigation', () => {
@@ -110,7 +111,7 @@ describe('renderApp: 固定表示・ラウンド切替・フォーカス', () =>
     expect(section.dataset['round']).toBe('1');
     expect(section.dataset['current']).toBe('true');
     expect(root.querySelector('.round-nav')).not.toBeNull();
-    expect(root.querySelector('.selected-name')).toBeNull();
+    expect(root.querySelector('.selected-name-button')).toBeNull();
     expect(root.querySelectorAll('table')).toHaveLength(1);
     expect(root.querySelector('table.round-table')).not.toBeNull();
     expect(root.querySelector('table.all-table')).toBeNull();
@@ -153,6 +154,84 @@ describe('renderApp: 固定表示・ラウンド切替・フォーカス', () =>
   it('renderApp_whenPinnedRoundBecomesBase_rendersWithoutBackButton', () => {
     const root = draw(round2(), depsOf({ route: 'round', pinned: { home: null, round: 2 } }));
     expect(root.querySelector('#round-nav-back')).toBeNull();
+  });
+});
+
+describe('renderApp: 2画面の切替（AC-001〜AC-005）', () => {
+  const switchOf = (root: HTMLElement): HTMLElement => must(root, 'nav.view-switch');
+  const hrefsOf = (root: HTMLElement): string[] => [...switchOf(root).querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '');
+
+  it('renderApp_matchMode_showsSwitchBetweenBannerAndBody', () => {
+    const root = draw(modelOf(), depsOf({ selection: selectionOf('山田') }));
+    const children = [...root.children];
+    const header = must(root, 'header.viewer-header');
+    const nav = switchOf(root);
+    const main = must(root, 'main.viewer-main');
+    expect(children.indexOf(nav)).toBe(children.indexOf(header) + 1);
+    expect(children.indexOf(main)).toBe(children.indexOf(nav) + 1);
+    expect(nav.getAttribute('aria-label')).toBe('表示の切り替え');
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['自分の試合', 'ドロー表']);
+    expect(hrefsOf(root)).toEqual(['#/', '#/round']);
+  });
+
+  it('renderApp_onHomeRoute_marksOnlyMyMatchAsCurrent', () => {
+    const root = draw(modelOf(), depsOf({ route: 'home' }));
+    const current = [...switchOf(root).querySelectorAll('[aria-current="page"]')];
+    expect(current.map((a) => a.textContent)).toEqual(['自分の試合']);
+  });
+
+  it('renderApp_onRoundRoute_marksOnlyDrawAsCurrent', () => {
+    const root = draw(modelOf(), depsOf({ route: 'round' }));
+    const current = [...switchOf(root).querySelectorAll('[aria-current="page"]')];
+    expect(current.map((a) => a.textContent)).toEqual(['ドロー表']);
+  });
+
+  it.each([
+    ['#/round', 'ドロー表'],
+    ['#/all', 'ドロー表'],
+    ['', '自分の試合'],
+    ['#/', '自分の試合'],
+    ['#/unknown', '自分の試合'],
+  ])('renderApp_withHash%s_marks%sAsCurrent', (hash, label) => {
+    const root = draw(modelOf(), depsOf({ route: parseHash(hash) }));
+    expect(must(switchOf(root), '[aria-current="page"]').textContent).toBe(label);
+  });
+
+  it('renderApp_withoutMatchTable_stillShowsSwitch', () => {
+    const root = draw(modelOf({ snapshot: buildSnapshot({ specs: null }) }), depsOf({ selection: selectionOf('山田') }));
+    expect(root.querySelector('nav.view-switch')).not.toBeNull();
+    expect(root.textContent).toContain('試合表はまだ登録されていません');
+  });
+
+  it('renderApp_withoutSelection_stillShowsSwitch', () => {
+    expect(draw(modelOf()).querySelector('nav.view-switch')).not.toBeNull();
+  });
+
+  it('renderApp_roundRouteHasNoPlayerSpecificBlock', () => {
+    const root = draw(modelOf(), depsOf({ route: 'round', selection: selectionOf('山田') }));
+    expect(root.querySelector('#open-picker')).toBeNull();
+    expect(root.querySelector('.round-card')).toBeNull();
+  });
+
+  it.each([
+    ['practice', (): SyncModel => modelOf({ snapshot: null, team: teamOf('practice'), practice: samplePracticeView() }), 'today' as const],
+    ['unpublished', (): SyncModel => modelOf({ snapshot: null, team: teamOf('unselected') }), 'home' as const],
+    ['teamError', (): SyncModel => modelOf({ status: 'Failed', snapshot: null, team: null, failure: 'TeamNotFound' }), 'home' as const],
+    ['loading', (): SyncModel => modelOf({ status: 'Loading', snapshot: null, lastFetchedAt: null }), 'home' as const],
+    ['failed', (): SyncModel => modelOf({ status: 'Failed', snapshot: null, failure: 'FetchFailed' }), 'home' as const],
+  ])('renderApp_in%sState_hasNoSwitch', (_label, model, route) => {
+    expect(draw(model(), depsOf({ route })).querySelector('nav.view-switch')).toBeNull();
+  });
+
+  it.each([320, 360])('renderApp_at%dpx_switchItemsAreOneRowAtLeast48pxHigh', (width) => {
+    const root = draw(modelOf(), depsOf({ route: 'round' }), width);
+    const items = [...switchOf(root).querySelectorAll('a')];
+    expect(items).toHaveLength(2);
+    expect(items[0]?.getBoundingClientRect().top).toBeCloseTo(items[1]?.getBoundingClientRect().top ?? -1, 0);
+    for (const item of items) {
+      expect(item.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+    }
+    expect(hasNoHorizontalOverflow(root)).toBe(true);
   });
 });
 
@@ -201,7 +280,7 @@ describe('renderApp: 画面の構成（Live・Polling・Stale）', () => {
     expect(banner.getAttribute('aria-label')).toBeNull();
     expect(banner.getAttribute('title')).toBeNull();
     expect(banner.textContent).not.toContain('今ここ');
-    expect(must(root, '.selected-name').textContent).toContain('山田 さん');
+    expect(must(root, '#open-picker').textContent).toBe('山田 さんの試合を表示中');
     expect(must(root, 'footer').textContent).toMatch(/^試合表更新 \d{2}:\d{2} ／ 確認 10:06:07$/);
   });
 

@@ -35,6 +35,22 @@ describe('renderPracticeMain（結果・通算成績を描かない。AC-063）'
     expect(root.textContent ?? '').not.toContain('通算成績');
   });
 
+  it('renderPracticeMain_withSelection_showsViewingTextOnPickerButton', () => {
+    const button = must<HTMLButtonElement>(draw('太郎'), '#open-picker');
+    expect(button.textContent).toBe('太郎 さんの試合を表示中');
+    expect(button.dataset['action']).toBe('open-picker');
+    expect(button.classList.contains('selected-name-button')).toBe(true);
+    expect(button.classList.contains('btn')).toBe(true);
+    expect(button.textContent).not.toContain('名前を変更');
+  });
+
+  it('renderPracticeMain_withoutSelection_showsSelectTextOnPickerButton', () => {
+    const button = must<HTMLButtonElement>(draw(null), '#open-picker');
+    expect(button.textContent).toBe('名前を選ぶ');
+    expect(button.dataset['action']).toBe('open-picker');
+    expect(button.classList.contains('selected-name-button')).toBe(false);
+  });
+
   it('renderPracticeMain_showsPickerButtonAndTodayMatchesOnly', () => {
     const root = draw(null);
     expect(must(root, '#open-picker').textContent).not.toBe('');

@@ -12,6 +12,7 @@ import { renderPickerSheet } from '@/presentation/viewer/render-picker';
 import { renderCommonHeader } from '@/presentation/viewer/render-header';
 import { renderPracticeMain, renderPracticePicker } from '@/presentation/viewer/render-practice';
 import { renderRound } from '@/presentation/viewer/render-round';
+import { MATCH_VIEW_ITEMS, renderViewSwitch } from '@/presentation/viewer/render-view-switch';
 import { renderStateScreen } from '@/presentation/viewer/render-state';
 import { renderTeamError, type TeamErrorKind } from '@/presentation/viewer/render-team-error';
 import { renderUnpublished } from '@/presentation/viewer/render-unpublished';
@@ -77,22 +78,28 @@ function loadingScreen(slow: boolean): HTMLElement {
   return h('main', { class: 'viewer-main' }, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton', attrs: { style: 'width:70%' } }), ...notes]);
 }
 
-/** 取得済みのスナップショットから、共通ヘッダー・交流戦ヘッダー・バナー・本文・フッターを組み立てる（タブなし）。 */
+/** 取得済みのスナップショットから、共通ヘッダー・交流戦ヘッダー・バナー・本文・フッターを組み立てる（交流戦は2画面の切替つき）。 */
 function contentScreen(snapshot: EventSnapshot, model: SyncModel, deps: RenderDeps): HTMLElement[] {
   const selected = deps.selection.current();
   const { info, body } = bodyOf(snapshot, selected, deps);
   const banner = model.status === 'Stale' ? [renderStaleBanner(model.lastFetchedAt)] : [];
   const main = h('main', { class: 'viewer-main', attrs: { id: 'viewer-main' } }, [...banner, body]);
-  return [renderCommonHeader(model.team?.displayName ?? null), headerElement(info, model.status), main, footerElement(model, info.matchTableUpdatedAt)];
+  return [
+    renderCommonHeader(model.team?.displayName ?? null),
+    headerElement(info, model.status),
+    renderViewSwitch(MATCH_VIEW_ITEMS, deps.route),
+    main,
+    footerElement(model, info.matchTableUpdatedAt),
+  ];
 }
 
-/** 画面（自分の試合・現在ラウンド）ごとに、表示用データと本文を作る。固定表示は画面ごとのものを使う。 */
+/** 画面（自分の試合・ドロー表）ごとに、表示用データと本文を作る。ドロー表は固定表示を使う。自分の試合は固定表示を持たない。 */
 function bodyOf(snapshot: EventSnapshot, selected: PlayerName | null, deps: RenderDeps): { info: HeaderInfo; body: HTMLElement } {
   if (deps.route === 'round') {
     const view = deps.query.buildRound(snapshot, deps.pinned.round);
     return { info: view, body: renderRound(view, selected) };
   }
-  const view = deps.query.buildHome(snapshot, selected, deps.pinned.home);
+  const view = deps.query.buildHome(snapshot, selected);
   return { info: view, body: renderHome(view, { saveFailed: deps.saveFailed }) };
 }
 
