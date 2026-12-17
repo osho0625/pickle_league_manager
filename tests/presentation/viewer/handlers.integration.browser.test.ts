@@ -115,7 +115,7 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
     expect(viewer.root.textContent).toContain('自分の名前を選んでください');
     click(viewer.root, '#open-picker');
     click(viewer.root, 'button[data-name="山田"]');
-    expect(must(viewer.root, '.selected-name').textContent).toContain('山田 さん');
+    expect(must(viewer.root, '.selected-name-button').textContent).toBe('山田 さんの試合を表示中');
     expect(viewer.root.querySelector('dialog')).toBeNull();
     expect(viewer.root.querySelector('.match-time')).not.toBeNull();
     expect(savedName()).toBe('山田');
@@ -125,7 +125,7 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
     saveSelectedName('佐藤');
     const viewer = mountViewer();
     await untilLive(viewer);
-    expect(must(viewer.root, '.selected-name').textContent).toContain('佐藤 さん');
+    expect(must(viewer.root, '.selected-name-button').textContent).toBe('佐藤 さんの試合を表示中');
     expect(viewer.root.querySelector('.match-time')).not.toBeNull();
   });
 
@@ -137,7 +137,7 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
     expect(must<HTMLDialogElement>(viewer.root, 'dialog').open).toBe(true);
     click(viewer.root, '#close-picker');
     expect(viewer.root.querySelector('dialog')).toBeNull();
-    expect(must(viewer.root, '.selected-name').textContent).toContain('山田 さん');
+    expect(must(viewer.root, '.selected-name-button').textContent).toBe('山田 さんの試合を表示中');
     expect(savedName()).toBe('山田');
   });
 
@@ -147,7 +147,7 @@ describe('閉覧ページの名前選択（UC-001・002・003）', () => {
     await untilLive(viewer);
     click(viewer.root, '#open-picker');
     click(viewer.root, 'button[data-name="中村"]');
-    expect(must(viewer.root, '.selected-name').textContent).toContain('中村 さん');
+    expect(must(viewer.root, '.selected-name-button').textContent).toBe('中村 さんの試合を表示中');
     expect(savedName()).toBe('中村');
   });
 
@@ -253,41 +253,51 @@ describe('現在ラウンド画面の固定表示と追従（AC-014・015・016�
   });
 });
 
-describe('自分の試合のラウンドカードの追従と固定表示（AC-021・025・026）', () => {
+describe('自分の試合のラウンドカードの追従（AC-020）と2画面の切替（AC-001・004）', () => {
   beforeEach(async () => {
     await context.seeder.setCurrentRound(currentEventId, 1);
     saveSelectedName('山田');
   });
 
-  it('homeRoundCard_withoutPin_followsTheNextMatch', async () => {
+  it('homeRoundCard_followsTheCurrentRoundWhenOperatorAdvances', async () => {
     const viewer = mountViewer();
     await untilLive(viewer);
+    expect(cardRound(viewer)).toBe('1');
+    await advanceTo(viewer, 2);
     expect(cardRound(viewer)).toBe('2');
-    await advanceTo(viewer, 2);
+    await advanceTo(viewer, 3);
     expect(cardRound(viewer)).toBe('3');
   });
 
-  it('homeRoundCard_withPinOnAnotherRound_doesNotMoveWhenCurrentRoundAdvances', async () => {
+  it('homeScreen_hasNoRoundNavigationAndNoPinnedRound', async () => {
     const viewer = mountViewer();
     await untilLive(viewer);
-    click(viewer.root, '#round-nav-prev');
-    expect(cardRound(viewer)).toBe('1');
-    expect(viewer.ui.pinned.home).toBe(1);
-    await advanceTo(viewer, 2);
-    expect(cardRound(viewer)).toBe('1');
-    expect(viewer.root.querySelector('#round-nav-back')).not.toBeNull();
-    click(viewer.root, '#round-nav-back');
-    expect(cardRound(viewer)).toBe('3');
+    expect(viewer.root.querySelector('.round-nav')).toBeNull();
+    expect(viewer.root.querySelector('#round-nav-prev')).toBeNull();
+    expect(viewer.ui.pinned.home).toBeNull();
   });
 
-  it('homeRoundCard_whenNameIsPickedAgain_returnsToTheNextMatch', async () => {
+  it('homeRoundCard_whenNameIsPickedAgain_keepsFollowingTheCurrentRound', async () => {
     const viewer = mountViewer();
     await untilLive(viewer);
-    click(viewer.root, '#round-nav-prev');
-    expect(cardRound(viewer)).toBe('1');
     click(viewer.root, '#open-picker');
     click(viewer.root, 'button[data-name="中村"]');
     expect(viewer.ui.pinned.home).toBeNull();
-    expect(cardRound(viewer)).toBe('3');
+    expect(cardRound(viewer)).toBe('1');
+    expect(must(viewer.root, '.selected-name-button').textContent).toBe('中村 さんの試合を表示中');
+  });
+
+  it('viewSwitch_clickDrawAndMyMatch_changesHashAndScreen', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    expect(must(viewer.root, '.view-switch [aria-current="page"]').textContent).toBe('自分の試合');
+    click(viewer.root, ".view-switch a[href='#/round']");
+    await waitUntil(() => window.location.hash === '#/round' && viewer.root.querySelector('.round-view') !== null, 'ドロー表への切替', WAIT_MS);
+    expect(must(viewer.root, '.view-switch [aria-current="page"]').textContent).toBe('ドロー表');
+    expect(viewer.root.querySelector('.round-card')).toBeNull();
+    click(viewer.root, ".view-switch a[href='#/']");
+    await waitUntil(() => viewer.root.querySelector('.round-card') !== null, '自分の試合への切替', WAIT_MS);
+    expect(must(viewer.root, '.view-switch [aria-current="page"]').textContent).toBe('自分の試合');
+    expect(viewer.root.querySelector('.round-view')).toBeNull();
   });
 });

@@ -187,31 +187,40 @@ describe('bindHandlers: ラウンド切替（show-round）', () => {
     await waitUntil(() => renders.count > before, 'hashchange の処理');
   }
 
-  it('bindHandlers_showRoundOnHomeScreen_pinsOnlyTheHomeKeyAndRerenders', () => {
+  it('bindHandlers_showRoundOnRoundScreen_pinsOnlyTheRoundKeyAndRerenders', async () => {
     const { root, ui, renders } = setup();
+    await gotoRoundScreen(renders);
     const before = renders.count;
-    clickShowRound(root, { round: '3', pin: '3' });
-    expect(ui.pinned).toEqual({ home: 3, round: null });
+    clickShowRound(root, { round: '5', pin: '5' });
+    expect(ui.pinned).toEqual({ home: null, round: 5 });
     expect(renders.count).toBe(before + 1);
   });
 
-  it('bindHandlers_showRoundOnRoundScreen_pinsOnlyTheRoundKey', async () => {
+  it('bindHandlers_showRoundWithEmptyPinOnRoundScreen_releasesTheRoundPinOnly', async () => {
+    const { root, ui, renders } = setup({ ui: { pinned: { home: 4, round: 6 } } });
+    await gotoRoundScreen(renders);
+    ui.pinned = { home: 4, round: 6 };
+    clickShowRound(root, { round: '2', pin: '' });
+    expect(ui.pinned).toEqual({ home: 4, round: null });
+  });
+
+  it('bindHandlers_showRoundWithoutPinAttributeOnRoundScreen_releasesTheRoundPin', async () => {
+    const { root, ui, renders } = setup();
+    await gotoRoundScreen(renders);
+    ui.pinned = { home: null, round: 4 };
+    clickShowRound(root, { round: '2' });
+    expect(ui.pinned.round).toBeNull();
+  });
+
+  it('bindHandlers_afterLeavingRoundScreen_releasesTheDrawPin', async () => {
     const { root, ui, renders } = setup();
     await gotoRoundScreen(renders);
     clickShowRound(root, { round: '5', pin: '5' });
-    expect(ui.pinned).toEqual({ home: null, round: 5 });
-  });
-
-  it('bindHandlers_showRoundWithEmptyPin_releasesThePinOfTheCurrentScreen', () => {
-    const { root, ui } = setup({ ui: { pinned: { home: 4, round: 6 } } });
-    clickShowRound(root, { round: '2', pin: '' });
-    expect(ui.pinned).toEqual({ home: null, round: 6 });
-  });
-
-  it('bindHandlers_showRoundWithoutPinAttribute_releasesThePin', () => {
-    const { root, ui } = setup({ ui: { pinned: { home: 4, round: null } } });
-    clickShowRound(root, { round: '2' });
-    expect(ui.pinned.home).toBeNull();
+    expect(ui.pinned.round).toBe(5);
+    const before = renders.count;
+    window.location.hash = '#/';
+    await waitUntil(() => renders.count > before, 'hashchange の処理');
+    expect(ui.pinned).toEqual(NO_PINNED_ROUNDS);
   });
 
   it.each([

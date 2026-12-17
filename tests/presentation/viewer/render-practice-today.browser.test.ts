@@ -48,24 +48,33 @@ describe('renderPracticeToday', () => {
     expect(must(root, '[role="status"]').textContent).toBe('今日の試合はまだ始まっていません');
     expect(root.querySelector('table')).toBeNull();
   });
-  it('renderPracticeToday_withSelectedPlayerInPairA_showsPartnerAndOpponentsInTwoLines', () => {
+  it('renderPracticeToday_withSelectedPlayerInPairA_showsCourtPairAndOpponentsInThreeBlocks', () => {
     const card = must(draw('太郎'), '.practice-self');
-    const text = card.textContent ?? '';
-    expect(text).toContain('パートナー: 次郎');
-    expect(text).toContain('相手: 三郎・四郎');
-    expect(text).not.toContain('結果');
-    expect(card.querySelectorAll('p')).toHaveLength(2);
+    const lines = [...card.querySelectorAll('p.match-line')];
+    expect(lines.map((line) => line.textContent)).toEqual(['1コート', 'ペア：次郎', '相手：三郎・四郎']);
+    expect(card.querySelectorAll('p')).toHaveLength(3);
+    expect(card.textContent).not.toContain('結果');
+    expect(card.textContent).not.toContain('パートナー');
+    expect(new Set(lines.map((line) => line.getBoundingClientRect().top)).size).toBe(3);
+    for (const line of lines) {
+      expect(getComputedStyle(line).display).toBe('block');
+      expect(parseFloat(getComputedStyle(line).fontSize)).toBeGreaterThanOrEqual(16);
+    }
   });
-  it('renderPracticeToday_withSelectedPlayerInPairB_showsPartnerAndOpponentsWithoutResult', () => {
+  it('renderPracticeToday_withSelectedPlayerInPairB_showsCourtPairAndOpponentsWithoutResult', () => {
     const card = must(draw('三郎'), '.practice-self');
-    const text = card.textContent ?? '';
-    expect(text).toContain('パートナー: 四郎');
-    expect(text).toContain('相手: 太郎・次郎');
-    expect(text).not.toContain('結果');
-    expect(card.querySelectorAll('p')).toHaveLength(2);
+    expect([...card.querySelectorAll('p.match-line')].map((line) => line.textContent)).toEqual(['1コート', 'ペア：四郎', '相手：太郎・次郎']);
+    expect(card.textContent).not.toContain('結果');
+    expect(card.querySelectorAll('p')).toHaveLength(3);
+  });
+  it('renderPracticeToday_courtListTable_keepsCourtLabelFormat', () => {
+    const root = draw('太郎');
+    expect([...root.querySelectorAll('tbody th.practice-court')].map((th) => th.textContent)).toEqual(['コート1', 'コート2']);
   });
   it('renderPracticeToday_withSelectedPlayerOnRest_showsRest', () => {
-    expect(must(draw('一郎'), '.practice-self').textContent).toBe('休み');
+    const card = must(draw('一郎'), '.practice-self');
+    expect(card.textContent).toBe('休み');
+    expect(card.querySelector('.match-line')).toBeNull();
   });
   it('renderPracticeToday_withNotParticipatingPlayer_showsNotParticipating', () => {
     expect(must(draw('花子'), '.practice-self').textContent).toBe('今日は不参加です');
@@ -81,5 +90,11 @@ describe('renderPracticeToday', () => {
   });
   it('renderPracticeToday_at320px_hasNoHorizontalOverflow', () => {
     expect(hasNoHorizontalOverflow(draw('太郎', samplePracticeView(), 320))).toBe(true);
+  });
+  it('renderPracticeToday_withLongNamesAt320px_wrapsWithoutHorizontalOverflow', () => {
+    const longName = '山田花子山田花子山田花子山田花子山田花子山田花子';
+    const view = samplePracticeView();
+    const round = { ...view.currentRound!, matches: [{ ...view.currentRound!.matches[0]!, names: ['太郎', longName, '三郎', `${longName}2`] as const }, ...view.currentRound!.matches.slice(1)] };
+    expect(hasNoHorizontalOverflow(draw('太郎', { ...view, currentRound: round }, 320))).toBe(true);
   });
 });

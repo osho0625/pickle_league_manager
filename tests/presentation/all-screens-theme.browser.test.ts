@@ -35,6 +35,7 @@ import { renderApp, renderConfigError, type RenderDeps } from '@/presentation/vi
 import { createLogger } from '@/shared/logger';
 import { buildMatchTable, buildRoster, buildSnapshot, EVENT_ID, name, SAMPLE_ROSTER_NAMES } from '../support/domain-builders';
 import { createServiceKit, disposeServiceKits } from '../support/admin-service-kit';
+import { hasNoHorizontalOverflow } from '../support/browser-dom';
 import { TeamId } from '@/domain/team/team-id';
 import type { TeamSummary } from '@/domain/ports/team-reader';
 import { buildRecord } from '../support/practice-builders';
@@ -72,11 +73,11 @@ afterEach(async () => {
   await disposeServiceKits();
 });
 
-function mount(): HTMLElement {
+function mount(width = 360): HTMLElement {
   const root = document.createElement('div');
   root.id = 'app';
   root.className = 'app';
-  root.style.width = '360px';
+  root.style.width = `${width}px`;
   document.body.append(root);
   return root;
 }
@@ -220,20 +221,54 @@ describe('閲覧ページの全画面', () => {
     expectWhiteThemeWithoutPhrase();
   });
 
-  it('viewerHomeRoundCard_restRound_showsRestBadgeAndBackButtonAndHasNoPhraseAndIsWhite', () => {
+  it('viewerHomeRoundCard_restRound_showsRestBadgeWithoutNavigationAndHasNoPhraseAndIsWhite', () => {
     const root = mount();
-    renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 1 }) }), viewerDeps({ selected: '中村', pinned: { home: 2, round: null } }));
+    renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 2 }) }), viewerDeps({ selected: '中村' }));
     expect(root.querySelector('.round-card')?.textContent).toContain('休憩');
-    expect(root.querySelector('#round-nav-back')).not.toBeNull();
+    expect(root.querySelector('#round-nav-back')).toBeNull();
+    expect(root.querySelector('.round-nav')).toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 
   it('viewerHomeRoundCard_absentRound_showsAbsentBadgeAndHasNoPhraseAndIsWhite', () => {
     const root = mount();
-    const snapshot = buildSnapshot({ currentRound: 1, roster: buildRoster(SAMPLE_ROSTER_NAMES, [['中村', 2]]) });
-    renderApp(root, modelOf({ snapshot }), viewerDeps({ selected: '中村', pinned: { home: 2, round: null } }));
+    const snapshot = buildSnapshot({ currentRound: 2, roster: buildRoster(SAMPLE_ROSTER_NAMES, [['中村', 2]]) });
+    renderApp(root, modelOf({ snapshot }), viewerDeps({ selected: '中村' }));
     expect(root.querySelector('.round-card')?.textContent).toContain('欠席');
     expectWhiteThemeWithoutPhrase();
+  });
+
+  it.each(['home', 'round'] as const)('viewerViewSwitch_on%sRoute_hasNoPhraseAndIsWhiteAndMarksCurrent', (route) => {
+    const root = mount();
+    renderApp(root, modelOf(), viewerDeps({ route, selected: '山田' }));
+    const nav = root.querySelector('nav.view-switch');
+    expect(nav).not.toBeNull();
+    expect(nav?.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it.each([320, 360])('viewerViewSwitchAndNameButton_at%dpx_fitInOneRowAndWrapLongNamesWithoutHorizontalScroll', (width) => {
+    const longName = '山田花子山田花子山田花子山田花子山田花子';
+    const otherLongName = '佐藤太郎佐藤太郎佐藤太郎佐藤太郎佐藤太郎';
+    const specs = [[1, 'A', [longName, 'OPEN'], [otherLongName, '高橋']]] as const;
+    const roster = buildRoster([longName, '高橋', otherLongName]);
+    const snapshot = buildSnapshot({ currentRound: 1, specs, roster });
+    for (const route of ['home', 'round'] as const) {
+      const root = mount(width);
+      renderApp(root, modelOf({ snapshot }), viewerDeps({ route, selected: longName }));
+      const items = [...root.querySelectorAll('nav.view-switch a')];
+      expect(items).toHaveLength(2);
+      expect(items[0]?.getBoundingClientRect().top).toBeCloseTo(items[1]?.getBoundingClientRect().top ?? -1, 0);
+      for (const item of items) {
+        expect(item.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+      }
+      expect(hasNoHorizontalOverflow(root)).toBe(true);
+      if (route === 'home') {
+        expect(root.querySelector('#open-picker')?.textContent).toBe(`${longName} さんの試合を表示中`);
+        expect(root.querySelectorAll('.match-line')).toHaveLength(3);
+      }
+      root.remove();
+    }
   });
 
   it('viewerPicker_sheetOpen_hasNoPhraseAndIsWhite', () => {

@@ -27,12 +27,28 @@ function modelOf(status: SyncStatus, lastFetchedAt: Date | null): SyncModel {
 }
 
 describe('VIEWER_MESSAGES', () => {
-  it('nowLabel_always_isCurrentRoundWord', () => {
-    expect(VIEWER_MESSAGES.nowLabel).toBe('現在ラウンド');
+  it.each([
+    ['viewSwitchLabel', '表示の切り替え'],
+    ['viewHome', '自分の試合'],
+    ['viewDraw', 'ドロー表'],
+    ['viewingSuffix', ' さんの試合を表示中'],
+    ['pairLabel', 'ペア：'],
+    ['opponentsLabel', '相手：'],
+  ] as const)('%s_always_hasViewSwitchAndMyMatchText', (key, expected) => {
+    expect(VIEWER_MESSAGES[key]).toBe(expected);
+  });
+
+  it('viewingSuffix_always_startsWithSingleHalfWidthSpace', () => {
+    expect(VIEWER_MESSAGES.viewingSuffix.startsWith(' ')).toBe(true);
+    expect(VIEWER_MESSAGES.viewingSuffix.startsWith('  ')).toBe(false);
+  });
+
+  it('pairAndOpponentsLabels_always_endWithFullWidthColon', () => {
+    expect(VIEWER_MESSAGES.pairLabel.endsWith('：')).toBe(true);
+    expect(VIEWER_MESSAGES.opponentsLabel.endsWith('：')).toBe(true);
   });
 
   it.each([
-    ['viewRound', '現在ラウンドを見る →'],
     ['restPlayersLabel', '休憩'],
     ['roundNavLabel', 'ラウンドの切り替え'],
     ['previousRound', '前のラウンド'],
@@ -41,8 +57,6 @@ describe('VIEWER_MESSAGES', () => {
     ['nextRoundButton', '次 →'],
     ['roundPositionLabel', 'ラウンド '],
     ['backToCurrentRound', '現在ラウンドに戻る'],
-    ['backToNextMatch', '次の試合に戻る'],
-    ['roundPlanTitle', 'ラウンドの予定'],
     ['notStartedNextRound', '未開始（次のラウンド）'],
     ['courtUnused', '—'],
   ] as const)('%s_always_hasRoundScreenText', (key, expected) => {
@@ -54,7 +68,26 @@ describe('VIEWER_MESSAGES', () => {
     expect(VIEWER_MESSAGES.roundPositionLabel.endsWith('  ')).toBe(false);
   });
 
-  it.each(['tabAll', 'viewAll', 'moveToCurrent', 'colRound', 'colRest', 'allRegionLabel'])('%s_always_isRemoved', (key) => {
+  it.each([
+    'tabAll',
+    'viewAll',
+    'moveToCurrent',
+    'colRound',
+    'colRest',
+    'allRegionLabel',
+    'nowLabel',
+    'changeName',
+    'nameSuffix',
+    'viewRound',
+    'nextMatch',
+    'nowMatch',
+    'restNow',
+    'absentNow',
+    'roundPlanTitle',
+    'backToNextMatch',
+    'partner',
+    'opponents',
+  ])('%s_always_isRemoved', (key) => {
     expect(Object.keys(VIEWER_MESSAGES)).not.toContain(key);
   });
 
@@ -77,7 +110,6 @@ describe('VIEWER_MESSAGES', () => {
   });
 
   it.each([
-    ['absentNow', '今は欠席'],
     ['absentBadge', '欠席'],
   ] as const)('%s_always_hasAbsentText', (key, expected) => {
     expect(VIEWER_MESSAGES[key]).toBe(expected);

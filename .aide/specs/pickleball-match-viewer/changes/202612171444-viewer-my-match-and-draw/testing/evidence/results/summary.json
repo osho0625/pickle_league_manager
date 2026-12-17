@@ -1,0 +1,74 @@
+{
+  "startedAt": "2026-12-17T09:21:30.541Z",
+  "finishedAt": "2026-12-17T09:22:02.819Z",
+  "runs": [
+    {
+      "script": "viewer-my-match-draw.mjs",
+      "exitCode": 0
+    }
+  ],
+  "plans": [
+    {
+      "planId": "VW-01",
+      "file": "VW-01.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "VW-02",
+      "file": "VW-02.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "VW-03",
+      "file": "VW-03.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "VW-04",
+      "file": "VW-04.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "VW-05",
+      "file": "VW-05.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "VW-06",
+      "file": "VW-06.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "VW-07",
+      "file": "VW-07.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    }
+  ],
+  "totals": {
+    "total": 7,
+    "ok": 7,
+    "ng": 0,
+    "notRun": 0
+  }
+}

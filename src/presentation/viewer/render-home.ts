@@ -1,11 +1,9 @@
 import type { HomeRoundCard, HomeView } from '@/application/viewer/viewer-home-query';
 import { h } from '@/presentation/viewer/dom';
-import { renderRoundNav } from '@/presentation/viewer/render-round-nav';
 import {
   describeNextMatch,
   describeRoundEntry,
   VIEWER_MESSAGES as M,
-  type MatchLines,
   type NextMatchDescription,
   type UpcomingLine,
 } from '@/presentation/viewer/view-text';
@@ -30,79 +28,50 @@ function nameNodes(text: string): Node[] {
   return nodes;
 }
 
-/** 「ラベル: 値」の1行。 */
-function detailLine(label: string, value: Node[]): HTMLElement {
-  return h('p', {}, [document.createTextNode(`${label}: `), h('b', {}, value)]);
-}
-
-/** 試合1つ分の内容（ラウンド・時刻・コート・パートナー・相手）。休憩はラウンドと時刻だけ。 */
-function matchBody(lines: MatchLines): Node[] {
-  const head = h('p', { class: 'match-time' }, [document.createTextNode(`${lines.round}　${lines.time}`)]);
-  if (lines.court === null || lines.partner === null || lines.opponents === null) {
-    return [head];
-  }
-  head.append(document.createTextNode(`　${M.court} `), h('span', { class: 'court-badge', text: lines.court }));
-  return [head, detailLine(M.partner, nameNodes(lines.partner)), detailLine(M.opponents, nameNodes(lines.opponents))];
-}
-
 /** バッジ。休憩と欠席は同じ見た目（`rest`）で文字だけ変える。 */
 function badge(kind: 'now' | 'rest', text: string): HTMLElement {
   return h('span', { class: `badge ${kind}`, text });
 }
 
-/** カードの付加情報。 */
-interface CardOptions {
-  readonly accent?: boolean;
-  readonly badge?: HTMLElement;
-  /** 追加のクラス名。 */
-  readonly className?: string;
-  /** `data-round` に入れるラウンド番号。 */
-  readonly round?: number;
+/** タイトル行つきのカード（「この後の予定」・名前未選択の入口に使う）。 */
+function card(title: string, body: Node[]): HTMLElement {
+  return h('section', { class: 'card' }, [h('h3', { class: 'card-title' }, [h('span', { text: title })]), ...body]);
 }
 
-/** タイトル行つきのカード。 */
-function card(title: string, body: Node[], options: CardOptions = {}): HTMLElement {
-  const heading = h('h3', { class: 'card-title' }, [h('span', { text: title }), ...(options.badge === undefined ? [] : [options.badge])]);
-  const classes = ['card', ...(options.accent === true ? ['accent'] : []), ...(options.className === undefined ? [] : [options.className])];
-  const attrs: Record<string, string> = options.round === undefined ? {} : { 'data-round': String(options.round) };
-  return h('section', { class: classes.join(' '), attrs }, [heading, ...body]);
+/** 縦並びの1行（`<p class="match-line">`）。 */
+function matchLine(children: Node[], extraClass = ''): HTMLElement {
+  return h('p', { class: extraClass === '' ? 'match-line' : `match-line ${extraClass}` }, children);
 }
 
-/** ラウンドカードの題。基準を表示中は「次の試合」か「現在ラウンド」、別のラウンドでは「ラウンドの予定」。 */
-function roundCardTitle(roundCard: HomeRoundCard): string {
-  if (!roundCard.navigation.isBase) {
-    return M.roundPlanTitle;
-  }
-  return roundCard.baseKind === 'NextMatch' ? M.nextMatch : M.nowLabel;
+/** 試合の縦 3 行（「{コート}コート」「ペア：…」「相手：…」）。 */
+function matchLines(court: string, partner: string, opponents: string): HTMLElement[] {
+  return [
+    matchLine([h('span', { class: 'court-badge', text: court }), document.createTextNode(M.court)], 'match-court'),
+    matchLine([document.createTextNode(M.pairLabel), h('b', {}, nameNodes(partner))]),
+    matchLine([document.createTextNode(M.opponentsLabel), h('b', {}, nameNodes(opponents))]),
+  ];
 }
 
-/** ラウンドカード（基準または固定表示のラウンド1つ分の予定と、前後・戻る）。休憩・欠席のラウンドはバッジを付ける。 */
+/** 自分の試合のカード（題なし・基準ラウンド1枚）。休憩・欠席のラウンドは縦 3 行の代わりにバッジを出す。 */
 function roundCardElement(roundCard: HomeRoundCard): HTMLElement {
   const { lines, badgeText } = describeRoundEntry(roundCard.entry);
-  const backLabel = roundCard.baseKind === 'NextMatch' ? M.backToNextMatch : M.backToCurrentRound;
-  return card(roundCardTitle(roundCard), [...matchBody(lines), renderRoundNav(roundCard.navigation, backLabel)], {
-    ...(badgeText === null ? {} : { badge: badge('rest', badgeText) }),
-    className: 'round-card',
-    round: roundCard.navigation.displayRound,
-  });
+  const head = h('p', { class: 'match-time', text: `${lines.round}　${lines.time}` });
+  const body =
+    lines.court !== null && lines.partner !== null && lines.opponents !== null
+      ? matchLines(lines.court, lines.partner, lines.opponents)
+      : [matchLine([badge('rest', badgeText ?? '')])];
+  return h('section', { class: 'card accent round-card', attrs: { 'data-round': String(roundCard.entry.round.value) } }, [head, ...body]);
 }
 
-/** 選択した名前の判定結果に応じたカード群。 */
-function resultCards(description: NextMatchDescription): HTMLElement[] {
-  const { card: kind, lines } = description;
-  const cards: HTMLElement[] = [];
-  if (kind === 'now' && lines !== null) {
-    cards.push(card(M.nowMatch, matchBody(lines), { accent: true, badge: badge('now', M.nowLabel) }));
-  } else if (kind === 'rest' && lines !== null) {
-    cards.push(card(M.restNow, matchBody(lines), { badge: badge('rest', M.restBadge) }));
-  } else if (kind === 'absent' && lines !== null) {
-    cards.push(card(M.absentNow, matchBody(lines), { badge: badge('rest', M.absentBadge) }));
-  } else if (kind === 'finished') {
-    cards.push(h('p', { class: 'card', text: M.finished, attrs: { role: 'status' } }));
-  } else if (kind === 'notInTable') {
-    cards.push(h('p', { class: 'warn', text: M.notInTable, attrs: { role: 'status' } }));
+/** 試合表の状態の知らせ（終了・名前なし）。それ以外は何も出さない。 */
+function stateNotice(description: NextMatchDescription): HTMLElement[] {
+  if (description.card === 'finished') {
+    return [h('p', { class: 'card', text: M.finished, attrs: { role: 'status' } })];
   }
-  return cards;
+  if (description.card === 'notInTable') {
+    return [h('p', { class: 'warn', text: M.notInTable, attrs: { role: 'status' } })];
+  }
+  return [];
 }
 
 function upcomingItem(line: UpcomingLine): HTMLElement {
@@ -119,20 +88,26 @@ function upcomingCard(upcoming: readonly UpcomingLine[]): HTMLElement[] {
   return upcoming.length === 0 ? [] : [card(M.upcoming, [h('ul', { class: 'upcoming' }, upcoming.map(upcomingItem))])];
 }
 
-function openPickerButton(text: string, secondary: boolean): HTMLElement {
+/** 名前未選択のときの「名前を選ぶ」ボタン（名前選択シートを開く）。 */
+function openPickerButton(text: string): HTMLElement {
   return h('button', {
-    class: secondary ? 'btn secondary' : 'btn',
+    class: 'btn',
     text,
     attrs: { type: 'button', id: 'open-picker', 'data-action': 'open-picker' },
   });
 }
 
-function viewRoundLink(): HTMLElement {
-  return h('p', {}, [h('a', { text: M.viewRound, attrs: { href: '#/round' } })]);
+/** 選択名のボタン（名前選択シートを開く）。文言は「{名前} さんの試合を表示中」。 */
+function selectedNameButton(name: string): HTMLElement {
+  return h('button', {
+    class: 'btn secondary selected-name-button',
+    text: `${name}${M.viewingSuffix}`,
+    attrs: { type: 'button', id: 'open-picker', 'data-action': 'open-picker' },
+  });
 }
 
 /**
- * V-HOME（自分の試合）を描く。名前未選択なら名前選択の入口、選択済みなら今の試合・休憩・ラウンドカード（次の試合）・この後の予定。
+ * V-HOME（自分の試合）を描く。名前未選択なら名前選択の入口、選択済みなら基準ラウンド 1 枚のカードとこの後の予定。
  * 操作は `data-action` 属性だけを付け、実際の処理は `bindHandlers` のクリック委譲が行う。
  * @param view 表示用データ
  * @param options 描画オプション
@@ -142,19 +117,16 @@ export function renderHome(view: HomeView, options: HomeRenderOptions): HTMLElem
   const { selection } = view;
   if (selection.kind === 'NoSelection') {
     return h('div', {}, [
-      card(M.selectPrompt, [openPickerButton(M.selectButton, false), viewRoundLink()]),
+      card(M.selectPrompt, [openPickerButton(M.selectButton)]),
       ...(view.hasMatchTable ? [] : [h('p', { class: 'warn', text: M.noMatchTable, attrs: { role: 'status' } })]),
     ]);
   }
-  const nameRow = h('h2', { class: 'selected-name' }, [
-    h('span', { text: `${selection.name.value} ${M.nameSuffix}` }),
-    openPickerButton(M.changeName, true),
-  ]);
+  const nameButton = selectedNameButton(selection.name.value);
   const notice = options.saveFailed ? [h('p', { class: 'warn', text: M.saveFailed, attrs: { role: 'status' } })] : [];
   if (!view.hasMatchTable) {
-    return h('div', {}, [nameRow, ...notice, h('p', { class: 'warn', text: M.noMatchTable, attrs: { role: 'status' } }), viewRoundLink()]);
+    return h('div', {}, [nameButton, ...notice, h('p', { class: 'warn', text: M.noMatchTable, attrs: { role: 'status' } })]);
   }
   const description = describeNextMatch(selection.result);
   const roundCard = selection.roundCard === null ? [] : [roundCardElement(selection.roundCard)];
-  return h('div', {}, [nameRow, ...notice, ...resultCards(description), ...roundCard, ...upcomingCard(description.upcoming), viewRoundLink()]);
+  return h('div', {}, [nameButton, ...notice, ...stateNotice(description), ...roundCard, ...upcomingCard(description.upcoming)]);
 }

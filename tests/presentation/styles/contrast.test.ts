@@ -204,6 +204,7 @@ const ACCENT_PARTS: readonly (readonly [StyleName, string])[] = [
   ['base', '.btn'],
   ['viewer', '.now-banner'],
   ['viewer', ".tab[aria-selected='true']"],
+  ['viewer', ".view-switch-item[aria-current='page']"],
   ['viewer', '.badge.now'],
   ['admin', '.badge.now'],
   ['admin', '.chip.on'],
@@ -223,6 +224,30 @@ describe('主色の面の白文字（ヘッダーの切替・下部タブバー�
     expect(declarations.get('color')).toBe('var(--bg)');
     expect(rounded(ratioOf(text, background))).toBe(6.7);
     expect(ratioOf(text, background)).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it('contrastRatio_viewSwitchItemNotCurrent_usesTextOnBackgroundWithCtlBorder', () => {
+    const item = declarationsOf(readStyle('viewer'), '.view-switch-item');
+    const bar = declarationsOf(readStyle('viewer'), '.view-switch');
+    expect(item.get('color')).toBe('var(--text)');
+    expect(item.get('border')).toBe('2px solid var(--ctl)');
+    expect(bar.get('background')).toBe('var(--bg)');
+    expect(ratioOf(colorOf('--text'), colorOf('--bg'))).toBeGreaterThanOrEqual(TEXT_MIN);
+    expect(ratioOf(colorOf('--ctl'), colorOf('--bg'))).toBeGreaterThanOrEqual(PART_MIN);
+  });
+
+  it('contrastRatio_viewSwitchItemCurrent_hasAccentBorderAndInnerBgFrame', () => {
+    const current = declarationsOf(readStyle('viewer'), ".view-switch-item[aria-current='page']");
+    expect(current.get('border-color')).toBe('var(--accent)');
+    expect(current.get('box-shadow')).toBe('inset 0 0 0 3px var(--bg)');
+  });
+
+  it('contrastRatio_selectedNameButton_keepsButtonColorsFromBaseSecondary', () => {
+    const declarations = declarationsOf(readStyle('viewer'), '.selected-name-button');
+    expect(declarations.has('color')).toBe(false);
+    expect(declarations.has('background')).toBe(false);
+    expect(declarations.get('white-space')).toBe('normal');
+    expect(declarations.get('overflow-wrap')).toBe('anywhere');
   });
 
   it('contrastRatio_secondaryButton_usesAccentTextOnWhiteBackground', () => {

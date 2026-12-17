@@ -1,7 +1,12 @@
 import type { PracticeViewerModel } from '@/application/viewer/practice/practice-viewer-model';
 import type { PracticeViewMatch, PracticeViewRound } from '@/domain/ports/practice-view-reader';
 import { h } from '@/presentation/viewer/dom';
-import { formatCourtLabel, formatRoundTitle, PRACTICE_VIEWER_MESSAGES as MESSAGES } from '@/presentation/viewer/practice-view-text';
+import {
+  formatCourtLabel,
+  formatRoundTitle,
+  formatSelfCourtLabel,
+  PRACTICE_VIEWER_MESSAGES as MESSAGES,
+} from '@/presentation/viewer/practice-view-text';
 
 const NAME_SEPARATOR = '・';
 const REST_SEPARATOR = '、';
@@ -54,8 +59,9 @@ function selfCard(model: PracticeViewerModel, round: PracticeViewRound | null): 
     const partner = match.names[mine ? 1 - index : 5 - index] as string;
     const opponents = mine ? [match.names[2], match.names[3]] : [match.names[0], match.names[1]];
     return card([
-      h('p', { text: `${formatCourtLabel(match.court)}　${MESSAGES.partner}: ${partner}` }),
-      h('p', { text: `${MESSAGES.opponents}: ${opponents.join(NAME_SEPARATOR)}` }),
+      h('p', { class: 'match-line', text: formatSelfCourtLabel(match.court) }),
+      h('p', { class: 'match-line', text: `${MESSAGES.pairLabel}${partner}` }),
+      h('p', { class: 'match-line', text: `${MESSAGES.opponentsLabel}${opponents.join(NAME_SEPARATOR)}` }),
     ]);
   }
   return card([h('p', { text: rest ? MESSAGES.rest : MESSAGES.notInRound })]);
