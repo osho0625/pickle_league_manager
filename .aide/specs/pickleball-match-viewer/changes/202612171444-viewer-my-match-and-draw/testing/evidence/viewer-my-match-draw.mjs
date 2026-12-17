@@ -78,6 +78,8 @@ async function setCurrentRound(eventId, round) {
   const client = await connect();
   try {
     await client.query('update public.events set current_round = $1, revision = revision + 1 where id = $2', [round, eventId]);
+    // 公開ページは app_state の版数の変化で再取得するため、運営の操作と同じく版数も進める
+    await client.query('update public.app_state set revision = revision + 1, updated_at = now() where current_event_id = $1', [eventId]);
   } finally {
     await client.end();
   }
@@ -447,7 +449,9 @@ async function runAll(env) {
     t.expect(draw.back?.text === '現在ラウンドに戻る', `現在ラウンド以外を見ると「現在ラウンドに戻る」が出る（${draw.back?.text}）AC-053`);
     t.expect(draw.prev?.disabled === 'true', 'ラウンド1では「← 前」が aria-disabled=true AC-052');
     t.expect(!draw.heading.startsWith('▶'), `現在ラウンド以外の見出しに ▶ が付かない（${draw.heading}）`);
-    await page.click('#round-nav-prev');
+    // 無効のボタンは Playwright の通常のクリックが「操作可能になるまで待つ」ため、force で押す
+    await page.focus('#round-nav-prev');
+    await page.click('#round-nav-prev', { force: true });
     await sleep(400);
     draw = await drawOf(page);
     t.expect(draw.round === '1' && draw.activeId === 'round-nav-prev', `無効の「← 前」を押しても何も起きず、フォーカスが外れない（round ${draw.round}、focus ${draw.activeId}）AC-052`);
@@ -468,7 +472,8 @@ async function runAll(env) {
       t.expect(draw.round === expected && draw.position.includes(`${expected} / 4`), `次 →でラウンド ${expected}（${draw.position}）AC-052`);
     }
     t.expect(draw.next?.disabled === 'true', '最後のラウンドでは「次 →」が aria-disabled=true AC-052');
-    await page.click('#round-nav-next');
+    await page.focus('#round-nav-next');
+    await page.click('#round-nav-next', { force: true });
     await sleep(400);
     draw = await drawOf(page);
     t.expect(draw.round === '4' && draw.activeId === 'round-nav-next', `無効の「次 →」を押しても何も起きず、フォーカスが外れない（round ${draw.round}、focus ${draw.activeId}）AC-052`);
@@ -629,8 +634,8 @@ async function runAll(env) {
   await item(env, 'VW-07', async (t) => {
     const noEvent = await createFreshTeam(seed.devPin, 'vwn');
     await setMode(noEvent.teamId, 'match');
+    // 作成直後のチームは表示モードが未選択（mode が null）で、公開ページは「まだ公開されていません」になる
     const unpublished = await createFreshTeam(seed.devPin, 'vwu');
-    await setMode(unpublished.teamId, 'unselected');
     const cases = [
       ['イベント無しのチーム', noEvent.teamId, '現在表示できる交流戦がありません', 'noevent'],
       ['未公開のチーム', unpublished.teamId, 'まだ公開されていません', 'unpublished'],
