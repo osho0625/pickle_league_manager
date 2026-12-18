@@ -281,14 +281,17 @@ describe('自分の試合のラウンドカードの追従（AC-020）と2画面
   it('homeRoundCard_withPinOnAnotherRound_doesNotMoveWhenOperatorAdvancesAndBackReturnsToNewCurrentRound', async () => {
     const viewer = mountViewer();
     await untilLive(viewer);
+    const upcomingAtBase = viewer.root.querySelector('.upcoming')?.textContent;
     click(viewer.root, '#round-nav-next');
     expect(cardRound(viewer)).toBe('2');
     expect(viewer.ui.pinned).toEqual({ home: 2, round: null });
-    const upcomingBefore = viewer.root.querySelector('.upcoming')?.textContent;
+    // 固定表示で別のラウンドを見ていても「この後の予定」は基準ラウンド（現在ラウンド）を元にして変わらない（REQ-C-002）。
+    expect(viewer.root.querySelector('.upcoming')?.textContent).toBe(upcomingAtBase);
     await advanceTo(viewer, 3);
     expect(cardRound(viewer)).toBe('2');
     expect(viewer.ui.pinned.home).toBe(2);
-    expect(viewer.root.querySelector('.upcoming')?.textContent).toBe(upcomingBefore);
+    // 基準が最終ラウンド R3 に進んだので、基準より後の予定は無く、カード自体を出さない（AC-024）。
+    expect(viewer.root.querySelector('.upcoming')).toBeNull();
     expect(must(viewer.root, '#round-nav-back').textContent).toBe('現在のラウンドに戻る');
     click(viewer.root, '#round-nav-back');
     expect(cardRound(viewer)).toBe('3');
