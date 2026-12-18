@@ -217,16 +217,45 @@ describe('閲覧ページの全画面', () => {
     const root = mount();
     renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 1 }) }), viewerDeps({ selected: '山田' }));
     expect(root.querySelector('.round-card')).not.toBeNull();
+    expect(root.querySelector('.round-card .round-nav')).not.toBeNull();
     expect(root.querySelector('#round-nav-back')).toBeNull();
     expectWhiteThemeWithoutPhrase();
   });
 
-  it('viewerHomeRoundCard_restRound_showsRestBadgeWithoutNavigationAndHasNoPhraseAndIsWhite', () => {
+  it('viewerHomeRoundCard_pinnedToAnotherRound_showsBackButtonAndHasNoPhraseAndIsWhite', () => {
+    const root = mount();
+    renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 1 }) }), viewerDeps({ selected: '山田', pinned: { home: 3, round: null } }));
+    expect(root.querySelector('.round-card[data-round="3"]')).not.toBeNull();
+    expect(root.querySelector('.round-card #round-nav-back')?.textContent).toBe('現在のラウンドに戻る');
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it('viewerHomeRoundCard_restRound_showsRestBadgeWithNavigationAndHasNoPhraseAndIsWhite', () => {
     const root = mount();
     renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 2 }) }), viewerDeps({ selected: '中村' }));
     expect(root.querySelector('.round-card')?.textContent).toContain('休憩');
     expect(root.querySelector('#round-nav-back')).toBeNull();
-    expect(root.querySelector('.round-nav')).toBeNull();
+    expect(root.querySelector('.round-card .round-nav')).not.toBeNull();
+    expectWhiteThemeWithoutPhrase();
+  });
+
+  it.each([320, 360])('viewerHomeRoundCardNavigation_at%dpx_fitsInOneRowWithTapTargetsAndNoHorizontalScroll', (width) => {
+    const root = mount(width);
+    renderApp(root, modelOf({ snapshot: buildSnapshot({ currentRound: 2 }) }), viewerDeps({ selected: '山田', pinned: { home: 3, round: null } }));
+    const nav = root.querySelector<HTMLElement>('.round-card .round-nav');
+    const prev = root.querySelector<HTMLElement>('#round-nav-prev');
+    const next = root.querySelector<HTMLElement>('#round-nav-next');
+    const back = root.querySelector<HTMLElement>('#round-nav-back');
+    expect(nav).not.toBeNull();
+    for (const button of [prev, next, back]) {
+      expect(button).not.toBeNull();
+      expect(button!.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+    }
+    expect(Math.abs(prev!.getBoundingClientRect().top - next!.getBoundingClientRect().top)).toBeLessThanOrEqual(1);
+    expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    // カード内の切替部品の上余白は 8px（viewer.css の `.round-card .round-nav-block`）。
+    expect(getComputedStyle(root.querySelector('.round-card .round-nav-block')!).marginTop).toBe('8px');
     expectWhiteThemeWithoutPhrase();
   });
 

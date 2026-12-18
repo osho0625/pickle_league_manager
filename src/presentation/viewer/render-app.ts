@@ -93,13 +93,13 @@ function contentScreen(snapshot: EventSnapshot, model: SyncModel, deps: RenderDe
   ];
 }
 
-/** 画面（自分の試合・ドロー表）ごとに、表示用データと本文を作る。ドロー表は固定表示を使う。自分の試合は固定表示を持たない。 */
+/** 画面（自分の試合・ドロー表）ごとに、表示用データと本文を作る。自分の試合とドロー表は、それぞれ別の固定表示を使う。 */
 function bodyOf(snapshot: EventSnapshot, selected: PlayerName | null, deps: RenderDeps): { info: HeaderInfo; body: HTMLElement } {
   if (deps.route === 'round') {
     const view = deps.query.buildRound(snapshot, deps.pinned.round);
     return { info: view, body: renderRound(view, selected) };
   }
-  const view = deps.query.buildHome(snapshot, selected);
+  const view = deps.query.buildHome(snapshot, selected, deps.pinned.home);
   return { info: view, body: renderHome(view, { saveFailed: deps.saveFailed }) };
 }
 

@@ -269,22 +269,82 @@ describe('自分の試合のラウンドカードの追従（AC-020）と2画面
     expect(cardRound(viewer)).toBe('3');
   });
 
-  it('homeScreen_hasNoRoundNavigationAndNoPinnedRound', async () => {
+  it('homeScreen_hasRoundNavigationAtTheEndOfTheCardAndNoPinnedRoundAtFirst', async () => {
     const viewer = mountViewer();
     await untilLive(viewer);
-    expect(viewer.root.querySelector('.round-nav')).toBeNull();
-    expect(viewer.root.querySelector('#round-nav-prev')).toBeNull();
+    expect(must(viewer.root, '.round-card').lastElementChild).toBe(must(viewer.root, '.round-card .round-nav-block'));
+    expect(viewer.root.querySelector('#round-nav-prev')).not.toBeNull();
+    expect(viewer.root.querySelector('#round-nav-back')).toBeNull();
     expect(viewer.ui.pinned.home).toBeNull();
   });
 
-  it('homeRoundCard_whenNameIsPickedAgain_keepsFollowingTheCurrentRound', async () => {
+  it('homeRoundCard_withPinOnAnotherRound_doesNotMoveWhenOperatorAdvancesAndBackReturnsToNewCurrentRound', async () => {
     const viewer = mountViewer();
     await untilLive(viewer);
+    const upcomingAtBase = viewer.root.querySelector('.upcoming')?.textContent;
+    click(viewer.root, '#round-nav-next');
+    expect(cardRound(viewer)).toBe('2');
+    expect(viewer.ui.pinned).toEqual({ home: 2, round: null });
+    // 固定表示で別のラウンドを見ていても「この後の予定」は基準ラウンド（現在ラウンド）を元にして変わらない（REQ-C-002）。
+    expect(viewer.root.querySelector('.upcoming')?.textContent).toBe(upcomingAtBase);
+    await advanceTo(viewer, 3);
+    expect(cardRound(viewer)).toBe('2');
+    expect(viewer.ui.pinned.home).toBe(2);
+    // 基準が最終ラウンド R3 に進んだので、基準より後の予定は無く、カード自体を出さない（AC-024）。
+    expect(viewer.root.querySelector('.upcoming')).toBeNull();
+    expect(must(viewer.root, '#round-nav-back').textContent).toBe('現在のラウンドに戻る');
+    click(viewer.root, '#round-nav-back');
+    expect(cardRound(viewer)).toBe('3');
+    expect(viewer.ui.pinned.home).toBeNull();
+    expect(viewer.root.querySelector('#round-nav-back')).toBeNull();
+  });
+
+  it('homeRoundCard_whenCurrentRoundCatchesUpWithPin_releasesPinAndFollowsAgain', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-next');
+    expect(viewer.ui.pinned.home).toBe(2);
+    await advanceTo(viewer, 2);
+    expect(viewer.ui.pinned.home).toBeNull();
+    expect(viewer.root.querySelector('#round-nav-back')).toBeNull();
+    await advanceTo(viewer, 3);
+    expect(cardRound(viewer)).toBe('3');
+  });
+
+  it('homeRoundCard_whenNameIsPickedAgain_releasesThePinAndFollowsTheCurrentRound', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-next');
+    expect(viewer.ui.pinned.home).toBe(2);
     click(viewer.root, '#open-picker');
     click(viewer.root, 'button[data-name="中村"]');
     expect(viewer.ui.pinned.home).toBeNull();
     expect(cardRound(viewer)).toBe('1');
     expect(must(viewer.root, '.selected-name-button').textContent).toBe('中村 さんの試合を表示中');
+  });
+
+  it('homeRoundCard_afterSwitchingScreensAndBack_showsTheCurrentRoundAgain', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-next');
+    expect(cardRound(viewer)).toBe('2');
+    window.location.hash = '#/round';
+    await waitUntil(() => viewer.root.querySelector('.round-view') !== null, 'ドロー表への切替', WAIT_MS);
+    window.location.hash = '#/';
+    await waitUntil(() => viewer.root.querySelector('.round-card') !== null, '自分の試合への切替', WAIT_MS);
+    expect(cardRound(viewer)).toBe('1');
+    expect(viewer.ui.pinned).toEqual(NO_PINNED_ROUNDS);
+  });
+
+  it('pinsOnEachScreen_writeOnlyTheirOwnKeyAndScreenSwitchReleasesThem', async () => {
+    const viewer = mountViewer();
+    await untilLive(viewer);
+    click(viewer.root, '#round-nav-next');
+    expect(viewer.ui.pinned).toEqual({ home: 2, round: null });
+    window.location.hash = '#/round';
+    await waitUntil(() => viewer.root.querySelector('.round-view') !== null, 'ドロー表への切替', WAIT_MS);
+    click(viewer.root, '#round-nav-next');
+    expect(viewer.ui.pinned).toEqual({ home: null, round: 2 });
   });
 
   it('viewSwitch_clickDrawAndMyMatch_changesHashAndScreen', async () => {

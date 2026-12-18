@@ -49,6 +49,9 @@ export const VIEWER_MESSAGES = {
   /** ラウンド位置の先頭に付ける、視覚的に隠した文字（末尾に空白1つ）。 */
   roundPositionLabel: 'ラウンド ',
   backToCurrentRound: '現在ラウンドに戻る',
+  /** 自分の試合の戻るボタン。開始後は現在のラウンド、未開始は最初の出場へ戻る。 */
+  homeBackToCurrent: '現在のラウンドに戻る',
+  homeBackToFirst: '最初の試合に戻る',
   notStartedNextRound: '未開始（次のラウンド）',
   courtUnused: '—',
   court: 'コート',
@@ -115,6 +118,7 @@ export interface NextMatchDescription {
   readonly lines: MatchLines | null;
   /** `now`・`rest` のとき、続けて表示する次の試合。 */
   readonly next: MatchLines | null;
+  /** 「この後の予定」。基準ラウンドより後だけ（基準ラウンドは含まない）。 */
   readonly upcoming: readonly UpcomingLine[];
 }
 

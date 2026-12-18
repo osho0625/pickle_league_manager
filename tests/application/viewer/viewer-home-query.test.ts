@@ -232,9 +232,100 @@ describe('ViewerHomeQuery.buildHome: ラウンドカード（基準ラウンド�
     expect(card?.entry.round.value).toBe(3);
   });
 
-  it('buildHome_roundCard_hasOnlyEntry', () => {
+  it('buildHome_roundCard_hasBaseKindEntryAndNavigation', () => {
     const card = cardOf(query.buildHome(buildSnapshot({ currentRound: 1 }), name('山田')));
-    expect(Object.keys(card ?? {})).toEqual(['entry']);
+    expect(Object.keys(card ?? {})).toEqual(['baseKind', 'entry', 'navigation']);
+  });
+
+  it('buildHome_whenNotStarted_baseKindIsFirstMatch', () => {
+    expect(cardOf(query.buildHome(buildSnapshot({ currentRound: 0 }), name('山田')))?.baseKind).toBe('FirstMatch');
+  });
+
+  it('buildHome_whenStarted_baseKindIsCurrentRoundForPlayingRestingAndFinished', () => {
+    expect(cardOf(query.buildHome(buildSnapshot({ currentRound: 1 }), name('山田')))?.baseKind).toBe('CurrentRound');
+    expect(cardOf(query.buildHome(buildSnapshot({ currentRound: 2 }), name('中村')))?.baseKind).toBe('CurrentRound');
+    expect(cardOf(query.buildHome(buildSnapshot({ specs: finishedSpecs, currentRound: 2 }), name('a4')))?.baseKind).toBe('CurrentRound');
+  });
+
+  it('buildHome_withoutPin_navigationIsBaseWithPreviousNextAndNoBack', () => {
+    const card = cardOf(query.buildHome(buildSnapshot({ currentRound: 2 }), name('中村')));
+    expect(card?.navigation).toEqual({
+      displayRound: 2,
+      baseRound: 2,
+      roundCount: 3,
+      isBase: true,
+      previous: { round: 1, pin: 1 },
+      next: { round: 3, pin: 3 },
+      back: null,
+    });
+  });
+
+  it('buildHome_whenNotStartedAndFirstMatchIsRound2_baseIsRound2AndRound1IsReachable', () => {
+    const card = cardOf(query.buildHome(buildSnapshot({ specs: absentSpecs, currentRound: 0 }), name('田中')));
+    expect(card?.navigation.baseRound).toBe(2);
+    expect(card?.navigation.previous).toEqual({ round: 1, pin: 1 });
+    expect(card?.navigation.roundCount).toBe(4);
+  });
+
+  it('buildHome_atEndsOfSchedule_hasNoPreviousOrNext', () => {
+    const first = cardOf(query.buildHome(buildSnapshot({ currentRound: 1 }), name('山田')));
+    expect(first?.navigation.previous).toBeNull();
+    const last = cardOf(query.buildHome(buildSnapshot({ currentRound: 3 }), name('山田')));
+    expect(last?.navigation.next).toBeNull();
+  });
+
+  it('buildHome_withPinnedRound_showsPinnedRoundEntryWithBackToBase', () => {
+    const snapshot = buildSnapshot({ currentRound: 2 });
+    const card = cardOf(query.buildHome(snapshot, name('中村'), 3));
+    expect(card?.entry.round.value).toBe(3);
+    expect(card?.entry.kind).toBe('Match');
+    expect(card?.navigation.isBase).toBe(false);
+    expect(card?.navigation.back).toEqual({ round: 2, pin: null });
+    expect(card?.entry).toEqual(new NextMatchFinder().scheduleOf(snapshot, name('中村'))[2]);
+  });
+
+  it('buildHome_withPinnedRoundThatIsRest_showsRestEntryOfThatRound', () => {
+    const card = cardOf(query.buildHome(buildSnapshot({ currentRound: 1 }), name('中村'), 2));
+    expect(card?.entry.round.value).toBe(2);
+    expect(card?.entry.kind).toBe('Rest');
+  });
+
+  it('buildHome_withPinnedRoundEqualToBase_treatsAsBase', () => {
+    const card = cardOf(query.buildHome(buildSnapshot({ currentRound: 2 }), name('中村'), 2));
+    expect(card?.navigation.isBase).toBe(true);
+    expect(card?.navigation.back).toBeNull();
+  });
+
+  it('buildHome_withPinnedRoundBeyondRange_clampsToEnds', () => {
+    const snapshot = buildSnapshot({ currentRound: 2 });
+    expect(cardOf(query.buildHome(snapshot, name('中村'), 99))?.entry.round.value).toBe(3);
+    expect(cardOf(query.buildHome(snapshot, name('中村'), 0))?.entry.round.value).toBe(1);
+  });
+
+  it('buildHome_withPinnedRound_keepsUpcomingOfResultUnchanged', () => {
+    const snapshot = buildSnapshot({ currentRound: 1 });
+    const free = query.buildHome(snapshot, name('山田'));
+    const pinned = query.buildHome(snapshot, name('山田'), 3);
+    expect(pinned.selection.kind === 'Selected' && pinned.selection.result).toEqual(free.selection.kind === 'Selected' && free.selection.result);
+  });
+
+  it('buildHome_withPinnedRoundButNoSelectionOrNoName_hasNoCard', () => {
+    expect(query.buildHome(buildSnapshot({ currentRound: 2 }), null, 3).selection).toEqual({ kind: 'NoSelection' });
+    expect(cardOf(query.buildHome(buildSnapshot({ currentRound: 2 }), name('小林'), 3))).toBeNull();
+    expect(cardOf(query.buildHome(buildSnapshot({ specs: null }), name('山田'), 3))).toBeNull();
+  });
+
+  it('buildHome_navigationBaseMatchesResultBaseForEveryNameAndRound', () => {
+    for (const currentRound of [0, 1, 2, 3]) {
+      const snapshot = buildSnapshot({ currentRound });
+      for (const rosterName of SAMPLE_ROSTER_NAMES) {
+        const view = query.buildHome(snapshot, name(rosterName));
+        if (view.selection.kind !== 'Selected' || view.selection.roundCard === null) {
+          continue;
+        }
+        expect(view.selection.roundCard.navigation.baseRound).toBe(view.selection.result.base?.round.value);
+      }
+    }
   });
 
   it('buildHome_entryEqualsScheduleEntryOfBaseRound', () => {
@@ -280,14 +371,41 @@ describe('ViewerHomeQuery.settlePins', () => {
     expect(query.settlePins(buildSnapshot({ currentRound: 0 }), null, { home: null, round: 1 })).toEqual(NONE);
   });
 
-  it('settlePins_withAnyHomePin_alwaysClearsHomePin', () => {
-    for (const home of [1, 2, 3, 99]) {
-      expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('中村'), { home, round: null })).toEqual(NONE);
-    }
+  it('settlePins_withHomePinEqualToBase_clearsHomePin', () => {
+    expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('中村'), { home: 2, round: null })).toEqual(NONE);
   });
 
-  it('settlePins_withHomePinAndRoundPin_clearsHomeAndSettlesRound', () => {
-    expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('中村'), { home: 3, round: 1 })).toEqual({ home: null, round: 1 });
+  it('settlePins_withHomePinEqualToFirstMatchWhenNotStarted_clearsHomePin', () => {
+    expect(query.settlePins(buildSnapshot({ currentRound: 0 }), name('中村'), { home: 1, round: null })).toEqual(NONE);
+  });
+
+  it('settlePins_withHomePinOtherThanBase_keepsSameObject', () => {
+    const pinned: PinnedRounds = { home: 3, round: null };
+    expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('中村'), pinned)).toBe(pinned);
+  });
+
+  it('settlePins_withHomePinBeyondRange_clampsToEnd', () => {
+    expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('中村'), { home: 99, round: null })).toEqual({ home: 3, round: null });
+  });
+
+  it('settlePins_withHomePinBeyondRangeAndLastRoundBase_clearsHomePin', () => {
+    expect(query.settlePins(buildSnapshot({ currentRound: 3 }), name('中村'), { home: 99, round: null })).toEqual(NONE);
+  });
+
+  it('settlePins_withNameNotInTable_clearsHomePin', () => {
+    expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('小林'), { home: 3, round: null })).toEqual(NONE);
+  });
+
+  it('settlePins_whenBaseOfHomeCatchesUpWithPin_followsAgain', () => {
+    const kept = query.settlePins(buildSnapshot({ currentRound: 1 }), name('中村'), { home: 3, round: null });
+    expect(kept.home).toBe(3);
+    expect(query.settlePins(buildSnapshot({ currentRound: 3 }), name('中村'), kept).home).toBeNull();
+  });
+
+  it('settlePins_withHomePinAndRoundPin_settlesEachIndependently', () => {
+    expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('中村'), { home: 3, round: 1 })).toEqual({ home: 3, round: 1 });
+    expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('中村'), { home: 2, round: 1 })).toEqual({ home: null, round: 1 });
+    expect(query.settlePins(buildSnapshot({ currentRound: 2 }), name('中村'), { home: 3, round: 2 })).toEqual({ home: 3, round: null });
   });
 
   it('settlePins_withoutSelectionAndWithHomePin_clearsHomePin', () => {
@@ -316,7 +434,9 @@ describe('ViewerHomeQuery.settlePins', () => {
       for (const pin of [1, 2, 3, 99]) {
         const settled = query.settlePins(snapshot, name('中村'), { home: pin, round: pin });
         expect(settled.round === null).toBe(query.buildRound(snapshot, pin).navigation?.isBase);
-        expect(settled.home).toBeNull();
+        const view = query.buildHome(snapshot, name('中村'), pin);
+        const card = view.selection.kind === 'Selected' ? view.selection.roundCard : null;
+        expect(settled.home === null).toBe(card?.navigation.isBase);
       }
     }
   });
@@ -371,7 +491,7 @@ describe('ViewerHomeQuery.buildHome: 欠席者', () => {
     expect(view.selection.kind).toBe('Selected');
     if (view.selection.kind === 'Selected') {
       expect(view.selection.result.status).toBe('Finished');
-      expect(view.selection.result.upcoming.map((entry) => `${entry.round.value}:${entry.kind}`)).toEqual(['3:Absent', '4:Absent']);
+      expect(view.selection.result.upcoming.map((entry) => `${entry.round.value}:${entry.kind}`)).toEqual(['4:Absent']);
     }
   });
 
@@ -383,6 +503,6 @@ describe('ViewerHomeQuery.buildHome: 欠席者', () => {
 
   it('buildHome_withoutAbsentRecord_returnsRestRounds', () => {
     const view = query.buildHome(snapshotWith([]), name('田中'));
-    expect(view.selection.kind === 'Selected' && view.selection.result.upcoming.map((entry) => entry.kind)).toEqual(['Rest', 'Rest']);
+    expect(view.selection.kind === 'Selected' && view.selection.result.upcoming.map((entry) => entry.kind)).toEqual(['Rest']);
   });
 });

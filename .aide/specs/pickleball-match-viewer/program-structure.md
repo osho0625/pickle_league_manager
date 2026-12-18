@@ -232,7 +232,7 @@ pickle_league_manager/
 │       │   ├── view-text.ts  practice-view-text.ts   表示文字列・表示判断の純粋関数
 │       │   ├── dom.ts                           fn h
 │       │   ├── render-app.ts  render-header.ts  共通ヘッダー（パドルのアイコン・チーム表示名）・画面全体・警告バナー・設定エラー
-│       │   ├── render-home.ts  render-round.ts  render-round-nav.ts  render-picker.ts  render-state.ts   交流戦の画面（render-round-nav.ts はドロー表だけが使う）
+│       │   ├── render-home.ts  render-round.ts  render-round-nav.ts  render-picker.ts  render-state.ts   交流戦の画面（render-round-nav.ts はドロー表と自分の試合のカードが使う）
 │       │   ├── render-view-switch.ts            交流戦の2画面の切替（自分の試合・ドロー表。変更WF 202612171444）
 │       │   ├── render-practice.ts  render-practice-today.ts  render-practice-standings.ts   練習の「今日の試合」（組み合わせと休みだけ。結果の列・「結果」の行は出さない）。通算成績（`renderTotal`・`viewToggle`・`render-practice-standings.ts`）は一時停止中で呼ばない（変更WF 202612081900）
 │       │   ├── render-team-error.ts  render-unpublished.ts   チームの無効・未公開の画面
@@ -401,9 +401,9 @@ pickle_league_manager/
 | `event/event-snapshot.ts` | `EventSnapshot` | 同一時点で整合して読み取った イベント＋試合表 |
 | `event/event-summary.ts` | `EventSummary` | イベント一覧の1行 |
 | `query/participant-round.ts` | `ParticipantRound` | 1人の1ラウンド分の予定（試合・休憩・欠席の3種。欠席は D-080 で追加） |
-| `query/next-match-result.ts` | `NextMatchResult` | 次の試合・休憩の判定結果 |
+| `query/next-match-result.ts` | `NextMatchResult` | 次の試合・休憩の判定結果（基準ラウンドの予定 `base` と、基準より後の `upcoming` を持つ。変更WF 202612181031） |
 | `query/round-overview.ts` | `RoundOverview`・`MatchOverview` | 1ラウンド分の全コート表示用データ |
-| `query/next-match-finder.ts` | `NextMatchFinder` | 次の試合・休憩・終了・未登録の判定サービス。選んだ名前の全ラウンド分の予定を返す問い合わせ `scheduleOf` を持つ（変更WF 202612041255） |
+| `query/next-match-finder.ts` | `NextMatchFinder` | 次の試合・休憩・終了・未登録の判定サービス。選んだ名前の全ラウンド分の予定を返す問い合わせ `scheduleOf` を持つ（変更WF 202612041255）。`find` は基準ラウンド `base` を結果の1か所に定義し、`upcoming` を基準より後に絞る（変更WF 202612181031） |
 | `query/round-overview-builder.ts` | `RoundOverviewBuilder` | 全ラウンド・全コートの表示用データの組み立て |
 | `match-table-import/raw-match-row.ts` | `RawMatchRow` | 取込ファイル1行の未検証データ |
 | `match-table-import/import-issue.ts` | `ImportIssue`・`ImportIssueCode` | 取込検証の指摘1件（種類のうち名簿の2種の警告を削除、`ROSTER_TOO_LARGE` を追加） |
@@ -453,7 +453,7 @@ pickle_league_manager/
 | ファイル | クラス／型 | 役割 |
 |---|---|---|
 | `viewer/viewer-sync-service.ts` | `ViewerSyncService`・`SyncStatus`・`SyncModel`・`SyncConfig`・`FailureReason` | 取得・購読・同期状態の状態機械（15秒ポーリング・モード別に `get_snapshot`／`get_practice_view` を再取得。`TeamReader`・`PracticeViewReader`・`TeamStore` を受け取る）。取得・購読・同期状態の状態機械（Loading/Live/Polling/Stale/Failed）。小さな型は同ファイル |
-| `viewer/viewer-home-query.ts` | `ViewerHomeQuery`・`HomeView`・`HomeRoundCard`・`RoundView`・`PickerView`・`PickerName` | スナップショットと選択名から表示用データを組み立てる（純粋。取得は行わない）。`PickerView` は1つの一覧。`RoundView`（ドロー表のラウンド1つ分）・`HomeRoundCard`（自分の試合の基準ラウンド1件の予定。変更WF 202612171444 で `RoundBaseKind` を廃止）を組み立て、`settlePins` でドロー表の固定表示を整理する。`AllView` は変更WF 202612041255 で廃止 |
+| `viewer/viewer-home-query.ts` | `ViewerHomeQuery`・`HomeView`・`HomeRoundCard`・`RoundView`・`PickerView`・`PickerName` | スナップショットと選択名から表示用データを組み立てる（純粋。取得は行わない）。`PickerView` は1つの一覧。`RoundView`（ドロー表のラウンド1つ分）・`HomeRoundCard`（自分の試合の表示ラウンド1件の予定・基準の種類 `RoundBaseKind`・前後と戻るの移動先。変更WF 202612171444 で縮小し、変更WF 202612181031 で `baseKind`・`navigation` を追加）を組み立て、`settlePins` でドロー表と自分の試合の固定表示を整理する。`AllView` は変更WF 202612041255 で廃止 |
 | `viewer/round-navigation.ts`（変更WF 202612041255 で新規） | `resolveRoundNavigation`・`settlePinnedRound`・`RoundNavigation`・`RoundMove`・`PinnedRounds`・`NO_PINNED_ROUNDS` | 表示ラウンド・前後の移動先・基準への戻り・固定表示の整理を決める純粋関数と型（DOM・状態なし） |
 | `viewer/participant-selection.ts` | `ParticipantSelection` | 選択名の保持（メモリ＋端末内） |
 | `viewer/team-resolver.ts` | `TeamResolver` | チームの決定（URL の `?team=`→端末の記憶→エラー。URL 指定と記憶の扱いの違い。形式検証済みの `TeamId` だけを `get_team`・購読・URL に渡す） |
@@ -501,7 +501,7 @@ pickle_league_manager/
 | `viewer/view-text.ts` | `describeFailure`・`footerTexts`・`slotText`・`describeNextMatch`・`describeRoundEntry`・`formatRoundPosition` | 表示文字列・表示判断の純粋関数（`decideAutoScroll` は変更WF 202612041255 で廃止し、`describeRoundEntry`・`formatRoundPosition` に入れ替え） |
 | `viewer/dom.ts` | `h` | `textContent` で安全に要素を作る（`innerHTML` 禁止） |
 | `viewer/render-app.ts` | `renderApp`・`renderStaleBanner`・`renderConfigError` | 画面全体・警告バナー・設定エラーの描画 |
-| `viewer/render-home.ts` | `renderHome` | V-HOME（選択名の1ボタン・基準ラウンド1枚のカード〔縦3行〕・この後の予定。切替部品を持たない。変更WF 202612171444） |
+| `viewer/render-home.ts` | `renderHome` | V-HOME（選択名の1ボタン・表示ラウンド1枚のカード〔縦3行〕とその末尾の切替部品・戻るボタン・この後の予定。変更WF 202612171444・変更WF 202612181031） |
 | `viewer/render-round.ts`（変更WF 202612041255 で新規） | `renderRound` | V-ROUND（ラウンド1つ分の全コート・休憩者・現在ラウンドの印・未開始の表示）。旧 `render-all.ts`（`renderAll`）・`render-all-table.ts`（`renderAllTable`）を削除し、名前・OPEN の表示部品をここへ移した。コート一覧は表（`<table>`。1コート1行・6列・1マス1名前）にした（変更WF 202612041629。関数名・件数は変わらない） |
 | `viewer/render-round-nav.ts`（同） | `renderRoundNav` | ラウンド切替部品（← 位置 →・戻るボタン）。V-ROUND（ドロー表）だけが使う（変更WF 202612171444 で V-HOME からは外した） |
 | `viewer/render-view-switch.ts`（変更WF 202612171444 で新規） | `renderViewSwitch`・`MATCH_VIEW_ITEMS`・型 `ViewSwitchItem` | 交流戦の2画面（自分の試合・ドロー表）の切替。`render-app.ts` が本文の上に差し込む。試験: `tests/presentation/viewer/render-view-switch.browser.test.ts`（実装ファイルと1対1）。import は presentation 内の `dom`・`routing`（型のみ）・`view-text` だけ |

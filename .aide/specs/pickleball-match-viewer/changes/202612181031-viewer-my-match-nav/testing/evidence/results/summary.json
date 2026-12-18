@@ -1,0 +1,74 @@
+{
+  "startedAt": "2026-12-18T04:04:29.527Z",
+  "finishedAt": "2026-12-18T04:05:17.094Z",
+  "runs": [
+    {
+      "script": "viewer-my-match-nav.mjs",
+      "exitCode": 0
+    }
+  ],
+  "plans": [
+    {
+      "planId": "NV-01",
+      "file": "NV-01.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NV-02",
+      "file": "NV-02.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NV-03",
+      "file": "NV-03.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NV-04",
+      "file": "NV-04.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NV-05",
+      "file": "NV-05.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NV-06",
+      "file": "NV-06.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    },
+    {
+      "planId": "NV-07",
+      "file": "NV-07.json",
+      "total": 1,
+      "ok": 1,
+      "ng": 0,
+      "notRun": 0
+    }
+  ],
+  "totals": {
+    "total": 7,
+    "ok": 7,
+    "ng": 0,
+    "notRun": 0
+  }
+}

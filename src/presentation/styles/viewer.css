@@ -226,6 +226,11 @@
   margin-top: 0;
 }
 
+/* 自分の試合のカード内: 縦 3 行（またはバッジ）と切替部品の間に余白を取る。 */
+.round-card .round-nav-block {
+  margin-top: 8px;
+}
+
 .card {
   margin-bottom: 20px;
   padding: 12px;

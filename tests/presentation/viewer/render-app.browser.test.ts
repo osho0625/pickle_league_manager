@@ -90,11 +90,29 @@ describe('renderApp: 固定表示・ラウンド切替・フォーカス', () =>
     expect(must(root, '#round-nav-back').textContent).toBe('現在ラウンドに戻る');
   });
 
-  it('renderApp_withHomePin_ignoresItAndShowsBaseRoundCardWithoutNavigation', () => {
+  it('renderApp_withHomePin_showsPinnedRoundCardWithBackToCurrentRound', () => {
     const root = draw(round2(), depsOf({ selection: selectionOf('中村'), pinned: { home: 3, round: null } }));
     const card = must(root, 'section.round-card');
-    expect(card.dataset['round']).toBe('2');
-    expect(root.querySelector('.round-nav')).toBeNull();
+    expect(card.dataset['round']).toBe('3');
+    expect(must(card, '.round-nav-block')).not.toBeNull();
+    expect(must(root, '#round-nav-back').textContent).toBe('現在のラウンドに戻る');
+    expect(must(root, '.round-nav-position').textContent).toBe('ラウンド 3 / 3');
+  });
+
+  it('renderApp_withoutHomePin_showsBaseRoundCardWithNavigationAndNoBack', () => {
+    const root = draw(round2(), depsOf({ selection: selectionOf('中村') }));
+    expect(must(root, 'section.round-card').dataset['round']).toBe('2');
+    expect(root.querySelector('.round-nav')).not.toBeNull();
+    expect(root.querySelector('#round-nav-back')).toBeNull();
+  });
+
+  it('renderApp_withHomePin_keepsUpcomingCardUnchanged', () => {
+    const free = draw(round2(), depsOf({ selection: selectionOf('山田') }));
+    const freeItems = [...free.querySelectorAll('.upcoming li')].map((item) => item.textContent);
+    cleanupDom();
+    const pinned = draw(round2(), depsOf({ selection: selectionOf('山田'), pinned: { home: 1, round: null } }));
+    expect([...pinned.querySelectorAll('.upcoming li')].map((item) => item.textContent)).toEqual(freeItems);
+    expect(freeItems).toHaveLength(1);
   });
 
   it('renderApp_withPinOfOtherScreen_doesNotAffectThisScreen', () => {
@@ -103,6 +121,15 @@ describe('renderApp: 固定表示・ラウンド切替・フォーカス', () =>
     cleanupDom();
     const homeRoute = draw(round2(), depsOf({ selection: selectionOf('中村'), pinned: { home: null, round: 1 } }));
     expect(must(homeRoute, 'section.round-card').dataset['round']).toBe('2');
+  });
+
+  it('renderApp_withBothPins_showsEachScreenWithItsOwnPin', () => {
+    const pinned = { home: 3, round: 1 };
+    const home = draw(round2(), depsOf({ selection: selectionOf('中村'), pinned }));
+    expect(must(home, 'section.round-card').dataset['round']).toBe('3');
+    cleanupDom();
+    const round = draw(round2(), depsOf({ route: 'round', pinned }));
+    expect(must(round, 'section.round-view').dataset['round']).toBe('1');
   });
 
   it('renderApp_whenRouteIsRound_showsCurrentRoundWithNavigation', () => {

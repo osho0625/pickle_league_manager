@@ -18,6 +18,7 @@
 | 変更WF 202612051511 の反映 | 練習用のペア決め（運営ページ）と閲覧ページの「練習」タブ: **追加が中心**。ドメインに `src/domain/practice/`（集約 `PracticeSession`、値オブジェクト・名簿・設定・ラウンド、ドメインサービス `PairingPlanner`・`PracticeStandings`・`RosterCsvParser`、変換 `PracticeSessionJson`）とポート `PracticeSessionRepository`・`PairingRandom`、インフラ（共通）に `SupabasePracticeSessionRepository`・`PracticeSessionMapper`、運営のアプリケーション層に `PracticeWorkspace`・`PracticeRoundService`・`PracticeRosterImportService`・`PracticeRemoteService` とポート3（`PracticeSessionStore`・`PracticeUploadGateway`・`RosterCsvReader`）、閲覧のアプリケーション層に `PracticeViewerService`、運営のインフラに `LocalStoragePracticeSessionStore`・`SupabasePracticeUploadGateway`・`PracticeUploadResultMapper`・`TextDecoderRosterCsvReader`・`MathPairingRandom`、DB に `practice_sessions`・RPC5本（読み取り3・PIN付き2）。既存は型の和集合・定数・フィールドの追加と振り分けの分岐の追加のみ（公開メソッドの引数・戻り値の変更なし）。UR-030 は練習だけを例外にした。設計モデルの確定（混合・混合・混合・関数）・DDD採用・依存方向は変更なし。実装時の補足は末尾の「実装時の設計補足一覧」（DS-1〜DS-27） |
 | 変更WF 202612111000 の反映 | ログインのチーム選択（ドロップダウン）: **追加が中心**。ドメインにポート `TeamChoiceReader`、インフラ（共通）に `SupabaseTeamChoiceReader`（運営ページだけが使う）、admin-page のアプリケーション層に `TeamChoiceService` を追加。既存のポート・`get_team`・公開（閲覧）ページは変更なし。DB は追加のみ（`list_team_choices`）。プレゼンテーション層の関数の追加・変更は function-spec-admin-page.md の同名の章。関連設計書の表のリンクは変更なし |
 | 変更WF 202612171444 の反映 | 閲覧ページの「自分の試合」「ドロー表」の2画面: アプリケーション層は `ViewerHomeQuery` の基準ラウンドの変更（`RoundBaseKind` 廃止・`HomeRoundCard` を予定1件に縮小・`buildHome` の固定表示の引数を削除・`settlePins` の home は常に null）のみで、クラス数の増減なし。プレゼンテーション層の関数は追加1（`renderViewSwitch`。`render-view-switch.ts`）で、function-spec-viewer-page.md の関数一覧は21件。設計モデルの確定（混合・混合・混合・関数）・DDD採用・依存方向は変更なし |
+| 変更WF 202612181031 の反映 | 自分の試合の前後切替の復活と「この後の予定」の範囲: ドメイン層は `NextMatchResult` に基準ラウンド `base` を追加し `upcoming` を基準より後にした（`NextMatchFinder.find`）。アプリケーション層は `ViewerHomeQuery` の `RoundBaseKind` 再追加・`HomeRoundCard { baseKind, entry, navigation }`・`buildHome` の第3引数（固定表示。省略可）の復活・`settlePins` の home の整理・`baseOfHome` の廃止。プレゼンテーション層は `renderHome` が `renderRoundNav` を呼ぶ。クラス・関数の増減なし（関数一覧は21件のまま）。設計モデルの確定・DDD採用・依存方向は変更なし |
 
 ## クラス一覧
 
@@ -36,7 +37,7 @@
 | `SupabaseEventChangeNotifier` | shared-logic / インフラ（共通） | Realtime購読をChangeSignalへ変換 | supabase-js |
 | `SupabaseClientFactory`・`SnapshotMapper`・`SupabaseErrorTranslator` | shared-logic / インフラ（共通） | クライアント生成（秘密キー拒否）・変換・エラー分類 | supabase-js・ドメイン |
 | `ViewerSyncService` | viewer-page / アプリケーション | 取得・購読・同期状態（Loading/Live/Polling/Stale/Failed） | `EventRepository`・`EventChangeNotifier`・`VisibilityNotifier` |
-| `ViewerHomeQuery` | viewer-page / アプリケーション | 自分の試合（基準ラウンド1枚）・ドロー表（ラウンド1つ分）の表示用データの組み立てと、ドロー表の固定表示の整理（純粋。旧: 全コート表示用データ。変更WF 202612041255・202612171444） | `NextMatchFinder`・`RoundOverviewBuilder`・`round-navigation.ts` の関数 |
+| `ViewerHomeQuery` | viewer-page / アプリケーション | 自分の試合（表示ラウンド1枚と前後・戻るの動作）・ドロー表（ラウンド1つ分）の表示用データの組み立てと、ドロー表・自分の試合の固定表示の整理（純粋。旧: 全コート表示用データ。変更WF 202612041255・202612171444・202612181031） | `NextMatchFinder`・`RoundOverviewBuilder`・`round-navigation.ts` の関数 |
 | `ParticipantSelection` | viewer-page / アプリケーション | 選択名の保持（メモリ＋端末内） | `ParticipantNameStore` |
 | `LocalStorageNameStore`・`BrowserVisibilityNotifier` | viewer-page / インフラ（閲覧固有） | ポートのブラウザ実装 | Web Storage・Page Visibility |
 | `AdminSession` | admin-page / アプリケーション | 認証状態とPIN保持 | `AdminCommandGateway`・`AdminPinStore` |

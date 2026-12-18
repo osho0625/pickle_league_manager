@@ -93,7 +93,7 @@
 | 休憩者の戻り値 `MatchTable.restPlayersOf`（算出値） | 変更なし（引数に名簿 `Roster` を追加: `restPlayersOf(round, roster)`） | 試合表は名簿を持たず（別の集約）、算出時に名簿を受け取るため |
 | 「現在ラウンドを切り替える」`Event.switchRound` | 変更なし。アプリケーション層の操作名は `RoundSwitchService.next` / `previous` / `jumpTo` | UC-017（±1）とUC-018（直接）の区別 |
 | `ViewerSyncService.refresh` | 変更なし（`retry` を追加: 失敗状態からの「再読み込み」） | UC-009 |
-| 次の試合・休憩（判定結果） `NextMatchResult` | 変更なし。状態の名前は `NotInTable`（試合表に名前なし）・`Waiting`（未開始）・`Playing`（今の試合）・`Resting`（今は休憩）・`Finished`（今日は終了） | gui-design.md 2.2の判定表と1対1 |
+| 次の試合・休憩（判定結果） `NextMatchResult` | 状態の名前は変更なし: `NotInTable`（試合表に名前なし）・`Waiting`（未開始）・`Playing`（今の試合）・`Resting`（今は休憩）・`Finished`（今日は終了）。変更WF 202612181031 で項目に基準ラウンドの予定 `base` を追加し、`upcoming`（この後の予定）は基準ラウンドより後だけにした | gui-design.md 2.2の判定表と1対1 |
 
 ### 追加した用語（ドメイン層）
 
@@ -112,8 +112,10 @@
 | 全コート表示用の1ラウンド | Round Overview | RoundOverview / RoundOverviewBuilder | VO / ドメインサービス | V-ROUND（ドロー表。旧 V-ALL）・過去イベント閲覧・運営の表示で共通（変更WF 202612041255 で画面名を読み替え。変更WF 202612171444 で画面名を「ドロー表」に改めた） |
 | ドロー表 | Draw Table | V-ROUND（`renderRound`） | 画面名（表示用語） | 表示しているラウンド1つ分の全コートの組み合わせの画面。画面の文字には「ドロー表」を使う（アドレスは `#/round` のまま）。「現在ラウンド」は引き続き、運営が進める現在のラウンドを指す用語（変更WF 202612171444） |
 | 表示ラウンド | Displayed Round | `RoundNavigation.displayRound` | （算出値） | 閲覧ページが今表示している1つのラウンド（1〜ラウンド数）。保存しない（変更WF 202612041255） |
-| 基準ラウンド | Base Round | `RoundNavigation.baseRound` | （算出値） | 参加者が操作しないときに表示するラウンド。ドロー表は現在ラウンド（未開始ならラウンド1）、自分の試合は未開始なら最初に出場するラウンド・開始後は現在ラウンド（出場・休憩・欠席のいずれでも。変更WF 202612171444）。算出値は、ドロー表は `RoundNavigation.baseRound`、自分の試合は `ViewerHomeQuery` の基準。運営が現在ラウンドを進めると変わる（変更WF 202612041255） |
-| 固定表示 | Pinned Round | `PinnedRounds`（画面ごとの `number \| null`）・`ViewerUiState.pinned` | 画面の状態 | 参加者が前後ボタンで基準以外のラウンドへ移ったときに覚えておく表示ラウンド。null は固定なし（基準へ追従）。端末の画面内だけの状態で、サーバー・端末内保存（localStorage）には書かない（変更WF 202612041255）。自分の試合は固定表示を持たない（`PinnedRounds.home` は常に null。変更WF 202612171444） |
+| 基準ラウンド | Base Round | `RoundNavigation.baseRound` | （算出値） | 参加者が操作しないときに表示するラウンド。ドロー表は現在ラウンド（未開始ならラウンド1）、自分の試合は未開始なら最初に出場するラウンド（出場が無ければラウンド1）・開始後は現在ラウンド（出場・休憩・欠席のいずれでも。変更WF 202612171444）。算出値は、ドロー表は `RoundNavigation.baseRound`、自分の試合は `NextMatchResult.base`（判定の結果で1か所に定義。変更WF 202612181031）。「この後の予定」はこの基準ラウンドより後になる。運営が現在ラウンドを進めると変わる（変更WF 202612041255） |
+| 固定表示 | Pinned Round | `PinnedRounds`（画面ごとの `number \| null`）・`ViewerUiState.pinned` | 画面の状態 | 参加者が前後ボタンで基準以外のラウンドへ移ったときに覚えておく表示ラウンド。null は固定なし（基準へ追従）。端末の画面内だけの状態で、サーバー・端末内保存（localStorage）には書かない（変更WF 202612041255）。ドロー表（`round`）と自分の試合（`home`）で別々に持つ。自分の試合は一時、固定表示を持たなかった（`PinnedRounds.home` は常に null。変更WF 202612171444）が、前後切替を戻したため再び持つ（変更WF 202612181031。変更WF 202612041255 の仕様に戻した） |
+| この後の予定 | Upcoming | `NextMatchResult.upcoming` | （算出値） | 基準ラウンドより後のラウンドの予定（試合・休憩・欠席）を時刻順に並べたもの。基準ラウンド自身は含めない。画面名・ボタン名ではなく、カードの見出し「この後の予定」と `NextMatchResult.upcoming` の対応を示す（変更WF 202612181031。それまでは現在ラウンド以降） |
+| 基準の種類 | Round Base Kind | `RoundBaseKind`（`FirstMatch`・`CurrentRound`） | 型（値の列挙） | 自分の試合の基準ラウンドの種類。`FirstMatch`＝未開始の最初の出場ラウンド、`CurrentRound`＝開始後の現在ラウンド。戻るボタンの文言（「最初の試合に戻る」「現在のラウンドに戻る」）の出し分けに使う（変更WF 202612181031。画面の文言は画面ごとの別の文言で、用語としては「基準へ戻る」に統一する） |
 | ラウンドの移動先 | Round Move | `RoundMove`（`round`・`pin`） | VO | 前後ボタン・戻るボタン1つの動作。押したあとに表示するラウンドと、固定表示として覚える値（移動先が基準なら null）（変更WF 202612041255） |
 | ラウンド切替の判断結果 | Round Navigation | `RoundNavigation` | VO | 表示ラウンド・前後の移動先・基準かどうか・基準への戻り先の組（変更WF 202612041255） |
 | 自分の全ラウンドの予定 | Participant Schedule | `NextMatchFinder.scheduleOf` の戻り値（`ParticipantRound[]`） | （算出値） | 選んだ名前の、ラウンド1〜最終ラウンドの予定（試合・休憩・欠席）をラウンド順に並べたもの。名前が試合表に無いときは空（変更WF 202612041255） |

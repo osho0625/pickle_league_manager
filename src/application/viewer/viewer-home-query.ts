@@ -32,9 +32,17 @@ export interface HeaderInfo {
   readonly hasMatchTable: boolean;
 }
 
-/** V-HOME の基準ラウンド1つ分の予定。名前が試合表に無い・試合表が無いときは持たない（null）。 */
+/** 自分の試合の基準ラウンドの種類。未開始は最初の出場、開始後は現在ラウンド。 */
+export type RoundBaseKind = 'FirstMatch' | 'CurrentRound';
+
+/** V-HOME のラウンドカード（表示ラウンド1つ分の予定と切替の動作）。名前が試合表に無い・試合表が無いときは持たない（null）。 */
 export interface HomeRoundCard {
+  /** 基準の種類。未開始＝最初の出場（FirstMatch）、開始後＝現在ラウンド（CurrentRound）。戻るボタンの文言の出し分けに使う。 */
+  readonly baseKind: RoundBaseKind;
+  /** 表示ラウンドの予定（固定表示があればそのラウンド）。 */
   readonly entry: ParticipantRound;
+  /** 表示ラウンド・前後・戻るの移動先。描画側では再計算しない。 */
+  readonly navigation: RoundNavigation;
 }
 
 /** V-HOME の選択状態。名前が未選択か、選択済みで判定結果とラウンドカードを持つか。 */
@@ -95,15 +103,16 @@ export class ViewerHomeQuery {
    * V-HOME の表示用データを作る。
    * @param snapshot 取得済みのイベントと試合表
    * @param selected 選択中の名前。未選択なら null
-   * @returns 未選択なら `NoSelection`、選択済みなら次の試合・休憩の判定結果と基準ラウンドのカードつき（固定表示は持たない）
+   * @param pinnedRound 固定表示しているラウンド。固定なしは null（基準ラウンドを表示）
+   * @returns 未選択なら `NoSelection`、選択済みなら次の試合・休憩の判定結果と、表示ラウンドのカード（前後・戻るの動作つき）
    */
-  buildHome(snapshot: EventSnapshot, selected: PlayerName | null): HomeView {
+  buildHome(snapshot: EventSnapshot, selected: PlayerName | null, pinnedRound: number | null = null): HomeView {
     const header = this.buildHeader(snapshot);
     if (selected === null) {
       return { ...header, selection: { kind: 'NoSelection' } };
     }
     const result = this.finder.find(snapshot, selected);
-    const roundCard = this.buildRoundCard(snapshot, selected, result);
+    const roundCard = this.buildRoundCard(snapshot, selected, result, pinnedRound);
     return { ...header, selection: { kind: 'Selected', name: selected, result, roundCard } };
   }
 
@@ -133,13 +142,30 @@ export class ViewerHomeQuery {
   /**
    * 固定表示を、画面の基準に照らして持ち越してよい値にそろえる（基準と同じになった固定は解除する）。
    * @param snapshot 取得済みのイベントと試合表
-   * @param _selected 現在は使わない（呼び出し側の互換のために残す）
+   * @param selected 選択中の名前。未選択・名前が試合表に無いときは自分の試合の固定を解除する
    * @param pinned 画面ごとの固定表示
-   * @returns 整理した固定表示（自分の試合の固定は常に解除）。変化が無ければ `pinned` と同じオブジェクト
+   * @returns 整理した固定表示。変化が無ければ `pinned` と同じオブジェクト
    */
-  settlePins(snapshot: EventSnapshot, _selected: PlayerName | null, pinned: PinnedRounds): PinnedRounds {
+  settlePins(snapshot: EventSnapshot, selected: PlayerName | null, pinned: PinnedRounds): PinnedRounds {
     const round = settlePinnedRound({ baseRound: this.baseOfRound(snapshot), pinnedRound: pinned.round, roundCount: snapshot.roundCount() });
-    return round === pinned.round && pinned.home === null ? pinned : { home: null, round };
+    const home = this.settleHomePin(snapshot, selected, pinned.home);
+    return round === pinned.round && home === pinned.home ? pinned : { home, round };
+  }
+
+  /** 自分の試合の固定表示を整理する。基準は `NextMatchResult.base`、範囲はその人のラウンド数。 */
+  private settleHomePin(snapshot: EventSnapshot, selected: PlayerName | null, pinnedHome: number | null): number | null {
+    if (selected === null || pinnedHome === null) {
+      return null;
+    }
+    const { base } = this.finder.find(snapshot, selected);
+    if (base === null) {
+      return null;
+    }
+    return settlePinnedRound({
+      baseRound: base.round.value,
+      pinnedRound: pinnedHome,
+      roundCount: this.finder.scheduleOf(snapshot, selected).length,
+    });
   }
 
   /**
@@ -157,30 +183,30 @@ export class ViewerHomeQuery {
   }
 
   /** 自分の試合のラウンドカードを作る。名前が試合表に無い（試合表なしを含む）ときは null。 */
-  private buildRoundCard(snapshot: EventSnapshot, selected: PlayerName, result: NextMatchResult): HomeRoundCard | null {
-    const base = this.baseOfHome(snapshot, result);
-    if (base === null) {
+  private buildRoundCard(
+    snapshot: EventSnapshot,
+    selected: PlayerName,
+    result: NextMatchResult,
+    pinnedRound: number | null,
+  ): HomeRoundCard | null {
+    if (result.base === null) {
       return null;
     }
     const schedule = this.finder.scheduleOf(snapshot, selected);
-    const entry = schedule[Math.min(base, schedule.length) - 1];
-    return entry === undefined ? null : { entry };
+    if (schedule.length === 0) {
+      return null;
+    }
+    const navigation = resolveRoundNavigation({ baseRound: result.base.round.value, pinnedRound, roundCount: schedule.length });
+    const entry = schedule[navigation.displayRound - 1];
+    if (entry === undefined) {
+      return null;
+    }
+    return { baseKind: result.status === 'Waiting' ? 'FirstMatch' : 'CurrentRound', entry, navigation };
   }
 
   /** V-ROUND の基準ラウンド（唯一の定義）。試合表が無ければ null、未開始はラウンド1。 */
   private baseOfRound(snapshot: EventSnapshot): number | null {
     return snapshot.roundCount() >= 1 ? Math.max(snapshot.event.currentRound.toInt(), 1) : null;
-  }
-
-  /** 自分の試合の基準ラウンド（唯一の定義）。名前が試合表に無ければ null。未開始は最初に出場するラウンド（無ければ 1）、開始後は現在ラウンド。 */
-  private baseOfHome(snapshot: EventSnapshot, result: NextMatchResult): number | null {
-    if (result.status === 'NotInTable') {
-      return null;
-    }
-    if (result.status === 'Waiting') {
-      return result.next?.round.value ?? 1;
-    }
-    return Math.max(snapshot.event.currentRound.toInt(), 1);
   }
 
   /** 画面共通のヘッダー用データを作る。 */
