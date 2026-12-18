@@ -319,6 +319,8 @@ function expectRest(t, home, round, badge, label, ac = 'AC-003') {
 }
 const positionOk = (home, n, total = ROUND_COUNT) => home.position !== null && home.position.n === n && home.position.total === total;
 
+const midY = (r) => r.top + r.height / 2;
+
 /* ================= 試験項目 ================= */
 
 async function runAll(env) {
@@ -341,8 +343,8 @@ async function runAll(env) {
     t.expect(home.position?.hidden.trim() === 'ラウンド', `位置の前置き「ラウンド」が視覚的に隠した文字で入っている（${JSON.stringify(home.position?.hidden)}）AC-005`);
     t.expect(home.prev?.label === '前のラウンド' && home.next?.label === '次のラウンド', `読み上げ名（${home.prev?.label} / ${home.next?.label}）AC-013`);
     t.expect(home.back === null, '現在ラウンドが基準のとき戻るボタンが無い AC-006');
-    const sameRow = Math.abs(home.prev.rect.top - home.next.rect.top) < 1 && Math.abs(home.prev.rect.top - home.positionRect.top) < 6;
-    t.expect(sameRow, `「← 前」「n / N」「次 →」が1行に並ぶ（top ${Math.round(home.prev.rect.top)}/${Math.round(home.positionRect.top)}/${Math.round(home.next.rect.top)}）AC-001`);
+    const sameRow = Math.abs(home.prev.rect.top - home.next.rect.top) < 1 && Math.abs(midY(home.prev.rect) - midY(home.positionRect)) < 6;
+    t.expect(sameRow, `「← 前」「n / N」「次 →」が1行に並ぶ（縦の中心 ${Math.round(midY(home.prev.rect))}/${Math.round(midY(home.positionRect))}/${Math.round(midY(home.next.rect))}）AC-001`);
     t.expect(home.groupRect.top >= home.lastLineRect.bottom, `切替部品がカードの末尾（縦3行の下）にある（部品 top ${Math.round(home.groupRect.top)} ≥ 最終行 bottom ${Math.round(home.lastLineRect.bottom)}）AC-001`);
     t.expect(home.upcomingRect !== null && home.upcomingRect.top >= home.cardRect.bottom && home.cardRect.top >= home.pickerRect.bottom, '上から 選択名ボタン → ラウンドのカード → この後の予定 の順 AC-001');
     t.expect(home.prev.disabled === 'true' && home.next.disabled === null && !home.prev.hasDisabledAttr, `R1 では「← 前」だけ aria-disabled=true で disabled 属性なし（${home.prev.disabled}/${home.next.disabled}）AC-004`);
@@ -584,8 +586,8 @@ async function runAll(env) {
       await pickName(page, LONG_NAME);
       let home = await homeOf(page);
       t.expect(home.cardCount === 1 && home.navInCard === 1, `幅${width}: カードと切替部品が出る（${home.head}）`);
-      const row = [home.prev.rect.top, home.positionRect.top, home.next.rect.top];
-      t.expect(Math.abs(row[0] - row[2]) < 1 && Math.abs(row[0] - row[1]) < 6 && home.groupRect.height < 70, `幅${width}: 切替部品が1行（top ${row.map((v) => Math.round(v))}、高さ ${Math.round(home.groupRect.height)}px）AC-015`);
+      const row = [midY(home.prev.rect), midY(home.positionRect), midY(home.next.rect)];
+      t.expect(Math.abs(row[0] - row[2]) < 1 && Math.abs(row[0] - row[1]) < 6 && home.groupRect.height < 70, `幅${width}: 切替部品が1行（縦の中心 ${row.map((v) => Math.round(v))}、高さ ${Math.round(home.groupRect.height)}px）AC-015`);
       t.expect(home.prev.rect.height >= 48 && home.next.rect.height >= 48, `幅${width}: ボタン高さ 前 ${Math.round(home.prev.rect.height)}px・次 ${Math.round(home.next.rect.height)}px が 48px 以上 AC-015`);
       const gap1 = home.positionRect.left - home.prev.rect.right;
       const gap2 = home.next.rect.left - home.positionRect.right;
