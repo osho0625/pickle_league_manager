@@ -10,6 +10,11 @@ export interface NextMatchResult {
   readonly current: ParticipantRound | null;
   /** 次に出場するラウンドの予定。以降出場が無ければ null。 */
   readonly next: ParticipantRound | null;
-  /** 「この後の予定」。現在ラウンド以降を時刻順（未開始は全ラウンド）。 */
+  /**
+   * 基準ラウンドの予定（唯一の定義）。Waiting は最初に出場するラウンド（出場が無ければラウンド 1）、
+   * Playing / Resting / Finished は現在ラウンド。NotInTable は null。
+   */
+  readonly base: ParticipantRound | null;
+  /** 「この後の予定」。基準ラウンドより後のラウンドを時刻順（基準ラウンドは含めない）。 */
   readonly upcoming: readonly ParticipantRound[];
 }

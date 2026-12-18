@@ -57,6 +57,8 @@ describe('VIEWER_MESSAGES', () => {
     ['nextRoundButton', '次 →'],
     ['roundPositionLabel', 'ラウンド '],
     ['backToCurrentRound', '現在ラウンドに戻る'],
+    ['homeBackToCurrent', '現在のラウンドに戻る'],
+    ['homeBackToFirst', '最初の試合に戻る'],
     ['notStartedNextRound', '未開始（次のラウンド）'],
     ['courtUnused', '—'],
   ] as const)('%s_always_hasRoundScreenText', (key, expected) => {
@@ -176,7 +178,6 @@ describe('describeNextMatch', () => {
     expect(description.lines).toEqual({ round: 'R1', time: timeOf(snapshot, 1), court: 'A', partner: '佐藤', opponents: '鈴木・高橋' });
     expect(description.next).toBeNull();
     expect(description.upcoming.map((line) => line.label)).toEqual([
-      `R1 ${timeOf(snapshot, 1)} コートA`,
       `R2 ${timeOf(snapshot, 2)} コートA`,
       `R3 ${timeOf(snapshot, 3)} コートA`,
     ]);
@@ -196,10 +197,7 @@ describe('describeNextMatch', () => {
     expect(description.card).toBe('rest');
     expect(description.lines).toEqual({ round: 'R2', time: timeOf(snapshot, 2), court: null, partner: null, opponents: null });
     expect(description.next).toEqual({ round: 'R3', time: timeOf(snapshot, 3), court: 'A', partner: '佐藤', opponents: '山田・伊藤' });
-    expect(description.upcoming).toEqual([
-      { label: `R2 ${timeOf(snapshot, 2)}`, kind: 'Rest' },
-      { label: `R3 ${timeOf(snapshot, 3)} コートA`, kind: 'Match' },
-    ]);
+    expect(description.upcoming).toEqual([{ label: `R3 ${timeOf(snapshot, 3)} コートA`, kind: 'Match' }]);
   });
 
   it('describeNextMatch_whenNoMoreMatches_returnsFinishedCard', () => {
@@ -227,6 +225,22 @@ describe('describeNextMatch', () => {
   it('describeNextMatch_withOpenOpponent_showsOPENAmongOpponents', () => {
     const description = describeNextMatch(finder.find(buildSnapshot({ currentRound: 2 }), name('佐藤')));
     expect(description.lines?.opponents).toBe('伊藤・OPEN');
+  });
+
+  it('describeNextMatch_upcoming_neverContainsBaseRoundAndKeepsRestAndAbsentKinds', () => {
+    const snapshot = absenceSnapshot(0, [['田中', 3]]);
+    const result = finder.find(snapshot, name('田中'));
+    const description = describeNextMatch(result);
+    expect(result.base?.round.value).toBe(2);
+    expect(description.upcoming.map((line) => line.label)).toEqual([`R3 ${timeOf(snapshot, 3)}`, `R4 ${timeOf(snapshot, 4)}`]);
+    expect(description.upcoming.some((line) => line.label.startsWith('R2 '))).toBe(false);
+  });
+
+  it('describeNextMatch_withUpcomingBeyondBase_makesLinesFromGivenUpcomingOnly', () => {
+    const snapshot = buildSnapshot({ currentRound: 1 });
+    const result = finder.find(snapshot, name('山田'));
+    const trimmed = { ...result, upcoming: result.upcoming.slice(1) };
+    expect(describeNextMatch(trimmed).upcoming).toEqual(describeNextMatch(result).upcoming.slice(1));
   });
 
   it('describeNextMatch_withCustomMessages_usesCourtWordFromMessages', () => {
@@ -305,15 +319,12 @@ describe('describeNextMatch: 欠席者（「休憩」と表示しない）', () 
     const snapshot = absenceSnapshot(3, [['田中', 3]]);
     const description = describeNextMatch(finder.find(snapshot, name('田中')));
     expect(description).toMatchObject({ card: 'finished', lines: null, next: null });
-    expect(description.upcoming).toEqual([
-      { label: `R3 ${timeOf(snapshot, 3)}`, kind: 'Absent' },
-      { label: `R4 ${timeOf(snapshot, 4)}`, kind: 'Absent' },
-    ]);
+    expect(description.upcoming).toEqual([{ label: `R4 ${timeOf(snapshot, 4)}`, kind: 'Absent' }]);
   });
 
   it('describeNextMatch_whenAbsentFromRound3_listsNoRestLineAfterAbsentStart', () => {
     const description = describeNextMatch(finder.find(absenceSnapshot(0, [['田中', 3]]), name('田中')));
-    expect(description.upcoming.map((line) => line.kind)).toEqual(['Rest', 'Match', 'Absent', 'Absent']);
+    expect(description.upcoming.map((line) => line.kind)).toEqual(['Absent', 'Absent']);
   });
 
   it('describeNextMatch_whenCurrentRoundAbsentButLaterMatch_returnsAbsentCardWithoutCourtAndNextMatch', () => {

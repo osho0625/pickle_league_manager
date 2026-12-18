@@ -19,6 +19,7 @@ function draw(options: {
   roster?: Roster;
   saveFailed?: boolean;
   width?: number;
+  pinnedRound?: number | null;
 }): HTMLElement {
   const snapshot = buildSnapshot({
     currentRound: options.specs === null ? 0 : (options.currentRound ?? 1),
@@ -27,7 +28,7 @@ function draw(options: {
   });
   const selected = options.selected === undefined || options.selected === null ? null : name(options.selected);
   const root = mountRoot(options.width);
-  root.append(renderHome(query.buildHome(snapshot, selected), { saveFailed: options.saveFailed ?? false }));
+  root.append(renderHome(query.buildHome(snapshot, selected, options.pinnedRound ?? null), { saveFailed: options.saveFailed ?? false }));
   return root;
 }
 
@@ -90,15 +91,11 @@ describe('renderHome: 自分の試合の1枚カード（題なし・縦3行）',
     expect(roundCardOf(root).querySelectorAll('p.match-line')).toHaveLength(3);
   });
 
-  it('renderHome_whenPlaying_hasNoTitleNoBadgeNoNavigationAndNoOldWords', () => {
+  it('renderHome_whenPlaying_hasNoTitleNoBadgeNoLinkAndNoOldWords', () => {
     const root = draw({ selected: '山田', currentRound: 1 });
     const card = roundCardOf(root);
     expect(card.querySelector('h3')).toBeNull();
     expect(card.querySelector('.badge')).toBeNull();
-    expect(root.querySelector('.round-nav')).toBeNull();
-    expect(root.querySelector('#round-nav-prev')).toBeNull();
-    expect(root.querySelector('#round-nav-next')).toBeNull();
-    expect(root.querySelector('#round-nav-back')).toBeNull();
     expect(root.querySelector("a[href='#/round']")).toBeNull();
     for (const word of ['次の試合', '今の試合', '今は休憩', '今は欠席', 'ラウンドの予定', 'パートナー', '名前を変更', '現在ラウンドを見る', '今ここ']) {
       expect(root.textContent).not.toContain(word);
@@ -160,15 +157,163 @@ describe('renderHome: 自分の試合の1枚カード（題なし・縦3行）',
   });
 });
 
-describe('renderHome: この後の予定', () => {
-  it('renderHome_upcoming_listsRoundsInOrderWithRestBadges', () => {
+const upcomingItems = (root: HTMLElement): string[] => [...root.querySelectorAll('.upcoming li')].map((item) => item.textContent ?? '');
+
+describe('renderHome: カード末尾の前後切替（AC-001〜AC-007・AC-012）', () => {
+  const nav = (root: HTMLElement): HTMLElement => must(roundCardOf(root), '.round-nav-block');
+  const specs4: readonly MatchSpec[] = [
+    [1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']],
+    [2, 'A', ['山田', '鈴木'], ['田中', '高橋']],
+    [3, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+    [4, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+  ];
+
+  it('renderHome_withSelection_putsNavigationAtEndOfTheSingleCard', () => {
+    const root = draw({ selected: '中村', currentRound: 2 });
+    const card = roundCardOf(root);
+    expect(root.querySelectorAll('section.round-card')).toHaveLength(1);
+    expect(card.lastElementChild).toBe(nav(root));
+    expect(card.querySelector('.card-title')).toBeNull();
+    expect(must(card, '#round-nav-prev').textContent).toBe('← 前');
+    expect(must(card, '#round-nav-next').textContent).toBe('次 →');
+    const position = must(card, '.round-nav-position');
+    expect(position.textContent).toBe('ラウンド 2 / 3');
+    expect(must(position, '.visually-hidden').textContent).toBe('ラウンド ');
+    expect(root.querySelectorAll('#round-nav-prev')).toHaveLength(1);
+  });
+
+  it('renderHome_atFirstRound_disablesPreviousWithAriaDisabledOnly', () => {
+    const root = draw({ selected: '山田', currentRound: 1 });
+    const prev = must<HTMLButtonElement>(root, '#round-nav-prev');
+    expect(prev.getAttribute('aria-disabled')).toBe('true');
+    expect(prev.hasAttribute('disabled')).toBe(false);
+    expect(prev.dataset['action']).toBeUndefined();
+    const next = must<HTMLButtonElement>(root, '#round-nav-next');
+    expect(next.getAttribute('aria-disabled')).toBeNull();
+    expect(next.dataset['action']).toBe('show-round');
+    expect(next.dataset['round']).toBe('2');
+  });
+
+  it('renderHome_atLastRound_disablesNextWithAriaDisabledOnly', () => {
+    const root = draw({ selected: '山田', currentRound: 3 });
+    const next = must<HTMLButtonElement>(root, '#round-nav-next');
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+    expect(next.hasAttribute('disabled')).toBe(false);
+    expect(must(root, '#round-nav-prev').dataset['round']).toBe('2');
+    expect(must(root, '.round-nav-position').textContent).toBe('ラウンド 3 / 3');
+  });
+
+  it('renderHome_atBase_hasNoBackButton', () => {
+    expect(draw({ selected: '山田', currentRound: 2 }).querySelector('#round-nav-back')).toBeNull();
+    expect(draw({ selected: '山田', currentRound: 0 }).querySelector('#round-nav-back')).toBeNull();
+  });
+
+  it('renderHome_whenPinnedAwayFromCurrentRound_showsPinnedRoundAndBackToCurrentRound', () => {
+    const root = draw({ selected: '山田', currentRound: 2, pinnedRound: 3 });
+    expect(roundCardOf(root).dataset['round']).toBe('3');
+    expect(must(roundCardOf(root), '.match-time').textContent).toMatch(/^R3　/);
+    expect(must(root, '.round-nav-position').textContent).toBe('ラウンド 3 / 3');
+    const back = must<HTMLButtonElement>(root, '#round-nav-back');
+    expect(back.textContent).toBe('現在のラウンドに戻る');
+    expect(back.dataset['action']).toBe('show-round');
+    expect(back.dataset['round']).toBe('2');
+    expect(back.dataset['pin']).toBe('');
+  });
+
+  it('renderHome_whenNotStartedAndPinnedAwayFromFirstMatch_showsBackToFirstMatch', () => {
+    const root = draw({ selected: '田中', currentRound: 0, specs: specs4, pinnedRound: 1 });
+    expect(roundCardOf(root).dataset['round']).toBe('1');
+    const back = must(root, '#round-nav-back');
+    expect(back.textContent).toBe('最初の試合に戻る');
+    expect((back as HTMLButtonElement).dataset['round']).toBe('2');
+  });
+
+  it('renderHome_whenNotStartedAndFirstMatchIsLater_allowsMovingToEarlierRestRound', () => {
+    const root = draw({ selected: '田中', currentRound: 0, specs: specs4 });
+    expect(roundCardOf(root).dataset['round']).toBe('2');
+    expect(must(root, '#round-nav-prev').dataset['round']).toBe('1');
+    expect(must(root, '.round-nav-position').textContent).toBe('ラウンド 2 / 4');
+  });
+
+  it('renderHome_navigatingToRestAndAbsentRounds_stillShowsNavigation', () => {
+    const rest = draw({ selected: '田中', currentRound: 2, specs: specs4, pinnedRound: 1 });
+    expect(must(roundCardOf(rest), '.badge.rest').textContent).toBe('休憩');
+    expect(must(rest, '#round-nav-next').dataset['round']).toBe('2');
+    const roster = buildRoster(SAMPLE_ROSTER_NAMES, [['田中', 3]]);
+    const absent = draw({ selected: '田中', currentRound: 2, specs: specs4, roster, pinnedRound: 4 });
+    expect(must(roundCardOf(absent), '.badge.rest').textContent).toBe('欠席');
+    expect(absent.querySelector('#round-nav-prev')).not.toBeNull();
+    expect(must(absent, '#round-nav-next').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('renderHome_restAndAbsentBaseRounds_alsoShowNavigation', () => {
+    const rest = draw({ selected: '中村', currentRound: 2 });
+    expect(lineTexts(rest)).toEqual(['休憩']);
+    expect(rest.querySelector('#round-nav-prev')).not.toBeNull();
+    const roster = buildRoster(SAMPLE_ROSTER_NAMES, [['佐藤', 2]]);
+    const absent = draw({ selected: '佐藤', currentRound: 2, specs: specs4, roster });
+    expect(lineTexts(absent)).toEqual(['欠席']);
+    expect(absent.querySelector('#round-nav-next')).not.toBeNull();
+  });
+
+  it('renderHome_withoutSelectionOrNameOrMatchTable_hasNoNavigation', () => {
+    for (const root of [
+      draw({ selected: null }),
+      draw({ selected: '小林', currentRound: 1 }),
+      draw({ selected: '山田', specs: null }),
+    ]) {
+      expect(root.querySelector('.round-nav')).toBeNull();
+      expect(root.querySelector('#round-nav-prev')).toBeNull();
+      expect(root.querySelector('#round-nav-back')).toBeNull();
+    }
+  });
+});
+
+describe('renderHome: この後の予定（基準ラウンドより後だけ）', () => {
+  it('renderHome_upcoming_listsRoundsAfterBaseWithRestBadges', () => {
     const root = draw({ selected: '中村', currentRound: 1 });
-    const items = [...root.querySelectorAll('.upcoming li')].map((item) => item.textContent ?? '');
-    expect(items).toHaveLength(3);
-    expect(items[0]).toMatch(/^R1 \d{2}:\d{2} コートB$/);
-    expect(items[1]).toMatch(/^R2 \d{2}:\d{2} 休憩$/);
-    expect(items[2]).toMatch(/^R3 \d{2}:\d{2} コートA$/);
+    const items = upcomingItems(root);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatch(/^R2 \d{2}:\d{2} 休憩$/);
+    expect(items[1]).toMatch(/^R3 \d{2}:\d{2} コートA$/);
     expect(root.querySelectorAll('.upcoming .badge.rest')).toHaveLength(1);
+  });
+
+  it('renderHome_upcoming_excludesBaseRoundWhenPlayingRestingAndWaiting', () => {
+    expect(upcomingItems(draw({ selected: '山田', currentRound: 1 })).map((text) => text.slice(0, 2))).toEqual(['R2', 'R3']);
+    expect(upcomingItems(draw({ selected: '中村', currentRound: 2 })).map((text) => text.slice(0, 2))).toEqual(['R3']);
+    expect(upcomingItems(draw({ selected: '山田', currentRound: 0 })).map((text) => text.slice(0, 2))).toEqual(['R2', 'R3']);
+  });
+
+  it('renderHome_upcoming_whenNotStartedAndFirstMatchIsLater_omitsEarlierRestRounds', () => {
+    const specs: readonly MatchSpec[] = [
+      [1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']],
+      [2, 'A', ['山田', '鈴木'], ['田中', '高橋']],
+      [3, 'A', ['山田', '鈴木'], ['佐藤', '高橋']],
+    ];
+    const root = draw({ selected: '田中', currentRound: 0, specs });
+    expect(roundCardOf(root).dataset['round']).toBe('2');
+    expect(upcomingItems(root).map((text) => text.slice(0, 2))).toEqual(['R3']);
+  });
+
+  it('renderHome_upcoming_atLastRoundOrFinished_hidesTheCardEntirely', () => {
+    const last = draw({ selected: '山田', currentRound: 3 });
+    expect(last.querySelector('.upcoming')).toBeNull();
+    expect(last.querySelectorAll('section.card')).toHaveLength(1);
+    const specs: readonly MatchSpec[] = [
+      [1, 'A', ['山田', '佐藤'], ['鈴木', '高橋']],
+      [2, 'A', ['山田', '鈴木'], ['田中', '渡辺']],
+    ];
+    const finished = draw({ selected: '佐藤', currentRound: 2, specs });
+    expect(finished.querySelector('.upcoming')).toBeNull();
+    expect(finished.textContent).not.toContain('この後の予定');
+  });
+
+  it('renderHome_upcoming_whilePinnedElsewhere_staysUnchanged', () => {
+    const free = upcomingItems(draw({ selected: '山田', currentRound: 1 }));
+    const pinned = upcomingItems(draw({ selected: '山田', currentRound: 1, pinnedRound: 3 }));
+    expect(pinned).toEqual(free);
+    expect(pinned.map((text) => text.slice(0, 2))).toEqual(['R2', 'R3']);
   });
 });
 
@@ -287,22 +432,16 @@ describe('renderHome: 欠席者（欠席開始以降は「欠席」。「休憩�
     expect(roundCardOf(root).dataset['round']).toBe('3');
     expect(must(roundCardOf(root), '.badge.rest').textContent).toBe('欠席');
     const items = [...root.querySelectorAll('.upcoming li')].map((item) => item.textContent ?? '');
-    expect(items).toHaveLength(2);
-    expect(items[0]).toMatch(/^R3 \d{2}:\d{2} 欠席$/);
-    expect(items[1]).toMatch(/^R4 \d{2}:\d{2} 欠席$/);
-    expect(root.querySelectorAll('.upcoming .badge.rest')).toHaveLength(2);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatch(/^R4 \d{2}:\d{2} 欠席$/);
+    expect(root.querySelectorAll('.upcoming .badge.rest')).toHaveLength(1);
     expect(root.textContent).not.toContain('休憩');
   });
 
   it('renderHome_withAbsentPlayerBeforeStart_showsFirstPlayingRoundAndKeepsUpcomingBadges', () => {
     const root = draw({ selected: '田中', currentRound: 0, specs, roster: absentFrom3 });
     const items = [...root.querySelectorAll('.upcoming li')].map((item) => item.textContent ?? '');
-    expect(items.map((text) => text.replace(/\d{2}:\d{2}/, 'HH:MM'))).toEqual([
-      'R1 HH:MM 休憩',
-      'R2 HH:MM コートA',
-      'R3 HH:MM 欠席',
-      'R4 HH:MM 欠席',
-    ]);
+    expect(items.map((text) => text.replace(/\d{2}:\d{2}/, 'HH:MM'))).toEqual(['R3 HH:MM 欠席', 'R4 HH:MM 欠席']);
     expect(roundCardOf(root).dataset['round']).toBe('2');
     expect(lineTexts(root)).toEqual(['Aコート', 'ペア：高橋', '相手：山田・鈴木']);
   });

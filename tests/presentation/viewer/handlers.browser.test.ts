@@ -212,6 +212,51 @@ describe('bindHandlers: ラウンド切替（show-round）', () => {
     expect(ui.pinned.round).toBeNull();
   });
 
+  /** 自分の試合の画面（#/）へ移り、hashchange の処理が終わるまで待つ（すでに #/ なら待たない）。 */
+  async function gotoHomeScreen(renders: { count: number }): Promise<void> {
+    if (window.location.hash === '#/') {
+      return;
+    }
+    const before = renders.count;
+    window.location.hash = '#/';
+    await waitUntil(() => renders.count > before, 'hashchange の処理');
+  }
+
+  it('bindHandlers_showRoundOnHomeScreen_pinsOnlyTheHomeKeyAndRerenders', async () => {
+    const { root, ui, renders } = setup();
+    await gotoHomeScreen(renders);
+    ui.pinned = { home: null, round: 6 };
+    const before = renders.count;
+    clickShowRound(root, { round: '3', pin: '3' });
+    expect(ui.pinned).toEqual({ home: 3, round: 6 });
+    expect(renders.count).toBe(before + 1);
+  });
+
+  it('bindHandlers_showRoundWithEmptyPinOnHomeScreen_releasesTheHomePinOnly', async () => {
+    const { root, ui, renders } = setup();
+    await gotoHomeScreen(renders);
+    ui.pinned = { home: 4, round: 6 };
+    clickShowRound(root, { round: '2', pin: '' });
+    expect(ui.pinned).toEqual({ home: null, round: 6 });
+  });
+
+  it('bindHandlers_showRoundOnRoundScreen_doesNotTouchTheHomePin', async () => {
+    const { root, ui, renders } = setup();
+    await gotoRoundScreen(renders);
+    ui.pinned = { home: 3, round: null };
+    clickShowRound(root, { round: '5', pin: '5' });
+    expect(ui.pinned).toEqual({ home: 3, round: 5 });
+  });
+
+  it('bindHandlers_whenMovingFromHomeToRoundScreen_releasesTheHomePin', async () => {
+    const { root, ui, renders } = setup();
+    await gotoHomeScreen(renders);
+    clickShowRound(root, { round: '3', pin: '3' });
+    expect(ui.pinned.home).toBe(3);
+    await gotoRoundScreen(renders);
+    expect(ui.pinned).toEqual(NO_PINNED_ROUNDS);
+  });
+
   it('bindHandlers_afterLeavingRoundScreen_releasesTheDrawPin', async () => {
     const { root, ui, renders } = setup();
     await gotoRoundScreen(renders);

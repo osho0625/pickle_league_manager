@@ -39,7 +39,7 @@ function describeMatch(entry: ParticipantRound | null): unknown {
 describe('NextMatchFinder.find: NotInTable', () => {
   it('find_withNameOnlyInRoster_returnsNotInTable', () => {
     const result = finder.find(buildSnapshot({ currentRound: 1 }), name('小林'));
-    expect(result).toEqual({ status: 'NotInTable', current: null, next: null, upcoming: [] });
+    expect(result).toEqual({ status: 'NotInTable', current: null, next: null, base: null, upcoming: [] });
   });
 
   it('find_withNameNotInRosterNorTable_returnsNotInTable', () => {
@@ -62,8 +62,9 @@ describe('NextMatchFinder.find: Waiting (before start)', () => {
     });
   });
 
-  it('find_withNotStarted_listsAllRoundsIncludingRest', () => {
-    expect(result.upcoming.map((entry) => `${entry.round.value}:${entry.kind}`)).toEqual(['1:Match', '2:Rest', '3:Match']);
+  it('find_withNotStarted_baseIsFirstMatchAndUpcomingExcludesBase', () => {
+    expect(describeMatch(result.base)).toEqual(describeMatch(result.next));
+    expect(result.upcoming.map((entry) => `${entry.round.value}:${entry.kind}`)).toEqual(['2:Rest', '3:Match']);
   });
 
   it('find_withNotStartedAndPlayerStartingLater_nextIsFirstPlayedRound', () => {
@@ -74,6 +75,19 @@ describe('NextMatchFinder.find: Waiting (before start)', () => {
     ];
     const result2 = finder.find(buildSnapshot({ specs }), name('b3'));
     expect(describeMatch(result2.next)).toMatchObject({ round: 2, start: '19:33', court: 'A' });
+    expect(describeMatch(result2.base)).toMatchObject({ round: 2, kind: 'Match' });
+    expect(result2.upcoming.map((entry) => entry.round.value)).toEqual([3]);
+  });
+
+  it('find_withNotStartedAndFirstMatchIsLastRound_returnsEmptyUpcoming', () => {
+    const specs: readonly MatchSpec[] = [
+      [1, 'A', ['a1', 'a2'], ['a3', 'a4']],
+      [2, 'A', ['a1', 'a2'], ['a3', 'a4']],
+      [3, 'A', ['b1', 'b2'], ['a1', 'a2']],
+    ];
+    const result3 = finder.find(buildSnapshot({ specs }), name('b1'));
+    expect(result3.base?.round.value).toBe(3);
+    expect(result3.upcoming).toEqual([]);
   });
 });
 
@@ -87,7 +101,8 @@ describe('NextMatchFinder.find: Playing', () => {
     expect(describeMatch(result.next)).toEqual({
       round: 2, start: '19:33', kind: 'Match', court: 'A', partner: '鈴木', opponents: ['田中', '渡辺'],
     });
-    expect(result.upcoming).toHaveLength(3);
+    expect(describeMatch(result.base)).toEqual(describeMatch(result.current));
+    expect(result.upcoming.map((entry) => entry.round.value)).toEqual([2, 3]);
   });
 
   it('find_withPlayerOnSecondPairSide_returnsOwnPartnerAndOpposingPair', () => {
@@ -95,11 +110,12 @@ describe('NextMatchFinder.find: Playing', () => {
     expect(describeMatch(result.current)).toMatchObject({ partner: '鈴木', opponents: ['山田', '佐藤'] });
   });
 
-  it('find_withPlayerInLastRound_hasNoNextAndOneUpcoming', () => {
+  it('find_withPlayerInLastRound_hasNoNextAndEmptyUpcoming', () => {
     const result = finder.find(buildSnapshot({ currentRound: 3 }), name('山田'));
     expect(result.status).toBe('Playing');
     expect(result.next).toBeNull();
-    expect(result.upcoming.map((entry) => entry.round.value)).toEqual([3]);
+    expect(result.base?.round.value).toBe(3);
+    expect(result.upcoming).toEqual([]);
   });
 
   it('find_withOpenPartner_returnsOpenSlotAsPartner', () => {
@@ -130,7 +146,8 @@ describe('NextMatchFinder.find: Resting and Finished', () => {
     expect(describeMatch(result.next)).toEqual({
       round: 3, start: '19:41', kind: 'Match', court: 'A', partner: '佐藤', opponents: ['山田', '伊藤'],
     });
-    expect(result.upcoming.map((entry) => `${entry.round.value}:${entry.kind}`)).toEqual(['2:Rest', '3:Match']);
+    expect(describeMatch(result.base)).toEqual({ round: 2, start: '19:33', kind: 'Rest' });
+    expect(result.upcoming.map((entry) => `${entry.round.value}:${entry.kind}`)).toEqual(['3:Match']);
   });
 
   it('find_withNoMatchAfterCurrentRound_returnsFinished', () => {
@@ -142,7 +159,8 @@ describe('NextMatchFinder.find: Resting and Finished', () => {
     expect(result.status).toBe('Finished');
     expect(describeMatch(result.current)).toEqual({ round: 2, start: '19:33', kind: 'Rest' });
     expect(result.next).toBeNull();
-    expect(result.upcoming).toHaveLength(1);
+    expect(result.base?.round.value).toBe(2);
+    expect(result.upcoming).toEqual([]);
   });
 
   it('find_withPlayerWhoseOpenSlotWasMadeOpenAfterwards_isRestingThatRound', () => {
@@ -175,36 +193,38 @@ describe('NextMatchFinder.find: 欠席者（欠席開始以降は「欠席」。
     expect(result.status).toBe('Finished');
     expect(describeMatch(result.current)).toEqual({ round: 3, start: '19:41', kind: 'Absent' });
     expect(result.next).toBeNull();
-    expect(kindsOf(result.upcoming)).toEqual(['3:Absent', '4:Absent']);
+    expect(describeMatch(result.base)).toEqual({ round: 3, start: '19:41', kind: 'Absent' });
+    expect(kindsOf(result.upcoming)).toEqual(['4:Absent']);
   });
 
   it('find_withAbsentFromRound3AndCurrentRound2_returnsPlayingWithoutNextAndAbsentUpcoming', () => {
     const result = finder.find(absenceSnapshot(2, [['田中', 3]]), name('田中'));
     expect(result.status).toBe('Playing');
     expect(result.next).toBeNull();
-    expect(kindsOf(result.upcoming)).toEqual(['2:Match', '3:Absent', '4:Absent']);
+    expect(kindsOf(result.upcoming)).toEqual(['3:Absent', '4:Absent']);
   });
 
   it('find_withAbsentFromRound3AndNotStarted_returnsWaitingWithEarlierMatchAsNext', () => {
     const result = finder.find(absenceSnapshot(0, [['田中', 3]]), name('田中'));
     expect(result.status).toBe('Waiting');
     expect(describeMatch(result.next)).toMatchObject({ round: 2, kind: 'Match', court: 'A' });
-    expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Absent', '4:Absent']);
+    expect(result.base?.round.value).toBe(2);
+    expect(kindsOf(result.upcoming)).toEqual(['3:Absent', '4:Absent']);
   });
 
   it('find_withAbsentFromRound4_keepsRound3AsRestAndMakesRound4Absent', () => {
     const result = finder.find(absenceSnapshot(0, [['田中', 4]]), name('田中'));
-    expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Rest', '4:Absent']);
+    expect(kindsOf(result.upcoming)).toEqual(['3:Rest', '4:Absent']);
   });
 
   it('find_withAbsentFromRound1AndNameNotInTable_returnsNotInTable', () => {
     const result = finder.find(absenceSnapshot(2, [['中村', 1]]), name('中村'));
-    expect(result).toEqual({ status: 'NotInTable', current: null, next: null, upcoming: [] });
+    expect(result).toEqual({ status: 'NotInTable', current: null, next: null, base: null, upcoming: [] });
   });
 
   it('find_withAbsentRecordButPlayingEveryRound_returnsMatchEveryRound', () => {
     const result = finder.find(absenceSnapshot(0, [['山田', 1]]), name('山田'));
-    expect(kindsOf(result.upcoming)).toEqual(['1:Match', '2:Match', '3:Match', '4:Match']);
+    expect(kindsOf(result.upcoming)).toEqual(['2:Match', '3:Match', '4:Match']);
   });
 
   it('find_withAbsentPlayerAssignedToLaterRounds_returnsRestingWithAbsentCurrentAndLaterNext', () => {
@@ -212,17 +232,17 @@ describe('NextMatchFinder.find: 欠席者（欠席開始以降は「欠席」。
     expect(result.status).toBe('Resting');
     expect(describeMatch(result.current)).toEqual({ round: 2, start: '19:33', kind: 'Absent' });
     expect(describeMatch(result.next)).toMatchObject({ round: 3, kind: 'Match' });
-    expect(kindsOf(result.upcoming)).toEqual(['2:Absent', '3:Match', '4:Match']);
+    expect(kindsOf(result.upcoming)).toEqual(['3:Match', '4:Match']);
   });
 
   it('find_withoutAbsentRecord_returnsRestNotAbsent', () => {
     const result = finder.find(absenceSnapshot(0, []), name('田中'));
-    expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Rest', '4:Rest']);
+    expect(kindsOf(result.upcoming)).toEqual(['3:Rest', '4:Rest']);
   });
 
   it('find_withAnotherPlayerAbsent_keepsThisPlayersRestAsRest', () => {
     const result = finder.find(absenceSnapshot(0, [['佐藤', 2]]), name('田中'));
-    expect(kindsOf(result.upcoming)).toEqual(['1:Rest', '2:Match', '3:Rest', '4:Rest']);
+    expect(kindsOf(result.upcoming)).toEqual(['3:Rest', '4:Rest']);
   });
 });
 
@@ -275,8 +295,12 @@ describe('NextMatchFinder.scheduleOf: 全ラウンドの予定', () => {
         if (found.status === 'NotInTable') {
           expect(schedule).toEqual([]);
         } else {
-          const rest = currentRound === 0 ? schedule : schedule.slice(currentRound - 1);
-          expect(rest.map((entry) => describeMatch(entry))).toEqual(found.upcoming.map((entry) => describeMatch(entry)));
+          const baseRound = found.base?.round.value ?? 0;
+          expect(baseRound).toBeGreaterThanOrEqual(1);
+          expect(schedule.slice(baseRound).map((entry) => describeMatch(entry))).toEqual(
+            found.upcoming.map((entry) => describeMatch(entry)),
+          );
+          expect(found.upcoming.every((entry) => entry.round.value > baseRound)).toBe(true);
         }
       }
     }

@@ -34,7 +34,7 @@ export class NextMatchFinder {
   find(snapshot: EventSnapshot, name: PlayerName): NextMatchResult {
     const table = snapshot.matchTable;
     if (table === null || !table.appears(name)) {
-      return { status: 'NotInTable', current: null, next: null, upcoming: [] };
+      return { status: 'NotInTable', current: null, next: null, base: null, upcoming: [] };
     }
     const roundCount = table.roundCount();
     const currentValue = snapshot.event.currentRound.toInt();
@@ -53,15 +53,18 @@ export class NextMatchFinder {
       Array.from({ length: Math.max(roundCount - first + 1, 0) }, (_, offset) => roundOf(first + offset));
 
     if (currentValue === 0) {
-      return { status: 'Waiting', current: null, next: firstPlayAfter(0), upcoming: rangeFrom(1) };
+      // 未開始: 基準は最初に出場するラウンド（出場が無ければラウンド1）。予定は基準より後だけ。
+      const first = firstPlayAfter(0);
+      const base = first ?? roundOf(1);
+      return { status: 'Waiting', current: null, next: first, base, upcoming: rangeFrom(base.round.value + 1) };
     }
-    const upcoming = rangeFrom(currentValue);
+    const upcoming = rangeFrom(currentValue + 1);
     const current = roundOf(currentValue);
     const next = firstPlayAfter(currentValue);
     if (plays(currentValue)) {
-      return { status: 'Playing', current, next, upcoming };
+      return { status: 'Playing', current, next, base: current, upcoming };
     }
-    return { status: next === null ? 'Finished' : 'Resting', current, next, upcoming };
+    return { status: next === null ? 'Finished' : 'Resting', current, next, base: current, upcoming };
   }
 
   /**

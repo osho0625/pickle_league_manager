@@ -1,5 +1,6 @@
 import type { HomeRoundCard, HomeView } from '@/application/viewer/viewer-home-query';
 import { h } from '@/presentation/viewer/dom';
+import { renderRoundNav } from '@/presentation/viewer/render-round-nav';
 import {
   describeNextMatch,
   describeRoundEntry,
@@ -52,7 +53,7 @@ function matchLines(court: string, partner: string, opponents: string): HTMLElem
   ];
 }
 
-/** 自分の試合のカード（題なし・基準ラウンド1枚）。休憩・欠席のラウンドは縦 3 行の代わりにバッジを出す。 */
+/** 自分の試合のカード（題なし・表示ラウンド1枚）。休憩・欠席のラウンドは縦 3 行の代わりにバッジを出し、末尾にラウンド切替部品を置く。 */
 function roundCardElement(roundCard: HomeRoundCard): HTMLElement {
   const { lines, badgeText } = describeRoundEntry(roundCard.entry);
   const head = h('p', { class: 'match-time', text: `${lines.round}　${lines.time}` });
@@ -60,7 +61,12 @@ function roundCardElement(roundCard: HomeRoundCard): HTMLElement {
     lines.court !== null && lines.partner !== null && lines.opponents !== null
       ? matchLines(lines.court, lines.partner, lines.opponents)
       : [matchLine([badge('rest', badgeText ?? '')])];
-  return h('section', { class: 'card accent round-card', attrs: { 'data-round': String(roundCard.entry.round.value) } }, [head, ...body]);
+  const backLabel = roundCard.baseKind === 'FirstMatch' ? M.homeBackToFirst : M.homeBackToCurrent;
+  return h(
+    'section',
+    { class: 'card accent round-card', attrs: { 'data-round': String(roundCard.navigation.displayRound) } },
+    [head, ...body, renderRoundNav(roundCard.navigation, backLabel)],
+  );
 }
 
 /** 試合表の状態の知らせ（終了・名前なし）。それ以外は何も出さない。 */
