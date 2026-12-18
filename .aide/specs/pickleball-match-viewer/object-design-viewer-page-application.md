@@ -24,7 +24,7 @@
 |---|---|---|
 | `TeamResolver`（`team-resolver.ts`） | 公開ページが開くチームを決める（URL の `?team=` → 端末が覚えているチーム → エラー）。存在確認と記憶の更新・消去も行う | `reader: TeamReader`、`store: TeamStore`、`logger: Logger` |
 | `ViewerSyncService` | チームの公開状態（モード）に応じて、交流戦の現在イベントまたは練習の表示データを取得・購読・再取得する手順と、同期状態（Loading/Live/Polling/Stale/Failed）の遷移を管理し、状態を購読者へ通知する | `teamReader: TeamReader`、`eventRepository: EventRepository`、`practiceViewReader: PracticeViewReader`、`teamStore: TeamStore`、`notifier: EventChangeNotifier`、`visibility: VisibilityNotifier`、`logger: Logger`、`now?: () => Date`（`config?: Partial<SyncConfig>` は維持） |
-| `ViewerHomeQuery` | スナップショットと選択名・固定表示から、自分の試合（基準ラウンド1枚のカード）・ドロー表（1ラウンド分）・名前選択の表示用データを組み立て、ドロー表の固定表示を整理する（変更WF 202612041255・202612171444） | `finder: NextMatchFinder`、`overviewBuilder: RoundOverviewBuilder` |
+| `ViewerHomeQuery` | スナップショットと選択名・固定表示から、自分の試合（表示ラウンド1枚のカードと前後・戻るの動作）・ドロー表（1ラウンド分）・名前選択の表示用データを組み立て、ドロー表と自分の試合の固定表示を整理する（変更WF 202612041255・202612171444・202612181031） | `finder: NextMatchFinder`、`overviewBuilder: RoundOverviewBuilder` |
 | `PracticeViewerService`（`practice/practice-viewer-service.ts`） | 取得済みの練習の表示データ（`PracticeView`）から、今日の試合・通算成績・名前候補・選択者の状態を組み立てる純粋な変換（練習モード用） | なし（引数なし。DS-76） |
 | `ParticipantSelection` | 参加者の選択名をチームごとに保持し（メモリ＋端末内保存）、保存領域が使えなくても動作を続ける | `store: ParticipantNameStore`、`teamId: TeamId` |
 | `VisibilityNotifier`（ポート） | 画面が見える状態に戻ったことを通知する | 実装: `BrowserVisibilityNotifier` |
@@ -102,11 +102,11 @@
 ## `ViewerHomeQuery`
 
 ### 役割（具体）
-- 入力: `EventSnapshot`、選択名（`PlayerName \| null`）、固定表示（表示ラウンドを固定して見ているラウンド。null は固定なし）。固定表示を入力に取るのは `buildRound` と `settlePins` だけで、`buildHome` は取らない（変更WF 202612171444）。
-- 出力: 画面ごとの表示用データ（`HomeView`・`RoundView`・`PickerView` の3種）と、整理した固定表示（`PinnedRounds`。`home` は常に null）。`HomeView` のラウンドカードは基準ラウンド1件の予定（`HomeRoundCard { entry }`）だけを持つ（変更WF 202612171444）。表示文言の整形（日本語のメッセージ）は行わない（プレゼンテーション層の関数が担う）。
-- 基準ラウンドの決め方（変更WF 202612041255。画面ごとに1か所＝非公開メソッド `baseOfRound`・`baseOfHome` が持ち、`buildHome`・`buildRound`・`settlePins` が共用する。描画と固定表示の整理で基準がずれないようにするため）:
+- 入力: `EventSnapshot`、選択名（`PlayerName \| null`）、固定表示（表示ラウンドを固定して見ているラウンド。null は固定なし）。固定表示を入力に取るのは `buildHome`（自分の試合）・`buildRound`（ドロー表）・`settlePins` である（`buildHome` の第3引数は変更WF 202612171444 で廃止し、変更WF 202612181031 で復活）。
+- 出力: 画面ごとの表示用データ（`HomeView`・`RoundView`・`PickerView` の3種）と、整理した固定表示（`PinnedRounds`。`home` は基準に照らして整理した値）。`HomeView` のラウンドカードは、表示ラウンドの予定・基準の種類・前後と戻るの移動先（`HomeRoundCard { baseKind, entry, navigation }`）を持つ（変更WF 202612181031）。表示文言の整形（日本語のメッセージ）は行わない（プレゼンテーション層の関数が担う）。
+- 基準ラウンドの決め方（変更WF 202612041255。現在ラウンド画面は非公開メソッド `baseOfRound`、自分の試合は判定の結果 `NextMatchResult.base`（ドメイン層。変更WF 202612181031 で `baseOfHome` から移した）が持ち、`buildHome`・`buildRound`・`settlePins` が共用する。描画と固定表示の整理で基準がずれないようにするため）:
   - 現在ラウンド画面: `roundCount >= 1` のとき `max(現在ラウンド, 1)`（未開始＝ラウンド1。最終ラウンドが現在ラウンドなら最終ラウンド）。`roundCount = 0`（試合表なし）は基準なし。
-  - 自分の試合（変更WF 202612171444）: `find(...)` が `NotInTable` なら基準なし（`roundCard` は null）。`Waiting`（未開始）は最初に出場するラウンド（`result.next`。無ければ 1）、それ以外（`Playing`・`Resting`・`Finished`）は `max(現在ラウンド, 1)`（出場・休憩・欠席のいずれでも現在ラウンド）。
+  - 自分の試合（変更WF 202612171444。定義の置き場所は変更WF 202612181031 で `NextMatchResult.base` へ）: `find(...)` が `NotInTable` なら `base` は null（`roundCard` は null）。`Waiting`（未開始）は最初に出場するラウンド（`result.next`。無ければ 1）、それ以外（`Playing`・`Resting`・`Finished`）は現在ラウンド（出場・休憩・欠席のいずれでも）。
 - 表示ラウンドと前後の移動先の判断は、アプリケーション層の純粋関数 `resolveRoundNavigation`・`settlePinnedRound`（`src/application/viewer/round-navigation.ts`。型 `RoundMove`・`RoundNavigation`・`PinnedRounds`・定数 `NO_PINNED_ROUNDS`）が行い、`ViewerHomeQuery` が使う。クラスにしない（状態を持たず、差し替える振る舞いも無い1判断のため）。仕様は function-spec-viewer-page.md。
 - 責務外: 取得・同期（`ViewerSyncService`）、保存（`ParticipantSelection`）、判断ルールそのもの（ドメイン層の `NextMatchFinder`・`RoundOverviewBuilder`）。
 
@@ -114,18 +114,18 @@
 
 | メソッド | 引数 | 戻り値 | 処理概要 | 副作用 | 例外 |
 |---|---|---|---|---|---|
-| `buildHome` | `(snapshot: EventSnapshot, selected: PlayerName \| null)` | `HomeView` | ヘッダー情報（`teamLabel`＝`TeamNames.label()`、現在ラウンドとその開始時刻、`matchTableUpdatedAt`）と、選択状態を返す。選択なし→`{kind:'NoSelection'}`。選択あり→`{kind:'Selected', name, result: NextMatchResult, roundCard: HomeRoundCard \| null}`（`finder.find`）。`roundCard` は、`NotInTable`（試合表なしを含む）でなければ、`finder.scheduleOf` の結果から基準ラウンドの予定（`entry`）だけを返す。`NotInTable` は `roundCard: null`。試合表なし→`hasMatchTable=false`（変更WF 202612171444 で、固定表示の第3引数を廃止） | なし | なし |
+| `buildHome` | `(snapshot: EventSnapshot, selected: PlayerName \| null, pinnedRound: number \| null = null)` | `HomeView` | ヘッダー情報（`teamLabel`＝`TeamNames.label()`、現在ラウンドとその開始時刻、`matchTableUpdatedAt`）と、選択状態を返す。選択なし→`{kind:'NoSelection'}`。選択あり→`{kind:'Selected', name, result: NextMatchResult, roundCard: HomeRoundCard \| null}`（`finder.find`）。`roundCard` は、`result.base` が null（`NotInTable`。試合表なしを含む）なら null。そうでなければ `finder.scheduleOf` の結果と `resolveRoundNavigation({ baseRound: result.base.round.value, pinnedRound, roundCount: schedule.length })` から、表示ラウンドの予定（`entry = schedule[displayRound - 1]`）・基準の種類（`baseKind`＝`Waiting` なら `FirstMatch`、それ以外は `CurrentRound`）・前後と戻るの移動先（`navigation`）を返す。試合表なし→`hasMatchTable=false`（変更WF 202612171444 で第3引数を廃止し、変更WF 202612181031 で `pinnedRound`〔省略可〕として復活） | なし | なし |
 | `buildRound` | `(snapshot: EventSnapshot, pinnedRound: number \| null = null)` | `RoundView` | ヘッダー情報＋`roundCount`・`courtCount`（`snapshot.event.settings.courtCount`）・`isNotStarted`。試合表があれば `navigation`（基準＝`baseOfRound`）と、表示ラウンドの `overview`（`overviewBuilder.buildRound`。`isCurrent` は表示ラウンドが現在ラウンドのときだけ true）。試合表が無ければ `overview`・`navigation` は null（「試合表はまだ登録されていません」）。旧 `buildAll`（全ラウンドの `AllView`）を置き換えた（変更WF 202612041255） | なし | なし |
-| `settlePins` | `(snapshot: EventSnapshot, selected: PlayerName \| null, pinned: PinnedRounds)` | `PinnedRounds` | `round` はドロー表の基準で `settlePinnedRound` を適用し、固定表示が基準と同じになったとき・範囲外になったときに解除する（追従に戻す）。`home` は常に null にそろえる（自分の試合は固定表示を持たない。変更WF 202612171444）。変化が無ければ入力と同じオブジェクトを返す | なし | なし |
+| `settlePins` | `(snapshot: EventSnapshot, selected: PlayerName \| null, pinned: PinnedRounds)` | `PinnedRounds` | `round` はドロー表の基準で `settlePinnedRound` を適用し、固定表示が基準と同じになったとき・範囲外になったときに解除する（追従に戻す）。`home` は、選択名があれば `finder.find(snapshot, selected).base` のラウンド番号を基準に、その人のラウンド数（`finder.scheduleOf(...).length`）の範囲で `settlePinnedRound` を適用し（基準と同じ・範囲外は解除／丸め）、選択名が無い・試合表に名前が無いときは null にする（変更WF 202612181031。変更WF 202612171444 では常に null だった）。`round`・`home` とも入力と同じなら入力と同じオブジェクトを返す | なし | なし |
 | `buildPicker` | `(snapshot: EventSnapshot, selected: PlayerName \| null)` | `PickerView` | 名簿の全員（`roster.allNames()`。保存順＝試合表への初出順。欠席者を含む）を1つの一覧 `PickerName[]`（`{name: PlayerName; isSelected: boolean}`）にする。チームごとの塊は無い（変更WF 202612021415）。名簿が空なら `rosterEmpty=true`（「名簿が登録されていません」） | なし | なし |
 
 - `HomeView`・`RoundView`・`PickerView` は読み取り専用の値（インターフェース）。`currentRound` の表示は `{kind:'NotStarted'} \| {kind:'Round', round, startTime}`。
-- 型（変更WF 202612041255。`HomeRoundCard` は 変更WF 202612171444 で縮小し、`RoundBaseKind` は廃止した）: `HomeRoundCard { entry: ParticipantRound }`、`RoundView extends HeaderInfo { roundCount: number; courtCount: number; isNotStarted: boolean; overview: RoundOverview \| null; navigation: RoundNavigation \| null }`。旧 `AllView`・`buildAll` は削除した（行列表の廃止。運営ページは `RoundOverviewBuilder.build` を直接使っており影響なし）。
-- 非公開メソッド `baseOfRound(snapshot): number \| null`・`baseOfHome(snapshot, result): number \| null`: 上記「基準ラウンドの決め方」の唯一の定義。
-- `PickerView = { names: PickerName[]; rosterEmpty: boolean }`（変更WF 202612021415。旧 `{ teams: PickerTeam[]; rosterEmpty }` の `PickerTeam` は削除）。`buildHome` はコード変更なし（欠席者を選ぶと `result.upcoming` に `ParticipantRound.Absent` が入る。判定結果を素通しする。D-080）。
+- 型（変更WF 202612041255。`HomeRoundCard` は 変更WF 202612171444 で縮小し `RoundBaseKind` を廃止したが、変更WF 202612181031 で `RoundBaseKind`（`'FirstMatch' | 'CurrentRound'`）を再び追加し `HomeRoundCard { baseKind: RoundBaseKind; entry: ParticipantRound; navigation: RoundNavigation }` にした）: `RoundView extends HeaderInfo { roundCount: number; courtCount: number; isNotStarted: boolean; overview: RoundOverview \| null; navigation: RoundNavigation \| null }`。旧 `AllView`・`buildAll` は削除した（行列表の廃止。運営ページは `RoundOverviewBuilder.build` を直接使っており影響なし）。
+- 非公開メソッド `baseOfRound(snapshot): number \| null`: 上記「基準ラウンドの決め方」の現在ラウンド画面の唯一の定義。自分の試合の基準は `NextMatchResult.base`（`baseOfHome` は変更WF 202612181031 で廃止）。非公開メソッド `settleHomePin(snapshot, selected, pinnedHome): number \| null`: 自分の試合の固定表示の整理（`settlePins` の `home` 側）。
+- `PickerView = { names: PickerName[]; rosterEmpty: boolean }`（変更WF 202612021415。旧 `{ teams: PickerTeam[]; rosterEmpty }` の `PickerTeam` は削除）。欠席者を選ぶと `result.upcoming` に `ParticipantRound.Absent` が入る（判定結果を素通しする。D-080。変更WF 202612181031 後は基準ラウンドより後の欠席だけ）。
 - 純粋（状態を持たない）。同じ入力に常に同じ出力。
 - テスタビリティ: ドメインの実データ（実CSV行から作った試合表）を入力にして検証でき、モック不要。
-- テスト観点（変更WF 202612041255）: `buildRound`（未開始＝ラウンド1・進行中・最終・固定なし／あり／基準と同じ固定・試合表なし・コート数＝設定値・`isCurrent` は現在ラウンドを表示しているときだけ true）、`buildHome` の `roundCard`（未開始＝最初の出場ラウンド・開始後＝現在ラウンド〔出場・休憩・欠席〕・終了＝現在ラウンド・NotInTable・試合表なし・名前未選択は `NoSelection`。変更WF 202612171444）、`settlePins`（round: 固定＝基準で解除・範囲外で丸め／home: 常に null・変化なしで同じ参照）、描画の基準と固定表示の整理の基準が一致すること、`buildHome` の既存の試験が変わらず通ること。
+- テスト観点（変更WF 202612041255）: `buildRound`（未開始＝ラウンド1・進行中・最終・固定なし／あり／基準と同じ固定・試合表なし・コート数＝設定値・`isCurrent` は現在ラウンドを表示しているときだけ true）、`buildHome` の `roundCard`（未開始＝最初の出場ラウンド・開始後＝現在ラウンド〔出場・休憩・欠席〕・終了＝現在ラウンド・NotInTable・試合表なし・名前未選択は `NoSelection`。変更WF 202612171444。変更WF 202612181031: `baseKind`・`navigation`〔固定なし／あり／基準と同じ固定／範囲外〕・`entry`＝固定のラウンド）、`settlePins`（round: 固定＝基準で解除・範囲外で丸め／home: 基準と同じで解除・範囲外で丸め・選択名なしや名前が表に無いと null・round と home は独立・変化なしで同じ参照）、描画の基準と固定表示の整理の基準が一致すること、`buildHome` の既存の試験が変わらず通ること。
 
 ## `ParticipantSelection`
 
@@ -168,7 +168,7 @@
 | 基準 | 結果 |
 |---|---|
 | S | チーム決定／同期状態管理／表示用データ組み立て（交流戦・練習）／選択名保持を別クラスに分離。各クラスは「参加者の閲覧」という単一アクターのみ |
-| O | 同期状態の追加は状態クラスの追加。表示ビューの追加は `ViewerHomeQuery` のメソッド追加（既存メソッドは不変。変更WF 202612041255 では `buildAll` を画面の廃止に伴って削除し、`buildHome` は引数の追加のみ、`buildRound`・`settlePins` を追加。変更WF 202612171444 では `buildHome` の第3引数を削除） |
+| O | 同期状態の追加は状態クラスの追加。表示ビューの追加は `ViewerHomeQuery` のメソッド追加（既存メソッドは不変。変更WF 202612041255 では `buildAll` を画面の廃止に伴って削除し、`buildHome` は引数の追加のみ、`buildRound`・`settlePins` を追加。変更WF 202612171444 では `buildHome` の第3引数を削除。変更WF 202612181031 では `buildHome` の第3引数〔省略可〕を復活し、`HomeRoundCard` に `baseKind`・`navigation` を追加、非公開 `baseOfHome` を廃止） |
 | L | 各ポートの契約（例外を送出しない・null/falseで表す）を実装が守る前提を明記 |
 | I | ポートは用途単位で最小（`VisibilityNotifier` は1メソッド、`ParticipantNameStore` は2メソッド）。フラグで用途を切り替えない |
 | D | すべての外部アクセスをポート化し、コンストラクタで注入。`main` が具象を組み立てる |

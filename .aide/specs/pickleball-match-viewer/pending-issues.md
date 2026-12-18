@@ -2,7 +2,7 @@
 
 ## 概要
 - プロジェクト: pickleball-match-viewer
-- 最終更新: 2026-12-17 18:50（変更WF 202612171444-viewer-my-match-and-draw の Step13 で PENDING-057 の備考に追記し、対応済みの PENDING-058 を削除）。以前: 2026-12-16 13:15（バグ修正WF 202612161123-no-event-create-entry の Step11 で PENDING-059 を追加し、PENDING-057 の備考に追記。既存の記述は変更なし）。以前: 2026-12-10 18:00（変更WF 202612081900-practice-simplify-header の Step11 で PENDING-054・055 を追加。既存の記述は変更なし）。以前: 2026-12-08 18:00（変更WF 202612081030-admin-tabs-practice-ui の Step11 で PENDING-051〜053 を追加。既存の記述は変更なし）。以前: 2026-12-07 23:30（変更WF 202612071524-team-mode-redesign の Step11 差し戻し（T-144〜146）の再レビュー3回目の Low 指摘として PENDING-043〜046 を追加。既存の記述は変更なし）。以前: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
+- 最終更新: 2026-12-18 13:27（変更WF 202612181031-viewer-my-match-nav の Step13 で PENDING-057 の備考に追記し、PENDING-060 を追加。既存の記述は変更なし）。以前: 2026-12-17 18:50（変更WF 202612171444-viewer-my-match-and-draw の Step13 で PENDING-057 の備考に追記し、対応済みの PENDING-058 を削除）。以前: 2026-12-16 13:15（バグ修正WF 202612161123-no-event-create-entry の Step11 で PENDING-059 を追加し、PENDING-057 の備考に追記。既存の記述は変更なし）。以前: 2026-12-10 18:00（変更WF 202612081900-practice-simplify-header の Step11 で PENDING-054・055 を追加。既存の記述は変更なし）。以前: 2026-12-08 18:00（変更WF 202612081030-admin-tabs-practice-ui の Step11 で PENDING-051〜053 を追加。既存の記述は変更なし）。以前: 2026-12-07 23:30（変更WF 202612071524-team-mode-redesign の Step11 差し戻し（T-144〜146）の再レビュー3回目の Low 指摘として PENDING-043〜046 を追加。既存の記述は変更なし）。以前: 2026-12-07 14:25（変更WF 202612051511-practice-pairing の Step13・フェーズ3 で PENDING-011 を追加。既存の記述は変更なし）。以前: 2026-12-07 09:58（変更WF 202612051511-practice-pairing の Step10 の締めで PENDING-009 を追加し、PENDING-001 に追記。既存の記述は変更なし）。以前: 2026-12-04 23:40（変更WF 202612042124-rename-member-propagation の Step11 で PENDING-008 を追加し、PENDING-001 に追記・PENDING-007 の備考を更新。既存の記述は変更なし）。以前: 2026-12-04 18:58（変更WF 202612041629-icons-round-table の最終フェーズで PENDING-006 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:31（変更WF 202612041255-viewer-round-navigation の最終フェーズで PENDING-004・PENDING-005 を追加。既存の記述は変更なし）。以前: 2026-12-04 15:27（PENDING-004 を追加）。以前: 2026-12-04（変更WF 202612041255-viewer-round-navigation の D-026 で PENDING-001 に統合試験の保留を追記。既存の記述は変更なし）。以前: 2026-12-03 17:28（変更WF最終フェーズで PENDING-003 を追加し、PENDING-001・002 の状態を確認。内容の変更なし）。以前: 2026-12-02 のユーザー決定を反映（PENDING-001 の実行方針をローカル Supabase に変更し、実機確認の範囲を追記）。以前: 2026-12-05（フェーズ7の統合試験を PENDING-001 の対象3に追記）
 
 ## 問題一覧
 
@@ -807,7 +807,7 @@
 - 関連ファイル: pickleball-match-viewer/testing/manual-test-plan.md
 - 推奨対応ワークフロー: 変更
 - 対応状況: 未対応
-- 備考: PENDING-056 に依存。バグ修正WF 202612161123-no-event-create-entry の反映待ちも追加: 「イベントが無いチームでイベントを作る」（NoEvent の本文の「イベントを作る」→ DLG-7 で作成 → 現在のイベントになり設定タブへ）の確認項目が入っていない（今回の WF の Step11 では、プロダクト仕様書が無く manual-test-plan スキルが BLOCKED になるため見送った）。変更WF 202612171444-viewer-my-match-and-draw（閲覧ページの2画面化）の確認項目も未反映: 切替「自分の試合」「ドロー表」の表示と選択状態・URL・戻る、自分の試合の基準ラウンド1枚のカード〔縦3行・休憩・欠席・未開始・終了〕、前後切替がドロー表だけにあること、選択名ボタン「{名前} さんの試合を表示中」（交流戦・練習）、練習の自分のカードの縦3行（同 Step13 で manual-test-plan スキルが BLOCKED のため見送った）
+- 備考: PENDING-056 に依存。バグ修正WF 202612161123-no-event-create-entry の反映待ちも追加: 「イベントが無いチームでイベントを作る」（NoEvent の本文の「イベントを作る」→ DLG-7 で作成 → 現在のイベントになり設定タブへ）の確認項目が入っていない（今回の WF の Step11 では、プロダクト仕様書が無く manual-test-plan スキルが BLOCKED になるため見送った）。変更WF 202612171444-viewer-my-match-and-draw（閲覧ページの2画面化）の確認項目も未反映: 切替「自分の試合」「ドロー表」の表示と選択状態・URL・戻る、自分の試合の基準ラウンド1枚のカード〔縦3行・休憩・欠席・未開始・終了〕、前後切替がドロー表だけにあること、選択名ボタン「{名前} さんの試合を表示中」（交流戦・練習）、練習の自分のカードの縦3行（同 Step13 で manual-test-plan スキルが BLOCKED のため見送った）。変更WF 202612181031-viewer-my-match-nav（自分の試合の前後切替・この後の予定）の確認項目も未反映: 自分の試合のカード末尾の「← 前」「n / N」「次 →」と端の無効、戻るボタン（開始後「現在のラウンドに戻る」・未開始「最初の試合に戻る」）、固定表示の保持・追従・解除（名前の選び直し・画面の切替・再読み込み）とドロー表との独立、「この後の予定」から基準ラウンドを除くこと（同 Step13 で manual-test-plan スキルが BLOCKED のため見送った）
 
 ### PENDING-059: NoEvent からのイベント作成の許容した挙動（再試行で名前が変わらない・作成済みで現在でないイベントが残り得る）
 - 発生日時: 2026-12-16 13:15
@@ -818,5 +818,17 @@
 - 重要度: 低
 - 詳細: NoEvent の本文から作る DLG-7 で、現在化だけ失敗して再試行すると、作成は冪等（同じイベントIDなら作成済みとして成功）なため、再試行の前に名前を直しても作成済みイベントの名前は変わらない（設定タブで変更できる）。また、現在化の失敗後にキャンセルすると、作成済みで現在のイベントではないイベントが1件残り得る。いずれも fix-design.md・fix-plan.md で許容した挙動。利用者から混乱の声が出たら、再試行時の名前の反映（作成済みイベントの改名）や、作成済みイベントの選択の入口を検討する。
 - 関連ファイル: src/presentation/admin/handler-actions.ts（createEvent）, src/application/admin/event-admin-service.ts（createAsCurrentEvent）
+- 推奨対応ワークフロー: 変更
+- 対応状況: 未対応
+
+### PENDING-060: 自分の試合の前後切替の独立レビュー Low（3件）
+- 発生日時: 2026-12-18 13:27
+- 発見元ワークフロー: 変更WF（202612181031-viewer-my-match-nav）
+- 発見元ドキュメントフォルダ: changes/202612181031-viewer-my-match-nav
+- 発見フェーズ: Phase2（独立レビュアーの Low 所見）。Step13 で登録
+- 種別: その他
+- 重要度: 低
+- 詳細: (1) 現在ラウンドが roundCount を超えた場合の試験が無い（`NextMatchFinder.find` が使う基準と `navigation.baseRound` が食い違う可能性がある。実運用で発生するかは未確認）。(2) 未開始で一度も出場しない人の戻るボタンの文言が「最初の試合に戻る」になる。(3) 基準と同じ固定の解除を `refresh` 単体で検証するブラウザ試験が無い（統合試験が代替している）。
+- 関連ファイル: src/domain/query/next-match-finder.ts, src/application/viewer/viewer-home-query.ts, src/presentation/viewer/render-home.ts, tests/presentation/viewer/handlers.browser.test.ts
 - 推奨対応ワークフロー: 変更
 - 対応状況: 未対応

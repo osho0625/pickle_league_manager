@@ -106,7 +106,7 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 | クラス | 役割 | 構成 |
 |---|---|---|
 | `ParticipantRound` | 1人の参加者の1ラウンド分の予定（NextMatchResult の部品） | `round: RoundNumber`、`startTime: TimeOfDay`、`kind: 'Match' \| 'Rest' \| 'Absent'`（Absent は変更WF 202612021415 D-080 で追加。欠席のラウンド。Rest と同じ形）、（`Match`のとき）`court: CourtId`、`partner: Slot`（OPENなら「OPEN」）、`opponents: [Slot, Slot]` |
-| `NextMatchResult` | 次の試合・休憩の判定結果（UC-001・002・004、gui-design.md 2.2の判定表） | `status: 'NotInTable' \| 'Waiting' \| 'Playing' \| 'Resting' \| 'Finished'`、`current: ParticipantRound \| null`（`Playing`/`Resting` のとき現在ラウンドの予定）、`next: ParticipantRound \| null`（次に出場するラウンド。無ければnull）、`upcoming: ParticipantRound[]`（「この後の予定」。現在ラウンド以降を時刻順。未開始は全ラウンド） |
+| `NextMatchResult` | 次の試合・休憩の判定結果（UC-001・002・004、gui-design.md 2.2の判定表） | `status: 'NotInTable' \| 'Waiting' \| 'Playing' \| 'Resting' \| 'Finished'`、`current: ParticipantRound \| null`（`Playing`/`Resting` のとき現在ラウンドの予定）、`next: ParticipantRound \| null`（次に出場するラウンド。無ければnull）、`base: ParticipantRound | null`（基準ラウンドの予定〔唯一の定義〕。`Waiting` は最初に出場するラウンド〔出場が無ければラウンド1〕、`Playing`/`Resting`/`Finished` は現在ラウンド、`NotInTable` は null。変更WF 202612181031）、`upcoming: ParticipantRound[]`（「この後の予定」。基準ラウンドより後を時刻順。基準ラウンドは含めない。変更WF 202612181031）。不変条件: `base !== null` のとき `upcoming` は `base.round.value` より大きいラウンドだけ |
 | `RoundOverview` | 1ラウンド分の全コート表示用データ（V-ROUND〔旧 V-ALL〕・過去イベント閲覧・A-PROGRESS/A-EDITの表示。UC-005・027） | `round: RoundNumber`、`startTime: TimeOfDay`、`isCurrent: boolean`、`matches: MatchOverview[]`（`court`、`pair1: [Slot, Slot]`、`pair2: [Slot, Slot]`）、`restPlayers: PlayerName[]` |
 | `ImportIssue` | 取込検証の指摘1件 | `rowNumber: number \| null`、`column: 'ラウンド' \| 'コート' \| 'ペア1' \| 'ペア2' \| null`、`code`（下表）、`params?` |
 | `MatchTableImportReport` | 取込検証結果（UC-015） | `errors: ImportIssue[]`、`warnings: ImportIssue[]`、`summary: {rowCount, roundCount, usedCourtCount, rosterCount}`（rosterCount は出場者の人数。数えられないときは 0）、`matchTable: MatchTable \| null`（エラーが0件のときのみ生成）、`canImport(): boolean`（errors が0件かつ matchTable あり） |
@@ -228,17 +228,18 @@ AI判断。理由: 利用規模（40名程度）・スマホ表示幅360px・参
 
 判定規則（`n` = 現在ラウンド。`play(r)` = ラウンドrの出場者に名前がある。OPENに割り当てられた名前は出場者）:
 
-| 条件 | status | current | next | upcoming |
-|---|---|---|---|---|
-| 試合表なし、または名前がどの枠にも無い（`!appears`） | `NotInTable`（警告「このイベントの試合表に名前がありません（欠席または未登録）」。UR-003） | null | null | 空 |
-| 未開始（n=0）で名前が試合表にある | `Waiting` | null | 最初に出場するラウンド | 全ラウンド |
-| n≥1 かつ play(n) | `Playing` | ラウンドnの試合 | n+1以降で最初の出場ラウンド（なければnull＝以降出場なし） | nから最終まで |
-| n≥1 かつ !play(n) かつ n以降に出場あり | `Resting` | ラウンドnの休憩 | n+1以降で最初の出場ラウンド | nから最終まで |
-| n≥1 かつ !play(n) かつ以降の出場なし | `Finished`（「今日の試合は終了しました」） | ラウンドnの休憩 | null | nから最終まで |
+| 条件 | status | current | next | base（変更WF 202612181031） | upcoming（基準ラウンドより後。変更WF 202612181031） |
+|---|---|---|---|---|---|
+| 試合表なし、または名前がどの枠にも無い（`!appears`） | `NotInTable`（警告「このイベントの試合表に名前がありません（欠席または未登録）」。UR-003） | null | null | null | 空 |
+| 未開始（n=0）で名前が試合表にある | `Waiting` | null | 最初に出場するラウンド | 最初に出場するラウンド（出場が無ければラウンド1） | 基準の次から最終まで（基準より前の休憩は出ない） |
+| n≥1 かつ play(n) | `Playing` | ラウンドnの試合 | n+1以降で最初の出場ラウンド（なければnull＝以降出場なし） | ラウンドnの試合 | n+1から最終まで |
+| n≥1 かつ !play(n) かつ n以降に出場あり | `Resting` | ラウンドnの休憩 | n+1以降で最初の出場ラウンド | ラウンドnの休憩 | n+1から最終まで |
+| n≥1 かつ !play(n) かつ以降の出場なし | `Finished`（「今日の試合は終了しました」） | ラウンドnの休憩 | null | ラウンドnの休憩 | n+1から最終まで（n が最終なら空） |
 
 - 備考（AI判断）: 名簿に居るが試合表のどこにも出ない人は `NotInTable` とする（gui-design.md 2.2「試合表のどこにも名前なし→警告」に厳密に従う。「休憩のみ」を別扱いしない）。
 - 欠席者の扱い（変更WF 202612021415 D-080）: 1ラウンド分の予定（`participantRound`）は、そのラウンドの出場者なら `Match`（欠席の記録があっても出場している以上は `Match`）、出場者でなく `snapshot.event.roster.isAbsentAt(name, round)` が真なら `Absent`、それ以外は `Rest`。判定（status）の分岐は変えない。試合表のどこにも名前が無い人（全ラウンド欠席を含む）は `NotInTable`。欠席開始以降に出場が無ければ `Finished`（未開始なら `Waiting`）。現在ラウンドが欠席で後のラウンドに出場があれば `Resting`（current は `Absent`）。`upcoming` には欠席のラウンドを `Absent` として含める。欠席の記録が無い人の結果は従来と同じ。
-- `scheduleOf` の規則（変更WF 202612041255）: `table === null` または `!table.appears(name)` なら空配列。それ以外は、ラウンド1〜`roundCount` について、そのラウンドの出場者（`table.participantsOf`。OPEN に割り当てられた名前を含む）に名前があれば `Match`（コート・パートナー・相手）、無くて `roster.isAbsentAt(name, round)` が真なら `Absent`、それ以外は `Rest`（`participantRound` に委ねる。`find` のコードは変えない。判定の重なりは出場判定の1行だけ）。**`find` との整合の不変条件**: `find(...).status !== 'NotInTable'` のとき、現在ラウンド n（1以上）では `find(...).upcoming` は `scheduleOf(...).slice(n - 1)` と等しく、未開始（n=0）では全体と等しい（試験で確かめる）。戻り値の長さは `roundCount`（空配列のときは 0）、i 番目の要素の `round.value` は i+1。計算量はラウンド数（最大30）×コート数（最大6）で、同期ごとの描画で呼んでよい大きさ。
+- `scheduleOf` の規則（変更WF 202612041255）: `table === null` または `!table.appears(name)` なら空配列。それ以外は、ラウンド1〜`roundCount` について、そのラウンドの出場者（`table.participantsOf`。OPEN に割り当てられた名前を含む）に名前があれば `Match`（コート・パートナー・相手）、無くて `roster.isAbsentAt(name, round)` が真なら `Absent`、それ以外は `Rest`（`participantRound` に委ねる。`find` のコードは変えない。判定の重なりは出場判定の1行だけ）。**`find` との整合の不変条件**: `find(...).status !== 'NotInTable'` のとき、`find(...).upcoming` は `scheduleOf(...).slice(base.round.value)`（基準ラウンドより後の部分）と等しい（試験で確かめる。変更WF 202612181031 で、現在ラウンド以降〔`slice(n - 1)`、未開始は全体〕から改めた）。戻り値の長さは `roundCount`（空配列のときは 0）、i 番目の要素の `round.value` は i+1。計算量はラウンド数（最大30）×コート数（最大6）で、同期ごとの描画で呼んでよい大きさ。
+- 基準ラウンド `base` の定義（変更WF 202612181031）: 基準の二重定義を避けるため、判定（`find`）の結果の1か所に置いた（旧: 自分の試合の基準は `ViewerHomeQuery` の非公開メソッド `baseOfHome` が持っていた）。`upcoming` を基準より後に絞る規則もここに置き、画面側で絞り直さない。`rangeFrom(first)` は `first` が最終ラウンドを超えるとき空配列。`status` の決め方は不変。
 - `scheduleOf` のテスト観点: 標準の試合表（3ラウンド×2コート・OPEN あり）の全員、休憩（Rest）、欠席開始以降（Absent。開始より前の休憩は Rest のまま）、OPEN に割り当てられた休憩者（Match）、試合表のどこにも名前が無い人（空）、試合表なし（空）、`find` との整合の不変条件（現在ラウンド 0〜最終の各値で）、`find` の既存の試験が変わらず通ること。
 - テスト観点: 5状態×未開始/途中/最終ラウンド、OPEN割当後の出場扱い、パートナーOPEN表示を、実CSV由来の試合表で検証する。
 
